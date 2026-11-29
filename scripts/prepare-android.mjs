@@ -107,6 +107,12 @@ const nativeAudio = extras && process.env.NATIVEAUDIO !== '0' && fs.existsSync(p
 const kotlinPlayer = nativeAudio && process.env.PLAYER !== 'java' && fs.existsSync(path.join(root, 'android-player'));
 // 4.3 · Las pantallas nativas (carpeta android-ui, Kotlin con Compose). NATIVEUI=0 es un respaldo del workflow: sin ellas.
 const nativeUi = kotlinPlayer && process.env.NATIVEUI !== '0' && fs.existsSync(path.join(root, 'android-ui'));
+// 5.4 · Órbita ya no tiene parte web: sin las pantallas nativas no hay app. Las compilaciones de respaldo que las dejan
+// fuera (sin Kotlin, sin el motor de sonido o sin el widget) ya no valen: mejor no publicar nada que una app vacía.
+if (!nativeUi) {
+  console.error('::error::Sin las pantallas nativas (android-ui) no hay app: desde la 5.4 Órbita no tiene parte web. Esta compilación de respaldo no se publica.');
+  process.exit(1);
+}
 if (kotlinPlayer && !manifest.includes('.OrbitaService')) {
   // el servicio de música (Media3) y los botones de los auriculares con Órbita cerrada
   manifest = manifest.replace('</application>', `    <service android:name=".OrbitaService" android:exported="true" android:foregroundServiceType="mediaPlayback">

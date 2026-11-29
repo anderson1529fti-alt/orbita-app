@@ -347,17 +347,27 @@ object VozPropia {
     @Volatile private var current: android.media.MediaPlayer? = null
     @Volatile private var currentDone: CountDownLatch? = null
     /** Lo dice con su voz. «fallback(lenta)»: si no puede (o tarda en empezar), lo dice la voz del sistema. */
+    /** (lo último que dijo con su voz: para las pruebas y el diagnóstico) */
+    @Volatile var said = 0; private set
+    @Volatile var lastFirstMs = 0L; private set
+    @Volatile var lastChunks = 0; private set
+    @Volatile var lastSynthMs = 0L; private set
+    @Volatile var lastDur = 0.0; private set
+    @Volatile var lastFallback = ""; private set
     fun speak(clean: String, my: () -> Boolean, onStart: () -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit) {
         val cs = chunks(clean)
         if (cs.isEmpty()) { onEnd(); return }
+        val t0 = android.os.SystemClock.uptimeMillis()
         val fs = cs.mapIndexed { i, c -> synth(c, if (i == 0) 0 else 1) }
         talk.execute {
             val first = try { fs[0].get(5000, TimeUnit.MILLISECONDS) } catch (e: TimeoutException) {
+                lastFallback = "lenta"
                 slow++
                 if (slow >= 3 && !slowSaid && Json.b(st()?.get("heavy"))) { slowSaid = true; main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil. En Ajustes › Tu DJ puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500) }
                 main.post { fallback(true) }; return@execute
-            } catch (t: Throwable) { main.post { fallback(false) }; return@execute }
+            } catch (t: Throwable) { lastFallback = "error: " + (t.cause?.message ?: t.message ?: t.javaClass.simpleName).take(80); main.post { fallback(false) }; return@execute }
             if (!my()) return@execute
+            lastFirstMs = android.os.SystemClock.uptimeMillis() - t0; lastChunks = cs.size; lastSynthMs = first.ms; lastDur = first.dur; lastFallback = ""
             main.post { onStart() }
             // dos reproductores por turnos: mientras uno habla, el siguiente trozo ya está cargado
             var cur = prepare(first)
@@ -377,6 +387,7 @@ object VozPropia {
                 if (nextMp == null) break
                 cur = nextMp; curDone = CountDownLatch(1)
             }
+            said++
             main.post { if (my()) onEnd() }
         }
     }

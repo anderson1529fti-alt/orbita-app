@@ -416,6 +416,11 @@ class OrbitaUiPlugin : Plugin() {
             r.put("nb", nb)
             val bb = JSObject(); bb.put("st", CerebroGrande.st() != null).put("included", CerebroGrande.included()).put("loaded", CerebroGrande.loaded).put("fails", CerebroGrande.fails)
             r.put("bb", bb)
+            val nv = JSObject(); nv.put("st", VozPropia.st() != null).put("usable", VozPropia.usable()).put("ready", VozPropia.ready()).put("fails", VozPropia.fails).put("said", VozPropia.said)
+                .put("firstMs", VozPropia.lastFirstMs).put("chunks", VozPropia.lastChunks).put("synthMs", VozPropia.lastSynthMs).put("dur", VozPropia.lastDur).put("fb", VozPropia.lastFallback).put("threads", VozPropia.threads)
+            r.put("nv", nv)
+            r.put("g2p", JSArray(Nativo.g2pOut.toList()))
+            r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))
             val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)
@@ -433,7 +438,7 @@ class OrbitaUiPlugin : Plugin() {
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", bridge.webView.height); r.put("webY", bridge.webView.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
-        r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source)
+        r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
         return r
     }
 
@@ -498,6 +503,12 @@ class OrbitaUiPlugin : Plugin() {
 
     override fun load() {
         try { Store.init(context) } catch (ignored: Throwable) { }
+        // 5.4 · Órbita es solo Android: arranca en cuanto la actividad está lista, sin esperar a la página de arranque (si
+        // Android vuelve a crear la actividad con la app ya en marcha, se pone en la nueva; si algo fallara aquí, la página
+        // lo vuelve a pedir con «nativo»)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { Nativo.start(activity, this); bridge.webView.visibility = View.INVISIBLE } catch (t: Throwable) { }
+        }
         UiState.emit = { _, o -> try { notifyListeners("ui", o) } catch (ignored: Throwable) { } }
         // 5.3 · el grano del fondo, preparado ya (unos milisegundos, fuera del hilo de la pantalla)
         try { val d = activity.resources.displayMetrics.density; Thread({ try { Noise.make(d) } catch (ignored: Throwable) { } }, "orbita-grano").start() } catch (ignored: Throwable) { }

@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
  * nativas de siempre con lo que dice [Lib], atiende lo que se toca en ellas (lo que antes iba a la web) y lleva el
  * reproductor ([Player], con el motor de sonido de siempre).
  *
- * Mientras se termina, convive con la app de siempre: solo se enciende si se pide («_modo» = "nativo").
+ * Desde la 5.4 no hay otra: se enciende nada más abrirse la app (la página de arranque solo lo confirma).
  */
 object Nativo {
     @Volatile var on = false; private set
@@ -27,6 +27,8 @@ object Nativo {
     val log = ArrayList<String>()
     /** (las pruebas: lo que entendió el cerebro de cada frase) */
     val nbOut: MutableList<org.json.JSONObject> = java.util.Collections.synchronizedList(ArrayList())
+    /** (las pruebas: los fonemas de cada frase, como los saca Android) */
+    val g2pOut: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     @Synchronized fun note(s: String) { log.add(s); if (log.size > 200) log.subList(0, log.size - 150).clear() }
 
     private var prevEmit: ((String, com.getcapacitor.JSObject) -> Unit)? = null
@@ -65,8 +67,31 @@ object Nativo {
     }
 
     fun start(act: Activity, ui: OrbitaUiPlugin) {
-        if (on) return
+        if (on && this.act === act) return
+        if (on) { reattach(act, ui); return }
         on = true; this.act = act; this.ui = ui
+        try { begin(act) } catch (t: Throwable) { on = false; note("arranque: ${t.message}"); throw t }
+    }
+    /**
+     * La pantalla de Órbita es otra (Android cerró la de antes —por ejemplo, con la app en segundo plano y la música
+     * sonando— y la vuelve a abrir en el mismo proceso): todo lo de Android sigue en marcha; solo hay que ponerlo otra vez
+     * en la ventana nueva, como estaba (la pantalla, el fondo y la barra, las ventanas abiertas y los avisos del motor).
+     */
+    private fun reattach(act: Activity, ui: OrbitaUiPlugin) {
+        this.act = act; this.ui = ui
+        note("otra vez a la vista (ventana nueva)")
+        try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
+        if (!ready) return   // (aún arrancando: al terminar se pone en esta ventana, la de ahora)
+        try { Player.init() } catch (t: Throwable) { note("otra ventana (motor): ${t.message}") }
+        try {
+            look(); ui.nativoBase(bgNow())
+            show(UiState.screen.ifEmpty { "inicio" })
+            if (Ventanas.stack.isNotEmpty()) ui.nativoWin(true)
+            Player.barSync()
+        } catch (t: Throwable) { note("otra ventana: ${t.message}") }
+    }
+
+    private fun begin(act: Activity) {
         Store.init(act)
         // (lo que la parte web dejó puesto en esta misma sesión no vale: aquí manda Android)
         UiState.covers.clear(); UiState.asked.clear(); UiState.coverOrder.clear()
@@ -236,6 +261,11 @@ object Nativo {
             "nbCheck" -> Comprension.runCheck(true)
             "nbClassify" -> { val a = o.optJSONArray("texts"); val texts = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }; nbOut.clear()
                 Thread { for (t in texts) { val r = try { Comprension.classify(t) } catch (e: Throwable) { null }; nbOut.add(org.json.JSONObject().put("t", t).put("i", r?.intent ?: "").put("ok", r?.ok == true).put("conf", r?.conf ?: 0.0).put("ms", r?.ms ?: 0)) } }.start() }
+            // (las pruebas: la voz propia que se ha puesto en su carpeta, lo que dice y sus fonemas)
+            "nvSet" -> { Prefs.set("nv", Json.obj(Json.parse(o.optJSONObject("st")?.toString() ?: "null"))); Prefs.set("nvOn", true); VozPropia.fails = 0; VozPropia.reset(); VozPropia.init() }
+            "nvSay" -> Voz.speak(o.optString("text"))
+            "g2p" -> { val a = o.optJSONArray("texts"); val latam = o.optBoolean("latam"); val texts = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }; g2pOut.clear()
+                Thread { for (t in texts) g2pOut.add(try { Fonemas.sentences(t, latam).joinToString("|") { it.joinToString("") } } catch (e: Throwable) { "!" + (e.message ?: "error") }) }.start() }
             "playAny" -> { val t = Biblio.visible().firstOrNull { !Biblio.liked(it) && !it.net }; if (t != null) Player.playQueue(listOf(t.id), 0) }
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)

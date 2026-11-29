@@ -44,6 +44,11 @@ jobs:
         with:
           path: pruebas/cerebro
           key: cerebro-e5-small-q-ort118-v1
+      # (solo para las pruebas: la voz propia de Nova, la misma que se baja en el móvil desde Ajustes)
+      - uses: actions/cache@v4
+        with:
+          path: pruebas/voz-propia
+          key: voz-propia-sharvard-medium-v1
       - name: Dependencias
         timeout-minutes: 8
         run: npm install --no-audit --no-fund
@@ -107,10 +112,40 @@ jobs:
           {
             get tokenizer.json https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/tokenizer.json
             get modelo.onnx https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_quantized.onnx
-            get ort.wasm.min.js https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js || get ort.wasm.min.js https://unpkg.com/onnxruntime-web@1.18.0/dist/ort.wasm.min.js
-            get ort-wasm-simd.wasm https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort-wasm-simd.wasm || get ort-wasm-simd.wasm https://unpkg.com/onnxruntime-web@1.18.0/dist/ort-wasm-simd.wasm
             ls -la
           } 2>&1 | tee ../../salida/cerebro.txt
+      - name: Voz propia de prueba
+        continue-on-error: true
+        run: |
+          mkdir -p pruebas/voz-propia salida && cd pruebas/voz-propia
+          get() { if [ ! -s "$1" ]; then curl -fsSL --retry 3 --retry-delay 5 -o "$1.tmp" "$2" && mv "$1.tmp" "$1"; fi; }
+          B=https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium
+          { get es_ES-sharvard-medium.onnx.json $B/es_ES-sharvard-medium.onnx.json; get es_ES-sharvard-medium.onnx $B/es_ES-sharvard-medium.onnx; ls -la; } 2>&1 | tee ../../salida/voz-propia.txt
+      # (para probar a instalar encima: las versiones publicadas en GitHub —la 3.9, la que tiene todo el mundo, y la 5.3, la
+      # última beta—, tal cual; solo firmadas con la clave de las pruebas y con la depuración del WebView encendida, para
+      # poder ponerles datos por dentro antes de instalar la nueva encima)
+      - name: Versiones publicadas
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p pruebas-antes salida
+          BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
+          KS="$HOME/.android/debug.keystore"
+          ls -la "$KS" "$BT/apksigner" "$BT/zipalign"
+          for v in v3.9.38 v5.3.56; do
+            rm -rf "$RUNNER_TEMP/apk" && mkdir -p "$RUNNER_TEMP/apk/x" && cd "$RUNNER_TEMP/apk"
+            gh release download "$v" -R "${{ github.repository }}" -p '*.apk' -O orig.apk
+            cd x && unzip -q ../orig.apk assets/capacitor.config.json
+            sed -i 's/"webContentsDebuggingEnabled": *false/"webContentsDebuggingEnabled": true/' assets/capacitor.config.json
+            grep -q '"webContentsDebuggingEnabled": *true' assets/capacitor.config.json
+            cp ../orig.apk ../tmp.apk && zip -q -d ../tmp.apk 'META-INF/*' && zip -q ../tmp.apk assets/capacitor.config.json && cd ..
+            "$BT/zipalign" -f -p 4 tmp.apk al.apk
+            "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out "$GITHUB_WORKSPACE/pruebas-antes/$v.apk" al.apk
+            cd "$GITHUB_WORKSPACE"
+          done
+          ls -la pruebas-antes | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
         if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == ''
