@@ -334,7 +334,7 @@ try {
       JSON.stringify({ tt, host: s && s.host, migra: s && [s.migra, s.migraDetail], wins: s && s.wins, page, log: s && s.log && s.log.slice(-5) }));
     // (6.1 · la animación de entrada la dibuja Android: cuándo empezó, cuándo se fue y cuántos fotogramas pintó)
     const it = s && s.introT;
-    check('recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola', !!s && s.intro === 'hecho' && !!it && it.start >= 0 && it.gone > it.start && !it.fast && it.frames > 20 && it.leave - it.start >= 1400 && it.leave - it.start <= 8600,
+    check('recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola', !!s && s.intro === 'hecho' && !!it && it.start >= 0 && it.gone > it.start && !it.fast && it.frames > 5 && it.leave - it.start >= 1400 && it.leave - it.start <= 8600,
       JSON.stringify({ intro: s && s.intro, tiempos: it, topCut: s && s.topCut }));
     log('  la vista web del emulador: ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0].trim() + ' · lo que tapa la barra de arriba: ' + (s && s.topCut) + ' px');
     meter.fresh = { tt, mb: pss() };

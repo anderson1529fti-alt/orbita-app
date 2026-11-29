@@ -43,6 +43,7 @@ object Pruebas {
         WebView.setWebContentsDebuggingEnabled(true)
         val w = WebView(a)
         w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true   // (para leer lo que guardaba la versión de antes: «localStorage»)
         w.settings.allowFileAccess = false
         w.settings.allowContentAccess = false
         w.isFocusable = false; w.isClickable = false

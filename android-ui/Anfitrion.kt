@@ -63,7 +63,9 @@ object Anfitrion {
         val ui = OrbitaUiPlugin(a, stage)
         uis[a] = ui
         ui.load()
-        try { Pruebas.attach(a, root, ui) } catch (ignored: Throwable) { }
+        // (la página de las pruebas, solo en la versión de pruebas: cuando ya se ve Órbita, para no retrasar su arranque,
+        //  que en la que se publica no la tiene)
+        if (Pruebas.enabled(a)) stage.post { stage.postDelayed({ try { if (!a.isDestroyed) Pruebas.attach(a, root, ui) } catch (ignored: Throwable) { } }, 1200) }
     }
 
     /** Con Órbita abierta llega otra orden: el despertador que suena, algo compartido, un botón del widget. */

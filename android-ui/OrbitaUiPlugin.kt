@@ -1,12 +1,6 @@
 package __PACKAGE__
 
 import android.app.Activity
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -17,7 +11,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -519,8 +512,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         introView = v
         val h = android.os.Handler(android.os.Looper.getMainLooper())
-        // (si su capa tarda en salir, Órbita arranca igual; y por si no termina sola)
-        h.postDelayed({ go() }, 700)
+        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; y por si no termina sola)
+        stage.post { h.postDelayed({ go() }, 300) }
         h.postDelayed({ introHide() }, 9000)
     }
     private fun introHide() {
@@ -567,17 +560,19 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val go = {
             if (!started && !activity.isDestroyed) {
                 started = true
+                Intro.begun = android.os.SystemClock.uptimeMillis()
                 try { Nativo.start(activity, this) } catch (t: Throwable) { introHide(); fallo(t) }
             }
         }
         // la primera vez en este proceso (no si Android solo ha vuelto a crear la pantalla), la animación de entrada de
         // siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto se ve
         val intro = !Nativo.on && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
+        // (sin ella, Órbita arranca justo después de verse la pantalla: así no se queda la de inicio de Android más rato)
         if (intro) {
-            try { introShow(go) } catch (t: Throwable) { introState = "no"; android.os.Handler(android.os.Looper.getMainLooper()).post { go() } }
+            try { introShow(go) } catch (t: Throwable) { introState = "no"; stage.post { go() } }
         } else {
             introState = "no"
-            android.os.Handler(android.os.Looper.getMainLooper()).post { go() }
+            stage.post { go() }
         }
         // (lo que se toca en las pantallas lo atiende Android: lo pone Nativo al arrancar)
         UiState.emit = { _, _ -> }

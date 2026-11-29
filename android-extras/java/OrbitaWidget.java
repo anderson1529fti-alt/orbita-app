@@ -50,11 +50,10 @@ public class OrbitaWidget extends AppWidgetProvider {
         } catch (Exception ignored) {}
     }
 
-    /** El motor de Android es opcional (una versión de respaldo de la app no lo tiene): se busca por su nombre. */
+    /** Los botones del widget los hace el motor de Android al momento (6.1: directo, sin el plugin de antes). */
     static boolean engineButton(Context context, String action) {
         try {
-            Class<?> c = Class.forName(context.getPackageName() + ".NovaAudioPlugin");
-            return Boolean.TRUE.equals(c.getDeclaredMethod("widgetButton", String.class).invoke(null, action));
+            return NovaCore.INSTANCE.widgetButton(action);
         } catch (Throwable t) {
             return false;
         }

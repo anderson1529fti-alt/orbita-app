@@ -8,7 +8,7 @@ object Novedades {
     val NEWS = mapOf(
         "6.1" to listOf(
             "**Órbita 6.1, por dentro más ordenada.** Ya no lleva ninguna página web al arrancar: todo es de Android, también la animación de entrada (el logo con su planeta y «Tu música · tu DJ»). Se ve y se toca igual que siempre.",
-            "Abre algo más rápido y gasta algo menos de memoria."
+            "El despertador, el widget y «Compartir con Órbita» van directos a Android, sin pasar por la parte web de antes."
         ),
         "6.0" to listOf(
             "**Órbita 6.0, la primera versión final desde la 3.9.** Por dentro ya es una app de Android de principio a fin. Se ve y se toca como siempre, y tus canciones, listas, grabaciones, letras, ajustes y escuchas pasan solas: no hay que hacer nada.",

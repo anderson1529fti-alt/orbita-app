@@ -177,8 +177,13 @@ const javaDir = path.join(app, 'src', 'main', 'java', ...appId.split('.'));
 fs.mkdirSync(javaDir, { recursive: true });
 const javaFrom = [path.join(root, extras ? 'android-src' : 'android-safe')];
 if (extras) javaFrom.push(path.join(root, 'android-extras', 'java'));
+// 6.1 · Los plugins de Capacitor de antes (lo que la parte web le pedía a Android) ya no los usa nadie: Órbita arranca
+// sin Capacitor. Se quedan en el repositorio (subir archivos no borra los de antes), pero no entran en la app.
+const fuera = new Set(['MusicLibraryPlugin.java', 'NovaVoicePlugin.java', 'NovaAudioPlugin.kt', 'NovaAlarmPlugin.java', 'NovaBrainPlugin.java']);
+const sinUsar = f => { if (!fuera.has(f)) return false; console.log('Fuera de la app (ya no se usa desde la 6.1): ' + f); return true; };
 for (const dir of javaFrom) {
   for (const f of fs.readdirSync(dir)) {
+    if (sinUsar(f)) continue;
     const code = fs.readFileSync(path.join(dir, f), 'utf8').replace(/__PACKAGE__/g, appId);
     fs.writeFileSync(path.join(javaDir, f), code);
   }
@@ -190,7 +195,7 @@ if (nativeAudio && kotlinPlayer) {
   // 4.2: el motor (android-audio/NovaAudioEngine.java, el mismo de siempre) y el reproductor nuevo (android-player)
   const put = (dir, f) => fs.writeFileSync(path.join(javaDir, f), fs.readFileSync(path.join(root, dir, f), 'utf8').replace(/__PACKAGE__/g, appId));
   put('android-audio', 'NovaAudioEngine.java');
-  for (const f of fs.readdirSync(path.join(root, 'android-player')).filter(f => f.endsWith('.java') || f.endsWith('.kt'))) put('android-player', f);
+  for (const f of fs.readdirSync(path.join(root, 'android-player')).filter(f => f.endsWith('.java') || f.endsWith('.kt'))) if (!sinUsar(f)) put('android-player', f);
   console.log('Motor de sonido de Android: incluido, con el reproductor de Kotlin (Media3)');
   // 4.3 · Fase 2: las pantallas nativas (Kotlin y Compose) y sus tipos de letra
   if (nativeUi) {
@@ -208,6 +213,7 @@ if (nativeAudio && kotlinPlayer) {
 // 3d) El despertador con Nova (3.5): su código, su icono del aviso (los permisos y receptores ya están en el manifiesto)
 if (alarm) {
   for (const f of fs.readdirSync(path.join(root, 'android-alarm')).filter(f => f.endsWith('.java'))) {
+    if (sinUsar(f)) continue;
     fs.writeFileSync(path.join(javaDir, f), fs.readFileSync(path.join(root, 'android-alarm', f), 'utf8').replace(/__PACKAGE__/g, appId));
   }
   if (fs.existsSync(path.join(root, 'android-alarm', 'res'))) copyDir(path.join(root, 'android-alarm', 'res'), res);
@@ -236,7 +242,7 @@ if (bigBrain) {
   const novaDir = path.join(app, 'src', 'main', 'java', 'orbita', 'nova');
   fs.mkdirSync(novaDir, { recursive: true });
   fs.copyFileSync(path.join(root, 'android-brain', 'java', 'NovaLlm.java'), path.join(novaDir, 'NovaLlm.java'));
-  fs.writeFileSync(path.join(javaDir, 'NovaBrainPlugin.java'), fs.readFileSync(path.join(root, 'android-brain', 'NovaBrainPlugin.java'), 'utf8').replace(/__PACKAGE__/g, appId));
+  // (6.1 · NovaBrainPlugin.java, el plugin de antes, ya no entra: el cerebro grande lo usa Android directamente con NovaLlm)
   // NDK: Gradle exige que ndkVersion y ndkPath coincidan. Se elige uno instalado (mejor un 27, el que espera
   // Gradle; si no, el estable más reciente) y se le dice a Gradle su versión exacta.
   const ndkRev = d => { try { const m = fs.readFileSync(path.join(d, 'source.properties'), 'utf8').match(/Pkg\.Revision\s*=\s*([^\s]+)/); return m ? m[1] : ''; } catch { return ''; } };
