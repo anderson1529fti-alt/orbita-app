@@ -740,6 +740,45 @@ try {
     check('sin cierres por error con lo que llega de fuera', crashes() === 0, crashText().slice(0, 1500));
   };
 
+  // ================= la memoria, con la 5.4 compilada como la que se publica =================
+  // (lo de arriba es la compilación de pruebas —debug—, que gasta bastante más que la de verdad; las de antes sí son
+  //  las publicadas: así se compara lo mismo con lo mismo. Y también la segunda vez que se abre, ya sin traspaso)
+  const memDump = name => { const d = sh(`dumpsys meminfo ${PKG}`); try { fs.writeFileSync(`${OUT}/meminfo-${name}.txt`, d); } catch {} const m = d.match(/TOTAL PSS:\s+(\d+)/) || d.match(/\n\s*TOTAL\s+(\d+)/); return m ? Math.round(+m[1] / 1024) : -1; };
+  const memReal = async () => {
+    const REL = 'pruebas-antes/nueva-release.apk';
+    log('\n== memoria con la 5.4 compilada como la que se publica');
+    if (!fs.existsSync(REL)) { log('  (no está la compilación de verdad: sin esta medida)'); return; }
+    const m = {};
+    const ready = async () => { await sleep(3000); return !!(await cdpConnect()) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000); };
+    const settle = async () => { await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await U('tab', { view: 'inicio' }); await sleep(15000); };
+    const again = async name => { sh(`am force-stop ${PKG}`); await sleep(1500); startW(); const ok = await ready(); await settle(); return ok ? memDump(name) : -1; };
+    // recién instalada
+    adb(`uninstall ${PKG}`);
+    const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
+    startW(); const ok0 = /Success/.test(i0) && await ready(); await settle();
+    check('la 5.4 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
+    if (!ok0) return;
+    m.fresh = memDump('real-recien'); m.freshOtraVez = await again('real-recien-otra-vez');
+    // encima de la 5.3 publicada (con sus datos de prueba)
+    const old = OLD.find(o => o[0] === '5.3');
+    if (old && fs.existsSync(old[1])) {
+      adb(`uninstall ${PKG}`);
+      const i1 = adb(`install -r -g ${old[1]}`, { timeout: 240000 }); grants();
+      startW(); await sleep(10000);
+      if (/Success/.test(i1) && await webStart(true, '5.3')) {
+        await until(`const o = window.__orbita; return !!o && o.state.ready === true && o.state.tracks.filter(t => t.dev).length >= ${songs.length};`, 90000);
+        await js(SEED).catch(() => null); await js(`location.hash = '#inicio'; return 1;`).catch(() => null); await sleep(15000);
+        m.old53 = memDump('real-5.3');
+        sh(`am force-stop ${PKG}`); await sleep(1500);
+        adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
+        startW(); if (await ready()) { await settle(); m.encima53 = memDump('real-encima-5.3'); m.encima53OtraVez = await again('real-encima-5.3-otra-vez'); }
+      }
+    }
+    meter.real = m;
+    log('  memoria (MB, compilada como la que se publica): ' + JSON.stringify(m));
+    check('sin cierres por error con la 5.4 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -757,6 +796,7 @@ try {
   await extras();
   await ajustes();
   check('sin cierres por error en toda la prueba de la 5.4', crashes() === 0, crashText().slice(0, 1500));
+  await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));
   fs.writeFileSync(`${OUT}/medidas.json`, JSON.stringify(meter, null, 1));
 } catch (e) {

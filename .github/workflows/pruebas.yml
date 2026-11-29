@@ -164,6 +164,23 @@ jobs:
             echo "(descargas: otra vez en 60 s)"; sleep 60
           done
           [ $ok = 1 ]
+      # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
+      - name: Firmar la compilada como la que se publica
+        if: success()
+        continue-on-error: true
+        run: |
+          set -e
+          BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
+          KS="$RUNNER_TEMP/pruebas.jks"
+          REL="$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)"
+          rm -rf "$RUNNER_TEMP/rel" && mkdir -p "$RUNNER_TEMP/rel/x" && cp "$REL" "$RUNNER_TEMP/rel/orig.apk" && cd "$RUNNER_TEMP/rel/x"
+          unzip -q ../orig.apk assets/capacitor.config.json
+          sed -i 's/"webContentsDebuggingEnabled": *false/"webContentsDebuggingEnabled": true/' assets/capacitor.config.json
+          grep -q '"webContentsDebuggingEnabled": *true' assets/capacitor.config.json
+          cp ../orig.apk ../tmp.apk && zip -q ../tmp.apk assets/capacitor.config.json && cd ..
+          "$BT/zipalign" -f -p 4 tmp.apk al.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias pruebas --key-pass pass:android --out "$GITHUB_WORKSPACE/pruebas-antes/nueva-release.apk" al.apk
+          ls -la "$GITHUB_WORKSPACE/pruebas-antes"
       - name: Errores de compilación
         if: failure()
         run: |
