@@ -125,6 +125,7 @@ private fun HeadRow(title: String, sk: Skin, tag: String? = null, right: @Compos
 // ---------------------------------------------------------------- el despertador
 @Composable
 private fun AlarmPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val c = Alarma.cfg()
     val st = Alarma.st()
@@ -225,6 +226,7 @@ internal fun Dropdown(opts: List<Pair<String, String>>, cur: String, sk: Skin, o
 // ---------------------------------------------------------------- el sonido
 @Composable
 private fun SoundPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val direct = Mezcla.Aud.direct
     Panel(sk, glow = true) {
@@ -344,6 +346,7 @@ private fun EqPanel(sk: Skin, direct: Boolean) {
 // ---------------------------------------------------------------- el tema
 @Composable
 private fun ThemePanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val cur = Prefs.str("theme", "auto")
     val m = Momento.moment()
@@ -391,6 +394,7 @@ private fun Swatch(th: Momento.Theme, sk: Skin, modifier: Modifier) {
 // ---------------------------------------------------------------- el aspecto
 @Composable
 private fun LookPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Panel(sk) {
         H2("Personaliza Órbita", sk)
         if (Prefs.str("theme", "auto") == "custom") Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -432,6 +436,7 @@ private fun LookPanel(sk: Skin) {
 
 @Composable
 private fun CoversPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Panel(sk) {
         H2("Portadas", sk)
         RowWrap {
@@ -445,6 +450,7 @@ private fun CoversPanel(sk: Skin) {
 // ---------------------------------------------------------------- la DJ
 @Composable
 private fun DjPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val name = Nova.name()
     Panel(sk, glow = true) {
@@ -524,6 +530,7 @@ private fun DjPanel(sk: Skin) {
 // ---------------------------------------------------------------- rendimiento y almacenamiento
 @Composable
 private fun PerfPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Panel(sk) {
         H2("Rendimiento y almacenamiento", sk)
         RowWrap {
@@ -547,6 +554,7 @@ private fun PerfPanel(sk: Skin) {
 // ---------------------------------------------------------------- copias de seguridad
 @Composable
 private fun BackupPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Panel(sk) {
         H2("Copia de seguridad", sk)
         Note("Guarda en un archivo tus favoritas, listas, letras, estadísticas, grabaciones de voz y ajustes. Si cambias de móvil o reinstalas Órbita, restáurala y lo recuperas todo: las canciones se emparejan por título y artista. Los archivos de música no van dentro de la copia; siguen en tu móvil.", sk)
@@ -562,6 +570,7 @@ private fun BackupPanel(sk: Skin) {
 // ---------------------------------------------------------------- la app y los permisos
 @Composable
 private fun PermsPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val up = Ajustes.update
     Panel(sk) {
         H2("App y permisos", sk)

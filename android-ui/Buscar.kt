@@ -571,6 +571,7 @@ private val IDEAS = listOf("Rosalía", "reguetón de 2010", "rock en español de
 
 @Composable
 private fun SongsTab(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         BigSearchBar(Buscar.q, { Buscar.q = it.take(160) }, "Canción, artista, género o ambiente…", "Buscar", sk) { Buscar.run(Buscar.q) }
         NetOut(sk)
@@ -580,6 +581,7 @@ private fun SongsTab(sk: Skin) {
 
 @Composable
 private fun NetOut(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val s = Buscar.cur
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -677,6 +679,7 @@ private fun RNum(n: Int, sk: Skin) {
 
 @Composable
 private fun WishPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val w = Deseos.all().sortedByDescending { Json.d(it["addedAt"]) }
     Panel(sk) {
@@ -706,6 +709,7 @@ private fun WishPanel(sk: Skin) {
 // ---------------------------------------------------------------- radios
 @Composable
 private fun RadiosTab(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val r = Buscar.radio
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -751,6 +755,7 @@ private fun Thinking0(sk: Skin) {
 /** El país («select»): al tocarlo, la lista del móvil para elegir (como hace el navegador). */
 @Composable
 private fun CountrySelect(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val cur = Buscar.rCC()
     val name = Buscar.CC.firstOrNull { it.first == cur }?.second ?: Buscar.CC[0].second
@@ -804,6 +809,7 @@ private fun StationRow(t: Track, fav: Boolean, sk: Skin) {
 // ---------------------------------------------------------------- YouTube
 @Composable
 private fun YtTab(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         BigSearchBar(Buscar.ytQ, { Buscar.ytQ = it.take(300) }, "Pega un enlace de YouTube o busca…", "Ver", sk) { Buscar.ytGo() }
         Note("Pega el enlace de un vídeo o de una lista, o compártelo desde la app de YouTube con «Compartir › Órbita». No hace falta ninguna clave: el vídeo entra en tu cola, Nova lo presenta y después sigue tu música. Se ve con el reproductor oficial de YouTube, que se para si sales de Órbita o apagas la pantalla (YouTube no deja que suene en segundo plano).", sk)
@@ -814,6 +820,7 @@ private fun YtTab(sk: Skin) {
 
 @Composable
 private fun YtOut(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val s = Tubo.search
     val recent = Tubo.recent()
@@ -859,6 +866,7 @@ private fun YtRow(v: Tubo.V, sk: Skin) {
 /** «Buscar vídeos sin salir de Órbita» (se abre al tocarlo, como un «details» de la web). */
 @Composable
 private fun KeyPanel(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     val p = sk.pal
     val has = Tubo.key().isNotEmpty()
     Panel(sk, gap = 12.dp) {
