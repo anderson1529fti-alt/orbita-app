@@ -107,6 +107,7 @@ object Nova {
         if (talk != null) djTalk(talk.first, talk.second)
         Cerebro.onBegin(t)
         if (Online.on()) main.postDelayed({ Player.queue.getOrNull(Player.qi + 1)?.let { Lib.byId(it) }?.let { Online.artistFact(it.artist) } }, 2500)
+        if (VozPropia.usable()) { val nx = Player.queue.getOrNull(Player.qi + 1); if (nx != null) main.postDelayed({ if (Player.queue.getOrNull(Player.qi + 1) == nx) Lib.byId(nx)?.let { VozPropia.prepareIntro(it) } }, 7000) }
     }
 
     fun onListen(ev: Memoria.Ev) { Cerebro.onListen(ev) }
@@ -237,12 +238,22 @@ object Voz {
         main.post(r)
     }
 
+    @Volatile private var nvSkip = false
     fun speak(text: String) {
         ensure()
         stop()
         val my = ++gen
         val clean = text.replace(Regex("[«»\"“”]"), "").replace(" · ", ", ").replace(Regex("\\s+"), " ").trim()
         val rate = Prefs.num("vRate", 1.0)
+        // su voz propia (Piper), si la tiene; si no puede o tarda en empezar, la del sistema
+        val own = !nvSkip && VozPropia.usable(); nvSkip = false
+        if (own) {
+            VozPropia.speak(clean, { my == gen },
+                onStart = { if (my == gen) { speaking = true; if (Player.playing) duckTo(0.3f, 380); Nova.setBubble(clean, Nova.name(), 15 * rate) } },
+                onEnd = { if (my == gen) finish() },
+                fallback = { lenta -> if (!lenta) VozPropia.fails++; if (my == gen) { nvSkip = true; speak(text) } })
+            return
+        }
         Nova.setBubble(clean, Nova.name(), 15 * rate)
         if (tts == null || !ready) {
             // (el motor de voz aún arranca: lo escrito, y la voz en cuanto pueda)
@@ -274,6 +285,7 @@ object Voz {
     fun stop() {
         gen++
         try { tts?.stop() } catch (ignored: Throwable) { }
+        VozPropia.stop()
         clipMp?.let { mp -> clipMp = null; try { mp.release() } catch (ignored: Throwable) { } }
         if (speaking) { speaking = false; duckTo(1f, 600) }
     }

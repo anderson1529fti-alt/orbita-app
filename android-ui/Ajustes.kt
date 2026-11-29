@@ -75,13 +75,13 @@ object Ajustes {
         if (now - storeAt > 20000 && !storeBusy) {
             val a = Nativo.act ?: return storeCache
             storeBusy = true
-            net.execute {
+            Thread {
                 fun size(f: java.io.File): Long = if (f.isFile) f.length() else (f.listFiles()?.sumOf { size(it) } ?: 0L)
                 val used = try { size(a.filesDir) + (a.getDatabasePath("orbita.db")?.let { if (it.isFile) it.length() else 0L } ?: 0L) } catch (t: Throwable) { 0L }
                 val free = try { a.filesDir.usableSpace } catch (t: Throwable) { 0L }
                 storeCache = used to free; storeAt = System.currentTimeMillis(); storeBusy = false
                 Ver.bump()
-            }
+            }.apply { priority = Thread.MIN_PRIORITY }.start()
         }
         return storeCache
     }

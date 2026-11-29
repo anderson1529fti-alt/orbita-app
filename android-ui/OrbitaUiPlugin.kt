@@ -418,6 +418,7 @@ class OrbitaUiPlugin : Plugin() {
             r.put("bb", bb)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))
+            val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
         } catch (ignored: Throwable) { }
         r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.visibility == View.VISIBLE)

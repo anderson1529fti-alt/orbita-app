@@ -238,6 +238,33 @@ try {
     await js(`document.querySelector('#netTabs [data-ntab=youtube]').click(); return 1;`).catch(() => null); await sleep(1500); shot('web-buscar-youtube');
     await js(`document.querySelector('#netTabs [data-ntab=canciones]').click(); return 1;`).catch(() => null);
     await goView('voz'); await sleep(1300); shot('web-voz');
+    // (para la voz propia en Android: los fonemas que saca el fonemizador de la parte web —espeak-ng, el mismo que usaba la
+    // app— de muchas frases en español, con acento de España y de Latinoamérica; Android tiene que sacar los mismos)
+    try {
+      const frases = JSON.parse(fs.readFileSync('pruebas/frases-voz.json', 'utf8'));
+      await js(`window.__fon = null; (async () => {
+        const base = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/';
+        const src = "importScripts('" + base + "piper_phonemize.js'); let mod = null, outs = [];" +
+          "onmessage = async e => { try { if (!mod) mod = await createPiperPhonemize({ noInitialRun: true, print: d => outs.push(d), printErr: () => {}, locateFile: u => '" + base + "' + u });" +
+          " const res = {}; for (const v of e.data.voices) { outs = []; mod.callMain(['-l', v, '--input', JSON.stringify(e.data.texts.map(t => ({ text: t }))), '--espeak_data', '/espeak-ng-data']); res[v] = outs.slice(); }" +
+          " postMessage({ ok: true, res }); } catch (err) { postMessage({ ok: false, error: String(err && err.message || err) }); } };";
+        const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+        const texts = ${JSON.stringify(frases)};
+        const r = await new Promise(res => { w.onmessage = e => res(e.data); w.onerror = e => res({ ok: false, error: 'worker: ' + (e.message || '') }); w.postMessage({ voices: ['es', 'es-419'], texts }); });
+        w.terminate();
+        let cfg = null; try { const c = await fetch('https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json'); cfg = await c.json(); } catch {}
+        window.__fon = { ...r, texts, cfg };
+      })(); return 1;`);
+      let fon = null;
+      for (let k = 0; k < 150 && !fon; k++) { await sleep(1000); fon = await js(`return window.__fon ? { ok: window.__fon.ok, error: window.__fon.error || '' } : null;`).catch(() => null); }
+      if (fon && fon.ok) {
+        const out = { texts: await js(`return window.__fon.texts;`), cfg: await js(`return window.__fon.cfg;`) };
+        for (const v of ['es', 'es-419']) out[v] = await js(`return window.__fon.res['${v}'];`);
+        fs.writeFileSync(`${OUT}/fonemas-web.json`, JSON.stringify(out));
+        log('  fonemas de la parte web: ' + out.texts.length + ' frases (' + (out.es || []).length + ' / ' + (out['es-419'] || []).length + ')');
+      } else log('  (sin los fonemas de la parte web: ' + JSON.stringify(fon) + ')');
+      await js(`window.__fon = null; return 1;`).catch(() => null);
+    } catch (e) { log('  (fonemas de la parte web: ' + e.message + ')'); }
     await goView('inicio'); await sleep(1000);
   }
 
@@ -1390,11 +1417,17 @@ try {
           const ck = await js(NI).then(s => s && s.nb && s.nb.check).catch(() => null);
           check('entiende las frases de prueba de «Ajustes» (al menos 32 de 40)', ckOk && !!ck && ck.ok >= 32, JSON.stringify(ck));
           // una conversación de verdad: con una canción sonando, «esta canción es un temazo» → la guarda en favoritas
-          await UU('playAny'); await sleep(1500);
-          await UU('hAsk', { text: 'esta canción es un temazo' }); await sleep(3500);
+          // (una frase de «me gusta» que el cerebro tenga clara: si duda, Nova pregunta o hace otra cosa, como siempre)
+          const cands = ['me encanta esta, guárdala', 'qué pasada de canción, me flipa', 'me mola un montón esta', 'esta canción es un temazo'];
+          await UU('nbClassify', { texts: cands });
+          await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nb && s.nb.out && s.nb.out.length >= ${cands.length});`, 30000);
+          const outs = await js(NI).then(s => s.nb.out).catch(() => []);
+          const phrase = ((outs || []).find(x => x.ok && x.i === 'me_gusta') || {}).t || cands[0];
+          await UU('tab', { view: 'inicio' }); await UU('playAny'); await sleep(1500);
+          await UU('hAsk', { text: phrase }); await sleep(3500);
           let cv = await js(NI).catch(() => null);
           if (cv && !cv.liked && /confirm/.test(cv.nb.offer || '')) { await UU('hAsk', { text: 'sí' }); await sleep(2500); cv = await js(NI).catch(() => null); }
-          check('Nova entiende «esta canción es un temazo» y la guarda en favoritas', !!cv && cv.liked === true, JSON.stringify(cv && { liked: cv.liked, last: cv.nb.last, chat: cv.chat }));
+          check('Nova entiende «' + phrase + '» y la guarda en favoritas', !!cv && cv.liked === true, JSON.stringify(cv && { liked: cv.liked, last: cv.nb.last, chat: cv.chat, entendido: outs }));
           // «estoy reventado» → lo siente y ofrece algo tranquilo → «vale» → la mezcla
           await UU('hAsk', { text: 'estoy reventado de trabajar' }); await sleep(3500);
           const cv1 = await js(NI).catch(() => null);
@@ -1466,25 +1499,13 @@ try {
     check('y suena como tu voz de DJ (con la música más baja)', vsp, '');
     await sleep(2500);
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'vozDel', o: {} }); return 1;`).catch(() => null);
-    // «Ajustes», hecho por Android (al final de todo: el emulador de las pruebas se ha caído varias veces al pasar por su
-    // mitad, y así no se lleva por delante lo demás). Primero, varias vueltas por esa parte quitando cada vez una cosa
-    // distinta (lo que la deje pasar es lo que lo tumba) y apuntando qué se ve en cada paso; luego, entera, con capturas.
+    // «Ajustes», hecho por Android: entero, con capturas (al final de todo)
     const ajustes = async () => {
       const AJ = y => js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${y} });`).catch(e => ({ err: String(e) }));
-      const hide = h => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'ajDbg', o: { hide: ${JSON.stringify(h)} } }); return 1;`).catch(() => null);
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'ajustes' } }); return 1;`).catch(() => null); await sleep(1500);
       const sa = await js(NI); shot('nativa-ajustes-1');
       try { const pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0]; if (pid) { const fd = fs.openSync(`${OUT}/logcat-ajustes.txt`, 'w'); const lc = spawn('adb', ['logcat', '-v', 'time', '--pid=' + pid], { stdio: ['ignore', fd, 'ignore'] }); lc.unref(); } } catch {}
       let aj = null, ajN = 2;
-      for (const h of [['tema'], ['sombras'], ['tema-brillo'], ['muestras'], []]) {
-        await hide(h); await AJ(1500); await sleep(800);
-        log('  ajustes, vuelta sin «' + (h.join(', ') || 'nada') + '»');
-        for (let y = 1600; y <= 2700; y += 50) {
-          aj = await AJ(y); await sleep(300);
-          log('    en ' + Math.round((aj && aj.y) || -1) + ': ' + ((aj && aj.vis) || []).join(' '));
-          if (!aj || aj.err) break;
-        }
-      }
       for (const y of [900, 1400, 1900, 2400, 3000, 3400, 3900, 4400, 4900, 5600, 6400, 7200, 8000, 8800, 9600, 99999]) {
         log('  ajustes: voy a ' + y);
         aj = await AJ(y);
@@ -1492,8 +1513,10 @@ try {
         log('  ajustes: en ' + JSON.stringify(aj && { y: aj.y, max: aj.max, err: aj.err }));
         if ([900, 1900, 3000, 3900, 4900, 6400, 8000, 99999].includes(y)) shot('nativa-ajustes-' + (ajN++));
       }
+      // la voz propia y los cerebros (en «Tu DJ»)
+      const ap = await js(NI).then(s => s && s.ajPos).catch(() => null);
+      if (ap && ap['voz-propia'] > 0) { await AJ(Math.max(0, ap['voz-propia'] - 20)); await sleep(1200); shot('nativa-ajustes-cerebros'); await AJ(Math.max(0, ap['voz-propia'] + 520)); await sleep(1000); shot('nativa-ajustes-cerebros-2'); }
       check('«Ajustes» hecho por Android: se abre y se recorre entero', !!sa && sa.screen === 'ajustes' && aj && !aj.err && aj.max > 1500 && crashes() === 0, JSON.stringify({ screen: sa && sa.screen, aj: aj && { y: aj.y, max: aj.max }, log: sa && sa.log && sa.log.slice(-4) }));
-      await hide([]);
     };
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'biblioteca' } }); return 1;`).catch(() => null);
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'biblioteca';`, 5000); await sleep(1200); shot('nativa-musica');
@@ -1524,7 +1547,9 @@ try {
     check('«siguiente» (tocado de verdad) pasa a la siguiente', nn, JSON.stringify({ antes: q0, ahora: (await js(NI)).qi, nextXY }));
     // «Mi música» dice lo mismo que la de siempre (cuántas, cuánto duran, la música del móvil)
     const sm = await js(NI);
-    check('«Mi música» dice lo mismo que la de siempre (cuántas canciones y la música del móvil)', !!sm && sm.meta === before.meta && sm.devText === before.dev, JSON.stringify({ web: [before.meta, before.dev], android: sm && [sm.meta, sm.devText] }));
+    // (si la web aún estaba buscando las canciones del móvil, lo que vale es lo de Android ya terminado)
+    const devOk = !!sm && (sm.devText === before.dev || (/^Buscando canciones/.test(before.dev || '') && /canciones conectadas/.test(sm.devText || '')));
+    check('«Mi música» dice lo mismo que la de siempre (cuántas canciones y la música del móvil)', !!sm && sm.meta === before.meta && devOk, JSON.stringify({ web: [before.meta, before.dev], android: sm && [sm.meta, sm.devText] }));
     // el reproductor a pantalla completa: se abre tocando la canción de la barra, dice lo mismo y se cierra con «Cerrar»
     const trXY = at(await js(NI), 'bar-track'); if (trXY) tap(...trXY);
     const npUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);

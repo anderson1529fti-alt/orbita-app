@@ -73,13 +73,12 @@ private val LOOK_DEF = mapOf("lkBg" to "aurora", "lkRound" to "redondo", "lkText
 private val WARN = Color(0xFFFFC35C)
 
 /**
- * Para las pruebas: a qué altura de «Ajustes» está cada parte (en dp, contando desde arriba del todo) y quitar partes,
- * para saber cuál hace caer el emulador de las pruebas al pasar por ella. (En el móvil no se usa.)
+ * Para las pruebas: a qué altura de «Ajustes» está cada parte (en dp, contando desde arriba del todo), para ir a ella.
+ * (En el móvil no se usa.)
  */
 internal object AjDbg {
     val pos = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
     @Volatile var top = 0f
-    var hide by mutableStateOf(emptySet<String>())
     fun visible(y: Double, h: Double): List<String> = pos.entries.filter { it.value[0] < y + h && it.value[0] + it.value[1] > y }.sortedBy { it.value[0] }.map { it.key + "@" + it.value[0].roundToInt() }
 }
 private fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned { c ->
@@ -93,13 +92,12 @@ private fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned 
 fun AjustesScreen() {
     val sk = rememberSkin()
     @Suppress("UNUSED_VARIABLE") val v = Ver.n + Alarma.ver
-    val hide = AjDbg.hide
     Box(Modifier.fillMaxSize().ajMark("@vista")) {
         Column(Modifier.fillMaxSize().verticalScroll(UiState.pageScroll("ajustes")).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
             PageHead("Ajustes", "sonido, aspecto, DJ y copias" + Ajustes.version().let { if (it.isNotEmpty()) " · versión $it" else "" }, sk)
             Box(Modifier.ajMark("despertador")) { AlarmPanel(sk) }
             Box(Modifier.ajMark("sonido")) { SoundPanel(sk) }
-            if ("tema" !in hide) Box(Modifier.ajMark("tema")) { ThemePanel(sk) }
+            Box(Modifier.ajMark("tema")) { ThemePanel(sk) }
             Box(Modifier.ajMark("aspecto")) { LookPanel(sk) }
             Box(Modifier.ajMark("portadas")) { CoversPanel(sk) }
             Box(Modifier.ajMark("dj")) { DjPanel(sk) }
@@ -359,7 +357,7 @@ private fun ThemePanel(sk: Skin) {
                     for (th in row) {
                         val on = cur == th.id
                         val shape = sk.r(16f)
-                        Column(Modifier.weight(1f).then(if (on && "tema-brillo" !in AjDbg.hide) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press { Ajustes.setTheme(th.id) }.clip(shape).background(Color.Black.copy(alpha = 0.3f))
+                        Column(Modifier.weight(1f).then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press { Ajustes.setTheme(th.id) }.clip(shape).background(Color.Black.copy(alpha = 0.3f))
                             .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(12.dp + sk.b), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Swatch(th, sk, Modifier.fillMaxWidth().height(46.dp).clip(sk.r(10f)))
                             T(th.name, 14.4f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
@@ -375,7 +373,6 @@ private fun ThemePanel(sk: Skin) {
 
 @Composable
 private fun Swatch(th: Momento.Theme, sk: Skin, modifier: Modifier) {
-    if ("muestras" in AjDbg.hide) { Box(modifier.background(Color(0xFF443366))); return }
     when (th.id) {
         "auto" -> Box(modifier.background(Brush.horizontalGradient(Momento.FRANJAS.map { hsl(it.hue.toFloat(), 0.9f, 0.6f) })))
         "cover" -> {
@@ -473,7 +470,7 @@ private fun DjPanel(sk: Skin) {
             Lbl("Presenta", sk)
             Seg(listOf("siempre" to "Todas las canciones", "aveces" to "Una de cada tres", "inicio" to "Solo al empezar"), Nova.freq(), sk) { v -> Ajustes.set("djFreq", v) }
         }
-        Eyebrow("Voz propia", sk)
+        Eyebrow("Voz propia", sk, Modifier.ajMark("voz-propia"))
         VozPropiaCard(sk)
         Eyebrow("Cerebro", sk)
         ComprensionCard(sk)

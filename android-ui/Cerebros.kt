@@ -30,29 +30,54 @@ import androidx.compose.ui.unit.dp
  * (EN OBRAS: la descarga y el uso de los tres se pasan a Android en el paso de los cerebros; hasta entonces, la tarjeta
  * dice lo que hay y sus botones avisan.)
  */
-object VozPropia {
-    fun st(): Map<String, Any?>? = Json.obj(Prefs.get("nv"))
-    fun on(): Boolean = Prefs.bool("nvOn", true)
-}
-private fun pendiente() = Nativo.toast("Esto llega en el siguiente paso de la Órbita nativa.", 3200)
 
 @Composable
 internal fun VozPropiaCard(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val v = VozPropia.ver + Ver.n
     val st = VozPropia.st()
+    val p = sk.pal
     NvCard(sk) {
+        val dl = VozPropia.dl
+        if (dl != null) {
+            CardText("Descargando la voz «${dl.opt?.label ?: ""}»", pct(dl.done, dl.total), sk)
+            DlBar(dl.done, dl.total, sk)
+            RowWrap { HBtn("Cancelar", sk, kind = 1) { VozPropia.cancel() } }
+            Note("Se descarga una sola vez. Después funciona sin internet.", sk)
+            return@NvCard
+        }
+        val list = VozPropia.list
         if (st != null) {
-            DText("Voz propia: ${Json.s(st["label"])}", "${Json.s(st["accent"])} · ${Json.s(st["mb"])} MB · motor nativo · funciona sin internet", sk)
+            val sp = VozPropia.speedLabel()
+            CardText("Voz propia: ${Json.s(st["label"])}", "${Json.s(st["accent"])} · ${Json.s(st["mb"])} MB · motor nativo" + (if (sp.isNotEmpty()) " · $sp" else "") + " · funciona sin internet" + (if (VozPropia.fails >= 3) " · **no ha podido arrancar en este móvil**" else ""), sk)
             RowWrap {
-                Toggle("Usar mi voz propia", VozPropia.on(), sk) { Ajustes.set("nvOn", !VozPropia.on()) }
-                HBtn("Probar", sk, kind = 1) { pendiente() }
-                HBtn("Cambiar de voz", sk, kind = 1) { pendiente() }
-                HBtn("Borrar", sk, kind = 1) { pendiente() }
+                Toggle("Usar mi voz propia", VozPropia.on(), sk) { VozPropia.setOn(!VozPropia.on()) }
+                HBtn("Probar", sk, kind = 1) { VozPropia.test() }
+                HBtn("Cambiar de voz", sk, kind = 1) { VozPropia.showList() }
+                SureBtn(sk) { VozPropia.remove() }
             }
         } else {
-            DText("Voz propia para ${Nova.name()}", "Una voz neuronal en español que suena igual en todos los móviles y no necesita internet. Se descarga una vez (unos 100 MB con el motor).", sk)
-            RowWrap { HBtn("Elegir voz", sk, primary = true, kind = 1) { pendiente() } }
+            CardText("Voz propia para ${Nova.name()}", "Una voz neuronal en español que suena igual en todos los móviles y no necesita internet. Se descarga una vez (unos 100 MB con el motor).", sk)
+            if (list == null) RowWrap { HBtn("Elegir voz", sk, primary = true, kind = 1) { VozPropia.showList() } }
         }
-        T("Motor: Piper (MIT) con espeak-ng (GPL-3.0) y ONNX Runtime (MIT). Las voces son de los conjuntos de datos que indica su ficha en el catálogo de Piper.", 11.84f * sk.tk, sk.pal.muted)
+        if (list != null) {
+            HFlow(10.dp, 10.dp, Modifier.fillMaxWidth(), grow = 1, basis = 260.dp) {
+                list.forEachIndexed { i, o ->
+                    val on = st != null && Json.s(st["key"]) == o.key && Json.d(st["speaker"]).toInt() == o.speaker
+                    val shape = sk.r(14f)
+                    Row(Modifier.then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(Color.Black.copy(alpha = 0.3f))
+                        .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(start = 14.dp + sk.b, end = 12.dp + sk.b, top = 12.dp + sk.b, bottom = 12.dp + sk.b),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            T(o.label + (if (i == 0) " · recomendada" else ""), 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                            T("${o.accent} · calidad ${o.quality}" + (if (o.heavy) " (más pesada: mejor en móviles potentes)" else "") + " · ${o.mb} MB", 11.4f * sk.tk, p.muted)
+                        }
+                        HBtn("Descargar", sk, kind = 1) { VozPropia.install(o) }
+                    }
+                }
+            }
+            Note("Si cambias de voz, se borra la anterior. Para oír una antes de descargarla no hay muestras: elige, prueba y cambia si no te convence.", sk)
+        }
+        T("Motor: Piper (MIT) y ONNX Runtime (MIT); los fonemas, con reglas propias al estilo de espeak-ng. Las voces son de los conjuntos de datos que indica su ficha en el catálogo de Piper.", 11.84f * sk.tk, sk.pal.muted)
     }
 }
 
