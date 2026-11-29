@@ -606,8 +606,10 @@ try {
     const slOff = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.sleep === '';`, 4000);
     check('el temporizador para dormir: se abre desde la barra, «15 min» lo pone y se quita', slUp && slOn && slOff, JSON.stringify({ slUp, slOn, slOff, slXY, s15 }));
     // al final de la canción, la siguiente (la sigue el motor solo)
-    const qN = (await js(NI)).qi;
-    { const s2 = await js(NI), d2 = s2 && s2.pos ? +s2.pos.dur : 0; if (d2 > 8) await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'test-seek', o: { pos: ${Math.max(0, d2 - 4)} } }); return 1;`).catch(() => null); }
+    // (con la duración ya sabida: las canciones de prueba duran 40 s y puede que una acabe de empezar)
+    let s2 = null; for (let k = 0; k < 12; k++) { s2 = await js(NI).catch(() => null); if (s2 && s2.pos && +s2.pos.dur > 8 && +s2.pos.pos < +s2.pos.dur - 8) break; await sleep(500); }
+    const qN = s2 ? s2.qi : (await js(NI)).qi;
+    { const d2 = s2 && s2.pos ? +s2.pos.dur : 0; if (d2 > 8) await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'test-seek', o: { pos: ${Math.max(0, d2 - 4)} } }); return 1;`).catch(() => null); }
     const nx = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.qi === ${qN + 1};`, 20000);
     check('al acabar, la siguiente de la lista (el motor sigue solo y Android lo sabe)', nx, JSON.stringify(await js(NI).then(s => s && { qi: s.qi, now: s.now, log: s.log.slice(-5) })));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(1000);
