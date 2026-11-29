@@ -271,7 +271,245 @@ class OrbitaUiPlugin : Plugin() {
     private var h = 0f
     private var dpr = 1f
 
+    // ---------------------------------------------------------------- fase 4, parte 2 · los datos, en Android
+    /** Pasa los datos de la parte web a Android (si no se ha hecho ya; «force»: otra vez, desde cero). */
+    @PluginMethod
+    fun dataMigrate(call: PluginCall) {
+        val force = call.getBoolean("force", false) ?: false
+        activity.runOnUiThread {
+            try { Migra.run(activity, force) { ok, msg -> call.resolve(dataInfoObj().apply { put("ok", ok); put("msg", msg) }) } }
+            catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }
+    }
+
+    @PluginMethod
+    fun dataInfo(call: PluginCall) { Thread { try { call.resolve(dataInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } }.start() }
+
+    private fun dataInfoObj(): JSObject {
+        Store.init(context)
+        val r = JSObject()
+        r.put("done", Migra.done()); r.put("state", Migra.state); r.put("detail", Migra.detail); r.put("progress", Migra.progress); r.put("what", Migra.what); r.put("ms", Migra.ms)
+        r.put("kv", Store.kvAll().keys.count { !it.startsWith("_") })
+        val st = JSObject(); for (s in Store.stores()) st.put(s, Store.count(s)); r.put("stores", st)
+        r.put("events", Store.evCount())
+        val (bn, bb) = Store.blobStats(); r.put("blobs", bn); r.put("bytes", bb)
+        Store.kv(Migra.KEY)?.let { try { r.put("migrado", org.json.JSONObject(it)) } catch (ignored: Throwable) { } }
+        return r
+    }
+
+    /** Para las pruebas: lo guardado (los ajustes, un almacén, las escuchas, o la huella de un archivo). */
+    @PluginMethod
+    fun dataDump(call: PluginCall) {
+        Thread {
+            try {
+                Store.init(context)
+                val r = JSObject(); val items = JSArray()
+                when (call.getString("kind", "kv")) {
+                    "kv" -> for ((k, v) in Store.kvAll()) items.put(JSArray().put(k).put(v))
+                    "rec" -> for ((k, v) in Store.recs(call.getString("store") ?: "", call.getString("after"), call.getInt("limit", 300) ?: 300)) items.put(JSArray().put(k).put(v))
+                    "ev" -> for ((n, v) in Store.events(call.getLong("after", 0L) ?: 0L, call.getInt("limit", 2000) ?: 2000)) items.put(JSArray().put(n).put(v))
+                    "hash" -> { val f = Store.file(call.getString("rel") ?: ""); r.put("sha", if (f.isFile) Store.sha256(f) else ""); r.put("size", if (f.isFile) f.length() else -1L) }
+                }
+                r.put("items", items)
+                call.resolve(r)
+            } catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }.start()
+    }
+
+    // ---------------------------------------------------------------- fase 4, parte 2 · Órbita sin la parte web
+    /** La página de arranque de la Órbita nativa lo pide: desde aquí todo lo lleva Android ([Nativo]). */
+    @PluginMethod
+    fun nativo(call: PluginCall) {
+        activity.runOnUiThread {
+            try {
+                Nativo.start(activity, this)
+                // (la web no enseña nada en la Órbita nativa: que no se quede con los toques de lo que hay debajo)
+                bridge.webView.visibility = View.INVISIBLE
+                call.resolve(natInfoObj())
+            } catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }
+    }
+
+    /** Para las pruebas: cómo va la Órbita nativa. */
+    @PluginMethod
+    fun natInfo(call: PluginCall) { activity.runOnUiThread { try { call.resolve(natInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } } }
+
+    /** Para las pruebas: «Ahora» tal como lo prepara Android (las mismas piezas que mandaba la web). */
+    @PluginMethod
+    fun natHome(call: PluginCall) {
+        activity.runOnUiThread {
+            try {
+                Inicio.sync(false)
+                val r = JSObject()
+                r.put("top", UiState.hTop); r.put("dj", UiState.hDj); r.put("mixer", UiState.hMixer); r.put("out", UiState.hOut); r.put("fy", UiState.hFy); r.put("tick", UiState.hTick)
+                r.put("bub", UiState.hBub); r.put("slot", UiState.hSlot); r.put("vin", UiState.hVin)
+                call.resolve(r)
+            } catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }
+    }
+
+    /** Para las pruebas: «Mis listas» o «Tú» tal como los prepara Android (las mismas piezas que mandaba la web). */
+    @PluginMethod
+    fun natPage(call: PluginCall) {
+        val name = call.getString("name", "") ?: ""
+        activity.runOnUiThread {
+            try {
+                Paginas.sync(name, true)
+                val r = JSObject()
+                for ((k, v) in UiState.pages) if (k.startsWith("$name.")) r.put(k.substring(name.length + 1), v)
+                call.resolve(r)
+            } catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }
+    }
+
+    /** Para las pruebas: mueve una pantalla nativa hasta «y» (en puntos), para sacar sus capturas. */
+    @PluginMethod
+    fun natScroll(call: PluginCall) {
+        val name = call.getString("name", "") ?: ""
+        val y = call.getDouble("y", 0.0) ?: 0.0
+        activity.runOnUiThread {
+            try {
+                val st = UiState.pageScroll(name)
+                val px = (y * activity.resources.displayMetrics.density).toFloat()
+                st.dispatchRawDelta(px - st.value)
+                val r = JSObject(); r.put("y", st.value / activity.resources.displayMetrics.density); r.put("max", st.maxValue / activity.resources.displayMetrics.density)
+                if (name == "ajustes") {
+                    val dm = activity.resources.displayMetrics
+                    val vy = st.value / dm.density.toDouble(); val vh = dm.heightPixels / dm.density.toDouble()
+                    r.put("vis", JSArray(AjDbg.visible(vy, vh)))
+                }
+                call.resolve(r)
+            } catch (t: Throwable) { call.reject(t.message ?: "error") }
+        }
+    }
+
+    /** Para las pruebas: lo que se toca en una pantalla nativa, como si se hubiera tocado. */
+    @PluginMethod
+    fun natUi(call: PluginCall) {
+        val type = call.getString("type", "") ?: ""
+        val o = call.getObject("o", JSObject()) ?: JSObject()
+        activity.runOnUiThread { try { Nativo.onUi(type, o); call.resolve() } catch (t: Throwable) { call.reject(t.message ?: "error") } }
+    }
+
+    private fun natInfoObj(): JSObject {
+        val r = JSObject()
+        r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
+        r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
+        try {
+            val b = JSObject(); val c = Buscar.cur
+            b.put("online", if (c == null) -1 else if (c.onLoading) -2 else c.online?.size ?: -3); b.put("onErr", c?.onErr ?: "")
+            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("tab", Buscar.tab)
+            r.put("buscar", b)
+            val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
+            val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)
+            if (last != null) { val l = JSObject(); l.put("start", last.start); l.put("end", last.end); l.put("duration", last.duration); l.put("peaks", last.peaks.size); l.put("label", last.label); vz.put("last", l) }
+            r.put("voz", vz); r.put("speaking", Voz.speaking)
+            r.put("ly", JSObject().put("open", Ventanas.lyOn).put("forId", Letras.forId ?: "").put("synced", Json.s(Letras.rec?.get("synced")).isNotEmpty()).put("idx", Letras.shownIdx).put("loading", Letras.loading))
+            r.put("viz", JSObject().put("active", Viz.active).put("frames", Viz.frames).put("np", Ventanas.vizOn).put("err", Viz.err))
+            r.put("rc", JSObject().put("open", "recap" in Ventanas.stack).put("i", RcWin.i).put("n", RcWin.slides.size).put("img", RcWin.img != null).put("err", RcWin.imgErr))
+            r.put("wins", JSArray(Ventanas.stack))
+            val nb = JSObject(); val nst = Comprension.st()
+            nb.put("st", nst != null).put("ready", Comprension.ready()).put("dim", Comprension.dim).put("ms", Comprension.ms).put("intents", Comprension.intents.size)
+                .put("cal", Comprension.cal != null).put("prep", Comprension.prep ?: -1.0).put("fails", Comprension.fails).put("taught", Comprension.taught().size)
+                .put("check", Comprension.check()?.let { JSObject(Json.str(it)) } ?: JSObject()).put("out", JSArray(Nativo.nbOut.toList()))
+                .put("last", Charla.last?.let { JSObject(Json.str(it)) } ?: JSObject()).put("offer", Charla.offer?.keys?.joinToString(",") ?: "")
+            r.put("nb", nb)
+            val bb = JSObject(); bb.put("st", CerebroGrande.st() != null).put("included", CerebroGrande.included()).put("loaded", CerebroGrande.loaded).put("fails", CerebroGrande.fails)
+            r.put("bb", bb)
+            val nv = JSObject(); nv.put("st", VozPropia.st() != null).put("usable", VozPropia.usable()).put("ready", VozPropia.ready()).put("fails", VozPropia.fails).put("said", VozPropia.said)
+                .put("firstMs", VozPropia.lastFirstMs).put("chunks", VozPropia.lastChunks).put("synthMs", VozPropia.lastSynthMs).put("dur", VozPropia.lastDur).put("fb", VozPropia.lastFallback).put("threads", VozPropia.threads)
+            r.put("nv", nv)
+            r.put("g2p", JSArray(Nativo.g2pOut.toList()))
+            r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
+            r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
+            val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
+            r.put("chat", JSArray(chat))
+            val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)
+            val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
+            r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
+        } catch (ignored: Throwable) { }
+        r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.visibility == View.VISIBLE)
+        r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
+        r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
+        r.put("hue", UiState.look.h.toDouble()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
+        r.put("log", JSArray(synchronized(Nativo) { ArrayList(Nativo.log) }.takeLast(30)))
+        r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
+        r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
+        r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on)
+        r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", bridge.webView.height); r.put("webY", bridge.webView.y.toDouble())
+        val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
+        r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
+        r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
+        return r
+    }
+
+    /** Enseña una pantalla nativa, sin la web: a todo lo ancho, encima de la barra de abajo. */
+    internal fun nativoShow(screen: String) {
+        ensureHost()
+        val wv = bridge.webView
+        val dens = activity.resources.displayMetrics.density
+        val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
+        dpr = dens; x = 0f; y = 0f; w = wv.width / dens
+        h = maxOf(100f, wv.height / dens - (Bar.PLAYER + Bar.NAV + inset / dens))
+        place()
+        UiState.screen = screen
+        host?.visibility = View.VISIBLE
+    }
+
+    /** (las pruebas, al volver a la app de siempre) la web a la vista y las capas nativas fuera */
+    internal fun nativoOff() {
+        Nativo.stop()
+        bridge.webView.visibility = View.VISIBLE
+        natWinHost?.visibility = View.GONE
+        Base.on = false; baseHost?.visibility = View.GONE
+        host?.visibility = View.GONE
+    }
+
+    /** Fase 4, parte 2 · La capa de las ventanas nativas (el reproductor, el temporizador…): encima de todo, del tamaño de la web. */
+    private var natWinHost: View? = null
+    internal fun nativoWin(show: Boolean) {
+        if (natWinHost == null) {
+            if (!show) return
+            val cv = ComposeView(activity)
+            cv.setContent { NatWindows() }
+            cv.translationZ = 50f
+            val wv = bridge.webView
+            (wv.parent as ViewGroup).addView(cv, ViewGroup.LayoutParams(maxOf(1, wv.width), maxOf(1, wv.height)))
+            natWinHost = cv
+            wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeNatWin() } catch (ignored: Throwable) { } }
+        }
+        placeNatWin()
+        natWinHost?.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
+    }
+    private fun placeNatWin() {
+        val v = natWinHost ?: return
+        val wv = bridge.webView
+        val lp = v.layoutParams
+        if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
+        v.x = wv.x; v.y = wv.y
+    }
+
+    /** El fondo y la barra de abajo de la Órbita nativa (la barra, de Android de verdad: se toca y se lee). */
+    internal fun nativoBase(bg: Bg) {
+        ensureBaseHost(); placeBase()
+        val wv = bridge.webView
+        val dens = activity.resources.displayMetrics.density
+        val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
+        Bar.inset = (inset / dens).toDouble()
+        Base.bg = bg; Base.fixed = emptyList(); Base.parts.clear(); Base.on = true
+        baseHost?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        baseHost?.visibility = View.VISIBLE
+    }
+
     override fun load() {
+        try { Store.init(context) } catch (ignored: Throwable) { }
+        // 5.4 · Órbita es solo Android: arranca en cuanto la actividad está lista, sin esperar a la página de arranque (si
+        // Android vuelve a crear la actividad con la app ya en marcha, se pone en la nueva; si algo fallara aquí, la página
+        // lo vuelve a pedir con «nativo»)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { Nativo.start(activity, this); bridge.webView.visibility = View.INVISIBLE } catch (t: Throwable) { }
+        }
         UiState.emit = { _, o -> try { notifyListeners("ui", o) } catch (ignored: Throwable) { } }
         // 5.3 · el grano del fondo, preparado ya (unos milisegundos, fuera del hilo de la pantalla)
         try { val d = activity.resources.displayMetrics.density; Thread({ try { Noise.make(d) } catch (ignored: Throwable) { } }, "orbita-grano").start() } catch (ignored: Throwable) { }
@@ -296,8 +534,14 @@ class OrbitaUiPlugin : Plugin() {
 
     // la app se va (o se apaga la pantalla) mientras escucha: deja de escuchar (pedir el permiso también la deja en
     // pausa un momento: eso no cuenta)
+    override fun handleOnResume() {
+        super.handleOnResume()
+        try { if (Nativo.on) Nativo.onBack() } catch (ignored: Throwable) { }
+    }
+
     override fun handleOnPause() {
         super.handleOnPause()
+        try { if (Nativo.on) Nativo.onAway() } catch (ignored: Throwable) { }
         if (!Ear.asking && Ear.step != "perm" && (Ear.on || Ear.busy)) { Ear.cancel(); earBack.isEnabled = false }
     }
 
@@ -353,6 +597,30 @@ class OrbitaUiPlugin : Plugin() {
                 earGo(call)
             } catch (t: Throwable) { call.resolve(JSObject().put("ok", false).put("code", "err")) }
         }
+    }
+
+    /** Fase 4, parte 2 · Escuchar desde la Órbita nativa (sin la web): lo mismo que «listen», con su permiso. */
+    internal fun nativoListen(who: String, lite: Boolean, offline: Boolean): String {
+        if (Ear.busy) return "busy"
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) return "norec"
+        ensureEarHost()
+        val go = { Ear.open(who, lite, false); Ear.start(context, "es-ES", offline); earBack.isEnabled = true }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (earPrefs().getBoolean("nunca", false) && !micRationale()) return "denied"
+            micWhy = micRationale()
+            Ear.ask(who, lite); earBack.isEnabled = true
+            Actos.launch(activity, androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), android.Manifest.permission.RECORD_AUDIO) { ok ->
+                val wanted = Ear.asking
+                if (ok && wanted) { Ear.asking = false; go(); return@launch }
+                if (wanted && micWhy && !micRationale()) try { earPrefs().edit().putBoolean("nunca", true).apply() } catch (ignored: Throwable) { }
+                Ear.close(); earBack.isEnabled = false
+                if (wanted) Nativo.toast("Sin permiso para el micrófono no puedo escucharte.")
+            }
+            return "perm"
+        }
+        if (earPrefs().contains("nunca")) earPrefs().edit().remove("nunca").apply()
+        go()
+        return "ok"
     }
 
     @PermissionCallback

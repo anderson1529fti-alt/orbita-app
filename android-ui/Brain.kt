@@ -57,28 +57,8 @@ internal object Mind {
         val r = JSObject().put("ok", true)
         when (type) {
             "init" -> {
-                val dir = File(ctx.filesDir, "nova-cerebro-pequeno")
-                val tf = File(dir, "tokenizer.json"); val mf = File(dir, "modelo.onnx")
-                if (!tf.exists() || !mf.exists()) throw IllegalStateException("falta " + (if (!tf.exists()) "tokenizer.json" else "modelo.onnx"))
-                close()
-                val t0 = SystemClock.uptimeMillis()
-                prefix = call.getObject("cfg")?.optString("prefix", "") ?: ""
-                tok = Tok.load(tf)
-                val e = env ?: OrtEnvironment.getEnvironment().also { env = it }
-                val cores = Runtime.getRuntime().availableProcessors()
-                threads = call.getInt("threads", 0)?.takeIf { it > 0 }?.coerceAtMost(8) ?: (cores / 2).coerceIn(1, 4)
-                val o = OrtSession.SessionOptions()
-                o.setIntraOpNumThreads(threads)
-                o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                // (frases de distinta longitud: sin estas dos, la memoria crece con cada frase)
-                o.setMemoryPatternOptimization(false)
-                o.setCPUArenaAllocator(false)
-                session = e.createSession(mf.absolutePath, o)
-                loadMs = SystemClock.uptimeMillis() - t0
-                val t1 = SystemClock.uptimeMillis()
-                val v = embed("hola, ¿qué tal?")
-                r.put("dim", v.size).put("ms", SystemClock.uptimeMillis() - t1).put("vocab", tok!!.scores.size)
-                    .put("threads", threads).put("load", loadMs)
+                val i = initNow(File(ctx.filesDir, "nova-cerebro-pequeno"), call.getObject("cfg")?.optString("prefix", "") ?: "", call.getInt("threads", 0) ?: 0)
+                r.put("dim", i.dim).put("ms", i.ms).put("vocab", tok!!.scores.size).put("threads", i.threads).put("load", i.load)
             }
             "embed" -> {
                 val texts = strings(call.getArray("texts"))
@@ -99,14 +79,14 @@ internal object Mind {
                 if (b.d <= 0 || b.vecs.size < b.labels.size * b.d) throw IllegalArgumentException("banco incompleto")
                 b.cal = b.calibrate()
                 bank = b
-                r.put("cal", b.cal)
+                r.put("cal", b.cal.js())
             }
             "classify" -> {
                 val b = bank ?: throw IllegalStateException("sin ejemplos")
                 val t0 = SystemClock.uptimeMillis()
                 val q = embed(call.getString("text", "") ?: "")
                 val s = b.scoreAll(q, -1)
-                r.put("intent", s.b).put("s1", s.s1).put("second", s.c).put("s2", s.s2).put("raw", s.raw).put("cal", b.cal)
+                r.put("intent", s.b).put("s1", s.s1).put("second", s.c).put("s2", s.s2).put("raw", s.raw).put("cal", b.cal.js())
                     .put("ms", SystemClock.uptimeMillis() - t0)
             }
             "tokenize" -> {
@@ -122,6 +102,68 @@ internal object Mind {
         return r
     }
 
+    /** Carga el modelo y sus piezas de palabras (en el hilo del cerebro). */
+    private fun initNow(dir: File, pre: String, want: Int): Info {
+        val tf = File(dir, "tokenizer.json"); val mf = File(dir, "modelo.onnx")
+        if (!tf.exists() || !mf.exists()) throw IllegalStateException("falta " + (if (!tf.exists()) "tokenizer.json" else "modelo.onnx"))
+        close()
+        val t0 = SystemClock.uptimeMillis()
+        prefix = pre
+        tok = Tok.load(tf)
+        val e = env ?: OrtEnvironment.getEnvironment().also { env = it }
+        val cores = Runtime.getRuntime().availableProcessors()
+        threads = want.takeIf { it > 0 }?.coerceAtMost(8) ?: (cores / 2).coerceIn(1, 4)
+        val o = OrtSession.SessionOptions()
+        o.setIntraOpNumThreads(threads)
+        o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // (frases de distinta longitud: sin estas dos, la memoria crece con cada frase)
+        o.setMemoryPatternOptimization(false)
+        o.setCPUArenaAllocator(false)
+        session = e.createSession(mf.absolutePath, o)
+        loadMs = SystemClock.uptimeMillis() - t0
+        val t1 = SystemClock.uptimeMillis()
+        val v = embed("hola, ¿qué tal?")
+        up = true
+        return Info(v.size, SystemClock.uptimeMillis() - t1, threads, loadMs)
+    }
+
+    // ---------------------------------------------------------------- 5.4 · lo mismo, desde Kotlin (ya sin la parte web)
+    class Info(val dim: Int, val ms: Long, val threads: Int, val load: Long)
+    class Cal(val tau: Double, val margin: Double, val spread: Double, val pos: Double, val neg: Double, val loo: Double) {
+        fun js(): JSObject = JSObject().put("tau", tau).put("margin", margin).put("spread", spread).put("pos", pos).put("neg", neg).put("loo", loo)
+    }
+    class Hit(val intent: Int, val s1: Double, val second: Int, val s2: Double, val raw: Double, val cal: Cal, val ms: Long)
+
+    /** Algo en el hilo del cerebro, esperando como mucho «ms» (si no contesta a tiempo: «tiempo», y sigue a lo suyo). */
+    private fun <T> onMind(ms: Long, f: () -> T): T {
+        val fu = exec.submit(java.util.concurrent.Callable { f() })
+        try { return fu.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+        catch (e: java.util.concurrent.TimeoutException) { throw IllegalStateException("tiempo") }
+    }
+    @Volatile private var up = false
+    fun loaded(): Boolean = up
+    fun start(dir: File, pre: String, ms: Long = 180000): Info = onMind(ms) { try { initNow(dir, pre, 0).also { calls++ } } catch (t: Throwable) { close(); throw t } }
+    fun vectors(texts: List<String>, ms: Long = 120000): FloatArray = onMind(ms) {
+        val vs = texts.map { embed(it) }; val d = if (vs.isEmpty()) 0 else vs[0].size
+        val out = FloatArray(vs.size * d); vs.forEachIndexed { i, v -> System.arraycopy(v, 0, out, i * d, d) }
+        calls++; out
+    }
+    fun setBank(vecs: FloatArray, labels: IntArray, nI: Int, dim: Int): Cal = onMind(60000) {
+        val b = Bank(vecs, labels, nI, dim)
+        if (b.d <= 0 || b.vecs.size < b.labels.size * b.d) throw IllegalArgumentException("banco incompleto")
+        b.cal = b.calibrate(); bank = b; calls++; b.cal
+    }
+    fun classify(text: String, ms: Long): Hit = onMind(ms) {
+        val b = bank ?: throw IllegalStateException("sin ejemplos")
+        val t0 = SystemClock.uptimeMillis()
+        val q = embed(text); val s = b.scoreAll(q, -1); calls++
+        Hit(s.b, s.s1, s.c, s.s2, s.raw, b.cal, SystemClock.uptimeMillis() - t0)
+    }
+    fun tokens(texts: List<String>): List<IntArray> = onMind(30000) { val t = tok ?: throw IllegalStateException("sin cerebro"); texts.map { t.encode(it) } }
+    /** Lo suelta (cuando termine lo que esté haciendo). */
+    fun reset() { up = false; exec.execute { close() } }
+
     /** Se cierra la app: suelta el cerebro (la próxima vez se vuelve a cargar). */
     fun release() { exec.execute { close() } }
 
@@ -132,7 +174,7 @@ internal object Mind {
 
     fun close() {
         try { session?.close() } catch (ignored: Throwable) { }
-        session = null; tok = null; bank = null
+        session = null; tok = null; bank = null; up = false
     }
 
     /** Una frase → un vector de significado (los mismos pasos que hacía la parte web). */
@@ -183,7 +225,7 @@ internal object Mind {
 
     /** Los ejemplos de Nova (y los que le enseñas), y cómo de seguro hay que estar para hacer caso. */
     private class Bank(val vecs: FloatArray, val labels: IntArray, val nI: Int, val d: Int) {
-        var cal: JSObject = JSObject()
+        var cal: Cal = Cal(0.0, 0.0, 0.02, 0.0, 0.0, 0.0)
 
         class Score(val b: Int, val s1: Double, val c: Int, val s2: Double, val raw: Double)
 
@@ -206,7 +248,7 @@ internal object Mind {
             return Score(b, if (nI > 0) sc[b].toDouble() else -1.0, c, if (c >= 0) sc[c].toDouble() else -1.0, if (nI > 0) best[b].toDouble() else -1.0)
         }
 
-        fun calibrate(): JSObject {
+        fun calibrate(): Cal {
             class Row(val s1: Double, val s2: Double, val ok: Boolean)
             val rows = ArrayList<Row>(labels.size)
             for (i in labels.indices) { val r = scoreAll(vecs, i, i * d); rows.add(Row(r.s1, r.s2, r.b == labels[i])) }
@@ -218,8 +260,7 @@ internal object Mind {
             var ok = 0; var tau = if (sorted.isEmpty()) 0.0 else sorted[sorted.size - 1].s1
             sorted.forEachIndexed { i, r -> if (r.ok) ok++; if (ok.toDouble() / (i + 1) >= 0.9) tau = r.s1 }
             val loo = good.size.toDouble() / Math.max(1, rows.size)
-            return JSObject().put("tau", Math.max(tau, neg + 0.15 * spread)).put("margin", 0.08 * spread).put("spread", spread)
-                .put("pos", pos).put("neg", neg).put("loo", loo)
+            return Cal(Math.max(tau, neg + 0.15 * spread), 0.08 * spread, spread, pos, neg, loo)
         }
     }
 }

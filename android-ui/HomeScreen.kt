@@ -368,20 +368,21 @@ internal fun ExactColumn(gap: Float, heights: List<Float>, modifier: Modifier = 
 /** Un botón de la app con las medidas de la web (normal, pequeño o grande), con su icono si lo lleva. */
 @Composable
 internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary: Boolean = false, kind: Int = 0, enabled: Boolean = true, on: Boolean = false,
-                 icon: String? = null, iconFill: Boolean = false, iconSize: Float = 18f, iconSw: Float = 2f, dots: String? = null, danger: Boolean = false, onClick: () -> Unit) {
-    // kind: 0 normal, 1 pequeño, 2 grande
+                 icon: String? = null, iconFill: Boolean = false, iconSize: Float = 18f, iconSw: Float = 2f, dots: String? = null, danger: Boolean = false, ghost: Boolean = false, onClick: () -> Unit) {
+    // kind: 0 normal, 1 pequeño, 2 grande, 3 grande con más aire (el «Posponer» del despertador)
     val p = sk.pal
-    val rad = when (kind) { 1 -> 11f; 2 -> 16f; else -> 14f }
+    val rad = when (kind) { 1 -> 11f; 2, 3 -> 16f; else -> 14f }
     val shape = sk.r(rad)
-    val fs = when (kind) { 1 -> 13.6f; 2 -> 16.32f; else -> 15f } * sk.tk
-    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; else -> 18.dp }
-    val pv = when (kind) { 1 -> 8.dp; 2 -> 15.dp; else -> 12.dp }
-    val fg = if (primary) p.onAccent else if (danger) p.bad else if (on) p.accent else p.fg
+    val fs = when (kind) { 1 -> 13.6f; 2 -> 16.32f; 3 -> 17.92f; else -> 15f } * sk.tk
+    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; 3 -> 20.dp; else -> 18.dp }
+    val pv = when (kind) { 1 -> 8.dp; 2 -> 15.dp; 3 -> 20.dp; else -> 12.dp }
+    val fg = if (primary) p.onAccent else if (danger) p.bad else if (on) p.accent else if (ghost) p.muted else p.fg
     var m = modifier
     if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
     else if (on) m = m.glow(p.glow, (rad * sk.round).dp, 22.dp, 0.dp, (-8).dp)
     m = m.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else m.background(Color.White.copy(alpha = 0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
+    m = if (primary) m.background(p.grad) else if (ghost) m else m.background(Color.White.copy(alpha = 0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
+    if (ghost) m = m.padding(sk.b)
     Row(m.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.padding(horizontal = ph + sk.b, vertical = pv + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         if (icon != null) Box {
@@ -532,7 +533,7 @@ fun HomeScreen() {
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val vw = maxWidth.value
-            if (top != null) LazyColumn(Modifier.fillMaxSize(), state = UiState.homeList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+            if (top != null) LazyColumn(Modifier.fillMaxSize(), state = UiState.homeList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 val bans = top.arr("ban")
                 items(bans.size, key = { "#ban$it" }) { i -> Banner(bans[i], sk) }
                 item(key = "#hero") { Hero(top, sk, vw, lite) }
@@ -597,7 +598,13 @@ private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BoxWithConstraints(Modifier.weight(1f)) {
                 val wpx = constraints.maxWidth.toFloat()
-                val dfs = top.num("dfs", 41.6f * sk.tk)
+                // (la Órbita nativa no lo manda: lo mide aquí, como «fitTitle» de la web: si no cabe, encoge)
+                val dfs = if (top.has("dfs")) top.num("dfs", 41.6f * sk.tk) else {
+                    val tm = androidx.compose.ui.text.rememberTextMeasurer()
+                    val base = 41.6f * sk.tk
+                    val need = tm.measure(top.str("day").uppercase(), style(base, p.fg, sk.display, sk.displayWeight, 1.2f, -0.045f), maxLines = 1, softWrap = false).size.width.toFloat()
+                    if (need > wpx && need > 0f) base * kotlin.math.max(0.3f, (wpx / need) * 0.97f) else base
+                }
                 Column {
                     // el día (su tamaño lo decide la app: los nombres largos encogen para no meterse bajo el disco)
                     Box(Modifier.height((dfs * 0.9f).dp), contentAlignment = Alignment.CenterStart) {
