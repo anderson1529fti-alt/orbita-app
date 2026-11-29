@@ -1,5 +1,14 @@
-Órbita 5.5: arreglos de la 5.4 vistos en un móvil de verdad (Android 16).
+Órbita 6.0: la primera versión final desde la 3.9. Órbita ya es una app de Android de principio a fin.
 
+Lo nuevo para quien viene de la 3.9 (el detalle de cada paso, más abajo, de la 4.0 a la 5.4)
+- Por dentro, Órbita ya es una app de Android (Kotlin, Jetpack Compose y Media3): el reproductor, las pantallas, Nova, sus cerebros, su voz y tus datos. Se ve y se toca como siempre.
+- La primera vez que la abres, tus canciones, listas, grabaciones, letras, ajustes, escuchas y la voz descargada pasan solos a Android, y se comprueba que llega todo. No hay que hacer nada.
+- Visualizadores nuevos hechos con la gráfica del móvil; en el reproductor, la letra tipo karaoke y el videoclip.
+- «Todas mis canciones», mezclas armónicas (Nova une las que pegan de tono) y «Descubre»: canciones nuevas para ti con muestras de 30 segundos.
+- Nova te escucha sin salir de Órbita, entiende lo que le dices con tus palabras y puede hablar con voz propia.
+- La música sigue aunque cierres Órbita desde las apps recientes, y el «play» de los auriculares la retoma donde se quedó.
+
+Arreglos sobre la 5.4 beta (vistos en un móvil con Android 16)
 - En los móviles con Android 15 o 16 y la vista web de Android al día, las pantallas ya no se meten debajo de la hora y la batería: empiezan donde siempre.
 - La letra vuelve a seguir el tamaño de texto del móvil (Ajustes del móvil › Pantalla), como antes. En la 5.4 salía algo más pequeña en los móviles con la letra un poco más grande, como muchos Xiaomi.
 - Vuelve la animación de entrada al abrir Órbita (el logo con su planeta y «Tu música · tu DJ»), la misma de siempre. Se puede quitar en Ajustes › «Animación al abrir».

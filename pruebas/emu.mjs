@@ -387,7 +387,7 @@ try {
     const s1 = await js(NI); shot(`encima-${v}-ahora`);
     check(`encima de la ${v}: arranca Android solo, pasa tus datos y enseña «Ahora»`, ok && !!s1 && s1.on && s1.ready && s1.shown && s1.migra === 'hecho' && s1.screen === 'inicio',
       JSON.stringify({ tt, readyMs, migra: s1 && [s1.migra, s1.migraDetail], wins: s1 && s1.wins, log: s1 && s1.log && s1.log.slice(-6) }));
-    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 5.5`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
+    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.0`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
     await sleep(800); shot(`encima-${v}-novedades`);
     await U('winClose', { id: 'news' }); await sleep(1000);
     // ---- todo lo de antes, en Android tal cual
@@ -744,13 +744,13 @@ try {
     check('sin cierres por error con lo que llega de fuera', crashes() === 0, crashText().slice(0, 1500));
   };
 
-  // ================= la memoria, con la 5.5 compilada como la que se publica =================
+  // ================= la memoria, con la 6.0 compilada como la que se publica =================
   // (lo de arriba es la compilación de pruebas —debug—, que gasta bastante más que la de verdad; las de antes sí son
   //  las publicadas: así se compara lo mismo con lo mismo. Y también la segunda vez que se abre, ya sin traspaso)
   const memDump = name => { const d = sh(`dumpsys meminfo ${PKG}`); try { fs.writeFileSync(`${OUT}/meminfo-${name}.txt`, d); } catch {} const m = d.match(/TOTAL PSS:\s+(\d+)/) || d.match(/\n\s*TOTAL\s+(\d+)/); return m ? Math.round(+m[1] / 1024) : -1; };
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
-    log('\n== memoria con la 5.5 compilada como la que se publica');
+    log('\n== memoria con la 6.0 compilada como la que se publica');
     if (!fs.existsSync(REL)) { log('  (no está la compilación de verdad: sin esta medida)'); return; }
     const m = {};
     const ready = async () => { await sleep(3000); return !!(await cdpConnect()) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000); };
@@ -760,7 +760,7 @@ try {
     adb(`uninstall ${PKG}`);
     const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
     startW(); const ok0 = /Success/.test(i0) && await ready(); await settle();
-    check('la 5.5 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
+    check('la 6.0 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
     if (!ok0) return;
     m.fresh = memDump('real-recien');
     // (5.5 · con la letra del móvil un poco más grande, como viene en muchos Xiaomi: la letra de Órbita crece como antes)
@@ -785,7 +785,7 @@ try {
     }
     meter.real = m;
     log('  memoria (MB, compilada como la que se publica): ' + JSON.stringify(m));
-    check('sin cierres por error con la 5.5 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
+    check('sin cierres por error con la 6.0 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= en orden =================
