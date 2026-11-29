@@ -321,8 +321,9 @@ try {
     check('la 5.4 se instala (recién, sin nada de antes)', /Success/.test(inst), inst.trim().split('\n').pop());
     grants(); adb('logcat -c'); adb('logcat -b crash -c');
     const tt = startW();
-    await sleep(1200); shot('nueva-entrada');   // (5.5 · la animación de entrada de siempre, a media animación)
-    await sleep(4800); shot('nueva-arranque');
+    // (6.0 · la animación de entrada de siempre: unas capturas mientras sale)
+    for (let k = 0; k < 4; k++) { await sleep(700); shot('nueva-entrada-' + (k + 1)); }
+    await sleep(2500); shot('nueva-arranque');
     const up = await cdpConnect();
     const ok = up && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000);
     await sleep(2500);
@@ -330,8 +331,9 @@ try {
     const page = await js(`return { path: location.pathname, web: typeof window.__orbita, nat: !!window.__nat, err: window.__natErr || '', fallo: (document.querySelector('#fallo') || {}).style ? document.querySelector('#fallo').style.display : '?' };`);
     check('recién instalada: arranca Android solo (la página de arranque no tiene app web), no hay nada que pasar y sale la bienvenida', ok && !!s && s.on && s.ready && s.shown && s.migra === 'hecho' && (s.wins || []).includes('onb') && !!page && page.web === 'undefined' && page.nat && page.fallo !== 'flex',
       JSON.stringify({ tt, migra: s && [s.migra, s.migraDetail], wins: s && s.wins, page, log: s && s.log && s.log.slice(-5) }));
-    check('recién instalada: sale la animación de entrada de siempre y se va sola (la página de arranque, ya escondida)', !!s && s.intro === 'hecho',
-      JSON.stringify({ intro: s && s.intro, topCut: s && s.topCut }));
+    const it = await js(`return window.__intro || null;`).catch(() => null);
+    check('recién instalada: sale la animación de entrada de siempre y se va sola (la página de arranque, ya escondida)', !!s && s.intro === 'hecho' && !!it && it.start > 0 && it.gone > it.start && !it.fast,
+      JSON.stringify({ intro: s && s.intro, tiempos: it, topCut: s && s.topCut }));
     log('  la vista web del emulador: ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0].trim() + ' · lo que tapa la barra de arriba: ' + (s && s.topCut) + ' px');
     meter.fresh = { tt, mb: pss() };
     log('  recién instalada: primer fotograma en ' + tt + ' ms · memoria ' + meter.fresh.mb + ' MB');

@@ -67,18 +67,18 @@ html,body{margin:0;height:100%;background:#06050b;color:#e9e6f5;font:16px/1.45 s
    3. se va cuando Android ya está lista (y como pronto a los 1,6 s), y se lo dice a Android, que quita esta página.
    Android solo la pone encima la primera vez que se abre (no si se ha quitado en Ajustes ni si Android ha vuelto a crear
    la pantalla); si no, esta página ni se ve y se quita en cuanto Android lo dice. */
-var el=document.getElementById('intro');
+var el=document.getElementById('intro'),T=window.__intro={};   // (cuándo empieza, se va y termina: para las pruebas)
 var out=false,gone=false,isReady=false,started=false,t0=0,rm=false;
 function done(){try{var P=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.OrbitaUi;if(P&&P.introDone)P.introDone();}catch(e){}}
-function finish(){if(gone)return;gone=true;if(el&&el.parentNode)el.parentNode.removeChild(el);done();}
+function finish(){if(gone)return;gone=true;T.gone=Math.round(performance.now());if(el&&el.parentNode)el.parentNode.removeChild(el);done();}
 window.ORBITA_INTRO={ready:function(){isReady=true;maybeLeave();},off:function(){finish();},calm:function(){rm=true;if(el)el.classList.add('rm');},isGone:function(){return gone;}};
 if(!el){finish();return;}
 try{rm=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
 el.classList.add('wait');
 function MIN(){return rm?450:1600;}
-function leave(fast){if(out)return;out=true;el.classList.add('out');if(fast)el.classList.add('fast');setTimeout(finish,fast?280:(rm?340:540));}
+function leave(fast){if(out)return;out=true;T.leave=Math.round(performance.now());T.fast=!!fast;el.classList.add('out');if(fast)el.classList.add('fast');setTimeout(finish,fast?280:(rm?340:540));}
 function maybeLeave(){if(!started||!isReady||out)return;var left=MIN()-(performance.now()-t0);if(left>0){setTimeout(maybeLeave,left);return;}requestAnimationFrame(function(){requestAnimationFrame(function(){leave(false);});});}
-function start(){if(started)return;started=true;el.classList.remove('wait');t0=performance.now();maybeLeave();}
+function start(){if(started)return;started=true;T.start=Math.round(performance.now());el.classList.remove('wait');t0=performance.now();maybeLeave();}
 var last=0,good=0,w0=performance.now(),fontOk=false;
 try{document.fonts.load('900 40px Unbounded').then(function(){fontOk=true;},function(){fontOk=true;});}catch(e){fontOk=true;}
 function tick(ts){if(started)return;if(last){good=(ts-last)<24?good+1:0;}last=ts;var w=performance.now()-w0;if((good>=4&&fontOk&&w>=100)||w>700){start();return;}requestAnimationFrame(tick);}
