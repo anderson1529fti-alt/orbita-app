@@ -1,6 +1,7 @@
 Órbita 5.5: arreglos de la 5.4 vistos en un móvil de verdad (Android 16).
 
 - En los móviles con Android 15 o 16 y la vista web de Android al día, las pantallas ya no se meten debajo de la hora y la batería: empiezan donde siempre.
+- La letra vuelve a seguir el tamaño de texto del móvil (Ajustes del móvil › Pantalla), como antes. En la 5.4 salía algo más pequeña en los móviles con la letra un poco más grande, como muchos Xiaomi.
 - Vuelve la animación de entrada al abrir Órbita (el logo con su planeta y «Tu música · tu DJ»), la misma de siempre. Se puede quitar en Ajustes › «Animación al abrir».
 - Vuelve la entrada suave al cambiar de pestaña.
 - Radios: si un servidor del directorio de radios no contesta, Órbita pregunta enseguida a otro y se queda con el primero que conteste. Ya no se queda «Sintonizando emisoras…» varios minutos: como mucho unos 25 segundos y, si ninguno contesta, lo dice.

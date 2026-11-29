@@ -191,7 +191,7 @@ private fun Ctrl(sk: Skin, label: String, act: String = "shuffle", on: Boolean =
     val p = sk.pal
     Box(Modifier.size(40.dp).spot("bar-" + act).clip(CircleShape).semantics { contentDescription = label }.press { Nativo.onUi(act, org.json.JSONObject()) }, contentAlignment = Alignment.Center) {
         icon()
-        if (badge.isNotEmpty()) T(badge, 9.6f, if (on || act == "repeat" || act == "sleep-open") p.accent else p.muted, Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), family = Mono, weight = FontWeight.ExtraBold, lh = 1f)
+        if (badge.isNotEmpty()) T(badge, 9.6f * Nativo.sysFont, if (on || act == "repeat" || act == "sleep-open") p.accent else p.muted, Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), family = Mono, weight = FontWeight.ExtraBold, lh = 1f)
     }
 }
 
@@ -219,7 +219,7 @@ private fun SeekRow(sk: Skin) {
     val dur = Bar.dur
     val pos = drag ?: Bar.pos
     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(fmtT(pos), 12f, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
+        T(fmtT(pos), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f).height(20.dp)
             .semantics { contentDescription = "Posición" }
@@ -238,7 +238,7 @@ private fun SeekRow(sk: Skin) {
             Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f)
         }
         Spacer(Modifier.width(12.dp))
-        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
+        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
     }
 }
 
@@ -271,7 +271,7 @@ private fun NavBlock(sk: Skin, bottomInset: Float) {
                 Column(Modifier.weight(1f).height(51.77.dp).spot("tab-" + id).semantics { contentDescription = label }.press(0.96f) { Nativo.onUi("tab", org.json.JSONObject().put("view", id)) }
                     .padding(top = 7.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Ico(icon, 20f, if (cur) p.accent else p.muted)
-                    T(label, 10.88f, if (cur) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)
+                    T(label, 10.88f * Nativo.sysFont, if (cur) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

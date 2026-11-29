@@ -8,6 +8,7 @@ object Novedades {
     val NEWS = mapOf(
         "5.5" to listOf(
             "**Se ve como antes en los móviles al día** (Android 15 y 16): las pantallas ya no se meten debajo de la hora y la batería.",
+            "**La letra vuelve a seguir el tamaño de texto del móvil**, como antes (en la 5.4 salía algo más pequeña).",
             "**Vuelve la animación de entrada** al abrir Órbita (se puede quitar en Ajustes › «Animación al abrir»), y la entrada suave al cambiar de pestaña.",
             "**Radios**: si un servidor del directorio no contesta, Órbita pregunta enseguida a otro, en vez de quedarse «sintonizando» minutos.",
             "Desde la 5.4 **Órbita es una app de Android de principio a fin**: tus canciones, listas, grabaciones, letras, ajustes y escuchas siguen ahí, sin hacer nada."

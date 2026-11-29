@@ -762,7 +762,12 @@ try {
     startW(); const ok0 = /Success/.test(i0) && await ready(); await settle();
     check('la 5.5 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
     if (!ok0) return;
-    m.fresh = memDump('real-recien'); m.freshOtraVez = await again('real-recien-otra-vez');
+    m.fresh = memDump('real-recien');
+    // (5.5 · con la letra del móvil un poco más grande, como viene en muchos Xiaomi: la letra de Órbita crece como antes)
+    sh('settings put system font_scale 1.1'); sh(`am force-stop ${PKG}`); await sleep(1500); startW(); await ready(); await settle(); shot('letra-grande-ahora');
+    await U('tab', { view: 'buscar' }); await sleep(1500); shot('letra-grande-buscar'); await U('tab', { view: 'inicio' });
+    sh('settings put system font_scale 1.0');
+    m.freshOtraVez = await again('real-recien-otra-vez');
     // encima de la 5.3 publicada (con sus datos de prueba)
     const old = OLD.find(o => o[0] === '5.3');
     if (old && fs.existsSync(old[1])) {
