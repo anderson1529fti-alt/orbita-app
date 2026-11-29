@@ -6,6 +6,10 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "6.1" to listOf(
+            "**Órbita 6.1, por dentro más ordenada.** Ya no lleva ninguna página web al arrancar: todo es de Android, también la animación de entrada (el logo con su planeta y «Tu música · tu DJ»). Se ve y se toca igual que siempre.",
+            "Abre algo más rápido y gasta algo menos de memoria."
+        ),
         "6.0" to listOf(
             "**Órbita 6.0, la primera versión final desde la 3.9.** Por dentro ya es una app de Android de principio a fin. Se ve y se toca como siempre, y tus canciones, listas, grabaciones, letras, ajustes y escuchas pasan solas: no hay que hacer nada.",
             "**Visualizadores nuevos**, hechos con la gráfica del móvil, y en el reproductor **la letra tipo karaoke y el videoclip**.",
@@ -25,8 +29,11 @@ object Novedades {
     /** Al abrir: si esta versión trae novedades y aún no se han visto. */
     fun show() {
         val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
-        val list = NEWS[mm] ?: return
-        if (Prefs.str("newsSeen", "") == mm) return
+        var list = NEWS[mm] ?: return
+        val seen = Prefs.str("newsSeen", "")
+        if (seen == mm) return
+        // (quien llega a la 6.1 sin haber pasado por la 6.0 —desde la 3.9, por ejemplo— ve también lo de la 6.0)
+        if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

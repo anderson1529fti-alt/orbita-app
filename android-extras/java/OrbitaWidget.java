@@ -15,6 +15,9 @@ import java.io.File;
 /** Widget de Órbita: portada, canción y botones anterior / reproducir / siguiente. */
 public class OrbitaWidget extends AppWidgetProvider {
 
+    /** Lo que enseña el widget (título, artista, si suena), como lo deja Órbita. */
+    static final String PREFS = "orbita_widget";
+
     static final String ACT_TOGGLE = "__PACKAGE__.WIDGET_TOGGLE";
     static final String ACT_NEXT = "__PACKAGE__.WIDGET_NEXT";
     static final String ACT_PREV = "__PACKAGE__.WIDGET_PREV";
@@ -33,7 +36,11 @@ public class OrbitaWidget extends AppWidgetProvider {
         if (action == null) return;
         // 3.6: con la música del motor de Android, el botón lo hace él al momento (aunque la app vaya dormida)
         if (engineButton(context, action)) return;
-        if (MusicLibraryPlugin.sendWidgetAction(action)) return;
+        // (con Órbita abierta, lo atiende ella: la radio o un vídeo, que no son del motor)
+        try {
+            if (Recibir.from("widget", new org.json.JSONObject().put("action", action).toString())) return;
+        } catch (Throwable ignored) {
+        }
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         if (launch == null) return;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -62,7 +69,7 @@ public class OrbitaWidget extends AppWidgetProvider {
     }
 
     static RemoteViews build(Context context) {
-        SharedPreferences p = context.getSharedPreferences(MusicLibraryPlugin.WIDGET_PREFS, Context.MODE_PRIVATE);
+        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.orbita_widget);
         v.setTextViewText(R.id.w_title, p.getString("title", "Órbita"));
         String artist = p.getString("artist", "");

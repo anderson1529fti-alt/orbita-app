@@ -1,0 +1,84 @@
+package __PACKAGE__
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import java.util.WeakHashMap
+
+/**
+ * 6.1 · La pantalla de Órbita ([MainActivity]), sin Capacitor ni vista web: lo que hace al abrirse, al volver, al irse y
+ * al cerrarse. Antes lo hacían Capacitor y sus plugins (el de la música, el del motor, el del despertador y el de las
+ * pantallas); ahora, aquí, en este orden:
+ *  - la ventana a pantalla completa (también por debajo de la hora y de la barra de abajo, como estaba la vista web en
+ *    los móviles al día), con los iconos de arriba claros sobre el fondo oscuro;
+ *  - «stage»: una vista vacía donde estaba la vista web; las capas de Órbita toman de ella su sitio y su tamaño. Cuando sale
+ *    el teclado se encoge hasta él (como se encogía la web), así lo que se escribe queda a la vista;
+ *  - el motor de sonido, el despertador (si se abrió porque suena) y las pantallas de Órbita ([OrbitaUiPlugin]).
+ */
+object Anfitrion {
+    /** Cuándo se abrió la pantalla (para los tiempos de la animación de entrada). */
+    @Volatile var t0 = 0L; private set
+    private val uis = WeakHashMap<Activity, OrbitaUiPlugin>()
+
+    @JvmStatic fun create(a: AppCompatActivity) {
+        t0 = SystemClock.uptimeMillis()
+        val win = a.window
+        try {
+            WindowCompat.setDecorFitsSystemWindows(win, false)
+            @Suppress("DEPRECATION") run { win.statusBarColor = Color.TRANSPARENT; win.navigationBarColor = Color.TRANSPARENT }
+            if (Build.VERSION.SDK_INT >= 29) { win.isStatusBarContrastEnforced = false; win.isNavigationBarContrastEnforced = false }
+            WindowCompat.getInsetsController(win, win.decorView).let { it.isAppearanceLightStatusBars = false; it.isAppearanceLightNavigationBars = false }
+            @Suppress("DEPRECATION") win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        } catch (ignored: Throwable) { }
+        val root = FrameLayout(a)
+        root.setBackgroundColor(0xFF06050B.toInt())
+        val stage = View(a)
+        stage.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        stage.isFocusable = false
+        root.addView(stage, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        a.setContentView(root)
+        // el teclado: «stage» acaba donde empieza (la barra de abajo de Órbita queda justo encima del teclado)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, ins ->
+            try {
+                val ime = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                val nav = ins.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                val m = if (ime > nav) ime - nav else 0
+                val lp = stage.layoutParams as FrameLayout.LayoutParams
+                if (lp.bottomMargin != m) { lp.bottomMargin = m; stage.layoutParams = lp }
+            } catch (ignored: Throwable) { }
+            ins
+        }
+        try { NovaCore.init(a) } catch (ignored: Throwable) { }
+        try { NovaAlarm.attach(a) } catch (ignored: Throwable) { }
+        try { Recibir.cleanShared(a) } catch (ignored: Throwable) { }
+        val ui = OrbitaUiPlugin(a, stage)
+        uis[a] = ui
+        ui.load()
+        try { Pruebas.attach(a, root, ui) } catch (ignored: Throwable) { }
+    }
+
+    /** Con Órbita abierta llega otra orden: el despertador que suena, algo compartido, un botón del widget. */
+    @JvmStatic fun newIntent(a: Activity, i: Intent) {
+        try { NovaAlarm.checkIntent(a, i) } catch (ignored: Throwable) { }
+        try { Recibir.newIntent(i) } catch (ignored: Throwable) { }
+    }
+
+    @JvmStatic fun resume(a: Activity) { try { uis[a]?.onResume() } catch (ignored: Throwable) { } }
+
+    @JvmStatic fun pause(a: Activity) { try { uis[a]?.onPause() } catch (ignored: Throwable) { } }
+
+    @JvmStatic fun destroy(a: Activity) {
+        try { Pruebas.detach(a) } catch (ignored: Throwable) { }
+        try { NovaAlarm.detach(a) } catch (ignored: Throwable) { }
+        try { uis.remove(a)?.onDestroy() } catch (ignored: Throwable) { }
+    }
+}

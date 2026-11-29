@@ -1,4 +1,4 @@
-// Pruebas en el emulador (5.4 · Órbita sin la parte web): instala la app recién, y encima de las versiones publicadas
+// Pruebas en el emulador (6.1 · Órbita sin Capacitor ni vista web): instala la app recién, y encima de las versiones publicadas
 // (la 3.9 y la 5.3), le pone música, la maneja (por dentro, preguntándole a Android desde la página de arranque con las
 // herramientas de depuración del WebView, y por fuera, con los botones de Android) y guarda capturas y registros en salida/.
 import { execSync, spawnSync, spawn } from 'node:child_process';
@@ -83,7 +83,8 @@ async function cdpConnect() {
       adb(`forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
       try {
         const list = await (await fetch('http://127.0.0.1:9222/json')).json();
-        const page = list.find(p => p.type === 'page' && /localhost|capacitor/.test(p.url) && !/migrar\.html/.test(p.url)) || list.find(p => p.type === 'page' && !/migrar\.html/.test(p.url));
+        // (6.1 · la página escondida de las pruebas; en las versiones de antes, la vista web de Capacitor)
+        const page = list.find(p => p.type === 'page' && /localhost\/index\.html\?pruebas/.test(p.url)) || list.find(p => p.type === 'page' && /localhost|capacitor/.test(p.url) && !/migrar\.html/.test(p.url)) || list.find(p => p.type === 'page' && !/migrar\.html/.test(p.url));
         if (page) {
           ws = new WebSocket(page.webSocketDebuggerUrl);
           await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('ws')); });
@@ -318,7 +319,7 @@ try {
     log('\n== recién instalada');
     adb(`uninstall ${PKG}`);
     const inst = adb(`install -r -g ${APK}`, { timeout: 240000 });
-    check('la 5.4 se instala (recién, sin nada de antes)', /Success/.test(inst), inst.trim().split('\n').pop());
+    check('la 6.1 se instala (recién, sin nada de antes)', /Success/.test(inst), inst.trim().split('\n').pop());
     grants(); adb('logcat -c'); adb('logcat -b crash -c');
     const tt = startW();
     // (6.0 · la animación de entrada de siempre: unas capturas mientras sale)
@@ -328,11 +329,12 @@ try {
     const ok = up && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000);
     await sleep(2500);
     const s = await js(NI); shot('nueva-bienvenida');
-    const page = await js(`return { path: location.pathname, web: typeof window.__orbita, nat: !!window.__nat, err: window.__natErr || '', fallo: (document.querySelector('#fallo') || {}).style ? document.querySelector('#fallo').style.display : '?' };`);
-    check('recién instalada: arranca Android solo (la página de arranque no tiene app web), no hay nada que pasar y sale la bienvenida', ok && !!s && s.on && s.ready && s.shown && s.migra === 'hecho' && (s.wins || []).includes('onb') && !!page && page.web === 'undefined' && page.nat && page.fallo !== 'flex',
-      JSON.stringify({ tt, migra: s && [s.migra, s.migraDetail], wins: s && s.wins, page, log: s && s.log && s.log.slice(-5) }));
-    const it = await js(`return window.__intro || null;`).catch(() => null);
-    check('recién instalada: sale la animación de entrada de siempre y se va sola (la página de arranque, ya escondida)', !!s && s.intro === 'hecho' && !!it && it.start > 0 && it.gone > it.start && !it.fast,
+    const page = await js(`return { url: location.href, web: typeof window.__orbita };`);
+    check('recién instalada: arranca Android solo (sin Capacitor ni vista web), no hay nada que pasar y sale la bienvenida', ok && !!s && s.on && s.ready && s.shown && s.host === 'propio' && s.migra === 'hecho' && (s.wins || []).includes('onb') && !!page && page.web === 'undefined',
+      JSON.stringify({ tt, host: s && s.host, migra: s && [s.migra, s.migraDetail], wins: s && s.wins, page, log: s && s.log && s.log.slice(-5) }));
+    // (6.1 · la animación de entrada la dibuja Android: cuándo empezó, cuándo se fue y cuántos fotogramas pintó)
+    const it = s && s.introT;
+    check('recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola', !!s && s.intro === 'hecho' && !!it && it.start >= 0 && it.gone > it.start && !it.fast && it.frames > 20 && it.leave - it.start >= 1400 && it.leave - it.start <= 8600,
       JSON.stringify({ intro: s && s.intro, tiempos: it, topCut: s && s.topCut }));
     log('  la vista web del emulador: ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0].trim() + ' · lo que tapa la barra de arriba: ' + (s && s.topCut) + ' px');
     meter.fresh = { tt, mb: pss() };
@@ -375,10 +377,10 @@ try {
     let c0 = await js(COUNTS);
     for (let k = 0; k < 8; k++) { await sleep(4000); const c1 = await js(COUNTS); if (c1 === c0) break; c0 = c1; }
     const mbOld = pss();
-    // ---- la 5.4, encima (como la instala cualquiera: sin desinstalar)
+    // ---- la 6.1, encima (como la instala cualquiera: sin desinstalar)
     sh(`am force-stop ${PKG}`); await sleep(1500);
     const i1 = adb(`install -r -g ${APK}`, { timeout: 240000 });
-    check(`la 5.4 se instala encima de la ${v} (sin desinstalar)`, /Success/.test(i1), i1.trim().split('\n').pop());
+    check(`la 6.1 se instala encima de la ${v} (sin desinstalar)`, /Success/.test(i1), i1.trim().split('\n').pop());
     grants(); adb('logcat -b crash -c');
     const t0 = Date.now(); const tt = startW();
     await sleep(3000);
@@ -389,7 +391,7 @@ try {
     const s1 = await js(NI); shot(`encima-${v}-ahora`);
     check(`encima de la ${v}: arranca Android solo, pasa tus datos y enseña «Ahora»`, ok && !!s1 && s1.on && s1.ready && s1.shown && s1.migra === 'hecho' && s1.screen === 'inicio',
       JSON.stringify({ tt, readyMs, migra: s1 && [s1.migra, s1.migraDetail], wins: s1 && s1.wins, log: s1 && s1.log && s1.log.slice(-6) }));
-    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.0`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
+    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.1`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
     await sleep(800); shot(`encima-${v}-novedades`);
     await U('winClose', { id: 'news' }); await sleep(1000);
     // ---- todo lo de antes, en Android tal cual
@@ -404,7 +406,7 @@ try {
     await U('tab', { view: 'inicio' }); await sleep(8000);
     const mbNew = pss();
     meter[v] = { ttOld, mbOld, tt, readyMs, mbNew };
-    log(`  la ${v} (con su parte web): primer fotograma ${ttOld} ms, memoria ${mbOld} MB · la 5.4 encima: primer fotograma ${tt} ms, lista (con el traspaso) en ${readyMs} ms, memoria ${mbNew} MB`);
+    log(`  la ${v} (con su parte web): primer fotograma ${ttOld} ms, memoria ${mbOld} MB · la 6.1 encima: primer fotograma ${tt} ms, lista (con el traspaso) en ${readyMs} ms, memoria ${mbNew} MB`);
     check(`sin cierres por error al instalarla encima de la ${v}`, crashes() === 0, crashText().slice(0, 1500));
     return before;
   };
@@ -752,13 +754,13 @@ try {
     check('sin cierres por error con lo que llega de fuera', crashes() === 0, crashText().slice(0, 1500));
   };
 
-  // ================= la memoria, con la 6.0 compilada como la que se publica =================
+  // ================= la memoria, con la 6.1 compilada como la que se publica =================
   // (lo de arriba es la compilación de pruebas —debug—, que gasta bastante más que la de verdad; las de antes sí son
   //  las publicadas: así se compara lo mismo con lo mismo. Y también la segunda vez que se abre, ya sin traspaso)
   const memDump = name => { const d = sh(`dumpsys meminfo ${PKG}`); try { fs.writeFileSync(`${OUT}/meminfo-${name}.txt`, d); } catch {} const m = d.match(/TOTAL PSS:\s+(\d+)/) || d.match(/\n\s*TOTAL\s+(\d+)/); return m ? Math.round(+m[1] / 1024) : -1; };
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
-    log('\n== memoria con la 6.0 compilada como la que se publica');
+    log('\n== memoria con la 6.1 compilada como la que se publica');
     if (!fs.existsSync(REL)) { log('  (no está la compilación de verdad: sin esta medida)'); return; }
     const m = {};
     const ready = async () => { await sleep(3000); return !!(await cdpConnect()) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000); };
@@ -768,7 +770,7 @@ try {
     adb(`uninstall ${PKG}`);
     const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
     startW(); const ok0 = /Success/.test(i0) && await ready(); await settle();
-    check('la 6.0 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
+    check('la 6.1 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
     if (!ok0) return;
     m.fresh = memDump('real-recien');
     // (5.5 · con la letra del móvil un poco más grande, como viene en muchos Xiaomi: la letra de Órbita crece como antes)
@@ -793,7 +795,7 @@ try {
     }
     meter.real = m;
     log('  memoria (MB, compilada como la que se publica): ' + JSON.stringify(m));
-    check('sin cierres por error con la 6.0 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
+    check('sin cierres por error con la 6.1 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= en orden =================
@@ -801,7 +803,7 @@ try {
   let before = null;
   for (const [v, f] of OLD) { const b = await upgrade(v, f); if (b) before = b; }
   if (!before) {
-    // (sin las versiones publicadas: la 5.4 recién instalada, con la música del emulador)
+    // (sin las versiones publicadas: la 6.1 recién instalada, con la música del emulador)
     log('  (sin las versiones publicadas: sigue con la recién instalada)');
     adb(`install -r -g ${APK}`, { timeout: 240000 }); grants();
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(8000); await cdpConnect();
@@ -812,7 +814,7 @@ try {
   await vozPropia();
   await extras();
   await ajustes();
-  check('sin cierres por error en toda la prueba de la 5.4', crashes() === 0, crashText().slice(0, 1500));
+  check('sin cierres por error en toda la prueba de la 6.1', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));
   fs.writeFileSync(`${OUT}/medidas.json`, JSON.stringify(meter, null, 1));
