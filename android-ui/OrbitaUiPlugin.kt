@@ -507,14 +507,17 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     /** La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. */
     private fun introShow(go: () -> Unit) {
         introUp = true; introState = "sale"
-        val v = IntroView(activity, try { Nativo.lite() } catch (t: Throwable) { false }, go) { introHide() }
+        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas; aún sin Nativo en marcha, así que
+        //  se mira aquí, con esta pantalla)
+        val rm = try { Prefs.str("anim", "full") == "lite" || android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (t: Throwable) { false }
+        val v = IntroView(activity, rm, go) { introHide() }
         v.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
         (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         introView = v
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; y por si no termina sola)
         stage.post { h.postDelayed({ go() }, 300) }
-        h.postDelayed({ introHide() }, 9000)
+        h.postDelayed({ introHide() }, 10000)
     }
     private fun introHide() {
         if (!introUp) return

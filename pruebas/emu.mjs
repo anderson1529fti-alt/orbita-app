@@ -135,11 +135,11 @@ const playing = () => /state=(PLAYING\(3\)|3[,}])/.test((() => { const d = sessi
 const alive = () => /^\d+/.test(sh(`pidof ${PKG}`).trim());
 const fgService = () => { const d = sh(`dumpsys activity services ${PKG}`); return /isForeground=true/.test(d) ? 'en primer plano' : /ServiceRecord/.test(d) ? 'servicio sin primer plano' : 'sin servicio'; };
 // ---- lo que hay en pantalla según Android (también ve las pantallas nativas de Compose)
-function ui(again = true) {
+function ui(again = 3) {
   sh('uiautomator dump /sdcard/ui.xml');
   const x = sh('cat /sdcard/ui.xml'), out = [];
   // el emulador de pruebas va justo: si sale «tal app no responde» (del sistema, no de Órbita), «Esperar» y se mira otra vez
-  if (again && /isn&apos;t responding|isn't responding|no responde/.test(x)) { const m = x.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); log('  (aviso del sistema del emulador: ' + (x.match(/text="([^"]*respond[^"]*)"/) || [])[1] + ')'); if (m) sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`); else sh('input keyevent KEYCODE_ENTER'); execSync('sleep 2'); return ui(false); }
+  if (again > 0 && /isn&apos;t responding|isn't responding|no responde/.test(x)) { const m = x.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); log('  (aviso del sistema del emulador: ' + (x.match(/text="([^"]*respond[^"]*)"/) || [])[1] + ')'); if (m) sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`); else sh('input keyevent KEYCODE_ENTER'); execSync('sleep 2'); return ui(again - 1); }
   ui.last = x;
   const inWeb = [];
   for (const m of x.matchAll(/<node [^>]*?(\/?)>|<\/node>/g)) {
@@ -778,6 +778,11 @@ try {
     await U('tab', { view: 'buscar' }); await sleep(1500); shot('letra-grande-buscar'); await U('tab', { view: 'inicio' });
     sh('settings put system font_scale 1.0');
     m.freshOtraVez = await again('real-recien-otra-vez');
+    // (6.1 · y como la que instalas tú: sin la página escondida de las pruebas, que no existe en la que se publica; sin
+    //  tocar nada, con «Ahora» a la vista)
+    sh(`am force-stop ${PKG}`); await sleep(1500);
+    { const st = sh(`am start -W -n ${PKG}/.MainActivity --ez orbita_sin_pruebas true`); m.ttSinPruebas = +((st.match(/TotalTime: (\d+)/) || [])[1] || -1); }
+    await sleep(25000); m.sinPruebas = memDump('real-sin-pruebas'); shot('real-sin-pruebas');
     // encima de la 5.3 publicada (con sus datos de prueba)
     const old = OLD.find(o => o[0] === '5.3');
     if (old && fs.existsSync(old[1])) {

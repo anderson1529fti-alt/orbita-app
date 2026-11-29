@@ -40,6 +40,8 @@ object Pruebas {
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface", "AddJavascriptInterface")
     fun attach(a: Activity, root: ViewGroup, ui: OrbitaUiPlugin) {
         if (!enabled(a)) return
+        // (las pruebas, para medir la memoria como la de verdad: sin esta página)
+        if (a.intent?.getBooleanExtra("orbita_sin_pruebas", false) == true) return
         WebView.setWebContentsDebuggingEnabled(true)
         val w = WebView(a)
         w.settings.javaScriptEnabled = true

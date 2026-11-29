@@ -117,11 +117,12 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         override fun doFrame(ns: Long) {
             synchronized(lock) {
                 if (!alive) return
-                if (t0 < 0) { t0 = ns; Intro.start = Intro.now() }
-                val t = (ns - t0) / 1e9f
+                // (el reloj de la animación empieza cuando su primer fotograma ya está en pantalla: si la capa tarda en salir
+                //  —la gráfica del móvil arrancando—, empieza desde el principio, sin saltarse nada)
+                if (t0 < 0 && Intro.frames > 0) { t0 = ns; Intro.start = Intro.now() }
+                val t = if (t0 < 0) 0f else (ns - t0) / 1e9f
                 if (leaveNs < 0) {
-                    if (lastNs > 0) Intro.gap = max(Intro.gap, (ns - lastNs) / 1_000_000L)
-                    lastNs = ns
+                    if (t0 >= 0) { if (lastNs > 0) Intro.gap = max(Intro.gap, (ns - lastNs) / 1_000_000L); lastNs = ns }
                     if (tapped) leave(true, ns)
                     else {
                         // (como la 6.0: cuando Órbita ya está lista, o como mucho un segundo y pico después de empezar a
@@ -129,7 +130,7 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
                         val b = Intro.begun
                         val ready = Nativo.ready || (b > 0 && SystemClock.uptimeMillis() - b >= 1200)
                         if (ready && t >= (if (rm) 0.45f else 1.6f)) readyFrames++
-                        if (readyFrames > 2 || t >= 8f) leave(false, ns)
+                        if (readyFrames > 2 || t >= 8f || Intro.now() >= 8500) leave(false, ns)
                     }
                 }
                 val out = if (leaveNs < 0) -1f else (ns - leaveNs) / 1e9f
@@ -141,7 +142,7 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
                         try { holder.unlockCanvasAndPost(c) } catch (ignored: Throwable) { }
                         // (con el primer fotograma ya en pantalla, Órbita empieza a arrancar debajo)
                         if (Intro.frames++ == 0) main.post { try { onUp() } catch (ignored: Throwable) { } }
-                        if (t < 1f) Intro.f1++
+                        if (t0 >= 0 && t < 1f) Intro.f1++
                     }
                 }
             }
