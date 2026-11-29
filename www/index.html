@@ -99,8 +99,9 @@ setTimeout(start,2500);setTimeout(function(){leave(false);},8000);
   // (la animación de entrada: si Android no la ha puesto encima, fuera ya; si las animaciones del móvil están quitadas, corta)
   try { const a = await P.introAsk(); if (a && a.lite) I.calm(); if (!a || !a.show) I.off(); } catch (e) { I.off(); }
   try { window.__nat = await P.nativo({}); } catch (e) { window.__natErr = String(e && e.message || e); fallo(window.__natErr); return; }
-  // (y se va cuando Android ya enseña «Ahora» con lo tuyo)
-  for (let k = 0; k < 40; k++) { try { const s = await P.natInfo(); if (s && s.ready) break; } catch (e) { break; } await new Promise(r => setTimeout(r, 150)); }
+  // (y se va cuando Android ya enseña «Ahora» con lo tuyo, sin esperar más de un segundo y pico: como antes, en cuanto la
+  // primera pantalla está puesta, aunque lo tuyo termine de cargar debajo)
+  for (let k = 0; k < 8; k++) { try { const s = await P.natInfo(); if (s && s.ready) break; } catch (e) { break; } await new Promise(r => setTimeout(r, 150)); }
   I.ready();
 })();
 </script>
