@@ -8,7 +8,7 @@ object Novedades {
     val NEWS = mapOf(
         "5.4" to listOf(
             "**Órbita ya es una app de Android de principio a fin**: tus datos, el reproductor, «Buscar», «Tu voz», la letra, el visualizador, «Tu año», el despertador y todo lo que Nova decide y recuerda los hace Android. La parte web se ha ido.",
-            "Se ve y se toca igual que siempre, pero arranca antes, va más fluida y gasta menos batería y memoria.",
+            "Se ve y se toca igual que siempre.",
             "Tus canciones, listas, grabaciones, letras, ajustes y escuchas siguen ahí: no hay que hacer nada.",
             "YouTube se sigue viendo con su reproductor oficial (es lo único que va en una página dentro de la app, como pide YouTube)."
         )

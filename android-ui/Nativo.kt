@@ -72,13 +72,14 @@ object Nativo {
         on = true; this.act = act; this.ui = ui
         try { begin(act) } catch (t: Throwable) { on = false; note("arranque: ${t.message}"); throw t }
     }
+    /** (las pruebas: cuántas veces se ha vuelto a poner en una pantalla nueva) */
+    @Volatile var reattaches = 0; private set
     /**
      * La pantalla de Órbita es otra (Android cerró la de antes —por ejemplo, con la app en segundo plano y la música
      * sonando— y la vuelve a abrir en el mismo proceso): todo lo de Android sigue en marcha; solo hay que ponerlo otra vez
-     * en la ventana nueva, como estaba (la pantalla, el fondo y la barra, las ventanas abiertas y los avisos del motor).
+     * en la ventana nueva, como estaba (la pantalla, el fondo y la barra, las ventanas abiertas y los avisos del motor),
+     * y volver a cargar el cerebro de comprensión, que se suelta al cerrarse la pantalla para no ocupar memoria.
      */
-    /** (las pruebas: cuántas veces se ha vuelto a poner en una pantalla nueva) */
-    @Volatile var reattaches = 0; private set
     private fun reattach(act: Activity, ui: OrbitaUiPlugin) {
         this.act = act; this.ui = ui; reattaches++
         note("otra vez a la vista (ventana nueva)")
@@ -91,6 +92,7 @@ object Nativo {
             if (Ventanas.stack.isNotEmpty()) ui.nativoWin(true)
             Player.barSync()
         } catch (t: Throwable) { note("otra ventana: ${t.message}") }
+        main.postDelayed({ try { Comprension.warm() } catch (ignored: Throwable) { } }, 3000)
     }
 
     private fun begin(act: Activity) {
@@ -268,6 +270,7 @@ object Nativo {
             "nvSay" -> Voz.speak(o.optString("text"))
             "g2p" -> { val a = o.optJSONArray("texts"); val latam = o.optBoolean("latam"); val texts = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }; g2pOut.clear()
                 Thread { for (t in texts) g2pOut.add(try { Fonemas.sentences(t, latam).joinToString("|") { it.joinToString("") } } catch (e: Throwable) { "!" + (e.message ?: "error") }) }.start() }
+            "playIds" -> { val a = o.optJSONArray("ids"); val ids = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { Lib.byId(it) != null }; if (ids.isNotEmpty()) Player.playQueue(ids, 0) }
             "playAny" -> { val t = Biblio.visible().firstOrNull { !Biblio.liked(it) && !it.net }; if (t != null) Player.playQueue(listOf(t.id), 0) }
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)

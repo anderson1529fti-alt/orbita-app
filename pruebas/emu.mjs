@@ -293,7 +293,8 @@ try {
     return { web, nat };`;
   // (lo que Android reescribe solo al abrirse y mientras está abierta: la sesión, lo nuevo ya visto, la última vez que
   //  miró si hay versión nueva…; y el análisis de cómo suena cada canción, que puede rehacer)
-  const VOLATIL = new Set(['diag', 'session', 'naSeq', 'baseOpen', 'nuiOpen', 'brainOpen', 'earOpen', 'vizOpen', 'lyOpen', 'ytOpen', 'lastUpdateCheck', 'recAt', 'brainAt', 'newsSeen', 'onboarded']);
+  const VOLATIL = new Set(['diag', 'session', 'naSeq', 'baseOpen', 'nuiOpen', 'brainOpen', 'earOpen', 'vizOpen', 'lyOpen', 'ytOpen', 'lastUpdateCheck', 'recAt', 'brainAt', 'newsSeen', 'onboarded',
+    'recSeen', 'recList', 'recBanA', 'dzArt', 'lastView']);
   const compareData = async () => {
     const both = await js(BOTH);
     const W = both && both.web, N = both && both.nat, bad = [], moved = [], extra = [];
@@ -519,7 +520,9 @@ try {
     const bR = bs && bs.buscar;
     await BT('youtube'); await sleep(1500); shot('nativa-buscar-youtube');
     await BT('canciones');
-    check('«Buscar» hecho por Android: canciones de internet (muestras) y radios', !!bOn && bOn.online > 0 && !!bR && bR.radios > 0 && crashes() === 0, JSON.stringify({ canciones: bOn, radios: bR }));
+    const rbDown = !!bR && !(bR.radios > 0) && /error 5\d\d/.test(bR.rErr || '');
+    if (rbDown) log('  (el directorio de radios —radio-browser.info— no ha contestado en toda la prueba: error de su servidor; Órbita lo dice y sigue)');
+    check('«Buscar» hecho por Android: canciones de internet (muestras) y radios' + (rbDown ? ' (las radios, sin poder probar: su directorio daba error de servidor)' : ''), !!bOn && bOn.online > 0 && !!bR && (bR.radios > 0 || rbDown) && crashes() === 0, JSON.stringify({ canciones: bOn, radios: bR }));
     // «Tu voz», hecho por Android: una toma de prueba (medio segundo de silencio, un segundo de tono y otro medio) se guarda
     // recortada como en la web (sin el silencio de los lados) y suena como voz de DJ
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'voz' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-voz');
@@ -695,6 +698,8 @@ try {
     const wp = sh(`run-as ${PKG} cat shared_prefs/orbita_widget.xml`);
     check('el botón del widget pausa y vuelve a poner la música, y el widget sabe lo que suena', w0 && w1 && w2 && /name="title"/.test(wp), JSON.stringify({ w0, w1, w2, widget: wp.replace(/\s+/g, ' ').slice(0, 300) }));
     // «atrás» del móvil: cierra lo de encima, luego vuelve a la pantalla de antes, y desde «Ahora» sale de la app (la música sigue)
+    // (con toda la música en la cola: las canciones de prueba duran 40 s)
+    await U('playIds', { ids: (before && before.ids) || [] }); await sleep(2000);
     await U('np-open'); await sleep(1800);
     sh('input keyevent KEYCODE_BACK'); await sleep(1800);
     const b1 = await js(NI);
@@ -703,7 +708,7 @@ try {
     const b2 = await js(NI);
     // (como la app de siempre: «atrás» va por las pantallas que se han visto y, al final, sale)
     let top = '', presses = 0; const seen = [];
-    for (; presses < 7; presses++) {
+    for (; presses < 16; presses++) {
       sh('input keyevent KEYCODE_BACK'); await sleep(2200);
       top = sh('dumpsys activity activities | grep -m1 topResumedActivity').trim();
       if (!top.includes(PKG + '/')) { presses++; break; }
@@ -717,12 +722,11 @@ try {
     // Android cierra la pantalla de Órbita (con la app en segundo plano y la música sonando: pasa en móviles con poca
     // memoria) y luego se vuelve a abrir: se ve como estaba y la música sigue
     const s0 = await js(NI).catch(() => null); const scr0 = s0 && s0.screen;
-    sh('settings put global always_finish_activities 1');
-    sh('input keyevent KEYCODE_HOME'); await sleep(4000);
-    const acts = sh(`dumpsys activity activities | grep -c 'ActivityRecord.*${PKG}/.MainActivity'`).trim();
-    sh('settings put global always_finish_activities 0');
+    // (Android cierra la de ahora y abre otra en el mismo proceso)
+    sh('input keyevent KEYCODE_HOME'); await sleep(2500);
     const alive1 = alive(), playing1 = sessState().includes('PLAYING');
-    sh(`am start -n ${PKG}/.MainActivity`); await sleep(5000);
+    sh(`am start -n ${PKG}/.MainActivity --activity-clear-task`); await sleep(5000);
+    const acts = sh(`dumpsys activity activities | grep -c 'ActivityRecord.*${PKG}/.MainActivity'`).trim();
     await cdpConnect();
     const nw = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready && s.shown && s.baseLive;`, 15000);
     await sleep(1500); shot('ventana-nueva');

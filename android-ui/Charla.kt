@@ -315,7 +315,7 @@ internal object Comprension {
         if (v) init()
     }
     /** Al escribirle o hablarle, sus cerebros se van preparando (la primera respuesta ya no espera por ellos). */
-    fun warm() { try { if (usable() && state == 0) init() } catch (ignored: Throwable) { } }
+    fun warm() { try { if (usable() && (state == 0 || (state == 2 && !Mind.loaded()))) init() } catch (ignored: Throwable) { } }
 }
 
 /** Descargar un archivo grande a disco, con su avance (y, si se pide, siguiendo donde se quedó). */
