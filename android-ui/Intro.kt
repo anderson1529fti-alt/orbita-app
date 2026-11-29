@@ -47,8 +47,11 @@ object Intro {
     @Volatile var f1 = 0
     /** Cuándo la vio lista para irse (ms desde que se abrió la pantalla). */
     @Volatile var ready = -1L
+    /** Cuándo se dibujó por primera vez la pantalla de debajo (uptime, ms; 0: aún no). */
+    @Volatile var drawn = 0L
     fun times(): JSONObject = JSONObject().put("start", start).put("leave", leave).put("gone", gone).put("fast", fast).put("frames", frames)
         .put("gap", gap).put("f1", f1).put("ready", ready).put("begun", if (begun > 0) begun - Anfitrion.t0 else -1)
+        .put("drawn", if (drawn > 0) drawn - Anfitrion.t0 else -1)
     internal fun now() = SystemClock.uptimeMillis() - Anfitrion.t0
 }
 
@@ -127,10 +130,10 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
                     if (t0 >= 0) { if (lastNs > 0) Intro.gap = max(Intro.gap, (ns - lastNs) / 1_000_000L); lastNs = ns }
                     if (tapped) leave(true, ns)
                     else {
-                        // (como la de la web: cuando Órbita ya está lista —con su primera pantalla puesta debajo: se ponen a la
-                        //  vez— y un momento más para que se dibuje; como pronto a los 1,6 s y como mucho a los 8)
-                        if (Nativo.ready && t >= (if (rm) 0.45f else 1.6f) && readyNs < 0) { readyNs = ns; Intro.ready = Intro.now() }
-                        if ((readyNs >= 0 && ns - readyNs >= 150_000_000L) || t >= 8f || Intro.now() >= 8500) leave(false, ns)
+                        // (como la de la web: cuando Órbita ya está lista y su primera pantalla ya se ha dibujado debajo —sin un
+                        //  rato en negro al irse—, y un momento más; como pronto a los 1,6 s y como mucho a los 8)
+                        if (Nativo.ready && Intro.drawn > 0 && t >= (if (rm) 0.45f else 1.6f) && readyNs < 0) { readyNs = ns; Intro.ready = Intro.now() }
+                        if ((readyNs >= 0 && ns - readyNs >= 60_000_000L) || t >= 8f || Intro.now() >= 8500) leave(false, ns)
                     }
                 }
                 val out = if (leaveNs < 0) -1f else (ns - leaveNs) / 1e9f

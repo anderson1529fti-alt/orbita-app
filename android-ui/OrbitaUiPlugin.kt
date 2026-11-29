@@ -423,6 +423,20 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         place()
         UiState.screen = screen
         host?.visibility = View.VISIBLE
+        // 6.1 · (la animación de entrada se va cuando esta pantalla ya se ha dibujado de verdad: sin un rato en negro)
+        if (Intro.drawn == 0L && !drawWatch) host?.let { v ->
+            drawWatch = true
+            val obs = v.viewTreeObserver
+            obs.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+                override fun onDraw() {
+                    if (Intro.drawn != 0L || v.visibility != View.VISIBLE || v.width <= 1) return
+                    // (después de este fotograma: el de la pantalla ya pedido)
+                    v.post { if (Intro.drawn == 0L) Intro.drawn = android.os.SystemClock.uptimeMillis() }
+                    val me = this
+                    v.post { try { if (obs.isAlive) obs.removeOnDrawListener(me) else v.viewTreeObserver.removeOnDrawListener(me) } catch (ignored: Throwable) { } }
+                }
+            })
+        }
         if (!showWatch) {
             // (si cambian el tamaño o la barra de arriba —al girar, con el teclado, la primera vez que Android los sabe—, otra vez)
             showWatch = true
@@ -430,6 +444,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         }
     }
     private var showWatch = false
+    private var drawWatch = false
     private fun reShow() {
         val wv = stage
         val dens = activity.resources.displayMetrics.density
