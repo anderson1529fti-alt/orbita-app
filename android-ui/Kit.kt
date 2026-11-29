@@ -270,7 +270,7 @@ internal fun Meter(frac: Float, sk: Skin) {
 @Composable
 internal fun BetaTag(t: String, sk: Skin) {
     Box(Modifier.clip(RoundedCornerShape(99.dp)).background(sk.pal.grad).padding(horizontal = 7.dp, vertical = 0.dp)) {
-        T(t.uppercase(), 9.92f, Color.White, weight = FontWeight.Bold, lh = 1.5f, ls = 0.06f, maxLines = 1)
+        T(t.uppercase(), 9.92f * Nativo.sysFont, Color.White, weight = FontWeight.Bold, lh = 1.5f, ls = 0.06f, maxLines = 1)
     }
 }
 

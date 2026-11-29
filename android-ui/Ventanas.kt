@@ -322,7 +322,7 @@ private fun NpWindow(sk: Skin) {
                 // título, artista y me gusta
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
-                        T(npSource(cur).uppercase(), 11.2f, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
+                        T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
                         val ts = (min(max(24f, wDp * .06f), 35.2f))
                         T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f)
                         Spacer(Modifier.height(4.dp))
@@ -405,7 +405,7 @@ private fun NpSeek(sk: Skin) {
     val dur = Bar.dur
     val pos = drag ?: Bar.pos
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        T(fmtT(pos), 12f, p.muted, family = Mono, maxLines = 1)
+        T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
         Box(Modifier.weight(1f).height(20.dp).semantics { contentDescription = "Posición" }
             .pointerInput(dur) {
                 fun at(x: Float): Double { val th = 8.dp.toPx(); return ((x - th) / maxOf(1f, size.width - 2 * th)).coerceIn(0f, 1f) * dur }
@@ -415,7 +415,7 @@ private fun NpSeek(sk: Skin) {
                 fun at(x: Float): Double { val th = 8.dp.toPx(); return ((x - th) / maxOf(1f, size.width - 2 * th)).coerceIn(0f, 1f) * dur }
                 detectHorizontalDragGestures(onDragStart = { o -> if (dur > 0) drag = at(o.x) }, onDragEnd = { drag?.let { Player.seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
             }) { Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f) }
-        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f, p.muted, family = Mono, maxLines = 1)
+        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
     }
 }
 
@@ -427,7 +427,7 @@ private fun Hifi(sk: Skin, text: String, on: Boolean = false, icon: String? = nu
     if (onClick != null) m = m.press(onClick = onClick)
     Row(m.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (icon != null) Ico(icon, 12f, if (on) p.accent else p.muted)
-        T(text, 10.56f, if (on) p.accent else p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .08f, maxLines = 1)
+        T(text, 10.56f * Nativo.sysFont, if (on) p.accent else p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .08f, maxLines = 1)
     }
 }
 
@@ -479,7 +479,7 @@ private fun NpQueue(sk: Skin) {
     val up = (qi + 1 until min(q.size, qi + 9)).mapNotNull { i -> Lib.byId(q[i])?.let { it to i } }
     if (up.isEmpty()) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        T("A CONTINUACIÓN", 11.2f, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
+        T("A CONTINUACIÓN", 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
         up.forEachIndexed { k, (t, i) ->
             key(t.id + "|" + i) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

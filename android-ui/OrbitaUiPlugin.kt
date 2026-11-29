@@ -323,8 +323,9 @@ class OrbitaUiPlugin : Plugin() {
         activity.runOnUiThread {
             try {
                 Nativo.start(activity, this)
-                // (la web no enseña nada en la Órbita nativa: que no se quede con los toques de lo que hay debajo)
-                bridge.webView.visibility = View.INVISIBLE
+                // (la web no enseña nada en la Órbita nativa: que no se quede con los toques de lo que hay debajo; si está
+                // la animación de entrada, se va ella sola al acabar)
+                if (!introUp) bridge.webView.visibility = View.INVISIBLE
                 call.resolve(natInfoObj())
             } catch (t: Throwable) { call.reject(t.message ?: "error") }
         }
@@ -394,11 +395,12 @@ class OrbitaUiPlugin : Plugin() {
     private fun natInfoObj(): JSObject {
         val r = JSObject()
         r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
+        r.put("intro", introState); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
             val b = JSObject(); val c = Buscar.cur
             b.put("online", if (c == null) -1 else if (c.onLoading) -2 else c.online?.size ?: -3); b.put("onErr", c?.onErr ?: "")
-            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("tab", Buscar.tab)
+            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("rNames", JSArray(Buscar.radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>())); b.put("tab", Buscar.tab)
             r.put("buscar", b)
             val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
             val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)
@@ -449,11 +451,42 @@ class OrbitaUiPlugin : Plugin() {
         val wv = bridge.webView
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
-        dpr = dens; x = 0f; y = 0f; w = wv.width / dens
-        h = maxOf(100f, wv.height / dens - (Bar.PLAYER + Bar.NAV + inset / dens))
+        // 5.5 · por debajo de la hora y la batería (como la web: «padding-top: env(safe-area-inset-top)»)
+        val top = topCut() / dens
+        dpr = dens; x = 0f; y = top; w = wv.width / dens
+        h = maxOf(100f, wv.height / dens - top - (Bar.PLAYER + Bar.NAV + inset / dens))
         place()
         UiState.screen = screen
         host?.visibility = View.VISIBLE
+        if (!showWatch) {
+            // (si cambian el tamaño o la barra de arriba —al girar, con el teclado, la primera vez que Android los sabe—, otra vez)
+            showWatch = true
+            wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { if (host?.visibility == View.VISIBLE) wv.post { reShow() } } catch (ignored: Throwable) { } }
+        }
+    }
+    private var showWatch = false
+    private fun reShow() {
+        val wv = bridge.webView
+        val dens = activity.resources.displayMetrics.density
+        val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
+        val top = topCut() / dens
+        val nh = maxOf(100f, wv.height / dens - top - (Bar.PLAYER + Bar.NAV + inset / dens))
+        if (y == top && h == nh && w == wv.width / dens) return
+        y = top; w = wv.width / dens; h = nh
+        place()
+    }
+
+    /**
+     * 5.5 · Lo que la barra de arriba del móvil (la hora, la batería, la cámara) tapa de la web, en píxeles. Con la vista web
+     * nueva (la 140 o más, la de casi todos los móviles al día), Capacitor la deja a pantalla completa y la web se apartaba
+     * sola con «safe-area»; con una vieja (la del emulador de las pruebas), la pone ya por debajo y aquí sale 0.
+     */
+    internal fun topCut(): Int {
+        val wv = bridge.webView
+        val ins = androidx.core.view.ViewCompat.getRootWindowInsets(wv)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val loc = IntArray(2); wv.getLocationInWindow(loc)
+        return maxOf(0, ins - loc[1])
     }
 
     /** (las pruebas, al volver a la app de siempre) la web a la vista y las capas nativas fuera */
@@ -502,13 +535,49 @@ class OrbitaUiPlugin : Plugin() {
         baseHost?.visibility = View.VISIBLE
     }
 
+    // ---------------------------------------------------------------- 5.5 · la animación de entrada (la de la web de siempre)
+    @Volatile private var introUp = false
+    /** (diagnóstico y pruebas) «» aún nada, «sale», «hecho», «no» (quitada o pantalla vuelta a crear) */
+    @Volatile var introState = ""; private set
+    private fun introShow() {
+        val wv = bridge.webView
+        introUp = true; introState = "sale"
+        wv.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
+        wv.visibility = View.VISIBLE
+        // (por si la página no avisa al acabar)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ introHide() }, 9000)
+    }
+    private fun introHide() {
+        if (!introUp) return
+        introUp = false; introState = "hecho"
+        val wv = bridge.webView
+        wv.translationZ = 0f
+        if (Nativo.on) wv.visibility = View.INVISIBLE
+    }
+    /** La página de arranque: la animación de entrada ha terminado. */
+    @PluginMethod
+    fun introDone(call: PluginCall) {
+        activity.runOnUiThread { try { introHide() } catch (ignored: Throwable) { }; call.resolve() }
+    }
+    /** La página de arranque pregunta si se ve (si no, se quita sin esperar). */
+    @PluginMethod
+    fun introAsk(call: PluginCall) {
+        val r = JSObject(); r.put("show", introUp); r.put("lite", try { Nativo.reduceMotion() } catch (t: Throwable) { false }); call.resolve(r)
+    }
+
     override fun load() {
         try { Store.init(context) } catch (ignored: Throwable) { }
         // 5.4 · Órbita es solo Android: arranca en cuanto la actividad está lista, sin esperar a la página de arranque (si
         // Android vuelve a crear la actividad con la app ya en marcha, se pone en la nueva; si algo fallara aquí, la página
         // lo vuelve a pedir con «nativo»)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            try { Nativo.start(activity, this); bridge.webView.visibility = View.INVISIBLE } catch (t: Throwable) { }
+            try {
+                // 5.5 · la primera vez en este proceso (no si Android solo ha vuelto a crear la pantalla), la animación de
+                // entrada de siempre, si no está quitada en Ajustes: la dibuja la página de arranque, encima de todo
+                val first = !Nativo.on
+                Nativo.start(activity, this)
+                if (first && !Prefs.bool("introOff", false)) introShow() else { introState = "no"; bridge.webView.visibility = View.INVISIBLE }
+            } catch (t: Throwable) { }
         }
         UiState.emit = { _, o -> try { notifyListeners("ui", o) } catch (ignored: Throwable) { } }
         // 5.3 · el grano del fondo, preparado ya (unos milisegundos, fuera del hilo de la pantalla)

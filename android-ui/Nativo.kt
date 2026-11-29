@@ -149,10 +149,17 @@ object Nativo {
     // ---------------------------------------------------------------- lo que se ve
     fun toast(text: String, ms: Long = 2600) { main.post { UiState.toast = text; UiState.toastMs = ms; UiState.toastN++ } }
 
+    /** 5.5 · El tamaño de letra del móvil (1 = normal): ya va dentro de «tk»; esto, para las letras que no van con «tk». */
+    @Volatile var sysFont = 1f; private set
+
     fun look() {
         val (h, s) = Momento.tone(Prefs.str("theme", "auto"), Player.current(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
         val round = when (Prefs.str("lkRound", "redondo")) { "suave" -> 0.55f; "recto" -> 0.18f; else -> 1f }
-        val tk = when (Prefs.str("lkText", "m")) { "s" -> 0.92f; "l" -> 1.1f; else -> 1f }
+        // 5.5 · por el tamaño de letra del móvil también (Ajustes del móvil › Pantalla › Tamaño del texto), como antes: la
+        // vista web lo aplicaba a todo el texto, y desde la 5.4 se había perdido (la letra salía más pequeña que siempre)
+        val sys = try { (act?.resources?.configuration?.fontScale ?: 1f).coerceIn(0.85f, 1.5f) } catch (t: Throwable) { 1f }
+        val tk = when (Prefs.str("lkText", "m")) { "s" -> 0.92f; "l" -> 1.1f; else -> 1f } * sys
+        sysFont = sys
         UiState.look = UiLook(h.toFloat(), maxOf(0.2, s).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"), Prefs.str("lkBg", "aurora") == "negro")
     }
 
@@ -374,8 +381,11 @@ object Nativo {
         } catch (ignored: Throwable) { }
     }
 
-    /** Lo de arriba del todo del móvil, en «px» de CSS (la capa de las ventanas va donde la web: ya por debajo). */
-    fun topInset(): Float = 0f
+    /**
+     * Lo de arriba del todo del móvil (la hora, la batería), en «px» de CSS: lo que tapa de la capa de las ventanas, que va
+     * donde la web. 5.5 · Con la vista web nueva la web va a pantalla completa y esto no es 0 (antes se daba por hecho).
+     */
+    fun topInset(): Float = try { val u = ui; val a = act; if (u == null || a == null) 0f else u.topCut() / a.resources.displayMetrics.density } catch (t: Throwable) { 0f }
 
     /** El fondo (con la portada de la que suena, si va con portada). */
     fun bgSync() { if (ready) ui?.nativoBase(bgNow()) }

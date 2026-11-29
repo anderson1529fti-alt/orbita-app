@@ -116,7 +116,7 @@ if (!nativeUi) {
 // (y si en el repositorio quedan archivos de la web de antes —app.js, sus fuentes, iconos…—, no entran en la app: en
 // «www» solo hacen falta la página de arranque, la del traspaso de datos y la configuración)
 {
-  const keep = new Set(['index.html', 'migrar.html', 'app-config.js']);
+  const keep = new Set(['index.html', 'migrar.html', 'app-config.js', 'intro']);   // (5.5 · «intro»: las dos letras de la animación de entrada)
   const www = path.join(root, 'www');
   for (const f of fs.existsSync(www) ? fs.readdirSync(www) : []) {
     if (keep.has(f)) continue;

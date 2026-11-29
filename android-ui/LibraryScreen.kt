@@ -429,6 +429,15 @@ internal fun rememberSkin(): Skin {
 @Composable
 fun OrbitaScreens() {
     val scr = UiState.screen
+    // 5.5 · al cambiar de pantalla, la entrada suave de la web («viewIn»: de 0,4 de opacidad y 6 px más abajo, en 0,28 s)
+    androidx.compose.runtime.key(scr) {
+        val vin = remember { androidx.compose.animation.core.Animatable(if (Nativo.lite()) 1f else 0f) }
+        LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
+        Box(Modifier.fillMaxSize().graphicsLayer { val v = vin.value; if (v < 1f) { alpha = 0.4f + 0.6f * v; translationY = (1f - v) * 6.dp.toPx() } }) { OrbitaScreen(scr) }
+    }
+}
+@Composable
+private fun OrbitaScreen(scr: String) {
     when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr in UiState.MIRROR -> MirrorScreen(scr); else -> LibraryScreen() }
 }
 
