@@ -314,9 +314,27 @@ public class MusicLibraryPlugin extends Plugin {
         }
     }
 
+    /**
+     * 5.4 · Con la Órbita nativa (sin la parte web), lo que llega (lo compartido, los botones del widget) lo recibe Android:
+     * su clase «Recibir» (que no está en la versión de respaldo de la app: se busca por su nombre).
+     */
+    static boolean toNative(Context ctx, String kind, JSObject d) {
+        try {
+            Class<?> c = Class.forName(ctx.getPackageName() + ".Recibir");
+            return Boolean.TRUE.equals(c.getMethod("from", String.class, String.class).invoke(null, kind, d.toString()));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Called by the widget buttons. Returns false when the app is not open to receive it. */
     static boolean sendWidgetAction(String action) {
         MusicLibraryPlugin p = instance;
+        if (p != null && p.getContext() != null) {
+            JSObject n = new JSObject();
+            n.put("action", action);
+            if (toNative(p.getContext(), "widget", n)) return true;
+        }
         if (p == null || p.getBridge() == null || !p.hasListeners("widget")) return false;
         JSObject d = new JSObject();
         d.put("action", action);
@@ -495,7 +513,7 @@ public class MusicLibraryPlugin extends Plugin {
             intent.putExtra("orbita_done", true);
             JSObject d = new JSObject();
             d.put("action", wa);
-            notifyListeners("widget", d, true);
+            if (!toNative(getContext(), "widget", d)) notifyListeners("widget", d, true);
             return;
         }
         String action = intent.getAction();
@@ -510,7 +528,7 @@ public class MusicLibraryPlugin extends Plugin {
             d.put("text", text);
             String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
             if (subject != null) d.put("subject", subject);
-            notifyListeners("share", d, true);
+            if (!toNative(getContext(), "share", d)) notifyListeners("share", d, true);
             return;
         }
         final ArrayList<Uri> uris = new ArrayList<>();
@@ -533,7 +551,7 @@ public class MusicLibraryPlugin extends Plugin {
             JSObject d = new JSObject();
             d.put("type", "files");
             d.put("files", files);
-            notifyListeners("share", d, true);
+            if (!toNative(getContext(), "share", d)) notifyListeners("share", d, true);
         }).start();
     }
 

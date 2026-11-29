@@ -244,10 +244,18 @@ try {
       const frases = JSON.parse(fs.readFileSync('pruebas/frases-voz.json', 'utf8'));
       await js(`window.__fon = null; (async () => {
         const base = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/';
-        const src = "importScripts('" + base + "piper_phonemize.js'); let mod = null, outs = [];" +
-          "onmessage = async e => { try { if (!mod) mod = await createPiperPhonemize({ noInitialRun: true, print: d => outs.push(d), printErr: () => {}, locateFile: u => '" + base + "' + u });" +
-          " const res = {}; for (const v of e.data.voices) { outs = []; mod.callMain(['-l', v, '--input', JSON.stringify(e.data.texts.map(t => ({ text: t }))), '--espeak_data', '/espeak-ng-data']); res[v] = outs.slice(); }" +
-          " postMessage({ ok: true, res }); } catch (err) { postMessage({ ok: false, error: String(err && err.message || err) }); } };";
+        // (una frase cada vez, como la propia librería; el módulo se vuelve a crear cada 100 frases o si falla)
+        const src = "importScripts('" + base + "piper_phonemize.js'); let mod = null, outs = [], made = 0, reuse = true;" +
+          "const mk = async () => { mod = await createPiperPhonemize({ noInitialRun: true, print: d => outs.push(d), printErr: () => {}, locateFile: u => '" + base + "' + u }); made = 0; };" +
+          "onmessage = async e => { const res = {}; let err = '', bad = 0;" +
+          " for (const v of e.data.voices) { res[v] = []; const t0 = Date.now();" +
+          "  for (const t of e.data.texts) { if (Date.now() - t0 > 240000) break; let got = null;" +
+          "   for (let tr = 0; tr < 2 && got === null; tr++) {" +
+          "    try { if (!mod || made >= 100 || !reuse) await mk(); made++; outs = []; mod.callMain(['-l', v, '--input', JSON.stringify([{ text: t }]), '--espeak_data', '/espeak-ng-data']);" +
+          "     got = outs.length ? outs.join(String.fromCharCode(10)) : null; if (got === null && made > 1) reuse = false; }" +
+          "    catch (er) { err = String(er && er.message || er); mod = null; } }" +
+          "   if (got === null) bad++; res[v].push(got === null ? '' : got); } }" +
+          " postMessage({ ok: true, res, err, bad, reuse }); };";
         const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
         const texts = ${JSON.stringify(frases)};
         const r = await new Promise(res => { w.onmessage = e => res(e.data); w.onerror = e => res({ ok: false, error: 'worker: ' + (e.message || '') }); w.postMessage({ voices: ['es', 'es-419'], texts }); });
@@ -256,12 +264,12 @@ try {
         window.__fon = { ...r, texts, cfg };
       })(); return 1;`);
       let fon = null;
-      for (let k = 0; k < 150 && !fon; k++) { await sleep(1000); fon = await js(`return window.__fon ? { ok: window.__fon.ok, error: window.__fon.error || '' } : null;`).catch(() => null); }
+      for (let k = 0; k < 600 && !fon; k++) { await sleep(1000); fon = await js(`return window.__fon ? { ok: window.__fon.ok, error: window.__fon.error || window.__fon.err || '', bad: window.__fon.bad, reuse: window.__fon.reuse } : null;`).catch(() => null); }
       if (fon && fon.ok) {
         const out = { texts: await js(`return window.__fon.texts;`), cfg: await js(`return window.__fon.cfg;`) };
         for (const v of ['es', 'es-419']) out[v] = await js(`return window.__fon.res['${v}'];`);
         fs.writeFileSync(`${OUT}/fonemas-web.json`, JSON.stringify(out));
-        log('  fonemas de la parte web: ' + out.texts.length + ' frases (' + (out.es || []).length + ' / ' + (out['es-419'] || []).length + ')');
+        log('  fonemas de la parte web: ' + out.texts.length + ' frases (' + (out.es || []).length + ' / ' + (out['es-419'] || []).length + ') · sin sacar: ' + fon.bad + ' · el mismo módulo para todas: ' + fon.reuse + (fon.error ? ' · ' + fon.error : ''));
       } else log('  (sin los fonemas de la parte web: ' + JSON.stringify(fon) + ')');
       await js(`window.__fon = null; return 1;`).catch(() => null);
     } catch (e) { log('  (fonemas de la parte web: ' + e.message + ')'); }
@@ -1441,10 +1449,14 @@ try {
     }
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'inicio' } }); return 1;`).catch(() => null); await sleep(800);
     // «Girar la ruleta»: sale una canción y se queda la radio puesta
+    // (con todo quieto: lo de antes —la mezcla que se pidió charlando— ya puesto y Nova callada)
+    await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.speaking;`, 15000); await sleep(1500);
+    const tR = Date.now();
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'hTap', o: { k: '#btnRoulette' } }); return 1;`).catch(() => null);
     const rl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.source === 'radio';`, 12000);
+    const rlMs = Date.now() - tR;
     await sleep(1200); shot('nativa-ruleta');
-    check('«Girar la ruleta» en «Ahora»: sale una canción y suena la radio', rl, JSON.stringify(await js(NI).then(s => s && { playing: s.playing, source: s.source, now: s.now, log: s.log.slice(-4) })));
+    check('«Girar la ruleta» en «Ahora»: sale una canción y suena la radio', rl, JSON.stringify(await js(NI).then(s => s && { ms: rlMs, playing: s.playing, source: s.source, now: s.now, home: s.home, log: s.log.slice(-4) })));
     // la letra (pegada, con tiempos): en «Ahora suena», sincronizada con lo que suena
     const U = (type, o = {}) => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: '${type}', o: ${JSON.stringify(o)} }); return 1;`).catch(() => null);
     await U('lyTest'); await sleep(1500);

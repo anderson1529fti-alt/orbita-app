@@ -20,29 +20,56 @@ object Inicio {
     private fun k(fn: () -> Unit): Int { val id = ++seq; acts[id] = fn; return id }
     private var ideas: List<String> = emptyList()
     private var dirty = false
+    private var dirtyAll = false
+    private val dirtyParts = HashSet<String>()
+    private val markLock = Any()
     private val keys = HashMap<String, String>()
 
     /** Algo cambió: se vuelve a preparar (una vez por fotograma como mucho). */
-    fun mark() { if (dirty) return; dirty = true; main.post { dirty = false; sync(false) } }
+    fun mark() { synchronized(markLock) { dirtyAll = true }; post() }
+    /** Solo cambió esto (el bocadillo de Nova mientras se escribe, la ruleta mientras gira): solo se prepara esto, no
+     *  todo «Ahora» (lo demás se pone al día con el siguiente cambio de verdad, o a los 2 s con lo que suena). */
+    fun mark(vararg parts: String) { synchronized(markLock) { dirtyParts.addAll(parts) }; post() }
+    private fun post() {
+        synchronized(markLock) { if (dirty) return; dirty = true }
+        main.post {
+            val all: Boolean; val ps: Set<String>
+            synchronized(markLock) { dirty = false; all = dirtyAll; ps = HashSet(dirtyParts); dirtyAll = false; dirtyParts.clear() }
+            if (all) sync(false) else if (Nativo.ready) for (p in PARTS) if (p in ps) part(p)
+        }
+    }
 
+    private val PARTS = listOf("top", "tick", "dj", "bub", "slot", "fy", "mixer", "out")
+    /** (lo que tarda en prepararse «Ahora» entero: el último y el que más, para las pruebas) */
+    @Volatile var syncMs = 0L; private set
+    @Volatile var syncMax = 0L; private set
+    @Volatile var syncN = 0; private set
     fun sync(force: Boolean) {
         if (!Nativo.ready) return
+        val t0 = android.os.SystemClock.uptimeMillis()
         if (force) keys.clear()
         if (acts.size > 3000) { acts.clear(); keys.clear() }
-        put("top", { top() }) { UiState.hTop = it }
-        put("tick", { tick() }) { UiState.hTick = it }
-        put("dj", { dj() }) { o ->
-            val was = UiState.hDj?.optString("inp", "") ?: ""
-            val now = o.optString("inp", "")
-            if (now != was) UiState.homeDraft = now
-            UiState.hDj = o
-        }
-        put("bub", { bub() }) { UiState.hBub = it }
-        put("slot", { slot() }) { UiState.hSlot = it }
-        put("fy", { fy() }) { UiState.hFy = it }
-        put("mixer", { mixer() }) { UiState.hMixer = it }
-        put("out", { out() }) { UiState.hOut = it }
+        for (p in PARTS) part(p)
         vinyl()
+        syncMs = android.os.SystemClock.uptimeMillis() - t0; syncN++
+        if (syncMs > syncMax) syncMax = syncMs
+    }
+    private fun part(p: String) {
+        when (p) {
+            "top" -> put("top", { top() }) { UiState.hTop = it }
+            "tick" -> put("tick", { tick() }) { UiState.hTick = it }
+            "dj" -> put("dj", { dj() }) { o ->
+                val was = UiState.hDj?.optString("inp", "") ?: ""
+                val now = o.optString("inp", "")
+                if (now != was) UiState.homeDraft = now
+                UiState.hDj = o
+            }
+            "bub" -> put("bub", { bub() }) { UiState.hBub = it }
+            "slot" -> put("slot", { slot() }) { UiState.hSlot = it }
+            "fy" -> put("fy", { fy() }) { UiState.hFy = it }
+            "mixer" -> put("mixer", { mixer() }) { UiState.hMixer = it }
+            "out" -> put("out", { out() }) { UiState.hOut = it }
+        }
     }
 
     /** (si no ha cambiado, no se toca: la pantalla no se vuelve a pintar entera) */

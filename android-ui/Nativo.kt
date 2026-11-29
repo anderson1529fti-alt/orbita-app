@@ -98,6 +98,8 @@ object Nativo {
                 ui?.nativoBase(bgNow())
                 Player.barSync()
                 note("listo: ${Lib.tracks.size} canciones")
+                // (lo que se compartió con Órbita o se tocó en el widget para abrirla)
+                try { Recibir.onReady(); act?.intent?.let { Recibir.launch(it) } } catch (t: Throwable) { note("compartido: ${t.message}") }
                 if (Biblio.devState() == "granted") main.postDelayed({ Biblio.syncDevice(false) }, 1500)
                 try { Alarma.boot() } catch (t: Throwable) { note("despertador: ${t.message}") }
                 // (al rato: la bienvenida a quien acaba de instalarla; si no, lo que dice Nova al abrir, si no suena el despertador)
@@ -286,7 +288,8 @@ object Nativo {
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
     fun onMemory() { Paginas.mark("tu"); Inicio.mark() }
-    fun onNova() { Inicio.mark() }
+    /** (el bocadillo de Nova: mientras se va escribiendo, solo él y el panel de la DJ —si habla—) */
+    fun onNova() { Inicio.mark("bub", "dj") }
     fun onHome() { Inicio.mark() }
     fun onChat() {}
     fun onLists() { Paginas.mark("listas") }

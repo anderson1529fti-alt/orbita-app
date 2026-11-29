@@ -175,6 +175,7 @@ object Tubo {
     }
 
     // ---------------------------------------------------------------- el videoclip de una canción
+    fun cleanTitle(s: String): String = cleanT(s)
     private fun cleanT(s: String): String = s.replace(Regex("\\s*[(\\[][^)\\]]*(feat|ft\\.|with|remaster|live|en vivo|version|versión|video|vídeo|audio|lyric|letra|official|oficial)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), "")
         .replace(Regex("\\s+-\\s+(remaster|live|en vivo|radio edit|single version).*$", RegexOption.IGNORE_CASE), "").trim()
     private fun clipKey(t: Track) = Biblio.norm(t.artist) + "|" + Biblio.norm(cleanT(t.title))

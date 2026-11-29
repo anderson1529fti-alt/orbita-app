@@ -153,7 +153,7 @@ object Nova {
         val r = object : Runnable {
             override fun run() {
                 if (i >= 22) { land(); return }
-                slotText = pool.random().title; Nativo.onHome()
+                slotText = pool.random().title; Inicio.mark("slot", "dj")
                 i++; main.postDelayed(this, delay.toLong()); delay *= 1.09
             }
         }

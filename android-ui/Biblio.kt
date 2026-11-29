@@ -372,8 +372,18 @@ object Biblio {
                     In(u, name, a.contentResolver.getType(u) ?: "", size)
                 } catch (t: Throwable) { null }
             }
+            importIns(ins, mine)
+        }
+    }
+    /** Lo que otra app ha compartido con Órbita (ya copiado en la app): como si se hubiera elegido en el selector. */
+    fun importShared(files: List<Triple<java.io.File, String, String>>) {
+        io.execute { importIns(files.filter { it.first.isFile }.map { (f, name, type) -> In(Uri.fromFile(f), name, type, f.length()) }, false) }
+    }
+    private fun importIns(ins: List<In>, mine: Boolean) {
+        val a = Nativo.act ?: return
+        run {
             val audio = ins.filter { it.type.startsWith("audio/") || AUDIO_RE.containsMatchIn(it.name) || it.type == "video/webm" }
-            if (audio.isEmpty()) { Nativo.toast("No he encontrado archivos de audio en lo que has elegido."); return@execute }
+            if (audio.isEmpty()) { Nativo.toast("No he encontrado archivos de audio en lo que has elegido."); return }
             // (una imagen elegida a la vez, como la portada de la carpeta)
             val img = ins.firstOrNull { it.type.startsWith("image/") || IMG_RE.containsMatchIn(it.name) }
             val folderCover = img?.let { try { a.contentResolver.openInputStream(it.uri)?.use { s -> s.readBytes() } } catch (t: Throwable) { null } }
@@ -381,7 +391,7 @@ object Biblio {
             val seen = HashSet<String>()
             val todo = audio.filter { val k = "${it.name}|${it.size}"; if (k in have || k in seen) false else { seen.add(k); true } }
             val skipped = audio.size - todo.size
-            if (todo.isEmpty()) { Nativo.toast(if (skipped == 1) "Esa canción ya estaba en tu biblioteca" else "Esas canciones ya estaban en tu biblioteca"); return@execute }
+            if (todo.isEmpty()) { Nativo.toast(if (skipped == 1) "Esa canción ya estaba en tu biblioteca" else "Esas canciones ya estaban en tu biblioteca"); return }
             val j = Job(todo.size, skipped); job = j
             main.post { Nativo.onImport() }
             for (e in todo) {

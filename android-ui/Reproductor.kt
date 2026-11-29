@@ -89,6 +89,7 @@ object Player {
                 }
                 sleepTick()
                 VizCtl.sync()
+                if (tickN % 4 == 0) Recibir.widgetSync()
                 // «Ahora»: el disco (lo que suena, para que gire) y, cada 2 s, la cabecera y el panel de la DJ (la hora…)
                 if (tickN % 2 == 0 && UiState.screen == "inicio") Inicio.vinyl()
                 if (tickN % 8 == 0 && UiState.screen == "inicio") Inicio.mark()
