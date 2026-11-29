@@ -454,6 +454,9 @@ object Player {
         else { fadePause(); barSync() }
     }
 
+    /** «salta dos canciones»: se salta «k» de lo que viene. */
+    fun skipAhead(k: Int) { if (queue.isEmpty()) return; if (k > 1) qi = minOf(qi + k - 1, queue.size - 2).coerceAtLeast(qi); next(false) }
+
     fun prev() {
         if (queue.isEmpty()) return
         val pos = if (mode == 2) Calle.pos() else if (mode == 3) Tubo.pos() else try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (t: Throwable) { 0.0 }

@@ -390,6 +390,7 @@ object Voz {
 object Oido {
     fun available(): Boolean { val a = Nativo.act ?: return false; return try { android.speech.SpeechRecognizer.isRecognitionAvailable(a) } catch (t: Throwable) { false } }
     fun listen() {
+        Comprension.warm(); CerebroGrande.warm()
         val r = Nativo.ui?.nativoListen(Nova.name(), Nativo.lite(), Prefs.bool("sttOffline", false)) ?: return
         when (r) {
             "norec" -> Nativo.toast("Este móvil no tiene reconocimiento de voz.")

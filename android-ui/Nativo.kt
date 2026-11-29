@@ -25,6 +25,8 @@ object Nativo {
     val bg = Executors.newSingleThreadExecutor()
     /** Lo último que ha pasado (para las pruebas y el diagnóstico). */
     val log = ArrayList<String>()
+    /** (las pruebas: lo que entendió el cerebro de cada frase) */
+    val nbOut: MutableList<org.json.JSONObject> = java.util.Collections.synchronizedList(ArrayList())
     @Synchronized fun note(s: String) { log.add(s); if (log.size > 200) log.subList(0, log.size - 150).clear() }
 
     private var prevEmit: ((String, com.getcapacitor.JSObject) -> Unit)? = null
@@ -103,6 +105,9 @@ object Nativo {
                 else {
                     if (!Bienvenida.fresh()) Prefs.set("onboarded", true)
                     main.postDelayed({ if (!Alarma.busy()) try { Novedades.show() } catch (t: Throwable) { note("novedades: ${t.message}") } }, 700)
+                    // sus cerebros, en segundo plano unos segundos después de abrir (el grande, más tarde)
+                    main.postDelayed({ try { if (Comprension.usable()) Comprension.init() } catch (t: Throwable) { note("cerebro: ${t.message}") } }, 8000)
+                    main.postDelayed({ try { if (CerebroGrande.usable() && awake) CerebroGrande.init() } catch (t: Throwable) { note("cerebro grande: ${t.message}") } }, 20000)
                     main.postDelayed({ if (!Alarma.busy()) try { Recuerdos.openGreeting() } catch (t: Throwable) { note("saludo: ${t.message}") } }, 1200)
                 }
                 if (System.currentTimeMillis() - Prefs.num("lastUpdateCheck", 0.0) > 3 * 3600 * 1000) main.postDelayed({ Ajustes.checkUpdate(false) }, 6000)
@@ -186,7 +191,8 @@ object Nativo {
             "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
             "hSel" -> Inicio.onSel(o.optString("sel"), o.optString("v"))
             "hAsk" -> Ordenes.run(o.optString("text"))
-            "hFocus" -> {}
+            // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
+            "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
             "earPart" -> {}
             "earEnd" -> { val a = o.optJSONArray("alts"); Ordenes.fromVoice(o.optString("text"), if (a != null) List(a.length()) { a.optString(it) } else emptyList(), o.optString("code")) }
             // ---- la barra de abajo
@@ -223,6 +229,12 @@ object Nativo {
             "recapOpen" -> Recap.open(0)
             "recapGo" -> RcWin.show(o.optInt("i"))
             "recapClose" -> RcWin.close()
+            // (las pruebas: el cerebro de comprensión que se ha puesto en su carpeta, lo que entiende y una conversación)
+            "nbSet" -> { Prefs.set("nb", Json.obj(Json.parse(o.optJSONObject("st")?.toString() ?: "null"))); Prefs.set("nbOn", true); Comprension.fails = 0; Comprension.reset(); Comprension.init() }
+            "nbCheck" -> Comprension.runCheck(true)
+            "nbClassify" -> { val a = o.optJSONArray("texts"); val texts = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }; nbOut.clear()
+                Thread { for (t in texts) { val r = try { Comprension.classify(t) } catch (e: Throwable) { null }; nbOut.add(org.json.JSONObject().put("t", t).put("i", r?.intent ?: "").put("ok", r?.ok == true).put("conf", r?.conf ?: 0.0).put("ms", r?.ms ?: 0)) } }.start() }
+            "playAny" -> { val t = Biblio.visible().firstOrNull { !Biblio.liked(it) && !it.net }; if (t != null) Player.playQueue(listOf(t.id), 0) }
             "ajDbg" -> { val a = o.optJSONArray("hide"); AjDbg.hide = if (a == null) emptySet() else (0 until a.length()).map { a.optString(it) }.toSet() }
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
@@ -260,10 +272,10 @@ object Nativo {
     @Volatile var awake = true; private set
     private var lastBack = 0L
     /** Fuera de Órbita (otra app, la pantalla apagada). */
-    fun onAway() { awake = false; Tubo.onAway() }
+    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway() }
     /** De vuelta: lo que esperaba (el vídeo), y la música del móvil, por si hay canciones nuevas. */
     fun onBack() {
-        awake = true; Tubo.onBack()
+        awake = true; Tubo.onBack(); CerebroGrande.onBack()
         val now = System.currentTimeMillis()
         if (ready && Biblio.devState() == "granted" && now - lastBack > 60000) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, 800) }
         if (ready) { Alarma.changed(); Ver.bump() }
@@ -303,6 +315,16 @@ object Nativo {
     }
 
     /** «Sube el volumen» / «baja el volumen»: el del móvil, de 15 en 15 %. */
+    /** «pon el volumen al 50». */
+    fun volumeSet(pct: Int) {
+        try {
+            val am = act?.getSystemService(android.media.AudioManager::class.java) ?: return
+            val mx = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(mx * pct.coerceIn(0, 100) / 100f), 0)
+            toast("Volumen ${pct.coerceIn(0, 100)} %")
+        } catch (ignored: Throwable) { }
+    }
+
     fun volumeStep(dir: Int) {
         try {
             val am = act?.getSystemService(android.media.AudioManager::class.java) ?: return

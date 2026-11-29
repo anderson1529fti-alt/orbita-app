@@ -1368,6 +1368,44 @@ try {
     check('«Mis listas» y «Tú» hechos por Android dicen lo mismo que los de siempre' + (pagesWeb && pagesWeb.saved ? ' (con la mezcla del día guardada como lista)' : ''), pc.length === 0, pc.join(' | ').slice(0, 2400));
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'listas' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-listas');
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'tu' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-tu');
+    // el cerebro de comprensión, ya en Android y sin la parte web: el mismo que se instala desde Ajustes (puesto en su
+    // carpeta), arranca, prepara sus ejemplos, entiende las frases de prueba y Nova hace lo que le dices con tus palabras
+    {
+      const UU = (type, o = {}) => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: '${type}', o: ${JSON.stringify(o)} }); return 1;`).catch(() => null);
+      const D = 'pruebas/cerebro', nbFiles = ['tokenizer.json', 'modelo.onnx'];
+      if (nbFiles.every(f => fs.existsSync(`${D}/${f}`) && fs.statSync(`${D}/${f}`).size > 1000)) {
+        sh('mkdir -p /data/local/tmp/cerebro');
+        for (const f of nbFiles) adb(`push ${D}/${f} /data/local/tmp/cerebro/${f}`, { timeout: 240000 });
+        sh(`run-as ${PKG} mkdir -p files/nova-cerebro-pequeno`);
+        for (const f of nbFiles) adb(`shell "cat /data/local/tmp/cerebro/${f} | run-as ${PKG} sh -c 'cat > files/nova-cerebro-pequeno/${f}'"`, { timeout: 240000 });
+        const nbSt = { repo: 'Xenova/multilingual-e5-small', file: 'onnx/model_quantized.onnx', label: 'multilingual-e5-small', by: 'Microsoft (intfloat)', lic: 'MIT', prefix: 'query: ', mb: 135, ts: Date.now(), where: 'nativo' };
+        const t0 = Date.now();
+        await UU('nbSet', { st: nbSt });
+        const nbUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nb && s.nb.ready && s.nb.cal);`, 300000);
+        const s1 = await js(NI).then(s => s && s.nb).catch(() => null);
+        check('el cerebro de comprensión arranca en Android y prepara sus ejemplos (nada de la parte web)', nbUp && !!s1 && s1.dim === 384 && s1.intents > 40, JSON.stringify({ ...(s1 || {}), out: undefined, s: Math.round((Date.now() - t0) / 1000) }));
+        if (nbUp) {
+          await UU('nbCheck');
+          const ckOk = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nb && s.nb.check && s.nb.check.n > 0 && s.nb.check.eng === 'android' && Date.now() - s.nb.check.ts < 120000);`, 120000);
+          const ck = await js(NI).then(s => s && s.nb && s.nb.check).catch(() => null);
+          check('entiende las frases de prueba de «Ajustes» (al menos 32 de 40)', ckOk && !!ck && ck.ok >= 32, JSON.stringify(ck));
+          // una conversación de verdad: con una canción sonando, «esta canción es un temazo» → la guarda en favoritas
+          await UU('playAny'); await sleep(1500);
+          await UU('hAsk', { text: 'esta canción es un temazo' }); await sleep(3500);
+          let cv = await js(NI).catch(() => null);
+          if (cv && !cv.liked && /confirm/.test(cv.nb.offer || '')) { await UU('hAsk', { text: 'sí' }); await sleep(2500); cv = await js(NI).catch(() => null); }
+          check('Nova entiende «esta canción es un temazo» y la guarda en favoritas', !!cv && cv.liked === true, JSON.stringify(cv && { liked: cv.liked, last: cv.nb.last, chat: cv.chat }));
+          // «estoy reventado» → lo siente y ofrece algo tranquilo → «vale» → la mezcla
+          await UU('hAsk', { text: 'estoy reventado de trabajar' }); await sleep(3500);
+          const cv1 = await js(NI).catch(() => null);
+          await UU('hAsk', { text: 'vale' }); await sleep(5000);
+          const cv2 = await js(NI).catch(() => null);
+          check('«estoy reventado de trabajar» → Nova ofrece algo tranquilo → «vale» → lo pone', !!cv1 && /req/.test(cv1.nb.offer || '') && !!cv2 && cv2.mixReq === 'algo tranquilo', JSON.stringify({ oferta: cv1 && cv1.nb.offer, dijo: cv1 && cv1.chat.slice(-1), mezcla: cv2 && cv2.mixReq, last: cv1 && cv1.nb.last }));
+          shot('nativa-cerebro-charla');
+          sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+        }
+      } else log('  (sin el cerebro de prueba: no se ha podido bajar)');
+    }
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'inicio' } }); return 1;`).catch(() => null); await sleep(800);
     // «Girar la ruleta»: sale una canción y se queda la radio puesta
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'hTap', o: { k: '#btnRoulette' } }); return 1;`).catch(() => null);

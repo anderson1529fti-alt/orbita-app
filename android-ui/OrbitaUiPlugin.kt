@@ -408,6 +408,17 @@ class OrbitaUiPlugin : Plugin() {
             r.put("viz", JSObject().put("active", Viz.active).put("frames", Viz.frames).put("np", Ventanas.vizOn).put("err", Viz.err))
             r.put("rc", JSObject().put("open", "recap" in Ventanas.stack).put("i", RcWin.i).put("n", RcWin.slides.size).put("img", RcWin.img != null).put("err", RcWin.imgErr))
             r.put("wins", JSArray(Ventanas.stack))
+            val nb = JSObject(); val nst = Comprension.st()
+            nb.put("st", nst != null).put("ready", Comprension.ready()).put("dim", Comprension.dim).put("ms", Comprension.ms).put("intents", Comprension.intents.size)
+                .put("cal", Comprension.cal != null).put("prep", Comprension.prep ?: -1.0).put("fails", Comprension.fails).put("taught", Comprension.taught().size)
+                .put("check", Comprension.check()?.let { JSObject(Json.str(it)) } ?: JSObject()).put("out", JSArray(Nativo.nbOut.toList()))
+                .put("last", Charla.last?.let { JSObject(Json.str(it)) } ?: JSObject()).put("offer", Charla.offer?.keys?.joinToString(",") ?: "")
+            r.put("nb", nb)
+            val bb = JSObject(); bb.put("st", CerebroGrande.st() != null).put("included", CerebroGrande.included()).put("loaded", CerebroGrande.loaded).put("fails", CerebroGrande.fails)
+            r.put("bb", bb)
+            val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
+            r.put("chat", JSArray(chat))
+            val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
         } catch (ignored: Throwable) { }
         r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.visibility == View.VISIBLE)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)

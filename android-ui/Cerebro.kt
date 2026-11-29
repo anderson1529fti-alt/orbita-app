@@ -263,6 +263,8 @@ object Cerebro {
 
     // ---------------------------------------------------------------- lo que se pide con palabras (sin IA)
     class Intent(val re: Regex, val energy: Double, val bright: Double?, val name: String)
+    /** Si la frase pide algo de lo que saben hacer las mezclas («para entrenar», «para dormir»…). */
+    fun anyIntent(q: String): Boolean = INTENTS.any { it.re.containsMatchIn(" $q ") }
     private val INTENTS = listOf(
         Intent(Regex("dormir|sueño|siesta|relaj|calm|tranquil|suave|chill|lluvia|leer|meditar|paz"), 0.18, null, "Para bajar revoluciones"),
         Intent(Regex("estudi|concentr|trabaj|foco|programar|oficina|deberes"), 0.35, null, "Para concentrarte"),

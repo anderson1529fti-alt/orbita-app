@@ -16,13 +16,13 @@ object Ia {
     fun ready(): Boolean = key().isNotEmpty()
 
     /** «aiJson»: le pide algo a Claude y devuelve el JSON de su respuesta (o el código del error). */
-    fun json(prompt: String, cancellable: Boolean = true): Pair<Map<String, Any?>?, String?> {
+    fun json(prompt: String, cancellable: Boolean = true, readMs: Int = 60000): Pair<Map<String, Any?>?, String?> {
         // (lo que no es la mezcla, como «Buscar», no se para con «Parar»)
         fun stopped() = cancellable && cancelled
         val k = key(); if (k.isEmpty()) return null to "not_granted"
         val c = try { URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection } catch (t: Throwable) { return null to "offline" }
         try {
-            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 60000
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = minOf(15000, readMs); c.readTimeout = readMs
             c.setRequestProperty("content-type", "application/json"); c.setRequestProperty("x-api-key", k); c.setRequestProperty("anthropic-version", "2023-06-01")
             val body = Json.str(mapOf("model" to "claude-haiku-5-5", "max_tokens" to 2500, "messages" to listOf(mapOf("role" to "user", "content" to prompt + "\n\nResponde únicamente con el JSON, sin texto antes ni después."))))
             c.outputStream.use { it.write(body.toByteArray()) }

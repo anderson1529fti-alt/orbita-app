@@ -1,9 +1,28 @@
 package __PACKAGE__
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
 /**
  * Fase 4, parte 2 · Las tarjetas de «Ajustes» de la voz propia de Nova (Piper), su cerebro de comprensión y su cerebro
@@ -15,17 +34,6 @@ object VozPropia {
     fun st(): Map<String, Any?>? = Json.obj(Prefs.get("nv"))
     fun on(): Boolean = Prefs.bool("nvOn", true)
 }
-object Comprension {
-    fun st(): Map<String, Any?>? = Json.obj(Prefs.get("nb"))
-    fun on(): Boolean = Prefs.bool("nbOn", true)
-}
-object CerebroGrande {
-    fun st(): Map<String, Any?>? = Json.obj(Prefs.get("bb"))
-    fun on(): Boolean = Prefs.bool("bbOn", true)
-    /** Si esta compilación trae el motor del cerebro grande (llama.cpp). */
-    fun included(): Boolean = try { Class.forName("orbita.nova.NovaLlm"); true } catch (t: Throwable) { false }
-}
-
 private fun pendiente() = Nativo.toast("Esto llega en el siguiente paso de la Órbita nativa.", 3200)
 
 @Composable
@@ -48,45 +56,218 @@ internal fun VozPropiaCard(sk: Skin) {
     }
 }
 
+/** Un texto con trozos en **negrita** (los «<b>» de la web). */
+internal fun boldAnno(s: String) = buildAnnotatedString { s.split("**").forEachIndexed { i, x -> if (i % 2 == 1) { pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(x); pop() } else append(x) } }
+
+/** «d-text» de una tarjeta de cerebro o de voz: su explicación a .86rem, con sus negritas y renglones aparte. */
+@Composable
+private fun CardText(b: String, s: String, sk: Skin) {
+    Column {
+        T(b, 15f * sk.tk, sk.pal.fg, weight = FontWeight.ExtraBold)
+        for (line in s.split("\n")) if (line.isNotEmpty()) BasicText(boldAnno(line), Modifier.lines(13.76f * sk.tk * 1.45f), style = style(13.76f * sk.tk, sk.pal.muted))
+    }
+}
+
+/** La barra de lo descargado («nv-bar», 7 px). */
+@Composable
+private fun DlBar(done: Long, total: Long, sk: Skin) {
+    val frac = if (total > 0) (done.toDouble() / total).coerceIn(0.0, 1.0).toFloat() else 0f
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(7.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.12f))) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(frac).height(7.dp).background(sk.pal.grad))
+    }
+}
+
+private fun pct(done: Long, total: Long): String { val p = if (total > 0) minOf(100, Math.round(done * 100.0 / total).toInt()) else 0; return "$p % · ${Math.round(done / 1048576.0)} de ${Math.round(total / 1048576.0)} MB" }
+
+/** «Borrar» que pide un segundo toque («¿Seguro? Toca otra vez», 3 s). */
+@Composable
+private fun SureBtn(sk: Skin, onSure: () -> Unit) {
+    var sure by remember { mutableStateOf(false) }
+    LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(3000); sure = false } }
+    HBtn(if (sure) "¿Seguro? Toca otra vez" else "Borrar", sk, kind = 1) { if (sure) { sure = false; onSure() } else sure = true }
+}
+
+/** La caja de escribir de «Probar y enseñar» y «Charlar para probar» («nb-form»): la frase y su botón. */
+@Composable
+private fun TryForm(value: String, onValue: (String) -> Unit, placeholder: String, btn: String, max: Int, sk: Skin, onGo: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(value, { onValue(it.take(max)) }, sk, Modifier.weight(1f), placeholder = placeholder, mono = false, size = 15f, padH = 12.dp, padV = 9.dp, radius = 12f,
+            bg = Color.Black.copy(alpha = 0.25f), onDone = { if (value.isNotBlank()) onGo() })
+        HBtn(btn, sk, primary = true, kind = 1) { if (value.isNotBlank()) onGo() }
+    }
+}
+
 @Composable
 internal fun ComprensionCard(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val v = Comprension.ver + Ver.n
     val st = Comprension.st()
     val n = Nova.name()
+    val credits = if (st != null) "Modelo: ${Json.s(st["label"])} (${Json.s(st["by"])}, licencia ${Json.s(st["lic"])}), en formato ONNX de Xenova. Motor: ONNX Runtime (MIT)." else "Modelo: multilingual-e5-small (Microsoft, licencia MIT). Motor: ONNX Runtime (MIT)."
     NvCard(sk) {
+        val dl = Comprension.dl
+        if (dl != null) {
+            CardText(dl.label, pct(dl.done, dl.total), sk)
+            DlBar(dl.done, dl.total, sk)
+            RowWrap { HBtn("Cancelar", sk, kind = 1) { Comprension.cancel() } }
+            Note("Se descarga una sola vez. Después funciona sin internet.", sk)
+            return@NvCard
+        }
+        val lowMem = CerebroGrande.ramMb().let { it in 1 until 4096 }
         if (st == null) {
-            DText("Cerebro de $n", "Un modelo de lenguaje que entiende lo que le dices con tus palabras («esta es una pasada», «baja las revoluciones», «estoy reventado») y lo convierte en acciones o en respuestas. Funciona en tu móvil, sin internet, y nunca se inventa datos. Se descarga una vez: unos 145 MB.", sk)
-            RowWrap { HBtn("Descargar el cerebro", sk, primary = true, kind = 1) { pendiente() } }
-            Note("Mejor con wifi." + if (Ia.ready()) " Con tu clave de Claude, además, charla libremente cuando la conversación lo pide." else "", sk)
-            T("Modelo: multilingual-e5-small (Microsoft, licencia MIT). Motor: ONNX Runtime (MIT).", 11.84f * sk.tk, sk.pal.muted)
-        } else {
-            DText("Cerebro de $n", "listo para arrancar · ${Json.s(st["mb"])} MB · sin internet", sk)
-            RowWrap {
-                Toggle("Usar el cerebro", Comprension.on(), sk) { Ajustes.set("nbOn", !Comprension.on()) }
-                HBtn("Probar y enseñar", sk, kind = 1) { pendiente() }
-                HBtn("Comprobar", sk, kind = 1) { pendiente() }
-                HBtn("Borrar", sk, kind = 1) { pendiente() }
+            CardText("Cerebro de $n", "Un modelo de lenguaje que entiende lo que le dices con tus palabras («esta es una pasada», «baja las revoluciones», «estoy reventado») y lo convierte en acciones o en respuestas. Funciona en tu móvil, sin internet, y nunca se inventa datos. Se descarga una vez: unos 145 MB.", sk)
+            RowWrap { HBtn("Descargar el cerebro", sk, primary = true, kind = 1) { Comprension.install() } }
+            Note("Mejor con wifi." + (if (lowMem) " Tu móvil tiene poca memoria: puede ir algo lento." else "") + (if (Ia.ready()) " Con tu clave de Claude, además, charla libremente cuando la conversación lo pide." else ""), sk)
+            T(credits, 11.84f * sk.tk, sk.pal.muted)
+            return@NvCard
+        }
+        val taught = Comprension.taught()
+        val prep = Comprension.prep
+        val status = when {
+            Comprension.fails >= 3 -> "**no ha podido arrancar en este móvil**"
+            prep != null -> "Preparando el cerebro la primera vez… ${Math.round(prep * 100)} %"
+            Comprension.cal != null -> "entiende ${Comprension.intents.size} tipos de frase" + (if (Comprension.ms > 0) " · responde en unos ${maxOf(10, Comprension.ms)} ms" else "")
+            else -> "listo para arrancar"
+        }
+        val chk = Comprension.checkLine()
+        CardText("Cerebro de $n", "$status · ${Json.s(st["mb"])} MB · sin internet" + (if (taught.isNotEmpty()) " · ${taught.size} ${if (taught.size == 1) "frase aprendida" else "frases aprendidas"} de ti" else "") + (if (chk.isNotEmpty()) "\n$chk" else ""), sk)
+        var open by remember { mutableStateOf(false) }
+        RowWrap {
+            Toggle("Usar el cerebro", Comprension.on(), sk) { Comprension.setOn(!Comprension.on()) }
+            HBtn("Probar y enseñar", sk, kind = 1) { open = !open; if (open) { Comprension.fails = 0; Comprension.init() } }
+            HBtn(if (Comprension.checking) "Comprobando…" else "Comprobar", sk, kind = 1) {
+                if (!Comprension.checking) { Comprension.fails = 0; Comprension.runCheck(false) { c -> Nativo.toast(if (c != null) "Entiende ${Json.d(c["ok"]).toInt()} de ${Json.d(c["n"]).toInt()} frases de prueba" else "El cerebro no ha podido arrancar", 3600) } }
             }
-            if (Ia.ready()) Note("Con tu clave de Claude, además, charla libremente cuando la conversación lo pide.", sk)
-            T("Modelo: ${Json.s(st["label"])} (${Json.s(st["by"])}, licencia ${Json.s(st["lic"])}), en formato ONNX de Xenova. Motor: ONNX Runtime (MIT).", 11.84f * sk.tk, sk.pal.muted)
+            SureBtn(sk) { Comprension.remove() }
+        }
+        if (open) NbTry(taught, sk)
+        if (Ia.ready()) Note("Con tu clave de Claude, además, charla libremente cuando la conversación lo pide.", sk)
+        T(credits, 11.84f * sk.tk, sk.pal.muted)
+    }
+}
+
+/** «Probar y enseñar»: lo que entiende de una frase y, si no es eso, enseñárselo; y lo que ya le has enseñado. */
+@Composable
+private fun NbTry(taught: List<Map<String, Any?>>, sk: Skin) {
+    val p = sk.pal
+    var text by remember { mutableStateOf("") }
+    var asked by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var res by remember { mutableStateOf<Comprension.R?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var learnt by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf("") }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    Column {
+        TryForm(text, { text = it }, "Escribe una frase, p. ej. «esta me flipa»", "¿Qué entiendes?", 120, sk) {
+            val q = text.trim(); asked = q; busy = true; res = null; failed = false; learnt = false
+            Thread { val r = try { Comprension.classify(q) } catch (t: Throwable) { null }; main.post { busy = false; res = r; failed = r == null; pick = r?.intent ?: NbDatos.INTENTS.keys.first() } }.start()
+        }
+        Column(Modifier.padding(top = 8.dp)) {
+            val r = res
+            when {
+                busy -> Note("Pensando…", sk)
+                learnt -> T("Aprendido. Prueba otra frase.", 15f * sk.tk, p.fg, Modifier.padding(bottom = 8.dp))
+                failed -> Note("El cerebro no ha podido arrancar.", sk)
+                r != null -> {
+                    val label = { k: String? -> NbDatos.INTENTS[k]?.label ?: "?" }
+                    val sure = if (r.taught) "me lo enseñaste tú" else "seguridad ${Math.round(r.conf * 100)} %"
+                    val head = if (r.ok) "Entiendo: **${label(r.intent)}** (" + sure + ")" else "No lo tengo claro" + (if (r.intent != null) ": quizá **${label(r.intent)}**" else "") + ". Haría una mezcla con tus palabras o te preguntaría."
+                    BasicText(boldAnno(head), Modifier.padding(bottom = 8.dp), style = style(15f * sk.tk, p.fg))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val shape = sk.r(12f)
+                        Row(Modifier.weight(1f).press(0.98f) {
+                            val a = Nativo.act ?: return@press
+                            val keys = NbDatos.INTENTS.keys.toList()
+                            android.app.AlertDialog.Builder(a).setSingleChoiceItems(keys.map { label(it) }.toTypedArray(), keys.indexOf(pick).coerceAtLeast(0)) { d, w -> d.dismiss(); pick = keys[w] }.show()
+                        }.clip(shape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line, shape).padding(horizontal = 10.dp + sk.b, vertical = 8.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
+                            T(label(pick), 15f * sk.tk, p.fg, Modifier.weight(1f), maxLines = 1)
+                            Ico("M6 9l6 6 6-6", 12f, p.fg, sw = 2f)
+                        }
+                        HBtn(if (r.ok) "Corregir" else "Enseñar", sk, kind = 1) { Comprension.teach(asked, pick, false); learnt = true; res = null; text = "" }
+                    }
+                }
+            }
+        }
+        if (taught.isNotEmpty()) {
+            Eyebrow("Frases que te he aprendido", sk, Modifier.padding(top = 14.dp))
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val from = taught.size - minOf(12, taught.size)
+                taught.takeLast(12).forEachIndexed { k, x ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        T("«${Json.s(x["t"])}» → ${NbDatos.INTENTS[Json.s(x["i"])]?.label ?: "?"}", 12.9f * sk.tk, p.fg, Modifier.weight(1f))
+                        HBtn("Olvidar", sk, kind = 1) { Comprension.forget(from + k) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 internal fun CerebroGrandeCard(sk: Skin) {
-    val st = CerebroGrande.st()
+    @Suppress("UNUSED_VARIABLE") val v = CerebroGrande.ver + Ver.n
     val n = Nova.name()
+    val credits = "Modelo: Qwen3 1.7B (Alibaba, licencia Apache 2.0). Motor: llama.cpp (MIT)."
     NvCard(sk) {
+        val dl = CerebroGrande.dl
+        if (dl != null) {
+            CardText(dl.label, pct(dl.done, dl.total), sk)
+            DlBar(dl.done, dl.total, sk)
+            RowWrap { HBtn("Pausar la descarga", sk, kind = 1) { CerebroGrande.pause() } }
+            Note("Son unos 1,1 GB: mejor con wifi. Si se corta o cierras la app, sigue donde se quedó.", sk)
+            return@NvCard
+        }
+        if (!CerebroGrande.hasClass()) {
+            val ver = Ajustes.version()
+            CardText("Cerebro grande", "Un modelo de lenguaje de verdad dentro del móvil, para charlar con Nova. Esta compilación de la app" + (if (ver.isNotEmpty()) " ($ver)" else "") + " no trae su motor.", sk)
+            T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
+        }
+        if (!CerebroGrande.included() || !CerebroGrande.cpuOk()) {
+            CardText("Cerebro grande", if (!CerebroGrande.included()) "Esta versión de la app no trae el motor del cerebro grande." else "El procesador de este móvil no es compatible con el cerebro grande (hace falta uno ARM de 64 bits de los últimos años).", sk)
+            T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
+        }
+        val st = CerebroGrande.st()
         if (st == null) {
-            DText("Cerebro grande de $n", "Un modelo de lenguaje (Qwen3 1.7B) que corre en tu móvil, sin internet, para charlar contigo con sus propias palabras. Se descarga una vez: unos 1,1 GB.", sk)
-            RowWrap { HBtn("Descargar", sk, primary = true, kind = 1) { pendiente() } }
-        } else {
-            DText("Cerebro grande de $n", "instalado · ${Ajustes.gb(Json.d(st["size"]))} · sin internet", sk)
-            RowWrap {
-                Toggle("Usar el cerebro grande", CerebroGrande.on(), sk) { Ajustes.set("bbOn", !CerebroGrande.on()) }
-                HBtn("Comprobar", sk, kind = 1) { pendiente() }
-                HBtn("Borrar", sk, kind = 1) { pendiente() }
+            val part = CerebroGrande.partMb(); val ram = Math.round(CerebroGrande.ramMb() / 1024.0)
+            CardText("Cerebro grande de $n", "Un modelo de lenguaje de verdad (Qwen3 1.7B) dentro de tu móvil: charla contigo con sus propias palabras, entiende peticiones raras y sabe de qué estabais hablando. No elige canciones ni da datos: eso lo siguen haciendo tu biblioteca y Wikipedia. Funciona sin internet una vez descargado.", sk)
+            RowWrap { HBtn(if (part > 0) "Seguir la descarga ($part MB ya bajados)" else "Descargar (1,1 GB)", sk, primary = true, kind = 1) { CerebroGrande.install() } }
+            Note("Mejor con wifi." + (if (ram in 1..5) " Tu móvil tiene $ram GB de memoria: puede ir lento, y conviene cerrar otras apps." else "") + " Va mejor junto con el cerebro de comprensión.", sk)
+            T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
+        }
+        val chk = CerebroGrande.checkLine()
+        CardText("Cerebro grande de $n", (if (CerebroGrande.fails >= 3) "**no ha podido arrancar en este móvil**" else if (CerebroGrande.ready()) "listo" else "se carga en cuanto le hablas") + CerebroGrande.wordsLabel() +
+            " · ${Math.round(Json.d(st["size"], 1.1e9) / 1048576)} MB · sin internet" + (if (chk.isNotEmpty()) "\n$chk" else ""), sk)
+        var open by remember { mutableStateOf(false) }
+        RowWrap {
+            Toggle("Usar el cerebro grande", CerebroGrande.on(), sk) { CerebroGrande.setOn(!CerebroGrande.on()) }
+            HBtn("Charlar para probar", sk, kind = 1) { open = !open; if (open) { CerebroGrande.fails = 0; CerebroGrande.init() } }
+            HBtn(if (CerebroGrande.checking) "Comprobando…" else "Comprobar", sk, kind = 1) {
+                if (!CerebroGrande.checking) {
+                    CerebroGrande.fails = 0; Nativo.toast("Le hago tres preguntas: puede tardar un poco", 3000)
+                    CerebroGrande.runCheck(false) { c -> Nativo.toast(if (c != null) "Contesta en ${Json.fixed(Json.d(c["ms"]) / 1000, 1).toString().replace('.', ',')} s de media" else "El cerebro grande no ha podido arrancar", 3600) }
+                }
+            }
+            SureBtn(sk) { CerebroGrande.remove() }
+        }
+        if (open) {
+            var text by remember { mutableStateOf("") }
+            Column {
+                TryForm(text, { text = it }, "Dile algo a $n", "Enviar", 200, sk) { CerebroGrande.tryIt(text.trim()) }
+                Column(Modifier.padding(top = 8.dp)) {
+                    val o = CerebroGrande.tryOut
+                    when {
+                        CerebroGrande.trying -> Note("Pensando…", sk)
+                        o != null && o.o == null -> Note("No ha podido responder: ${o.err ?: ""}", sk)
+                        o != null -> {
+                            val m = o.o!!
+                            T(CerebroGrande.safe(m["respuesta"], o.text).ifEmpty { "…" }, 15f * sk.tk, sk.pal.fg, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+                            Note("Acción: ${m["accion"]?.ifEmpty { null } ?: "?"}" + (m["detalle"]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (m["oferta"]?.takeIf { it.isNotEmpty() }?.let { " · ofrece: $it" } ?: "") + " · ${Json.fixed(o.ms / 1000.0, 1)} s", sk)
+                        }
+                    }
+                }
             }
         }
+        if (Ia.ready()) Note("Tienes clave de Claude: en la conversación normal Nova usa Claude, que es más listo. Aquí puedes probar el cerebro grande.", sk)
+        T(credits, 11.84f * sk.tk, sk.pal.muted)
     }
 }

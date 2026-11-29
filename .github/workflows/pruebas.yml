@@ -148,7 +148,7 @@ jobs:
           profile: pixel_6
           ram-size: 3072M
           disable-animations: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: node pruebas/emu.mjs
       # si el emulador se cierra solo, aquí queda por qué (memoria del ordenador de las pruebas)
       - name: Memoria al final

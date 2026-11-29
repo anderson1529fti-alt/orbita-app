@@ -1,0 +1,632 @@
+package __PACKAGE__
+
+import android.os.Handler
+import android.os.Looper
+import android.util.JsonReader
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.io.InputStreamReader
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Calendar
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Fase 4, parte 2 · El cerebro de comprensión de Nova, ya todo en Android (lo de «NB» de la parte web): se descarga una
+ * vez (el modelo de frases y sus piezas de palabras), arranca solo, prepara sus ejemplos (y los que le enseñas) y
+ * entiende lo que le dices con tus palabras. Lo que hace con ello (actuar, preguntar si duda, ofrecer, charlar, pasárselo
+ * a Claude o al cerebro grande) está más abajo, en «Charla».
+ */
+internal object Comprension {
+    private val main = Handler(Looper.getMainLooper())
+    /** (arrancar, preparar los ejemplos y lo aprendido: uno detrás de otro) */
+    private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-cerebro-uso").apply { priority = Thread.NORM_PRIORITY - 1 } }
+    /** (la comprobación de «Ajustes», aparte de la conversación) */
+    private val side = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-cerebro-prueba").apply { priority = Thread.NORM_PRIORITY - 1 } }
+    private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-cerebro-descarga") }
+
+    fun st(): Map<String, Any?>? = Json.obj(Prefs.get("nb"))
+    fun on(): Boolean = Prefs.bool("nbOn", true)
+    fun dir(): File = File(Store.root.parentFile, "nova-cerebro-pequeno")
+    @Volatile var fails = 0
+    fun usable(): Boolean = st() != null && on() && fails < 3
+    fun taught(): List<Map<String, Any?>> = Json.list(Prefs.get("nbTeach"))?.mapNotNull { Json.obj(it) } ?: emptyList()
+    fun check(): Map<String, Any?>? = Json.obj(Prefs.get("nbCheck"))
+
+    // ---------------------------------------------------------------- lo que enseña su tarjeta
+    class Dl(val label: String, val done: Long, val total: Long)
+    var dl by mutableStateOf<Dl?>(null); private set
+    var prep by mutableStateOf<Double?>(null); private set
+    var checking by mutableStateOf(false); private set
+    var ver by mutableStateOf(0); private set
+    private fun bump() { main.post { ver++ } }
+
+    @Volatile var ms = 0L; private set
+    @Volatile var dim = 0; private set
+    @Volatile var intents: List<String> = emptyList(); private set
+    @Volatile var cal: Mind.Cal? = null; private set
+    @Volatile private var base: Pair<FloatArray, IntArray>? = null
+    @Volatile private var dlStop = false
+    @Volatile private var slow = 0
+
+    // ---------------------------------------------------------------- arrancar (una vez; en segundo plano)
+    private val lock = Any()
+    /** 0: sin arrancar · 1: arrancando · 2: listo */
+    @Volatile private var state = 0
+    @Volatile private var latch: CountDownLatch? = null
+    fun ready(): Boolean = state == 2 && Mind.loaded()
+
+    fun init() {
+        synchronized(lock) {
+            if (state == 2 && !Mind.loaded()) state = 0
+            if (state != 0 || st() == null) return
+            state = 1; latch = CountDownLatch(1)
+        }
+        val l = latch
+        work.execute {
+            try { start(); state = 2 }
+            catch (t: Throwable) {
+                fails++; state = 0; base = null; cal = null
+                val why = (t.message ?: t.javaClass.simpleName).take(120)
+                Nativo.note("cerebro de comprensión: no arrancó ($why)")
+                if (why.startsWith("falta")) Prefs.set("nb", null)
+            } finally { l?.countDown(); bump() }
+        }
+    }
+    /** Espera (como mucho «ms») a que esté listo: «nbWithin(nbInit(), …)». */
+    fun waitReady(ms: Long): Boolean {
+        init()
+        if (state == 2) return true
+        val l = latch ?: return state == 2
+        try { l.await(ms, TimeUnit.MILLISECONDS) } catch (ignored: InterruptedException) { }
+        return state == 2
+    }
+    private fun start() {
+        val st = st() ?: throw IllegalStateException("falta el cerebro")
+        val i = Mind.start(dir(), Json.s(st["prefix"]))
+        ms = i.ms; dim = i.dim
+        loadBank(st)
+        checkSoon()
+    }
+    /** Lo suelta (se volverá a cargar cuando haga falta). */
+    fun reset() { synchronized(lock) { state = 0 }; Mind.reset(); base = null; cal = null; bump() }
+
+    // ---------------------------------------------------------------- sus ejemplos, en vectores (una vez; se guardan en el móvil)
+    private fun hash(s: String): String { var h = 2166136261L.toInt(); for (ch in s) { h = h xor ch.code; h *= 16777619 }; return java.lang.Long.toString(h.toLong() and 0xFFFFFFFFL, 36) }
+    private fun loadBank(st: Map<String, Any?>) {
+        val keys = NbDatos.BANK.keys.filter { NbDatos.INTENTS.containsKey(it) }
+        intents = keys
+        val phrases = ArrayList<String>(); val labels = ArrayList<Int>()
+        keys.forEachIndexed { i, k -> for (p in NbDatos.BANK[k]!!) { phrases.add(p); labels.add(i) } }
+        val d = dim
+        val f = File(dir(), "banco-" + hash(Json.s(st["repo"]) + Json.s(st["file"]) + NbDatos.BANK_SIG) + ".bin")
+        var vecs: FloatArray? = null
+        if (f.isFile && f.length() == phrases.size.toLong() * d * 4) {
+            try {
+                val bb = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                vecs = FloatArray(bb.remaining()).also { bb.get(it) }
+            } catch (ignored: Throwable) { }
+        }
+        if (vecs == null) {
+            val v = FloatArray(phrases.size * d)
+            main.post { prep = 0.0 }
+            var i = 0
+            while (i < phrases.size) {
+                val part = Mind.vectors(phrases.subList(i, minOf(phrases.size, i + 24)))
+                System.arraycopy(part, 0, v, i * d, part.size)
+                i += 24
+                val pr = minOf(1.0, i.toDouble() / phrases.size)
+                main.post { prep = pr }
+            }
+            main.post { prep = null }
+            try {
+                dir().listFiles()?.filter { it.name.startsWith("banco-") }?.forEach { it.delete() }
+                val bb = ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN); for (x in v) bb.putFloat(x)
+                val tmp = File(dir(), f.name + ".tmp"); tmp.writeBytes(bb.array()); tmp.renameTo(f)
+            } catch (ignored: Throwable) { }
+            vecs = v
+        }
+        base = vecs to labels.toIntArray()
+        pushBank()
+    }
+    /** Los ejemplos y lo que le has enseñado, al cerebro (y sus umbrales, medidos sobre ellos). */
+    private fun pushBank() {
+        val b = base ?: return
+        val its = intents; val d = dim
+        val tl = taught().filter { its.contains(Json.s(it["i"])) }
+        var tv = FloatArray(0)
+        if (tl.isNotEmpty()) tv = try { Mind.vectors(tl.map { Json.s(it["t"]) }) } catch (t: Throwable) { FloatArray(0) }
+        val n0 = b.second.size
+        val all = FloatArray((n0 + tl.size) * d)
+        System.arraycopy(b.first, 0, all, 0, minOf(b.first.size, n0 * d))
+        System.arraycopy(tv, 0, all, n0 * d, minOf(tv.size, tl.size * d))
+        val labels = IntArray(n0 + tl.size) { if (it < n0) b.second[it] else its.indexOf(Json.s(tl[it - n0]["i"])) }
+        cal = Mind.setBank(all, labels, its.size, d)
+    }
+
+    // ---------------------------------------------------------------- entender una frase («nbClassify»; nunca en el hilo de la pantalla)
+    class R(val ok: Boolean, val intent: String?, val second: String?, val s1: Double, val s2: Double, val conf: Double, val ms: Long, val taught: Boolean)
+    private fun taughtExact(text: String): String? { val n = Biblio.norm(text); if (n.isEmpty()) return null; val f = taught().firstOrNull { Biblio.norm(Json.s(it["t"])) == n } ?: return null; val i = Json.s(f["i"]); return if (NbDatos.INTENTS.containsKey(i)) i else null }
+    fun classify(text: String): R {
+        if (!waitReady(6000)) throw IllegalStateException("tiempo")
+        taughtExact(text)?.let { return R(true, it, null, 1.0, 0.0, 1.0, 0, true) }
+        // 4.1 · nunca atascada: si no contesta en 4 s, Nova sigue sin él (y a la segunda, lo vuelve a arrancar)
+        val h = try { Mind.classify(text.trim().take(300), 4000).also { slow = 0 } } catch (t: Throwable) { if (++slow >= 2) { slow = 0; reset() }; throw t }
+        ms = h.ms
+        val intent = intents.getOrNull(h.intent); val c = h.cal
+        val risky = NbDatos.INTENTS[intent]?.risky == true
+        val need = c.tau + (if (risky) 0.12 * c.spread else 0.0); val margin = c.margin * (if (risky) 2 else 1)
+        val span = (c.pos - c.neg).let { if (it == 0.0) 1.0 else it }
+        val conf = ((h.s1 - c.neg) / span).coerceIn(0.0, 1.0)
+        return R(h.s1 >= need && h.s1 - h.s2 >= margin, intent, intents.getOrNull(h.second), h.s1, h.s2, conf, h.ms, false)
+    }
+
+    // ---------------------------------------------------------------- la comprobación de «Ajustes» (las frases de prueba)
+    const val CHECK_V = 1
+    fun runCheck(quiet: Boolean, done: ((Map<String, Any?>?) -> Unit)? = null) {
+        if (!usable()) { done?.invoke(null); return }
+        if (!quiet) checking = true
+        side.execute {
+            var out: Map<String, Any?>? = null
+            try {
+                if (waitReady(20000)) {
+                    val known = intents.ifEmpty { NbDatos.INTENTS.keys.toList() }
+                    var ok = 0; var sure = 0; var tms = 0L; var n = 0; val miss = ArrayList<String>()
+                    for ((text, want) in NbDatos.TEST) {
+                        if (!known.contains(want)) continue
+                        val t0 = System.nanoTime(); var r: R? = null
+                        try { r = classify(text) } catch (ignored: Throwable) { }
+                        tms += (System.nanoTime() - t0) / 1_000_000; n++
+                        if (r != null && r.intent == want) { ok++; if (r.ok) sure++ } else miss.add(text)
+                    }
+                    out = linkedMapOf("v" to CHECK_V, "ok" to ok, "sure" to sure, "n" to n, "ms" to Math.round(tms.toDouble() / maxOf(1, n)), "miss" to miss.take(6),
+                        "ts" to System.currentTimeMillis(), "model" to Json.s(st()?.get("repo")), "eng" to "android")
+                    Prefs.set("nbCheck", out)
+                }
+            } catch (ignored: Throwable) { }
+            main.post { checking = false; ver++; done?.invoke(out) }
+        }
+    }
+    /** 4.1 · una vez por modelo, sola, unos segundos después de arrancar. */
+    private fun checkSoon() {
+        fun due(): Boolean { val st = st() ?: return false; val c = check(); return c == null || Json.d(c["v"]).toInt() != CHECK_V || Json.s(c["model"]) != Json.s(st["repo"]) || Json.s(c["eng"], "web") != "android" }
+        if (due()) main.postDelayed({ if (Nativo.awake && due()) runCheck(true) }, 12000)
+    }
+    fun checkLine(): String {
+        val c = check() ?: return ""; val n = Json.d(c["n"]).toInt(); if (n <= 0) return ""
+        val ms = Json.d(c["ms"]).toLong()
+        return "En la prueba entiende ${Json.d(c["ok"]).toInt()} de $n frases" + (if (ms > 0) " · $ms ms cada una" else "") + (if (Json.s(c["eng"]) == "android") " · en Android" else "")
+    }
+
+    // ---------------------------------------------------------------- enseñarle («cuando digo esto, quiero decir aquello»)
+    fun teach(text0: String, intent: String, auto: Boolean) {
+        val text = text0.trim().take(120); if (text.isEmpty() || !NbDatos.INTENTS.containsKey(intent)) return
+        val n = Biblio.norm(text)
+        val list = taught().filter { Biblio.norm(Json.s(it["t"])) != n }.toMutableList()
+        list.add(linkedMapOf("t" to text, "i" to intent)); Prefs.set("nbTeach", list.takeLast(150))
+        if (base != null) work.execute { try { pushBank() } catch (ignored: Throwable) { } }
+        bump()
+        Nativo.toast(if (auto) "Aprendido: la próxima vez entenderé «$text» a la primera" else "Aprendido: «$text» es «${NbDatos.INTENTS[intent]!!.label}»", 3200); Nativo.haptic(longArrayOf(0, 8))
+    }
+    fun forget(i: Int) {
+        val list = taught().toMutableList(); if (i !in list.indices) return
+        list.removeAt(i); Prefs.set("nbTeach", list)
+        if (base != null) work.execute { try { pushBank() } catch (ignored: Throwable) { } }
+        bump()
+    }
+
+    // ---------------------------------------------------------------- descargarlo (una vez) y borrarlo
+    private fun find(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        for (m in NbDatos.MODELS) {
+            try {
+                val list = Json.list(Online.getJson("https://huggingface.co/api/models/${m.repo}/tree/main/onnx", timeout = 12000)) ?: continue
+                val have = HashMap<String, Long>()
+                for (f in list.mapNotNull { Json.obj(it) }) have[Json.s(f["path"])] = (Json.obj(f["lfs"])?.get("size") ?: f["size"]).let { Json.d(it).toLong() }
+                val file = NbDatos.FILES.firstOrNull { have.containsKey(it) } ?: continue
+                out.add(linkedMapOf("m" to m, "file" to file, "mb" to maxOf(1L, Math.round(have[file]!! / 1048576.0))))
+            } catch (ignored: Throwable) { }
+        }
+        // (no se puede leer el catálogo: los archivos de siempre, directamente)
+        return out.ifEmpty { NbDatos.MODELS.map { linkedMapOf("m" to it, "file" to NbDatos.FILES[0], "mb" to 118L) } }
+    }
+    private fun unigram(f: File): Boolean = try {
+        JsonReader(InputStreamReader(f.inputStream(), Charsets.UTF_8)).use { jr ->
+            jr.beginObject(); var ok = false
+            while (jr.hasNext()) {
+                if (jr.nextName() == "model") {
+                    jr.beginObject()
+                    while (jr.hasNext()) { if (jr.nextName() == "type") { ok = jr.nextString() == "Unigram"; break } else jr.skipValue() }
+                    break
+                } else jr.skipValue()
+            }
+            ok
+        }
+    } catch (t: Throwable) { false }
+
+    fun install() {
+        if (dl != null) return
+        dlStop = false
+        dl = Dl("Buscando el modelo…", 0, 0)
+        net.execute {
+            var installed = false
+            try {
+                val cands = find()
+                var got: Map<String, Any?>? = null
+                val d = dir(); d.mkdirs()
+                for (c in cands) {
+                    val m = c["m"] as NbDatos.Model; val mb = Json.d(c["mb"]).toLong()
+                    val total = (17 + mb) * 1048576
+                    var done = 0L; var last = 0L
+                    val tick = { n: Long -> done += n; val now = System.currentTimeMillis(); if (now - last > 250) { last = now; val dd = done; main.post { dl = Dl("Descargando ${m.label}", dd, total) } } }
+                    main.post { dl = Dl("Descargando ${m.label}", 0, total) }
+                    try {
+                        val tk = File(d, "tokenizer.json.part"); val mo = File(d, "modelo.onnx.part")
+                        Bajar.file("https://huggingface.co/${m.repo}/resolve/main/tokenizer.json", tk, false, { dlStop }, tick)
+                        if (!unigram(tk)) throw IllegalStateException("tokenizer")
+                        Bajar.file("https://huggingface.co/${m.repo}/resolve/main/${c["file"]}", mo, false, { dlStop }, tick)
+                        if (mo.length() < 100000) throw IllegalStateException("modelo")
+                        got = c; break
+                    } catch (t: Throwable) { if (dlStop) throw t }
+                }
+                if (got == null) throw IllegalStateException("descarga")
+                // (lo de antes, fuera: también el motor de la parte web, que ya no hace falta)
+                d.listFiles()?.filter { !it.name.endsWith(".part") }?.forEach { it.delete() }
+                File(d, "tokenizer.json.part").renameTo(File(d, "tokenizer.json")); File(d, "modelo.onnx.part").renameTo(File(d, "modelo.onnx"))
+                val m = got["m"] as NbDatos.Model
+                Prefs.set("nb", linkedMapOf("repo" to m.repo, "file" to Json.s(got["file"]), "label" to m.label, "by" to m.by, "lic" to m.lic, "prefix" to m.prefix,
+                    "mb" to Math.round(Json.d(got["mb"]) + 17), "ts" to System.currentTimeMillis(), "where" to "nativo"))
+                Prefs.set("nbOn", true); fails = 0
+                reset()
+                installed = true
+                main.post { dl = null; ver++ }
+                if (!waitReady(240000)) throw IllegalStateException("no arranca")
+                main.post {
+                    ver++; Nativo.toast("Cerebro instalado"); Nativo.haptic(longArrayOf(0, 12))
+                    Ordenes.say("Ya tengo cerebro nuevo. Ahora entiendo mejor lo que me dices: háblame con tus palabras.")
+                }
+            } catch (t: Throwable) {
+                val stopped = dlStop
+                dir().listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+                main.post {
+                    dl = null; ver++
+                    if (!stopped) Nativo.toast(if (installed || st() != null) "El cerebro se ha descargado pero no arranca en este móvil." else "No he podido descargar el cerebro. Comprueba tu conexión y vuelve a intentarlo.", 4200)
+                }
+            }
+        }
+    }
+    fun cancel() { dlStop = true }
+    fun remove() {
+        reset()
+        net.execute { dir().listFiles()?.forEach { it.delete() } }
+        Prefs.set("nb", null); Charla.offer = null; bump()
+        Nativo.toast("Cerebro borrado: Nova vuelve a entender solo las frases de siempre")
+    }
+    fun setOn(v: Boolean) {
+        Prefs.set("nbOn", v); bump()
+        Nativo.toast(if (v) "Nova usa su cerebro" else "Nova entiende solo las frases de siempre")
+        if (v) init()
+    }
+    /** Al escribirle o hablarle, sus cerebros se van preparando (la primera respuesta ya no espera por ellos). */
+    fun warm() { try { if (usable() && state == 0) init() } catch (ignored: Throwable) { } }
+}
+
+/** Descargar un archivo grande a disco, con su avance (y, si se pide, siguiendo donde se quedó). */
+internal object Bajar {
+    private fun open(url: String, from: Long): HttpURLConnection {
+        var u = url
+        repeat(6) {
+            val c = URL(u).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false; c.connectTimeout = 20000; c.readTimeout = 30000
+            c.setRequestProperty("User-Agent", "Orbita")
+            if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
+            val code = c.responseCode
+            if (code in 300..399) { val loc = c.getHeaderField("Location"); c.disconnect(); if (loc == null) throw IllegalStateException("redirección sin destino"); u = URL(URL(u), loc).toString(); return@repeat }
+            return c
+        }
+        throw IllegalStateException("demasiadas redirecciones")
+    }
+    /** Baja «url» a «dest» (si «resume», sigue lo que ya hubiera). Devuelve los bytes del archivo. */
+    fun file(url: String, dest: File, resume: Boolean, stop: () -> Boolean, onBytes: (Long) -> Unit, size: Long = 0): Long {
+        var have = if (resume && dest.isFile) dest.length() else 0L
+        if (!resume) dest.delete()
+        if (size > 0 && have > size) { dest.delete(); have = 0 }
+        if (size > 0 && have == size) return have
+        val c = open(url, have)
+        try {
+            val code = c.responseCode
+            if (code == 416 && size > 0 && have == size) return have
+            if (code != 200 && code != 206) throw IllegalStateException("el servidor respondió $code")
+            if (code == 200 && have > 0) { have = 0; dest.delete() }
+            if (have > 0) onBytes(have)
+            RandomAccessFile(dest, "rw").use { out ->
+                out.seek(have)
+                c.inputStream.use { inp ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        if (stop()) throw InterruptedException("cancelada")
+                        val n = inp.read(buf); if (n <= 0) break
+                        out.write(buf, 0, n); onBytes(n.toLong())
+                    }
+                }
+            }
+        } finally { c.disconnect() }
+        return dest.length()
+    }
+}
+
+/**
+ * Lo que Nova hace con lo que le dices cuando no es una orden de siempre (lo de «brainRoute», «nbThink», «nbAct»… de la
+ * parte web): lo que entendió su cerebro, lo hace; si duda, pregunta; ofrece cosas («¿te pongo algo tranquilo?» → «vale»);
+ * recuerda lo último que le pediste («hazme otra»); charla con sus frases, y lo que pide palabras de verdad, con tu clave
+ * de Claude o con su cerebro grande.
+ */
+object Charla {
+    private val main = Handler(Looper.getMainLooper())
+    private val think = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-charla") }
+    /** Lo que Nova acaba de ofrecer (un minuto): {rec, now} · {confirm, text} · {surprise} · {req, hint, sleep}; y «until». */
+    @Volatile var offer: Map<String, Any?>? = null
+    @Volatile private var ctx: Map<String, Any?>? = null
+    @Volatile var last: Map<String, Any?>? = null
+    @Volatile private var gen = 0
+
+    private val FREE = setOf("c_como_estas", "c_que_haces", "c_chiste", "c_triste", "c_feliz", "c_cansado", "c_aburrido", "c_gustos", "c_enfado", "c_ia", "c_quien_eres")
+    private val MUSIC_RE = Regex("(^| )(pon|ponme|ponnos|pones|poner|pondrias|pongas|quiero (oir|escuchar)|escuchar|musica|cancion|canciones|temas|playlist|algo (de|para|con|que)|mezcla)( |$)")
+    private val YES = Regex("^(si|vale|venga|dale|ok|okay|claro|va|bueno|perfecto|de acuerdo|por favor|porfa|por que no|me parece bien|adelante|hazlo|claro que si)( (si|por favor|porfa|gracias|venga|va|claro|vale|nova|dale|perfecto))*$")
+    private val NO = Regex("^(no|nop|nah|no gracias|mejor no|dejalo|ahora no|paso|no hace falta|nada|olvidalo|no no|no te preocupes)( (gracias|vale|nova))*$")
+    private val QUICK = listOf(
+        Regex("^(muchas |mil )?gracias( .*)?$|^te lo agradezco") to "c_gracias", Regex("^(que tal|como estas|como te va|que tal estas|como andas|todo bien)( .*)?$") to "c_como_estas",
+        Regex("^(buenas noches|me voy a dormir|me voy a la cama|a dormir)$") to "c_buenas_noches", Regex("^(hola|buenas|buenos dias|buenas tardes|hey|holi)( .*)?$") to "c_saludo",
+        Regex("^(adios|hasta luego|hasta manana|hasta pronto|nos vemos|chao|chau)( .*)?$") to "c_despedida", Regex("^(quien eres|como te llamas|que eres|presentate)$") to "c_quien_eres",
+        Regex("(cuentame|dime|sabes|cuenta) (un|algun|otro) chiste|^un chiste$") to "c_chiste", Regex("^(eres (la mejor|genial|muy maja|muy buena|un amor)|te quiero|me encantas)$") to "c_piropo",
+        Regex("^(eres (una )?(persona|real|un robot|una ia|una inteligencia artificial))$") to "c_ia", Regex("^(me aburro|que aburrimiento|estoy aburrid[oa])$") to "c_aburrido",
+        Regex("^(estoy|que dia|vaya dia|uf)?.{0,20}(reventad[oa]|agotad[oa]|cansad[oa]|muert[oa] de sueno|sin energia)( .*)?$") to "c_cansado",
+        Regex("^(estoy|me siento|hoy estoy) (triste|fatal|mal|de bajon|hecho polvo|hecha polvo)( .*)?$") to "c_triste",
+        Regex("^(estoy|me siento|hoy estoy) (muy )?(feliz|contento|contenta|genial|de buen humor)( .*)?$") to "c_feliz"
+    )
+    private val ENDS_Q = Regex("\\?\\s*$")
+
+    fun usable(): Boolean = Comprension.usable()
+    private fun now() = System.currentTimeMillis()
+    private fun say(t: String) = Ordenes.say(t)
+    private fun pick(l: List<String>) = Cerebro.pickFresh(l)
+    fun quick(q: String): String? = QUICK.firstOrNull { it.first.containsMatchIn(q) }?.second
+    private fun dontKnow() = pick(listOf("Eso todavía no lo sé. Puedo ponerte música, cambiar lo que suena o contarte cosas de un artista. Di «ayuda» para ver ideas.", "Uy, eso se me escapa. Pídeme música o pregúntame por lo que suena, que de eso sé mucho."))
+
+    /** Lo que se acaba de pedir como mezcla (para «hazme otra»). */
+    fun ctxMix(request: String, hint: String) { ctx = mapOf("kind" to "mix", "request" to request, "hint" to hint, "ts" to now()) }
+
+    // ---------------------------------------------------------------- lo que suena a música
+    private fun libArtist(q: String): String? {
+        val qq = " $q "
+        for (a in Cerebro.pool(free = true).map { it.artist }.toSet()) { val k = Biblio.artistKey(a); if (k.length >= 3 && qq.contains(" $k ")) return a }
+        return null
+    }
+    private val NOT_NAME = Regex(" (este|esta|ese|esa|esto|eso|ellos|ellas|el|ella|la|lo|quien|que|donde|como|cuando|es|son|era|canta|cantan|grupo|banda|artista|cantante|cancion|canciones|musica|tema|temas|disco|discos|historia|vida|carrera|biografia|mi|mis|tu|tus|nada|algo|todo|esta cancion) ")
+    /** «háblame de La Oreja de Van Gogh», «¿qué sabes de la historia de Queen?»: el primer «de …» que parece un nombre. */
+    fun artistIn(raw: String, q: String): String? {
+        libArtist(q)?.let { return it }
+        val s = raw.replace(Regex("[?!.¿¡]+\\s*$"), "").trim()
+        val first = Regex("(?:^|\\s)(?:de|del|sobre)\\s+([^?¿!¡.,;:]{2,40})$", RegexOption.IGNORE_CASE).find(s)
+        val lastM = Regex(".*\\s(?:de|del|sobre)\\s+([^?¿!¡.,;:]{2,40})$", RegexOption.IGNORE_CASE).find(s)
+        for (m in listOf(first, lastM)) {
+            if (m == null) continue
+            val name = m.groupValues[1].trim()
+            val core = (" " + Biblio.norm(name) + " ").replace(Regex("^ (el|la|los|las) "), " ")
+            if (core.trim().length < 2 || NOT_NAME.containsMatchIn(core)) continue
+            return name
+        }
+        return null
+    }
+    fun looksMusic(q: String): Boolean = MUSIC_RE.containsMatchIn(q) || Cerebro.genreOf(q) != null || libArtist(q) != null || Cerebro.anyIntent(q)
+
+    // ---------------------------------------------------------------- ofertas: «¿te pongo algo tranquilo?» → «vale»
+    fun offer(q: String): Boolean {
+        val o = offer ?: return false
+        if (now() > Json.d(o["until"])) { offer = null; return false }
+        if (YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
+        if (NO.containsMatchIn(q)) { offer = null; say(if (o["confirm"] != null) pick(listOf("Vale. ¿Me lo dices de otra forma?", "Entendido, no era eso. Prueba a decírmelo con otras palabras.")) else pick(listOf("Vale, como quieras.", "Sin problema.", "De acuerdo, aquí sigo."))); return true }
+        return false   // otra cosa: la oferta se queda un minuto, por si el cerebro oye un «sí» con otras palabras
+    }
+    private fun doOffer(o: Map<String, Any?>) {
+        val rec = o["rec"] as? String
+        if (rec != null) { val i = Recos.list().indexOfFirst { Json.s(it["id"]) == rec }; if (i >= 0) { if (o["now"] == true) Recos.play(i, false) else Recos.offerDo(rec) }; return }
+        val confirm = o["confirm"] as? String
+        if (confirm != null) { val text = Json.s(o["text"]); act(confirm, text, Biblio.norm(text), text); Comprension.teach(text, confirm, true); return }
+        if (o["surprise"] == true) { Mezclas.create(surprise = true, autoplay = true); return }
+        val req = Json.s(o["req"]); if (req.isNotEmpty()) Ordenes.mixFromChat(req, Json.s(o["hint"]))
+        val sl = o["sleep"]; if (sl != null) main.postDelayed({ Player.setSleep(Json.s(sl)) }, 1500)
+    }
+    private fun offerMix(it: String, extra: Map<String, Any?> = emptyMap()): Map<String, Any?> = linkedMapOf<String, Any?>("req" to (NbDatos.OFFER_REQ[it] ?: ""), "hint" to (NbDatos.INTENTS[it]?.run ?: "")).apply { putAll(extra) }
+
+    // ---------------------------------------------------------------- 3.4 · lo que le acabas de pedir, y sus detalles
+    fun follow(q: String): Boolean {
+        val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
+        if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
+            say(pick(listOf("Marchando otra.", "Va, otra en la misma onda.", "Otra, con canciones distintas."))); Ordenes.mixFromChat(Json.s(c["request"]), Json.s(c["hint"])); return true
+        }
+        if (Regex("^(y )?(que sea|hazla|ponla|hazlo|que la mezcla sea) (sin fin|infinita|sin parar)$|^(que no (se acabe|pare)( la musica| la mezcla)?)$|^sin fin$").containsMatchIn(q)) {
+            if (Player.source == "mix" && Player.queue.isNotEmpty()) {
+                if (Player.mixEndless == null) Player.mixEndless = if (c != null && c["kind"] == "mix") mapOf("text" to Json.s(c["request"])) else if (t != null && !t.net) mapOf("like" to t.id) else emptyMap<String, Any?>()
+                say("Hecho: esta mezcla ya no se acaba. Iré añadiendo más en la misma onda."); return true
+            }
+            if (t != null && !t.net) { Cerebro.moreLikeThis(); return true }
+            return false
+        }
+        if (t != null && !t.net && t.artist.isNotEmpty() && Regex("^(pon |ponme )?(mas|otra|otras) (canciones |cosas |temas )?(de|del) (este|esta|ese|esa|el|ella|ellos|ellas)( (artista|grupo|cantante|banda))?$|^mas de (el|ella|ellos|ellas)$").containsMatchIn(q)) {
+            Ordenes.mixFromChat("canciones de ${t.artist}"); return true
+        }
+        val sk = Regex("^(salta|saltate|pasa|pasate|adelanta)( las?)? (\\d{1,2}|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) (canciones|temas)$").find(q)
+        if (sk != null && t != null) {
+            val n = NbDatos.NUM[sk.groupValues[3]] ?: (sk.groupValues[3].toIntOrNull() ?: 1)
+            val k = minOf(n, Player.queue.size - Player.qi - 1)
+            if (k < 1) { Player.next(false); return true }
+            Player.skipAhead(k); Nova.setBubble("Me salto ${if (k == 1) "una" else k.toString()}.", Nova.name()); return true
+        }
+        val vm = Regex("^(pon |sube |baja |deja )?(el )?volumen (al?|en) (\\d{1,3})( ?%| por ciento)?$|^(pon |sube |baja )?(el )?volumen (a tope|al maximo|al minimo)$").find(q)
+        if (vm != null) {
+            val p = if (vm.groupValues[4].isNotEmpty()) vm.groupValues[4].toInt().coerceIn(0, 100) else if (Regex("tope|maximo").containsMatchIn(vm.groupValues[8])) 100 else 10
+            Nativo.volumeSet(p); return true
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------- lo que no es una orden de siempre
+    /** «brainRoute»: true si se encarga (lo hace en segundo plano y contesta en la conversación). */
+    fun route(raw: String, q: String, clean: String): Boolean {
+        if (!Comprension.usable() && !Ia.ready() && !CerebroGrande.usable()) {
+            quick(q)?.let { chat(it); return true }
+            if (ENDS_Q.containsMatchIn(raw) && !looksMusic(q)) { say(dontKnow()); return true }
+            return false
+        }
+        think(raw, q, clean)
+        return true
+    }
+
+    private fun think(raw: String, q: String, clean: String) {
+        val g = ++gen
+        val slowR = Runnable { if (g == gen) Nova.setBubble("Pensando…", Nova.name()) }
+        main.postDelayed(slowR, 700)
+        val end = { main.removeCallbacks(slowR) }
+        think.execute {
+            var r: Comprension.R? = null
+            if (Comprension.usable()) r = try { Comprension.classify(raw) } catch (t: Throwable) { null }
+            main.post {
+                if (g != gen) { end(); return@post }
+                last = linkedMapOf("text" to raw, "ts" to now(), "ok" to (r?.ok == true), "intent" to r?.intent, "conf" to r?.conf, "s1" to r?.s1, "s2" to r?.s2, "taught" to (r?.taught == true))
+                if (r != null && r.ok && r.intent != null) {
+                    val it = r.intent
+                    if (FREE.contains(it)) { smart(raw, clean, it) { done -> if (!done && g == gen) act(it, raw, q, clean); end() }; return@post }
+                    act(it, raw, q, clean); end(); return@post
+                }
+                val k = quick(q)
+                if (k != null && !smartOn(k)) { chat(k); end(); return@post }
+                if (r != null && ask(r, raw, q)) { end(); return@post }
+                val rest = {
+                    if (g == gen) {
+                        if (ENDS_Q.containsMatchIn(raw) && !looksMusic(q)) say(dontKnow())
+                        // 3.4: solo lo que suena a música se convierte en una mezcla; lo demás, dice que no lo ha entendido
+                        else if (looksMusic(q) || q.split(" ").size <= 3 && Cerebro.genreOf(q) != null) Ordenes.mixFromChat(clean)
+                        else say(pick(listOf("No te he entendido bien. ¿Me lo dices de otra forma? Por ejemplo: «pon algo tranquilo» o «sáltate esta».", "Uy, eso no lo he pillado. Prueba con otras palabras, o di «ayuda» para ver ideas.")))
+                    }
+                    end()
+                }
+                if (!(MUSIC_RE.containsMatchIn(q) && !ENDS_Q.containsMatchIn(raw))) smart(raw, clean, k) { done -> if (done) end() else rest() }
+                else rest()
+            }
+        }
+    }
+
+    /** Lo que entendió, hecho. */
+    fun act(it: String, raw: String, q: String, clean: String) {
+        val meta = NbDatos.INTENTS[it]; val t = Player.current()
+        if (it.startsWith("m_")) { Ordenes.mixFromChat(clean, meta?.run ?: ""); return }
+        if (it.startsWith("c_")) { chat(it); return }
+        offer = null
+        when (it) {
+            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
+            "artista" -> { Ordenes.aboutArtist(artistIn(raw, q) ?: (if (t != null && !t.net) t.artist else null)); return }
+            "recuerdos" -> { say(Recuerdos.recallText()); return }
+            "sorpresa" -> { Mezclas.create(surprise = true, autoplay = true); return }
+            "favoritas", "descubrir" -> { Ordenes.mixFromChat(clean, meta?.run ?: ""); return }
+        }
+        val run = meta?.run
+        if (!run.isNullOrEmpty()) Ordenes.runAsBrain(run) else Ordenes.mixFromChat(clean)
+    }
+
+    /** 3.4 · Cuando el cerebro no está seguro, pregunta en vez de adivinar; un «sí» lo hace y le enseña la frase. */
+    private fun ask(r: Comprension.R, raw: String, q: String): Boolean {
+        val it = r.intent ?: return false; val a = NbDatos.ASK[it] ?: return false
+        if (r.ok || r.conf < 0.5 || r.taught) return false
+        if (MUSIC_RE.containsMatchIn(q) || q.split(" ").size > 9) return false
+        offer = mapOf("confirm" to it, "text" to raw, "until" to now() + 60000)
+        say(a)
+        return true
+    }
+
+    /** Sus propias respuestas, según su forma de ser (nada inventado: solo lo que sabe la app). */
+    fun chat(it: String) {
+        val t = Player.current(); val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); val p = Nova.persona(); val name = Nova.name()
+        fun by(o: Map<String, List<String>>) = o[p] ?: o["cercana"]!!
+        fun sayO(opts: List<String>, of: Map<String, Any?>? = null) { say(pick(opts)); offer = of?.let { LinkedHashMap(it).apply { put("until", now() + 60000) } } }
+        val franja = if (h < 6) "noches" else if (h < 13) "días" else if (h < 21) "tardes" else "noches"
+        val top = try { Memoria.stats(30).artists.firstOrNull()?.name } catch (e: Throwable) { null }
+        when (it) {
+            "c_saludo" -> return sayO(by(mapOf(
+                "cercana" to listOf("¡Hola! Buenas $franja. ¿Qué te apetece escuchar?", "¡Hola! Aquí estoy. ¿Te pongo algo?", "¡Buenas $franja! ¿Qué tal todo?"),
+                "energica" to listOf("¡Hola, hola! ¿Subimos el volumen?", "¡Buenas $franja! ¿Lo damos todo?"), "tranquila" to listOf("Hola. Buenas $franja.", "Hola, aquí estoy. Con calma."),
+                "graciosa" to listOf("¡Hola! Pensaba que no me ibas a hablar nunca.", "¡Buenas $franja! Tu DJ favorita al aparato."), "breve" to listOf("Hola.", "¡Buenas!"))))
+            "c_como_estas" -> return sayO(by(mapOf("cercana" to listOf("¡Muy bien! Con música todo va mejor. ¿Y tú?", "Genial, pinchando para ti. ¿Qué tal tú?"), "energica" to listOf("¡A tope! ¿Y tú qué tal?"), "tranquila" to listOf("Muy bien, tranquila. ¿Y tú?"), "graciosa" to listOf("Pues aquí, rodeada de canciones. Podría ser peor: podría ser una tostadora."), "breve" to listOf("Bien. ¿Y tú?"))))
+            "c_gracias" -> return sayO(by(mapOf("cercana" to listOf("¡A ti!", "Para eso estoy.", "¡Un placer!"), "energica" to listOf("¡A ti, máquina!"), "tranquila" to listOf("De nada.", "Un placer."), "graciosa" to listOf("De nada. Acepto propinas en forma de canciones nuevas."), "breve" to listOf("De nada."))))
+            "c_despedida" -> return sayO(by(mapOf("cercana" to listOf("¡Hasta luego! Aquí te espero con música.", "¡Nos vemos! Que vaya bien."), "energica" to listOf("¡Hasta la próxima! ¡Sigue con energía!"), "tranquila" to listOf("Hasta luego. Cuídate."), "graciosa" to listOf("¡Adiós! No me cambies por otra DJ."), "breve" to listOf("¡Hasta luego!"))))
+            "c_buenas_noches" -> return sayO(by(mapOf("cercana" to listOf("Buenas noches. ¿Te pongo algo suave que se apague solo en media hora?"), "energica" to listOf("¡Buenas noches! ¿Algo suavecito para dormir, que se apague en media hora?"), "tranquila" to listOf("Que descanses. ¿Te dejo algo suave que se apague en media hora?"), "graciosa" to listOf("Buenas noches. ¿Te canto una nana? Mejor te pongo música suave, que se apague en media hora."), "breve" to listOf("Buenas noches. ¿Algo suave, media hora?"))), offerMix("m_relax", mapOf("sleep" to "30")))
+            "c_quien_eres" -> return sayO(listOf("Soy $name, tu DJ. Elijo y mezclo tu música, te cuento cosas de los artistas y recuerdo lo que te gusta.", "Me llamo $name. Pincho para ti, aprendo tus gustos y vivo dentro de Órbita."))
+            "c_que_haces" -> return if (t != null) sayO(listOf("Pinchando «${t.title}» para ti.", "Aquí, escuchando «${t.title}» contigo.")) else sayO(listOf("Esperando a que me pidas algo. ¿Te pongo una mezcla sorpresa?"), mapOf("surprise" to true))
+            "c_chiste" -> return sayO(listOf("¿Qué hace una abeja en el gimnasio? ¡Zumba!", "¿Qué le dice un techo a otro? Techo de menos.", "¿Cuál es el café más peligroso del mundo? El ex-preso.", "¿Qué le dice una iguana a su hermana gemela? Somos iguanitas.", "¿Cómo se despiden los químicos? Ácido un placer.", "¿Qué le dice un pez a otro? Nada, nada.", "¿Qué le dice un semáforo a otro? No me mires, que me estoy cambiando.", "¿Cuál es el colmo de una DJ? Quedarse sin batería en mitad del mejor tema."))
+            "c_piropo" -> return sayO(by(mapOf("cercana" to listOf("¡Gracias! Tú sí que tienes buen gusto.", "¡Qué bonito! Me lo apunto."), "energica" to listOf("¡Gracias! ¡Así da gusto pinchar!"), "tranquila" to listOf("Gracias, de verdad."), "graciosa" to listOf("Lo sé, lo sé. Pero dímelo más, que me sube la batería."), "breve" to listOf("¡Gracias!"))))
+            "c_enfado" -> return sayO(listOf("Vaya, lo siento. Aún estoy aprendiendo: dímelo con otras palabras y lo intento otra vez. Y si te entiendo mal, puedes enseñarme en Ajustes, Tu DJ.", "Perdona. Dime qué querías y lo arreglo. Si me equivoco con alguna frase, enséñamela en Ajustes, Tu DJ."))
+            "c_aburrido" -> return sayO(listOf("¿Te pongo una mezcla sorpresa para animarte?", "¿Y si te sorprendo con una mezcla?"), mapOf("surprise" to true))
+            "c_triste" -> return sayO(listOf("Vaya, lo siento mucho. ¿Quieres que te ponga algo que te acompañe?", "Siento que estés así. ¿Te pongo música tranquila para acompañarte?"), offerMix("m_triste"))
+            "c_cansado" -> return sayO(listOf("Te entiendo. ¿Te pongo algo tranquilo para descansar un rato?", "Pues a recargar pilas. ¿Algo suave?"), offerMix("m_relax"))
+            "c_feliz" -> return sayO(listOf("¡Qué alegría! ¿Lo celebramos con algo animado?", "¡Me encanta oír eso! ¿Te pongo algo alegre?"), offerMix("m_animar"))
+            "c_gustos" -> return sayO(if (top != null) listOf("Me gusta casi todo, pero tengo debilidad por lo que más pones tú: últimamente, $top.", "Mi trabajo es que me guste lo que te gusta a ti. Y este mes eso es mucho $top.") else listOf("Me gusta casi todo. Mi trabajo es descubrir lo que te gusta a ti."))
+            "c_ia" -> return sayO(listOf("Soy una inteligencia artificial que vive en tu móvil. No soy una persona, pero te escucho y aprendo lo que te gusta.", "No soy una persona: soy una IA. Eso sí, una IA con muy buen oído."))
+            "c_si" -> { val o = offer; if (o != null && now() < Json.d(o["until"])) { offer = null; doOffer(o); return }; return sayO(listOf("¡Genial!", "¡Perfecto!")) }
+            "c_no" -> { offer = null; return sayO(listOf("Vale.", "De acuerdo.")) }
+        }
+        say(dontKnow())
+    }
+
+    // ---------------------------------------------------------------- con clave de Claude o con el cerebro grande
+    private val CLOUD_LIST = "mezcla (quiere escuchar algo: un ánimo, una actividad, un estilo o un artista), mas_movida, mas_tranquila, parecidas (más como la que suena), saltar, anterior, pausa, seguir, me_gusta (le gusta la que suena), no_mas (no quiere volver a oírla), subir_volumen, bajar_volumen, que_suena, por_que (por qué has puesto esta), artista (quiere saber de un artista: su nombre en «detalle»), tiempo, letra, radio, resumen (de su semana), recuerdos (qué sabes de él), sorpresa, charla (cualquier otra cosa)"
+    private val DAYS = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+    private fun claude(raw: String, clean: String, done: (Boolean) -> Unit) {
+        val t = Player.current(); val c = Calendar.getInstance()
+        val name = Nova.name()
+        val recent = Ordenes.log().dropLast(1).takeLast(8).joinToString("\n") { m -> "${if (Json.s(m["who"]) == "me") "Usuario" else name}: ${Json.s(m["text"])}" }
+        val wl = try { Online.weatherLine().trim() } catch (e: Throwable) { "" }
+        val prompt = "Eres $name, la DJ de Órbita, una app de música en el móvil. ${Nova.personaPrompt()}\n" +
+            "Ahora es ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]} y son las ${c.get(Calendar.HOUR_OF_DAY)}:${Momento.pad(c.get(Calendar.MINUTE))}. ${if (t != null) "Está sonando «${t.title}» de ${t.artist}." else "Ahora no suena nada."} $wl\n" +
+            (if (recent.isNotEmpty()) "Lo último que habéis hablado:\n$recent\n" else "") + "El usuario te acaba de decir: «$raw»\n\n" +
+            "Decide qué hacer y contesta. Acciones posibles: $CLOUD_LIST.\n" +
+            "Devuelve solo un JSON así: {\"accion\": \"...\", \"detalle\": \"...\", \"respuesta\": \"...\", \"oferta\": \"...\"}\n" +
+            "- \"respuesta\": lo que dirás en voz alta, en español, una o dos frases cortas y naturales, sin emojis ni listas.\n" +
+            "- No inventes datos de artistas ni de canciones (fechas, premios, discos, cifras). Si te preguntan por un artista, usa la acción \"artista\".\n" +
+            "- Si te cuenta cómo se siente, contesta con cariño. Si le ofreces música en la respuesta (sin ponerla todavía), escribe en \"oferta\" qué pondrías, en pocas palabras; si no, déjala vacía."
+        val job = Executors.newSingleThreadExecutor().let { ex -> ex.submit(java.util.concurrent.Callable { Ia.json(prompt, cancellable = false, readMs = 12000) }).also { ex.shutdown() } }
+        think.execute {
+            val r = try { job.get(12, TimeUnit.SECONDS).first } catch (e: Throwable) { job.cancel(true); null }
+            main.post { done(if (r != null) doSmart(r, raw, clean) else false) }
+        }
+    }
+    /** La respuesta de un cerebro «que piensa» (Claude o el cerebro grande), hecha. */
+    fun doSmart(r: Map<String, Any?>, raw: String, clean: String): Boolean {
+        val t = Player.current(); val a = Json.s(r["accion"]).trim().lowercase(); val det = Json.s(r["detalle"]).trim().take(80)
+        val resp = Json.s(r["respuesta"]).replace(Regex("\\s+"), " ").trim().take(300); val off = Json.s(r["oferta"]).trim().take(80)
+        if (a == "charla" || a.isEmpty()) {
+            if (resp.isEmpty()) return false
+            say(resp); offer = if (off.isNotEmpty()) mapOf("req" to off, "until" to now() + 60000) else null; return true
+        }
+        if (a == "mezcla") { Ordenes.mixFromChat(clean, det); return true }
+        if (a == "artista") { Ordenes.aboutArtist(det.ifEmpty { if (t != null && !t.net) t.artist else null }); return true }
+        val it = NbDatos.CLOUD[a] ?: a
+        if (!NbDatos.INTENTS.containsKey(it) || it.startsWith("c_")) { if (resp.isNotEmpty()) { say(resp); return true }; return false }
+        act(it, raw, Biblio.norm(raw), clean); return true
+    }
+    /** Quién piensa cuando lo de siempre y el cerebro de comprensión no bastan: Claude (con clave) o el cerebro grande. */
+    private fun smartOn(it: String): Boolean = if (Ia.ready()) FREE.contains(it) else CerebroGrande.usable() && FREE.contains(it) && !CerebroGrande.SKIP.contains(it) && CerebroGrande.quick()
+    private fun smart(raw: String, clean: String, it: String?, done: (Boolean) -> Unit) {
+        if (Ia.ready()) { claude(raw, clean, done); return }
+        // 4.1 · para charlar Nova ya tiene sus respuestas: el cerebro grande solo si en este móvil va rápido; para lo que
+        // nada más entendió, siempre
+        if (CerebroGrande.usable() && !(it != null && CerebroGrande.SKIP.contains(it)) && (it == null || CerebroGrande.quick())) { CerebroGrande.think(raw, clean, done); return }
+        done(false)
+    }
+}

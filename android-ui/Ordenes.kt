@@ -188,16 +188,3 @@ object Ordenes {
         return true
     }
 }
-
-/** La conversación con el cerebro de Nova (lo que entiende con tus palabras, sus ofertas y lo que sigue). En el siguiente paso. */
-object Charla {
-    var offer: Any? = null
-    fun usable(): Boolean = false
-    fun offer(q: String): Boolean = false
-    fun follow(q: String): Boolean = false
-    fun chat(kind: String) { Ordenes.say(when (kind) { "c_saludo" -> "¡Hola! ¿Qué te pongo?"; else -> "Dime, te escucho." }) }
-    fun route(raw: String, q: String, clean: String): Boolean = false
-    fun ctxMix(request: String, hint: String) {}
-}
-
-
