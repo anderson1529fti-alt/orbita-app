@@ -68,6 +68,14 @@ const check = (name, ok, info = '') => { res.push({ name, ok: !!ok, info: String
 // lo que va diciendo Android, guardado sobre la marcha (si el emulador se cae a mitad, al final ya no se le puede preguntar)
 try { const fd = fs.openSync(`${OUT}/logcat-vivo.txt`, 'w'); const lc = spawn('adb', ['logcat', '-v', 'time', '*:W'], { stdio: ['ignore', fd, 'ignore'] }); lc.unref(); } catch {}
 
+// cómo van la memoria del emulador (en el ordenador) y la de la app (y su tarjeta gráfica), cada 20 s, sobre la marcha:
+// si el emulador se cae, queda escrito hasta dónde llegó
+try {
+  const fd1 = fs.openSync(`${OUT}/memoria-emulador.txt`, 'w');
+  spawn('sh', ['-c', 'while true; do echo "$(date +%T) $(ps -eo rss=,vsz=,pcpu=,comm= | grep -i qemu | head -n 2 | tr "\\n" " ")"; sleep 20; done'], { stdio: ['ignore', fd1, 'ignore'], detached: true }).unref();
+} catch {}
+const memApp = () => { try { const fd2 = fs.openSync(`${OUT}/memoria-app.txt`, 'a'); spawn('adb', ['shell', `while true; do date +%T; dumpsys meminfo ${PKG} | grep -E "TOTAL|Native Heap|Graphics|GL mtrack|EGL mtrack|Dalvik Heap" | head -n 8; dumpsys gfxinfo ${PKG} | grep -iE "Total GPU memory|Total CPU memory|Pipeline|Caches" | head -n 6; sleep 20; done`], { stdio: ['ignore', fd2, 'ignore'], detached: true }).unref(); } catch {} };
+
 // ---- el WebView por dentro (Chrome DevTools Protocol)
 let ws = null, msgId = 0, cdpFails = 0; const pending = new Map();
 function cdpLost() {
@@ -1288,6 +1296,7 @@ try {
   };
   // ================= Fase 4, parte 2 · Órbita sin la parte web (lo que ya hace Android solo) =================
   const nat60 = async () => {
+    memApp();
     const until = async (expr, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await js(expr) === true) return true; await sleep(500); } return false; };
     const NI = `return await Capacitor.Plugins.OrbitaUi.natInfo();`;
     // (unas cuantas escuchas de los últimos días, guardadas como las guarda la app: así «Tú», «Para ti hoy» y las listas
@@ -1359,6 +1368,38 @@ try {
     check('«Mis listas» y «Tú» hechos por Android dicen lo mismo que los de siempre' + (pagesWeb && pagesWeb.saved ? ' (con la mezcla del día guardada como lista)' : ''), pc.length === 0, pc.join(' | ').slice(0, 2400));
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'listas' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-listas');
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'tu' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-tu');
+    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'inicio' } }); return 1;`).catch(() => null); await sleep(800);
+    // «Girar la ruleta»: sale una canción y se queda la radio puesta
+    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'hTap', o: { k: '#btnRoulette' } }); return 1;`).catch(() => null);
+    const rl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.source === 'radio';`, 12000);
+    await sleep(1200); shot('nativa-ruleta');
+    check('«Girar la ruleta» en «Ahora»: sale una canción y suena la radio', rl, JSON.stringify(await js(NI).then(s => s && { playing: s.playing, source: s.source, now: s.now, log: s.log.slice(-4) })));
+    // la letra (pegada, con tiempos): en «Ahora suena», sincronizada con lo que suena
+    const U = (type, o = {}) => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: '${type}', o: ${JSON.stringify(o)} }); return 1;`).catch(() => null);
+    await U('lyTest'); await sleep(1500);
+    await U('test-seek', { pos: 2.5 }); await sleep(2500); shot('nativa-letra');
+    const ly = await js(NI).then(s => s && s.ly).catch(() => null);
+    check('la letra en «Ahora suena» (pegada con tiempos): sincronizada con lo que suena', !!ly && ly.open && ly.synced && ly.idx >= 1, JSON.stringify(ly));
+    await U('lyOff'); await sleep(400);
+    // el visualizador: en «Ahora suena» y a pantalla completa (lo mueve la música)
+    await U('vizNP', { on: true }); await sleep(2500); shot('nativa-visual');
+    const vz1 = await js(NI).then(s => s && s.viz).catch(() => null);
+    await U('vizFull'); await sleep(2500); shot('nativa-visual-completo');
+    const vz2 = await js(NI).then(s => s && s.viz).catch(() => null);
+    check('el visualizador en «Ahora suena» y a pantalla completa', !!vz1 && vz1.active === 'vizNP' && !!vz2 && vz2.active === 'vizFS' && vz2.frames > vz1.frames, JSON.stringify({ np: vz1, completo: vz2 }));
+    await U('winClose', { id: 'viz' }); await U('vizNP', { on: false }); await U('winClose', { id: 'np' }); await sleep(800);
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    // «Tu año en Órbita»: sus tarjetas y la imagen para compartir
+    await U('recapOpen'); await sleep(2500); shot('nativa-tu-año-1');
+    await U('recapGo', { i: 1 }); await sleep(1500); shot('nativa-tu-año-2');
+    const rc0 = await js(NI).then(s => s && s.rc).catch(() => null);
+    if (rc0 && rc0.n > 0) { await U('recapGo', { i: rc0.n - 1 }); }
+    const rcImg = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.rc && (s.rc.img || s.rc.err));`, 15000);
+    await sleep(800); shot('nativa-tu-año-fin');
+    const rc1 = await js(NI).then(s => s && s.rc).catch(() => null);
+    check('«Tu año en Órbita» hecho por Android: sus tarjetas y la imagen para compartir', !!rc0 && rc0.open && rc0.n >= 5 && rcImg && !!rc1 && rc1.img, JSON.stringify({ antes: rc0, fin: rc1 }));
+    await U('recapClose'); await sleep(800);
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     // «Buscar», hecho por Android: una búsqueda de verdad (muestras de Deezer), las radios y la pestaña de YouTube
     const BT = t => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'buscarTab', o: { tab: '${t}' } }); return 1;`).catch(() => null);
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'buscar' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-buscar-vacia');
@@ -1416,38 +1457,6 @@ try {
       check('«Ajustes» hecho por Android: se abre y se recorre entero', !!sa && sa.screen === 'ajustes' && aj && !aj.err && aj.max > 1500 && crashes() === 0, JSON.stringify({ screen: sa && sa.screen, aj: aj && { y: aj.y, max: aj.max }, log: sa && sa.log && sa.log.slice(-4) }));
       await hide([]);
     };
-    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'inicio' } }); return 1;`).catch(() => null); await sleep(800);
-    // «Girar la ruleta»: sale una canción y se queda la radio puesta
-    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'hTap', o: { k: '#btnRoulette' } }); return 1;`).catch(() => null);
-    const rl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.source === 'radio';`, 12000);
-    await sleep(1200); shot('nativa-ruleta');
-    check('«Girar la ruleta» en «Ahora»: sale una canción y suena la radio', rl, JSON.stringify(await js(NI).then(s => s && { playing: s.playing, source: s.source, now: s.now, log: s.log.slice(-4) })));
-    // la letra (pegada, con tiempos): en «Ahora suena», sincronizada con lo que suena
-    const U = (type, o = {}) => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: '${type}', o: ${JSON.stringify(o)} }); return 1;`).catch(() => null);
-    await U('lyTest'); await sleep(1500);
-    await U('test-seek', { pos: 2.5 }); await sleep(2500); shot('nativa-letra');
-    const ly = await js(NI).then(s => s && s.ly).catch(() => null);
-    check('la letra en «Ahora suena» (pegada con tiempos): sincronizada con lo que suena', !!ly && ly.open && ly.synced && ly.idx >= 1, JSON.stringify(ly));
-    await U('lyOff'); await sleep(400);
-    // el visualizador: en «Ahora suena» y a pantalla completa (lo mueve la música)
-    await U('vizNP', { on: true }); await sleep(2500); shot('nativa-visual');
-    const vz1 = await js(NI).then(s => s && s.viz).catch(() => null);
-    await U('vizFull'); await sleep(2500); shot('nativa-visual-completo');
-    const vz2 = await js(NI).then(s => s && s.viz).catch(() => null);
-    check('el visualizador en «Ahora suena» y a pantalla completa', !!vz1 && vz1.active === 'vizNP' && !!vz2 && vz2.active === 'vizFS' && vz2.frames > vz1.frames, JSON.stringify({ np: vz1, completo: vz2 }));
-    await U('winClose', { id: 'viz' }); await U('vizNP', { on: false }); await U('winClose', { id: 'np' }); await sleep(800);
-    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
-    // «Tu año en Órbita»: sus tarjetas y la imagen para compartir
-    await U('recapOpen'); await sleep(2500); shot('nativa-tu-año-1');
-    await U('recapGo', { i: 1 }); await sleep(1500); shot('nativa-tu-año-2');
-    const rc0 = await js(NI).then(s => s && s.rc).catch(() => null);
-    if (rc0 && rc0.n > 0) { await U('recapGo', { i: rc0.n - 1 }); }
-    const rcImg = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.rc && (s.rc.img || s.rc.err));`, 15000);
-    await sleep(800); shot('nativa-tu-año-fin');
-    const rc1 = await js(NI).then(s => s && s.rc).catch(() => null);
-    check('«Tu año en Órbita» hecho por Android: sus tarjetas y la imagen para compartir', !!rc0 && rc0.open && rc0.n >= 5 && rcImg && !!rc1 && rc1.img, JSON.stringify({ antes: rc0, fin: rc1 }));
-    await U('recapClose'); await sleep(800);
-    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'biblioteca' } }); return 1;`).catch(() => null);
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'biblioteca';`, 5000); await sleep(1200); shot('nativa-musica');
     check('con las mismas canciones que la app de siempre (y sus 4 de prueba)', !!s1 && !!before && s1.own === before.songs && s1.demos === 4, JSON.stringify({ web: before && before.songs, android: s1 && [s1.own, s1.demos, s1.songs] }));
