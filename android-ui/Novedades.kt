@@ -6,6 +6,12 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "5.5" to listOf(
+            "**Se ve como antes en los móviles al día** (Android 15 y 16): las pantallas ya no se meten debajo de la hora y la batería.",
+            "**Vuelve la animación de entrada** al abrir Órbita (se puede quitar en Ajustes › «Animación al abrir»), y la entrada suave al cambiar de pestaña.",
+            "**Radios**: si un servidor del directorio no contesta, Órbita pregunta enseguida a otro, en vez de quedarse «sintonizando» minutos.",
+            "Desde la 5.4 **Órbita es una app de Android de principio a fin**: tus canciones, listas, grabaciones, letras, ajustes y escuchas siguen ahí, sin hacer nada."
+        ),
         "5.4" to listOf(
             "**Órbita ya es una app de Android de principio a fin**: tus datos, el reproductor, «Buscar», «Tu voz», la letra, el visualizador, «Tu año», el despertador y todo lo que Nova decide y recuerda los hace Android. La parte web se ha ido.",
             "Se ve y se toca igual que siempre.",

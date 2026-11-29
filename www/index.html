@@ -2,23 +2,106 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark"><title>Órbita</title>
+<link rel="preload" href="intro/unbounded-900.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 html,body{margin:0;height:100%;background:#06050b;color:#e9e6f5;font:16px/1.45 system-ui,sans-serif}
 #fallo{display:none;box-sizing:border-box;height:100%;padding:32px;flex-direction:column;justify-content:center;gap:14px;text-align:center}
 #fallo b{font-size:1.15rem}
 #fallo small{opacity:.6;word-break:break-word}
 #fallo button{align-self:center;margin-top:6px;padding:11px 22px;border:0;border-radius:999px;background:#7c5cff;color:#fff;font:inherit;font-weight:700}
+
+/* 5.5 · la animación de entrada de siempre (la de la web hasta la 5.3, tal cual) */
+@font-face{font-family:'Unbounded';font-style:normal;font-weight:900;font-display:block;src:url(intro/unbounded-900.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(intro/plex-mono-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+.intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#06050b;contain:strict;will-change:opacity}
+/* Until the WebView is producing steady frames the intro holds its first frame. The app is not painted underneath
+   until the intro leaves, so the GPU only has the intro to draw */
+.intro.wait,.intro.wait *{animation-play-state:paused!important}
+.intro.out{animation:iout .5s cubic-bezier(.45,0,.7,.25) forwards;pointer-events:none}
+.intro-stage{display:flex;flex-direction:column;align-items:center;gap:18px;will-change:transform}
+.intro.out .intro-stage{animation:izoom .5s cubic-bezier(.45,0,.7,.25) forwards}
+.intro.out.fast,.intro.out.fast .intro-stage{animation-duration:.24s}
+.intro-mark{position:relative;width:min(46vw,200px);aspect-ratio:1;animation:imark 1.1s cubic-bezier(.16,1,.3,1) both}
+.intro-mark>*{position:absolute;inset:0;will-change:transform,opacity}
+.intro-mark .ilayer{width:100%;height:100%;display:block}
+.ig{inset:-35%!important;border-radius:50%;background:radial-gradient(closest-side,rgba(255,77,141,.34),rgba(122,77,255,.12) 55%,transparent);animation:iglow .9s ease-out both,ibreathe 2.4s .9s ease-in-out infinite alternate}
+.ip{inset:24%!important;border-radius:50%;border:2px solid #ff5c8a;opacity:0;animation:ipulse 2.1s cubic-bezier(.2,.6,.3,1) infinite}
+.ip.p2{border-color:#ffb35c;animation-delay:.7s}
+.ip.p3{border-color:#a98bff;animation-delay:1.4s}
+.ishine{inset:30.9%!important;border-radius:50%;overflow:hidden}
+.ishine i{position:absolute;top:-30%;bottom:-30%;left:-70%;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent);transform:translateX(0) rotate(18deg);animation:ishine 2.8s .3s cubic-bezier(.5,0,.3,1) infinite}
+.iorbit{transform:rotate(-24deg)}
+.iorbit .sx{position:absolute;inset:0;animation:orbX 1.8s linear infinite}
+.iorbit .sy{position:absolute;inset:0;animation:orbY 1.8s linear infinite}
+.iorbit .sat{position:absolute;left:46.3%;top:46.3%;width:7.4%;height:7.4%;border-radius:50%;background:#fff;box-shadow:0 0 0 .5em rgba(255,255,255,.16),0 0 1.1em #fff;font-size:min(1.6vw,7px);animation:orbO 1.8s linear infinite}
+.iorbit .t1 .sx,.iorbit .t1 .sy,.iorbit .t1 .sat{animation-delay:.045s}
+.iorbit .t2 .sx,.iorbit .t2 .sy,.iorbit .t2 .sat{animation-delay:.09s}
+.iorbit .t3 .sx,.iorbit .t3 .sy,.iorbit .t3 .sat{animation-delay:.135s}
+.iorbit .t1{opacity:.45}.iorbit .t2{opacity:.25}.iorbit .t3{opacity:.12}
+.iorbit .t1 .sat,.iorbit .t2 .sat,.iorbit .t3 .sat{box-shadow:none;transform:scale(.8)}
+.iorbit>div{position:absolute;inset:0}
+.intro-word{display:flex;font-family:"Unbounded","Arial Black",sans-serif;font-weight:900;font-size:clamp(32px,9vw,50px);letter-spacing:.05em;line-height:1;margin-top:-2%}
+.intro-word span{display:inline-block;background:linear-gradient(180deg,#fff 30%,#ffb35c 78%,#ff4d8d);-webkit-background-clip:text;background-clip:text;color:transparent;opacity:0;animation:iup .75s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.2s + var(--i) * 50ms);will-change:transform,opacity}
+.intro-tag{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#aca2cb;opacity:0;animation:itag .6s .65s ease-out both}
+@keyframes iout{to{opacity:0;visibility:hidden}}
+@keyframes izoom{to{transform:scale(1.12)}}
+@keyframes imark{0%{opacity:0;transform:translateY(4%) scale(.62)}45%{opacity:1}100%{opacity:1;transform:translateY(-8%) scale(.86)}}
+@keyframes iglow{0%{opacity:0;transform:scale(.6)}50%{opacity:1;transform:scale(1)}100%{opacity:.6;transform:scale(1.05)}}
+@keyframes ibreathe{from{opacity:.6;transform:scale(1.05)}to{opacity:.9;transform:scale(1.13)}}
+@keyframes ipulse{0%{opacity:.7;transform:scale(.75)}100%{opacity:0;transform:scale(2.2)}}
+@keyframes ishine{0%{transform:translateX(0) rotate(18deg)}32%,100%{transform:translateX(470%) rotate(18deg)}}
+@keyframes iup{from{opacity:0;transform:translateY(45%)}to{opacity:1;transform:none}}
+@keyframes itag{from{opacity:0;transform:translateY(40%)}to{opacity:1;transform:none}}
+@keyframes orbX{0.00%{transform:translateX(33.59%)}2.08%{transform:translateX(33.30%)}4.17%{transform:translateX(32.45%)}6.25%{transform:translateX(31.03%)}8.33%{transform:translateX(29.09%)}10.42%{transform:translateX(26.65%)}12.50%{transform:translateX(23.75%)}14.58%{transform:translateX(20.45%)}16.67%{transform:translateX(16.80%)}18.75%{transform:translateX(12.85%)}20.83%{transform:translateX(8.69%)}22.92%{transform:translateX(4.38%)}25.00%{transform:translateX(0.00%)}27.08%{transform:translateX(-4.38%)}29.17%{transform:translateX(-8.69%)}31.25%{transform:translateX(-12.85%)}33.33%{transform:translateX(-16.79%)}35.42%{transform:translateX(-20.45%)}37.50%{transform:translateX(-23.75%)}39.58%{transform:translateX(-26.65%)}41.67%{transform:translateX(-29.09%)}43.75%{transform:translateX(-31.03%)}45.83%{transform:translateX(-32.45%)}47.92%{transform:translateX(-33.30%)}50.00%{transform:translateX(-33.59%)}52.08%{transform:translateX(-33.30%)}54.17%{transform:translateX(-32.45%)}56.25%{transform:translateX(-31.03%)}58.33%{transform:translateX(-29.09%)}60.42%{transform:translateX(-26.65%)}62.50%{transform:translateX(-23.75%)}64.58%{transform:translateX(-20.45%)}66.67%{transform:translateX(-16.80%)}68.75%{transform:translateX(-12.85%)}70.83%{transform:translateX(-8.69%)}72.92%{transform:translateX(-4.38%)}75.00%{transform:translateX(-0.00%)}77.08%{transform:translateX(4.38%)}79.17%{transform:translateX(8.69%)}81.25%{transform:translateX(12.85%)}83.33%{transform:translateX(16.80%)}85.42%{transform:translateX(20.45%)}87.50%{transform:translateX(23.75%)}89.58%{transform:translateX(26.65%)}91.67%{transform:translateX(29.09%)}93.75%{transform:translateX(31.03%)}95.83%{transform:translateX(32.45%)}97.92%{transform:translateX(33.30%)}100.00%{transform:translateX(33.59%)}}
+@keyframes orbY{0.00%{transform:translateY(0.00%)}2.08%{transform:translateY(1.58%)}4.17%{transform:translateY(3.13%)}6.25%{transform:translateY(4.63%)}8.33%{transform:translateY(6.05%)}10.42%{transform:translateY(7.37%)}12.50%{transform:translateY(8.56%)}14.58%{transform:translateY(9.60%)}16.67%{transform:translateY(10.48%)}18.75%{transform:translateY(11.18%)}20.83%{transform:translateY(11.69%)}22.92%{transform:translateY(12.00%)}25.00%{transform:translateY(12.10%)}27.08%{transform:translateY(12.00%)}29.17%{transform:translateY(11.69%)}31.25%{transform:translateY(11.18%)}33.33%{transform:translateY(10.48%)}35.42%{transform:translateY(9.60%)}37.50%{transform:translateY(8.56%)}39.58%{transform:translateY(7.37%)}41.67%{transform:translateY(6.05%)}43.75%{transform:translateY(4.63%)}45.83%{transform:translateY(3.13%)}47.92%{transform:translateY(1.58%)}50.00%{transform:translateY(0.00%)}52.08%{transform:translateY(-1.58%)}54.17%{transform:translateY(-3.13%)}56.25%{transform:translateY(-4.63%)}58.33%{transform:translateY(-6.05%)}60.42%{transform:translateY(-7.37%)}62.50%{transform:translateY(-8.56%)}64.58%{transform:translateY(-9.60%)}66.67%{transform:translateY(-10.48%)}68.75%{transform:translateY(-11.18%)}70.83%{transform:translateY(-11.69%)}72.92%{transform:translateY(-12.00%)}75.00%{transform:translateY(-12.10%)}77.08%{transform:translateY(-12.00%)}79.17%{transform:translateY(-11.69%)}81.25%{transform:translateY(-11.18%)}83.33%{transform:translateY(-10.48%)}85.42%{transform:translateY(-9.60%)}87.50%{transform:translateY(-8.56%)}89.58%{transform:translateY(-7.37%)}91.67%{transform:translateY(-6.05%)}93.75%{transform:translateY(-4.63%)}95.83%{transform:translateY(-3.13%)}97.92%{transform:translateY(-1.58%)}100.00%{transform:translateY(-0.00%)}}
+@keyframes orbO{0.00%{opacity:0.99}2.08%{opacity:1.00}4.17%{opacity:1.00}6.25%{opacity:1.00}8.33%{opacity:1.00}10.42%{opacity:1.00}12.50%{opacity:1.00}14.58%{opacity:1.00}16.67%{opacity:1.00}18.75%{opacity:1.00}20.83%{opacity:1.00}22.92%{opacity:1.00}25.00%{opacity:1.00}27.08%{opacity:1.00}29.17%{opacity:1.00}31.25%{opacity:1.00}33.33%{opacity:1.00}35.42%{opacity:1.00}37.50%{opacity:1.00}39.58%{opacity:1.00}41.67%{opacity:1.00}43.75%{opacity:1.00}45.83%{opacity:1.00}47.92%{opacity:1.00}50.00%{opacity:0.99}52.08%{opacity:0.98}54.17%{opacity:0.96}56.25%{opacity:0.93}58.33%{opacity:0.88}60.42%{opacity:0.81}62.50%{opacity:0.71}64.58%{opacity:0.60}66.67%{opacity:0.47}68.75%{opacity:0.34}70.83%{opacity:0.22}72.92%{opacity:0.15}75.00%{opacity:0.12}77.08%{opacity:0.15}79.17%{opacity:0.22}81.25%{opacity:0.34}83.33%{opacity:0.47}85.42%{opacity:0.60}87.50%{opacity:0.71}89.58%{opacity:0.81}91.67%{opacity:0.88}93.75%{opacity:0.93}95.83%{opacity:0.96}97.92%{opacity:0.98}100.00%{opacity:0.99}}
+@media (prefers-reduced-motion:reduce){.intro *{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}.intro.out{animation:iout .3s forwards!important}}
+.intro.rm *{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}.intro.rm.out{animation:iout .3s forwards!important}
 </style>
 </head><body>
+<div class="intro" id="intro" aria-hidden="true"><div class="intro-stage"><div class="intro-mark"><span class="ig"></span><span class="ip"></span><span class="ip p2"></span><span class="ip p3"></span><svg class="ilayer" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-256 -256 512 512"><defs><linearGradient id="i0r" x1="-172" y1="0" x2="172" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd76b"/><stop offset="0.5" stop-color="#ff5c8a"/><stop offset="1" stop-color="#a98bff"/></linearGradient></defs><g transform="rotate(-24)"><ellipse rx="172" ry="62" fill="none" stroke="url(#i0r)" stroke-width="22" opacity="0.6"/></g></svg><svg class="ilayer" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-256 -256 512 512"><defs><linearGradient id="i1p" x1="0.15" y1="0.05" x2="0.85" y2="0.95"><stop offset="0" stop-color="#ffb35c"/><stop offset="0.45" stop-color="#ff4d8d"/><stop offset="1" stop-color="#7a4dff"/></linearGradient><radialGradient id="i1h" cx="0.3" cy="0.25" r="0.6"><stop offset="0" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><clipPath id="i1f" clipPathUnits="userSpaceOnUse"><rect x="-300" y="0" width="600" height="300"/></clipPath><mask id="i1c" maskUnits="userSpaceOnUse" x="-256" y="-256" width="512" height="512"><rect x="-256" y="-256" width="512" height="512" fill="#fff"/><g transform="rotate(-24)"><ellipse rx="172" ry="62" fill="none" stroke="#000" stroke-width="46" clip-path="url(#i1f)"/></g></mask></defs><g mask="url(#i1c)"><circle r="98" fill="url(#i1p)"/><circle r="98" fill="url(#i1h)"/></g></svg><span class="ishine"><i></i></span><svg class="ilayer" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-256 -256 512 512"><defs><linearGradient id="i2r" x1="-172" y1="0" x2="172" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffd76b"/><stop offset="0.5" stop-color="#ff5c8a"/><stop offset="1" stop-color="#a98bff"/></linearGradient><clipPath id="i2f" clipPathUnits="userSpaceOnUse"><rect x="-300" y="0" width="600" height="300"/></clipPath></defs><g transform="rotate(-24)"><ellipse rx="172" ry="62" fill="none" stroke="url(#i2r)" stroke-width="22" stroke-linecap="round" clip-path="url(#i2f)"/></g></svg><div class="iorbit"><div class="t3"><div class="sx"><div class="sy"><span class="sat"></span></div></div></div><div class="t2"><div class="sx"><div class="sy"><span class="sat"></span></div></div></div><div class="t1"><div class="sx"><div class="sy"><span class="sat"></span></div></div></div><div><div class="sx"><div class="sy"><span class="sat"></span></div></div></div></div></div><div class="intro-word"><span style="--i:0">Ó</span><span style="--i:1">R</span><span style="--i:2">B</span><span style="--i:3">I</span><span style="--i:4">T</span><span style="--i:5">A</span></div><div class="intro-tag">Tu música · tu DJ</div></div></div>
+<script>(function(){
+/* 5.5 · La animación de entrada de siempre, en tres pasos (como en la web hasta la 5.3):
+   1. espera a que la vista web dibuje fotogramas seguidos y tenga la letra del título (mientras, el primer fotograma quieto);
+   2. la animación, con Android montando «Ahora» por debajo;
+   3. se va cuando Android ya está lista (y como pronto a los 1,6 s), y se lo dice a Android, que quita esta página.
+   Android solo la pone encima la primera vez que se abre (no si se ha quitado en Ajustes ni si Android ha vuelto a crear
+   la pantalla); si no, esta página ni se ve y se quita en cuanto Android lo dice. */
+var el=document.getElementById('intro');
+var out=false,gone=false,isReady=false,started=false,t0=0,rm=false;
+function done(){try{var P=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.OrbitaUi;if(P&&P.introDone)P.introDone();}catch(e){}}
+function finish(){if(gone)return;gone=true;if(el&&el.parentNode)el.parentNode.removeChild(el);done();}
+window.ORBITA_INTRO={ready:function(){isReady=true;maybeLeave();},off:function(){finish();},calm:function(){rm=true;if(el)el.classList.add('rm');},isGone:function(){return gone;}};
+if(!el){finish();return;}
+try{rm=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
+el.classList.add('wait');
+function MIN(){return rm?450:1600;}
+function leave(fast){if(out)return;out=true;el.classList.add('out');if(fast)el.classList.add('fast');setTimeout(finish,fast?280:(rm?340:540));}
+function maybeLeave(){if(!started||!isReady||out)return;var left=MIN()-(performance.now()-t0);if(left>0){setTimeout(maybeLeave,left);return;}requestAnimationFrame(function(){requestAnimationFrame(function(){leave(false);});});}
+function start(){if(started)return;started=true;el.classList.remove('wait');t0=performance.now();maybeLeave();}
+var last=0,good=0,w0=performance.now(),fontOk=false;
+try{document.fonts.load('900 40px Unbounded').then(function(){fontOk=true;},function(){fontOk=true;});}catch(e){fontOk=true;}
+function tick(ts){if(started)return;if(last){good=(ts-last)<24?good+1:0;}last=ts;var w=performance.now()-w0;if((good>=4&&fontOk&&w>=100)||w>700){start();return;}requestAnimationFrame(tick);}
+requestAnimationFrame(tick);
+el.addEventListener('pointerdown',function(){start();leave(true);},{once:true});
+setTimeout(start,2500);setTimeout(function(){leave(false);},8000);
+})();</script>
 <div id="fallo"><b>Órbita no ha podido arrancar</b><span>Ciérrala del todo y vuelve a abrirla. Tus canciones y ajustes siguen guardados en el móvil.</span><small id="porque"></small><button onclick="location.reload()">Probar otra vez</button></div>
 <script>
 /* 5.4 · Órbita es una app de Android de principio a fin: esta página solo confirma que ha arrancado (Android ya lo hace
    solo al abrirse) y deja a las pruebas preguntarle cómo va. Si algo fallara, lo dice aquí en vez de quedarse en negro. */
 (async () => {
-  const fallo = why => { document.getElementById('porque').textContent = why || ''; document.getElementById('fallo').style.display = 'flex'; };
+  const I = window.ORBITA_INTRO || { ready() {}, off() {}, calm() {} };
+  const fallo = why => { I.off(); document.getElementById('porque').textContent = why || ''; document.getElementById('fallo').style.display = 'flex'; };
   for (let k = 0; k < 80 && !(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.OrbitaUi); k++) await new Promise(r => setTimeout(r, 100));
   if (!(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.OrbitaUi)) { window.__natErr = 'sin OrbitaUi'; fallo('(falta la parte de Android)'); return; }
-  try { window.__nat = await Capacitor.Plugins.OrbitaUi.nativo({}); } catch (e) { window.__natErr = String(e && e.message || e); fallo(window.__natErr); }
+  const P = Capacitor.Plugins.OrbitaUi;
+  // (la animación de entrada: si Android no la ha puesto encima, fuera ya; si las animaciones del móvil están quitadas, corta)
+  try { const a = await P.introAsk(); if (a && a.lite) I.calm(); if (!a || !a.show) I.off(); } catch (e) { I.off(); }
+  try { window.__nat = await P.nativo({}); } catch (e) { window.__natErr = String(e && e.message || e); fallo(window.__natErr); return; }
+  // (y se va cuando Android ya enseña «Ahora» con lo tuyo)
+  for (let k = 0; k < 40; k++) { try { const s = await P.natInfo(); if (s && s.ready) break; } catch (e) { break; } await new Promise(r => setTimeout(r, 150)); }
+  I.ready();
 })();
 </script>
 </body></html>

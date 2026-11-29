@@ -374,8 +374,11 @@ object Nativo {
         } catch (ignored: Throwable) { }
     }
 
-    /** Lo de arriba del todo del móvil, en «px» de CSS (la capa de las ventanas va donde la web: ya por debajo). */
-    fun topInset(): Float = 0f
+    /**
+     * Lo de arriba del todo del móvil (la hora, la batería), en «px» de CSS: lo que tapa de la capa de las ventanas, que va
+     * donde la web. 5.5 · Con la vista web nueva la web va a pantalla completa y esto no es 0 (antes se daba por hecho).
+     */
+    fun topInset(): Float = try { val u = ui; val a = act; if (u == null || a == null) 0f else u.topCut() / a.resources.displayMetrics.density } catch (t: Throwable) { 0f }
 
     /** El fondo (con la portada de la que suena, si va con portada). */
     fun bgSync() { if (ready) ui?.nativoBase(bgNow()) }

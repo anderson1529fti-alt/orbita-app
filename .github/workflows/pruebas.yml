@@ -191,6 +191,19 @@ jobs:
           pkill -f KotlinCompileDaemon || true
           pkill -f GradleDaemon || true
           sleep 2; free -m
+      # 5.5 · El directorio de radios desde aquí (fuera del emulador): qué espejos contestan y cómo, para saber si es suyo
+      - name: Directorio de radios
+        continue-on-error: true
+        run: |
+          mkdir -p salida
+          {
+            for h in all.api.radio-browser.info de1.api.radio-browser.info de2.api.radio-browser.info fi1.api.radio-browser.info nl1.api.radio-browser.info at1.api.radio-browser.info; do
+              echo "== $h: $(getent ahosts $h | awk '{print $1}' | sort -u | tr '\n' ' ')"
+              curl -sS -m 15 -A "Orbita/5.5 (pruebas)" -o /tmp/rb.json -w "estado %{http_code} · %{time_total} s · %{size_download} bytes\n" "https://$h/json/stations/search?limit=3&order=clickcount&reverse=true&countrycode=ES&hidebroken=true" || echo "sin respuesta"
+              head -c 200 /tmp/rb.json 2>/dev/null; echo
+            done
+            echo "== servidores:"; curl -sS -m 15 -A "Orbita/5.5 (pruebas)" https://all.api.radio-browser.info/json/servers | head -c 600; echo
+          } 2>&1 | tee salida/radios-directorio.txt
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

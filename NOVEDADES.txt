@@ -1,3 +1,10 @@
+Órbita 5.5: arreglos de la 5.4 vistos en un móvil de verdad (Android 16).
+
+- En los móviles con Android 15 o 16 y la vista web de Android al día, las pantallas ya no se meten debajo de la hora y la batería: empiezan donde siempre.
+- Vuelve la animación de entrada al abrir Órbita (el logo con su planeta y «Tu música · tu DJ»), la misma de siempre. Se puede quitar en Ajustes › «Animación al abrir».
+- Vuelve la entrada suave al cambiar de pestaña.
+- Radios: si un servidor del directorio de radios no contesta, Órbita pregunta enseguida a otro y se queda con el primero que conteste. Ya no se queda «Sintonizando emisoras…» varios minutos: como mucho unos 25 segundos y, si ninguno contesta, lo dice.
+
 Órbita 5.4: Órbita ya es una app de Android de principio a fin. Termina la fase 4 (y el paso de la parte web a Android).
 
 Fase 4, parte 2 (la última)
