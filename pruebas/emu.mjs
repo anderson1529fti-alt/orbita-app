@@ -509,6 +509,12 @@ try {
     const bOn = bs && bs.buscar;
     await BT('radios');
     for (let k = 0; k < 25; k++) { await sleep(1000); bs = await js(NI).catch(() => null); if (bs && bs.buscar && (bs.buscar.radios > 0 || bs.buscar.rErr)) break; }
+    // (el directorio de radios a veces no contesta un rato: otra vez, como haría quien lo usa)
+    for (let r = 0; r < 2 && bs && bs.buscar && !(bs.buscar.radios > 0); r++) {
+      log('  radios: ' + (bs.buscar.rErr || 'nada') + ' · otra vez');
+      await sleep(10000); await BT('canciones'); await sleep(800); await BT('radios');
+      for (let k = 0; k < 30; k++) { await sleep(1000); bs = await js(NI).catch(() => null); if (bs && bs.buscar && (bs.buscar.radios > 0 || bs.buscar.rErr)) break; }
+    }
     await sleep(3000); shot('nativa-buscar-radios');
     const bR = bs && bs.buscar;
     await BT('youtube'); await sleep(1500); shot('nativa-buscar-youtube');
@@ -635,8 +641,8 @@ try {
     const nv2 = await js(NI).then(s => s && s.nv).catch(() => null);
     check('y la siguiente frase, ya con la voz cargada, también (lo que tarda en empezar, aquí al lado)', said2 && !!nv2 && !nv2.fb, JSON.stringify(nv2));
     // en «Ajustes › Tu DJ», su tarjeta dice que está puesta
+    await U('tab', { view: 'ajustes' }); await sleep(2500);
     const ap = await js(NI).then(s => s && s.ajPos).catch(() => null);
-    await U('tab', { view: 'ajustes' }); await sleep(1500);
     if (ap && ap['voz-propia'] > 0) { await js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, ap['voz-propia'] - 20)} });`).catch(() => null); await sleep(1500); }
     shot('nativa-ajustes-voz-propia');
     await U('tab', { view: 'inicio' }); await sleep(800);
@@ -695,18 +701,25 @@ try {
     await U('tab', { view: 'listas' }); await sleep(1500);
     sh('input keyevent KEYCODE_BACK'); await sleep(1800);
     const b2 = await js(NI);
-    sh('input keyevent KEYCODE_BACK'); await sleep(3000);
-    const top = sh('dumpsys activity activities | grep -m1 topResumedActivity').trim();
+    // (como la app de siempre: «atrás» va por las pantallas que se han visto y, al final, sale)
+    let top = '', presses = 0; const seen = [];
+    for (; presses < 7; presses++) {
+      sh('input keyevent KEYCODE_BACK'); await sleep(2200);
+      top = sh('dumpsys activity activities | grep -m1 topResumedActivity').trim();
+      if (!top.includes(PKG + '/')) { presses++; break; }
+      seen.push(await js(NI).then(x => x && x.screen).catch(() => '?'));
+    }
     const playingOut = sessState().includes('PLAYING');
     shot('atras-fuera');
-    check('«atrás» del móvil: cierra «Ahora suena», vuelve a «Ahora» y desde ahí sale de la app con la música sonando', !!b1 && !(b1.wins || []).includes('np') && !!b2 && b2.screen === 'inicio' && !top.includes(PKG + '/') && playingOut,
-      JSON.stringify({ b1: b1 && b1.wins, b2: b2 && b2.screen, top: top.slice(-90), sesion: sessState().slice(0, 100) }));
+    check('«atrás» del móvil: cierra «Ahora suena», vuelve por las pantallas de antes y al final sale de la app con la música sonando', !!b1 && !(b1.wins || []).includes('np') && !!b2 && b2.screen === 'inicio' && !top.includes(PKG + '/') && playingOut,
+      JSON.stringify({ b1: b1 && b1.wins, b2: b2 && b2.screen, luego: seen, veces: presses, top: top.slice(-90), sesion: sessState().slice(0, 100) }));
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(3500); await cdpConnect();
     // Android cierra la pantalla de Órbita (con la app en segundo plano y la música sonando: pasa en móviles con poca
     // memoria) y luego se vuelve a abrir: se ve como estaba y la música sigue
+    const s0 = await js(NI).catch(() => null); const scr0 = s0 && s0.screen;
     sh('settings put global always_finish_activities 1');
     sh('input keyevent KEYCODE_HOME'); await sleep(4000);
-    const acts = sh(`dumpsys activity activities | grep -c '${PKG}/.MainActivity'`).trim();
+    const acts = sh(`dumpsys activity activities | grep -c 'ActivityRecord.*${PKG}/.MainActivity'`).trim();
     sh('settings put global always_finish_activities 0');
     const alive1 = alive(), playing1 = sessState().includes('PLAYING');
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(5000);
@@ -714,8 +727,9 @@ try {
     const nw = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready && s.shown && s.baseLive;`, 15000);
     await sleep(1500); shot('ventana-nueva');
     const rn = await js(NI);
-    check('si Android cierra la pantalla de Órbita con la música sonando y se vuelve a abrir, se ve como estaba y la música sigue', alive1 && playing1 && nw && !!rn && rn.screen === 'inicio' && sessState().includes('PLAYING') && !!rn.barTitle,
-      JSON.stringify({ cerrada: acts, proceso: alive1, sonaba: playing1, nw, screen: rn && rn.screen, bar: rn && rn.barTitle, log: rn && rn.log && rn.log.slice(-4) }));
+    const otra = !!s0 && !!rn && rn.act !== s0.act && rn.reattaches > s0.reattaches;
+    check('si Android cierra la pantalla de Órbita con la música sonando y se vuelve a abrir, se ve como estaba y la música sigue', otra && alive1 && playing1 && nw && rn.screen === scr0 && sessState().includes('PLAYING') && !!rn.barTitle,
+      JSON.stringify({ otraPantalla: otra, cerrada: acts, proceso: alive1, sonaba: playing1, nw, antes: scr0, screen: rn && rn.screen, bar: rn && rn.barTitle, log: rn && rn.log && rn.log.slice(-4) }));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     check('sin cierres por error con lo que llega de fuera', crashes() === 0, crashText().slice(0, 1500));
   };

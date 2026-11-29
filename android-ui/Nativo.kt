@@ -77,8 +77,10 @@ object Nativo {
      * sonando— y la vuelve a abrir en el mismo proceso): todo lo de Android sigue en marcha; solo hay que ponerlo otra vez
      * en la ventana nueva, como estaba (la pantalla, el fondo y la barra, las ventanas abiertas y los avisos del motor).
      */
+    /** (las pruebas: cuántas veces se ha vuelto a poner en una pantalla nueva) */
+    @Volatile var reattaches = 0; private set
     private fun reattach(act: Activity, ui: OrbitaUiPlugin) {
-        this.act = act; this.ui = ui
+        this.act = act; this.ui = ui; reattaches++
         note("otra vez a la vista (ventana nueva)")
         try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
         if (!ready) return   // (aún arrancando: al terminar se pone en esta ventana, la de ahora)

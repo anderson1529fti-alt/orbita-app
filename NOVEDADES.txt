@@ -1,3 +1,14 @@
+Órbita 5.4: Órbita ya es una app de Android de principio a fin. Termina la fase 4 (y el paso de la parte web a Android).
+
+Fase 4, parte 2 (la última)
+- Tus datos, el reproductor, «Buscar», «Tu voz», la letra, el visualizador, «Tu año», el despertador, el widget, «Compartir con Órbita» y todo lo que Nova decide y recuerda (sus frases, la ruleta, las mezclas, lo que aprende de ti, sus dos cerebros y su voz propia) los hace Android. La parte web se ha quitado.
+- La primera vez que abres la 5.4, tus canciones, listas, grabaciones, letras, ajustes, escuchas y la voz descargada pasan solos a Android, y se comprueba que llega todo. No hay que hacer nada (lo de antes se queda guardado tal cual, por si acaso).
+- Se ve y se toca igual que siempre.
+- La voz propia de Nova ya no necesita la parte web para leer el texto: Android lo pasa a sonidos con las mismas reglas.
+- Si Android cierra la pantalla de Órbita mientras suena música (pasa en móviles con poca memoria), al volver está como la dejaste.
+- YouTube se sigue viendo con su reproductor oficial (es lo único que va en una página dentro de la app, como pide YouTube).
+- Ya no está «Ajustes › Pantallas nativas»: ya no hay otra cosa que poner.
+
 Órbita 5.3: todo lo que ves lo dibuja Android. Primera parte de la fase 4.
 
 Fase 4, parte 1

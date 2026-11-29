@@ -421,6 +421,7 @@ class OrbitaUiPlugin : Plugin() {
             r.put("nv", nv)
             r.put("g2p", JSArray(Nativo.g2pOut.toList()))
             r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
+            r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))
             val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)

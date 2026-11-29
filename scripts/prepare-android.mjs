@@ -113,6 +113,17 @@ if (!nativeUi) {
   console.error('::error::Sin las pantallas nativas (android-ui) no hay app: desde la 5.4 Órbita no tiene parte web. Esta compilación de respaldo no se publica.');
   process.exit(1);
 }
+// (y si en el repositorio quedan archivos de la web de antes —app.js, sus fuentes, iconos…—, no entran en la app: en
+// «www» solo hacen falta la página de arranque, la del traspaso de datos y la configuración)
+{
+  const keep = new Set(['index.html', 'migrar.html', 'app-config.js']);
+  const www = path.join(root, 'www');
+  for (const f of fs.existsSync(www) ? fs.readdirSync(www) : []) {
+    if (keep.has(f)) continue;
+    fs.rmSync(path.join(www, f), { recursive: true, force: true });
+    console.log('Fuera de la app (de la parte web de antes): www/' + f);
+  }
+}
 if (kotlinPlayer && !manifest.includes('.OrbitaService')) {
   // el servicio de música (Media3) y los botones de los auriculares con Órbita cerrada
   manifest = manifest.replace('</application>', `    <service android:name=".OrbitaService" android:exported="true" android:foregroundServiceType="mediaPlayback">

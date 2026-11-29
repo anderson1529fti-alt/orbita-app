@@ -132,20 +132,25 @@ jobs:
           set -e
           mkdir -p pruebas-antes salida
           BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
-          KS="$HOME/.android/debug.keystore"
-          ls -la "$KS" "$BT/apksigner" "$BT/zipalign"
+          # (una clave solo para las pruebas: con ella van firmadas las de antes y la nueva, para poder instalar encima)
+          KS="$RUNNER_TEMP/pruebas.jks"
+          keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias pruebas -dname "CN=Pruebas Orbita" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
+          SIGN() { "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias pruebas --key-pass pass:android --out "$2" "$1"; }
+          NEW=android/app/build/outputs/apk/debug/app-debug.apk
+          SIGN "$NEW" "$RUNNER_TEMP/nueva.apk" && mv "$RUNNER_TEMP/nueva.apk" "$NEW"
           for v in v3.9.38 v5.3.56; do
             rm -rf "$RUNNER_TEMP/apk" && mkdir -p "$RUNNER_TEMP/apk/x" && cd "$RUNNER_TEMP/apk"
             gh release download "$v" -R "${{ github.repository }}" -p '*.apk' -O orig.apk
             cd x && unzip -q ../orig.apk assets/capacitor.config.json
             sed -i 's/"webContentsDebuggingEnabled": *false/"webContentsDebuggingEnabled": true/' assets/capacitor.config.json
             grep -q '"webContentsDebuggingEnabled": *true' assets/capacitor.config.json
-            cp ../orig.apk ../tmp.apk && zip -q -d ../tmp.apk 'META-INF/*' && zip -q ../tmp.apk assets/capacitor.config.json && cd ..
+            # (solo cambia ese archivo; las firmas de antes las quita apksigner al firmar otra vez)
+            cp ../orig.apk ../tmp.apk && zip -q ../tmp.apk assets/capacitor.config.json && cd ..
             "$BT/zipalign" -f -p 4 tmp.apk al.apk
-            "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out "$GITHUB_WORKSPACE/pruebas-antes/$v.apk" al.apk
+            SIGN al.apk "$GITHUB_WORKSPACE/pruebas-antes/$v.apk"
             cd "$GITHUB_WORKSPACE"
           done
-          ls -la pruebas-antes | tee salida/versiones-antes.txt
+          { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
         if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == ''
