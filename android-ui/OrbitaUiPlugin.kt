@@ -400,7 +400,7 @@ class OrbitaUiPlugin : Plugin() {
         try {
             val b = JSObject(); val c = Buscar.cur
             b.put("online", if (c == null) -1 else if (c.onLoading) -2 else c.online?.size ?: -3); b.put("onErr", c?.onErr ?: "")
-            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("tab", Buscar.tab)
+            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("rNames", JSArray(Buscar.radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>())); b.put("tab", Buscar.tab)
             r.put("buscar", b)
             val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
             val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)

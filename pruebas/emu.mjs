@@ -524,6 +524,12 @@ try {
     }
     await sleep(3000); shot('nativa-buscar-radios');
     const bR = bs && bs.buscar;
+    // (6.0 · y la pantalla lo enseña: ni «Sintonizando emisoras…» con la lista ya llegada, ni vacía)
+    if (bR && bR.radios > 0) {
+      const scr = ui().map(n => n.text || n.desc).filter(Boolean);
+      const tuning = scr.some(t => /Sintonizando emisoras/.test(t)), shown = (bs.buscar.rNames || []).filter(n => scr.some(t => t.includes(n))).length;
+      check('«Buscar › Radios»: la pantalla enseña las emisoras que han llegado (no se queda «sintonizando»)', !tuning && (shown > 0 || !(bs.buscar.rNames || []).length), JSON.stringify({ tuning, shown, nombres: (bs.buscar.rNames || []).slice(0, 3) }));
+    }
     await BT('youtube'); await sleep(1500); shot('nativa-buscar-youtube');
     await BT('canciones');
     const rbDown = !!bR && !(bR.radios > 0) && /error 5\d\d/.test(bR.rErr || '');
