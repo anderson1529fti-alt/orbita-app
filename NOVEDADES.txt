@@ -13,7 +13,7 @@ Arreglos sobre la 5.4 beta (vistos en un móvil con Android 16)
 - La letra vuelve a seguir el tamaño de texto del móvil (Ajustes del móvil › Pantalla), como antes. En la 5.4 salía algo más pequeña en los móviles con la letra un poco más grande, como muchos Xiaomi.
 - Vuelve la animación de entrada al abrir Órbita (el logo con su planeta y «Tu música · tu DJ»), la misma de siempre. Se puede quitar en Ajustes › «Animación al abrir».
 - Vuelve la entrada suave al cambiar de pestaña.
-- Radios: si un servidor del directorio de radios no contesta, Órbita pregunta enseguida a otro y se queda con el primero que conteste. Ya no se queda «Sintonizando emisoras…» varios minutos: como mucho unos 25 segundos y, si ninguno contesta, lo dice.
+- Radios: Órbita se presenta al directorio de radios sin tildes en su nombre (su servidor nuevo rechazaba la «ú» de «música» con un error). Y si un servidor del directorio no contesta, Órbita pregunta enseguida a otro y se queda con el primero que conteste. Ya no se queda «Sintonizando emisoras…» varios minutos: como mucho unos 25 segundos y, si ninguno contesta, lo dice.
 
 Órbita 5.4: Órbita ya es una app de Android de principio a fin. Termina la fase 4 (y el paso de la parte web a Android).
 

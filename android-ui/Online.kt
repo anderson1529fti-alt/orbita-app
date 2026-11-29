@@ -13,8 +13,11 @@ import java.util.concurrent.Executors
  * tiempo que hace en tu ciudad (Open-Meteo). Como en la web, con lo mismo guardado en el móvil.
  */
 object Online {
-    /** Cómo se presenta Órbita a las webs (las radios, Deezer…). */
-    const val UA = "Orbita/2.0 (app de música personal; Android)"
+    /**
+     * Cómo se presenta Órbita a las webs (las radios, Deezer…). 6.0 · Solo con letras sin tilde: la «ú» de «música» viajaba
+     * como un byte suelto y el servidor nuevo del directorio de radios lo rechazaba (error 502), aunque otras webs lo pasaban.
+     */
+    const val UA = "Orbita/6.0 (app de musica personal; Android)"
     val net = Executors.newFixedThreadPool(3)
 
     /** Hay internet (la web lo llamaba «ONLINE»: la app de Android y con conexión). */

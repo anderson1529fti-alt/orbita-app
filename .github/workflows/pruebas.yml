@@ -203,6 +203,9 @@ jobs:
               head -c 200 /tmp/rb.json 2>/dev/null; echo
             done
             echo "== servidores:"; curl -sS -m 15 -A "Orbita/5.5 (pruebas)" https://all.api.radio-browser.info/json/servers | head -c 600; echo
+            Q="https://all.api.radio-browser.info/json/stations/search?limit=60&hidebroken=true&order=clickcount&reverse=true&countrycode=ES"
+            echo "== como la app de la 5.4 (con la «ú» suelta en el nombre):"; curl -sS -m 15 -H $'User-Agent: Orbita/2.0 (app de m\xfasica personal; Android)' -H "Accept: application/json" -o /dev/null -w "estado %{http_code} · %{time_total} s · %{size_download} bytes\n" "$Q" || echo "sin respuesta"
+            echo "== como la app de la 6.0:"; curl -sS -m 15 -A "Orbita/6.0 (app de musica personal; Android)" -H "Accept: application/json" -o /dev/null -w "estado %{http_code} · %{time_total} s · %{size_download} bytes\n" "$Q" || echo "sin respuesta"
           } 2>&1 | tee salida/radios-directorio.txt
       - name: KVM
         run: |
