@@ -135,12 +135,13 @@ object Ajustes {
 
     // ---------------------------------------------------------------- el tema y el aspecto
     fun setTheme(id: String) {
-        Prefs.set("theme", id); Nativo.look(); Nativo.bgSync(); Ver.bump(); Inicio.mark()
+        Prefs.set("theme", id); Estilos.touched(); Nativo.look(); Nativo.bgSync(); Ver.bump(); Inicio.mark()
         if (id == "cover" && Player.current() == null) Nativo.toast("Pon una canción y la app tomará el color de su portada")
     }
     private val START_NAMES = mapOf("inicio" to "Ahora", "biblioteca" to "Música", "buscar" to "Buscar", "tu" to "Tú")
     fun setLook(key: String, v: String) {
-        Prefs.set(key, v); Nativo.look(); Nativo.bgSync(); Nativo.haptic(longArrayOf(0, 6)); Ver.bump(); Inicio.mark()
+        Prefs.set(key, v); if (key in listOf("lkBg", "lkRound", "lkTitles")) Estilos.touched()
+        Nativo.look(); Nativo.bgSync(); Nativo.haptic(longArrayOf(0, 6)); Ver.bump(); Inicio.mark()
         if (key == "startView") Nativo.toast("Órbita se abrirá en «${START_NAMES[v] ?: v}»")
     }
 

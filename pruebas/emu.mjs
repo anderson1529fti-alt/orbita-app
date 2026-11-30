@@ -800,6 +800,84 @@ try {
   // (lo de arriba es la compilación de pruebas —debug—, que gasta bastante más que la de verdad; las de antes sí son
   //  las publicadas: así se compara lo mismo con lo mismo. Y también la segunda vez que se abre, ya sin traspaso)
   const memDump = name => { const d = sh(`dumpsys meminfo ${PKG}`); try { fs.writeFileSync(`${OUT}/meminfo-${name}.txt`, d); } catch {} const m = d.match(/TOTAL PSS:\s+(\d+)/) || d.match(/\n\s*TOTAL\s+(\d+)/); return m ? Math.round(+m[1] / 1024) : -1; };
+  // ================= 6.2 · «Tu Órbita»: los temas, el modo negro puro, el editor y «Mis temas» (con una foto de cada uno) =================
+  const temas = async () => {
+    log('\n== Tu Órbita: los temas');
+    const L = async () => { const s = await js(NI).catch(() => null); return s && s.look; };
+    const AJ = y => js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, Math.round(y))} });`).catch(e => ({ err: String(e) }));
+    const pos = async n => { const s = await js(NI).catch(() => null); return s && s.ajPos ? s.ajPos[n] : undefined; };
+    const near = (a, b, d = 1.5) => Math.abs(((a - b) % 360 + 540) % 360 - 180) <= d;
+    await U('playAny'); await sleep(2500);
+    // (lo que pone cada tema: tono, intensidad, segundo color, tinte de los fondos, fondo, esquinas, letra y cristal)
+    const WANT = {
+      obsidian: [262, .45, -28, .6, 'negro', .55, 'limpia', false], aurora: [158, .95, 105, 1, 'aurora', 1, 'orbita', false],
+      cyberpunk: [322, 1, -140, 1, 'quieto', .18, 'retro', false], minimal: [215, .3, -12, .25, 'quieto', .55, 'limpia', false],
+      glass: [198, .75, 62, .8, 'portada', 1, 'limpia', true], crimson: [352, .9, 28, 1, 'aurora', 1, 'orbita', false],
+      ocean: [192, .95, 38, 1, 'aurora', 1, 'limpia', false], monochrome: [0, 0, 0, 0, 'quieto', .18, 'limpia', false]
+    };
+    const bad = [];
+    for (const id of ['orbita', 'obsidian', 'aurora', 'cyberpunk', 'minimal', 'glass', 'crimson', 'ocean', 'monochrome']) {
+      await U('estilo', { id }); await sleep(900);
+      const l = await L();
+      const w = WANT[id];
+      const ok = !!l && l.style === id && (id === 'orbita' ? (l.theme === 'auto' && l.d2 === -45 && l.nh === -1 && !l.glass && l.bg === 'aurora' && l.round === 1 && l.titles === 'orbita')
+        : (l.theme === 'tema' && near(l.h, w[0]) && Math.abs(l.s - w[1]) < .011 && Math.abs(l.d2 - w[2]) < .6 && near(l.nh, w[0]) && Math.abs(l.ns - w[3]) < .011 &&
+           l.bg === w[4] && Math.abs(l.round - w[5]) < .01 && l.titles === w[6] && l.glass === w[7] && l.black === (w[4] === 'negro')));
+      if (!ok) bad.push({ id, l });
+      log(`  tema ${id}: ` + JSON.stringify(l));
+      await U('tab', { view: 'inicio' }); await sleep(2200); shot(`tema-${id}-ahora`);
+      await U('np-open'); await sleep(2200); shot(`tema-${id}-reproductor`);
+      await U('np-close'); await sleep(1000);
+    }
+    check('«Tu Órbita»: los 9 temas se ponen con su color, su segundo color, su fondo, sus esquinas, su letra y su cristal', bad.length === 0, JSON.stringify(bad).slice(0, 1500));
+    // el modo «Negro puro»: fondo negro del todo (con el tema Aurora, que tiene luces)
+    await U('estilo', { id: 'aurora' }); await U('estiloModo', { v: 'negro' }); await sleep(1500);
+    const ln = await L();
+    await U('tab', { view: 'inicio' }); await sleep(2200); shot('tema-negro-puro-ahora');
+    await U('np-open'); await sleep(2200); shot('tema-negro-puro-reproductor'); await U('np-close'); await sleep(1000);
+    await U('estiloModo', { v: 'oscuro' }); await sleep(800);
+    const lo = await L();
+    check('el modo «Negro puro» pone el fondo negro y se quita', !!ln && ln.amoled && ln.black && ln.mode === 'negro' && ln.style === 'aurora' && !!lo && !lo.amoled && !lo.black && lo.mode === 'oscuro', JSON.stringify({ ln, lo }));
+    // «Tu Órbita» en Ajustes: los temas con su muestra, el editor y «Mis temas»
+    await U('estilo', { id: 'orbita' }); await sleep(600);
+    await U('tab', { view: 'ajustes' }); await sleep(1800);
+    const pT = await pos('tu-orbita');
+    if (pT !== undefined) { await AJ(pT - 12); await sleep(1200); shot('temas-ajustes-1'); }
+    const pE = await pos('estilo-fila-2');
+    if (pE !== undefined) { await AJ(pE - 200); await sleep(1200); shot('temas-ajustes-2'); }
+    // el editor: un naranja con el segundo color azul, fondos de su color y cristal; se guarda con un nombre
+    await U('estiloEditor', { on: true }); await sleep(800);
+    await U('estiloColor', { h: 28, s: .9 }); await U('estiloColor', { h2: 205 }); await U('estiloTinte', { v: 'color' }); await U('estiloCristal', { on: true }); await sleep(1200);
+    const le = await L();
+    const pEd = await pos('editor');
+    if (pEd !== undefined) { await AJ(pEd - 30); await sleep(1400); shot('temas-editor-1'); await AJ(pEd + 420); await sleep(1200); shot('temas-editor-2'); }
+    await U('estiloGuardar', { name: 'Prueba naranja' }); await sleep(900);
+    const lg = await L();
+    await U('estilo', { id: 'ocean' }); await sleep(700);
+    await U('estiloMio', { name: 'Prueba naranja' }); await sleep(1000);
+    const lm = await L();
+    const pM = await pos('mis-temas');
+    if (pM !== undefined) { await AJ(pM - 40); await sleep(1200); shot('temas-mis-temas'); }
+    await U('tab', { view: 'inicio' }); await sleep(2200); shot('tema-mio-ahora');
+    await U('estiloBorrar', { name: 'Prueba naranja' }); await sleep(700);
+    const lb = await L();
+    const edOk = !!le && le.theme === 'tema' && near(le.h, 28) && Math.abs(le.s - .9) < .011 && near(le.h + le.d2, 205) && near(le.nh, 28) && le.ns === 1 && le.glass && le.style === '' &&
+      !!lg && lg.mine === 1 && /^m\d+/.test(lg.style) && !!lm && near(lm.h, 28) && near(lm.h + lm.d2, 205) && lm.glass && lm.style === lg.style && !!lb && lb.mine === 0;
+    check('«Crea el tuyo»: el editor cambia los colores, el tinte y el cristal; se guarda con un nombre en «Mis temas», se vuelve a poner y se borra', edOk, JSON.stringify({ le, lg, lm, lb }));
+    // «Según la portada»: con los dos colores de la canción (se apunta lo que da; las de prueba pueden no traer portada)
+    await U('estiloTema', { id: 'cover' }); await sleep(2500);
+    const lc = await L();
+    log('  según la portada: ' + JSON.stringify(lc));
+    await U('tab', { view: 'inicio' }); await sleep(2200); shot('tema-portada-ahora');
+    await U('np-open'); await sleep(2200); shot('tema-portada-reproductor'); await U('np-close'); await sleep(1000);
+    // y de vuelta al de siempre
+    await U('estilo', { id: 'orbita' }); await U('estiloEditor', { on: false }); await sleep(1000);
+    const lf = await L();
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    check('«Órbita» vuelve al aspecto de siempre (y sin cierres por error con los temas)', !!lf && lf.style === 'orbita' && lf.theme === 'auto' && lf.d2 === -45 && lf.nh === -1 && !lf.glass && !lf.amoled && lc && lc.theme === 'cover' && crashes() === 0,
+      JSON.stringify({ lf, lc, crash: crashText().slice(0, 600) }));
+  };
+
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
     log('\n== memoria con la 6.2 compilada como la que se publica');
@@ -861,6 +939,7 @@ try {
   await vozPropia();
   await extras();
   await ajustes();
+  await temas();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

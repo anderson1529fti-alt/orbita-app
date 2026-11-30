@@ -113,25 +113,45 @@ internal val Mono = FontFamily(Font(R.font.plexmono_400, FontWeight.Normal), Fon
 
 internal fun hsl(h: Float, s: Float, l: Float, a: Float = 1f): Color = Color.hsl(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f), a.coerceIn(0f, 1f))
 
-/** Los colores de la app: los fijos y los que salen del color del momento (o de la portada). */
-internal class Pal(val h: Float, s: Float, glowK: Float, black: Boolean) {
-    val fg = Color(0xFFF7F2FF)
-    val muted = Color(0xFFACA2CB)
-    val faint = Color(0xFF71688F)
+/**
+ * Los colores de la app: los fijos y los que salen del color del momento (o de la portada). 6.2 · «Tu Órbita»: el segundo
+ * color se aparta [d2] grados del principal (−45, el de siempre); con [nh] (de 0 a 360), los fondos y los textos grises se
+ * tiñen de ese tono con fuerza [ns] (0: grises sin color); con −1, los violetas de siempre. [glass]: recuadros de cristal.
+ */
+internal class Pal(val h: Float, s: Float, glowK: Float, black: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false) {
+    private val tint = nh >= 0f
+    val fg = if (tint) hsl(nh, ns, 0.975f) else Color(0xFFF7F2FF)
+    val muted = if (tint) hsl(nh, 0.28f * ns, 0.716f) else Color(0xFFACA2CB)
+    val faint = if (tint) hsl(nh, 0.16f * ns, 0.484f) else Color(0xFF71688F)
     val line = Color.White.copy(alpha = 0.08f)
     val line2 = Color.White.copy(alpha = 0.17f)
-    val bg = if (black) Color.Black else Color(0xFF06050B)
-    val panelSolid = if (black) Color(0xFF0B0911) else Color(0xFF130E22)
-    val onAccent = Color(0xFF14081C)
+    val bg = if (black) Color.Black else if (tint) hsl(nh, 0.375f * ns, 0.031f) else Color(0xFF06050B)
+    val panelSolid = if (tint) (if (black) hsl(nh, 0.31f * ns, 0.051f) else hsl(nh, 0.42f * ns, 0.094f)) else if (black) Color(0xFF0B0911) else Color(0xFF130E22)
+    /** El fondo del recuadro normal (algo transparente; con cristal, mucho más). */
+    val panelBg = if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.35f * ns else 0.35f), 0.16f, if (black) 0.5f else 0.36f)
+        else if (tint) (if (black) hsl(nh, 0.29f * ns, 0.055f, 0.92f) else hsl(nh, 0.41f * ns, 0.1f, 0.8f)) else if (black) Color(0xEB0C0A12) else Color(0xCC140F24)
+    /** El fondo de los recuadros «con luz» (con cristal, transparente también). */
+    val panelLit = if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.4f * ns else 0.4f), 0.15f, if (black) 0.62f else 0.48f) else panelSolid
+    /** La barra de abajo: la canción y las pestañas. */
+    val barBg = if (black) Color.Black.copy(alpha = 0.96f) else if (glass) hsl(if (tint) nh else 254f, if (tint) 0.48f * ns else 0.48f, 0.06f, 0.8f)
+        else if (tint) hsl(nh, 0.48f * ns, 0.053f, 0.94f) else Color(0xF00A0714)
+    val navBg = if (black) Color.Black else if (glass) hsl(if (tint) nh else 252f, if (tint) 0.45f * ns else 0.45f, 0.05f, 0.86f)
+        else if (tint) hsl(nh, 0.45f * ns, 0.043f, 0.97f) else Color(0xF7080610)
+    val onAccent = if (tint) hsl(nh, 0.56f * ns, 0.07f) else Color(0xFF14081C)
     val bad = Color(0xFFFF6B81)
     val good = Color(0xFF5EE6A8)
-    val accent = hsl(h, s * 0.96f, 0.64f)
-    val accent2 = hsl(h - 45f, s * 0.92f, 0.66f)
+    // (sin color, como en «Monochrome», el principal es casi blanco: un gris medio se veía apagado)
+    private val lift = 0.18f * (1f - s / 0.15f).coerceIn(0f, 1f)
+    val accent = hsl(h, s * 0.96f, 0.64f + lift)
+    val accent2 = hsl(h + d2, s * 0.92f, 0.66f + lift)
     val wash = hsl(h, s * 0.96f, 0.60f, 0.18f)
-    val glow = hsl(h, s * 0.96f, 0.60f, 0.42f * glowK)
+    val glow = hsl(h, s * 0.96f, 0.60f + lift, 0.42f * glowK)
     /** El degradado de los botones principales (100 grados, casi horizontal). */
     val grad: Brush get() = Brush.horizontalGradient(listOf(accent, accent2))
 }
+
+/** Los colores de un aspecto (con el tono, la intensidad y el segundo color que se le digan: los que se están animando). */
+internal fun palOf(look: UiLook, h: Float = look.h, s: Float = look.s, d2: Float = look.d2): Pal = Pal(h, s, look.glowK, look.black, d2, look.nh, look.ns, look.glass)
 
 internal class Skin(val pal: Pal, val round: Float, val tk: Float, val titles: String, val b: Dp) {
     // b: el grosor de un borde de «1 px» de la web (el navegador lo dibuja con píxeles enteros del móvil)
@@ -433,7 +453,8 @@ internal fun rememberSkin(): Skin {
     val look = UiState.look
     val h by animateFloatAsState(look.h, tween(1100), label = "h")
     val s by animateFloatAsState(look.s, tween(1100), label = "s")
-    val pal = remember(h, s, look.glowK, look.black) { Pal(h, s, look.glowK, look.black) }
+    val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
+    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass) { palOf(look, h, s, d2) }
     val dens = LocalDensity.current.density
     return remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, floor(dens)) / dens).dp) }
 }
@@ -462,7 +483,8 @@ fun LibraryScreen() {
     val look = UiState.look
     val h by animateFloatAsState(look.h, tween(1100), label = "h")
     val s by animateFloatAsState(look.s, tween(1100), label = "s")
-    val pal = remember(h, s, look.glowK, look.black) { Pal(h, s, look.glowK, look.black) }
+    val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
+    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass) { palOf(look, h, s, d2) }
     val dens = LocalDensity.current.density
     val sk = remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, kotlin.math.floor(dens)) / dens).dp) }
     val all = UiState.tracks

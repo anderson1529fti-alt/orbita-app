@@ -132,14 +132,16 @@ object VizCtl {
     fun coverPal(id: String): List<FloatArray>? {
         if (palCache.containsKey(id)) return palCache[id]
         val t = Lib.byId(id) ?: return null
-        if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) palCache.remove(it) }; ver++ } }
+        if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) { palCache.remove(it); palAsked.remove(it) } }; ver++; palReady(id) } }
         return null
     }
+    /** (con el tema «Según la portada», los dos colores de la que suena, en cuanto se saben) */
+    private fun palReady(id: String) { if (Player.current()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(); Nativo.bgSync() } }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
         if (Json.s(o["color"]) == "portada" && t != null) {
             if (palCache.containsKey(t.id)) c = palCache[t.id]
-            else if (palAsked.add(t.id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[t.id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { palCache.remove(it) }; sync(true) } }
+            else if (palAsked.add(t.id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[t.id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != t.id) { palCache.remove(it); palAsked.remove(it) } }; sync(true); palReady(t.id) } }
         }
         if (c == null) { val h = if (Json.s(o["color"]) == "libre") Json.d(o["hue"], 300.0) else UiState.look.h.toDouble(); c = listOf(hsl(h, 0.92, 0.6), hsl(h - 55, 0.9, 0.58)) }
         val c3 = FloatArray(3) { i -> min(1f, (c[0][i] + c[1][i]) * 0.5f * 0.6f + 0.45f) }

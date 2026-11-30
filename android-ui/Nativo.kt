@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.abs
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -153,14 +155,33 @@ object Nativo {
     @Volatile var sysFont = 1f; private set
 
     fun look() {
-        val (h, s) = Momento.tone(Prefs.str("theme", "auto"), Player.current(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
+        val theme = Prefs.str("theme", "auto")
+        var (h, s) = if (theme == "tema") Prefs.num("tmHue", 276.0) to Prefs.num("tmSat", 1.0)
+            else Momento.tone(theme, Player.current(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
+        // 6.2 · «Tu Órbita»: el segundo color y el tinte de los fondos (los de un tema, o los de siempre)
+        var d2 = -45.0; var nh = -1.0; var ns = 1.0
+        if (theme == "tema") {
+            d2 = Prefs.num("tmD2", -45.0)
+            val tint = Prefs.num("tmTint", -1.0); if (tint >= 0) { nh = h; ns = tint.coerceIn(0.0, 1.0) }
+        } else if (theme == "cover") {
+            // con los dos colores de la portada: el principal y el segundo (si no se parecen), también en la barra y el reproductor
+            val cp = Player.current()?.let { VizCtl.coverPal(it.id) }
+            if (cp != null && cp.size >= 2) {
+                val (h1, s1) = Estilos.hueSat(cp[0]); val (h2, s2) = Estilos.hueSat(cp[1])
+                if (s1 >= 0.18) h = h1
+                val dd = ((h2 - h + 540.0) % 360.0) - 180.0
+                if (s2 >= 0.18 && abs(dd) >= 22) d2 = dd
+            }
+        }
         val round = when (Prefs.str("lkRound", "redondo")) { "suave" -> 0.55f; "recto" -> 0.18f; else -> 1f }
         // 5.5 · por el tamaño de letra del móvil también (Ajustes del móvil › Pantalla › Tamaño del texto), como antes: la
         // vista web lo aplicaba a todo el texto, y desde la 5.4 se había perdido (la letra salía más pequeña que siempre)
         val sys = try { (act?.resources?.configuration?.fontScale ?: 1f).coerceIn(0.85f, 1.5f) } catch (t: Throwable) { 1f }
         val tk = when (Prefs.str("lkText", "m")) { "s" -> 0.92f; "l" -> 1.1f; else -> 1f } * sys
         sysFont = sys
-        UiState.look = UiLook(h.toFloat(), maxOf(0.2, s).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"), Prefs.str("lkBg", "aurora") == "negro")
+        val amoled = Prefs.str("lkMode", "oscuro") == "negro"
+        UiState.look = UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
+            amoled || Prefs.str("lkBg", "aurora") == "negro", d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled)
     }
 
     /** El fondo de ahora (como lo pide la web: su tono, su clase y si se mueve). */
@@ -168,8 +189,8 @@ object Nativo {
         val l = UiState.look
         val mode = Prefs.str("lkBg", "aurora").let { if (it in listOf("aurora", "quieto", "portada", "negro")) it else "aurora" }
         val lite = Prefs.str("anim", "full") == "lite"
-        return Bg(l.h, l.s, mode, if (mode == "negro") 0xFF000000.toInt() else 0xFF06050B.toInt(), if (mode == "portada") (Player.current()?.id ?: "") else "",
-            mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true)
+        return Bg(l.h, l.s, mode, if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt(),
+            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled)
     }
 
     fun pushLibrary() {
@@ -283,7 +304,7 @@ object Nativo {
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 
