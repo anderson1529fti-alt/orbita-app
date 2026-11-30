@@ -132,7 +132,7 @@ private fun Bubble(m: UiMsg, sk: Skin, maxW: Dp) {
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Órbita", m.text))
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 // (desde Android 13 el propio sistema avisa de que se ha copiado)
-                if (Build.VERSION.SDK_INT < 33) { UiState.toast = "Mensaje copiado"; UiState.toastMs = 1800L; UiState.toastN = UiState.toastN + 1 }
+                if (Build.VERSION.SDK_INT < 33) { UiState.toast = "Mensaje copiado"; UiState.toastMs = 1800L; UiState.toastAt = android.os.SystemClock.uptimeMillis(); UiState.toastN = UiState.toastN + 1 }
             } catch (ignored: Throwable) { }
         })
     }

@@ -120,6 +120,8 @@ object UiState {
     var toast by mutableStateOf("")
     var toastN by mutableStateOf(0)
     var toastMs = 2600L
+    /** 6.2 · cuándo salió el último aviso (una pantalla o ventana que se abre después solo lo enseña lo que le quede) */
+    var toastAt = 0L
     // ---- 4.4 · la conversación con Nova
     /** Qué pantalla se dibuja: «biblioteca» o «chat». */
     var screen by mutableStateOf("biblioteca")

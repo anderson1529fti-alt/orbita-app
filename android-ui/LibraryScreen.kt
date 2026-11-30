@@ -717,7 +717,12 @@ private fun SortSelect(sk: Skin) {
 internal fun ToastHost(sk: Skin, modifier: Modifier) {
     val n = UiState.toastN
     var show by remember { mutableStateOf(false) }
-    LaunchedEffect(n) { if (n > 0 && UiState.toast.isNotEmpty()) { show = true; delay(UiState.toastMs); show = false } }
+    // (6.2 · al abrir una pantalla o una ventana ya no vuelve a salir el último aviso entero, aunque fuera de hace rato:
+    //  solo lo que le quede de su tiempo)
+    LaunchedEffect(n) {
+        val left = UiState.toastMs - (android.os.SystemClock.uptimeMillis() - UiState.toastAt)
+        if (n > 0 && UiState.toast.isNotEmpty() && left > 250) { show = true; delay(left); show = false }
+    }
     if (!show) return
     val shape = sk.r(12f)
     Box(modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).glow(sk.pal.glow, (12f * sk.round).dp, 40.dp, 14.dp, (-10).dp).clip(shape).background(sk.pal.grad).padding(horizontal = 18.dp, vertical = 11.dp)) {

@@ -525,15 +525,18 @@ private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boole
 @Composable
 private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
     val p = sk.pal
+    // (6.2 · en «Negro puro», más tenue: el negro de verdad se ve más)
+    val dim = if (UiState.look.amoled) 0.55f else 1f
     if (img != null) Image(img, null, Modifier.fillMaxSize().graphicsLayer {
-        alpha = a()
+        alpha = a() * dim
         val k = if (breathe) 1f + 0.04f * Luces.slow + 0.012f * Luces.k else 1f
         scaleX = 1.1f * k * (wDp + 120) / wDp; scaleY = 1.1f * k * (hDp + 120) / hDp
     }, contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.colorMatrix(cm))
-    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() }) {
+    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() * dim }) {
         val w = size.width; val h = size.height
         drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f))
-        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h - 45f, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
+        // (la segunda luz, del segundo color del tema: el de siempre es el principal menos 45)
+        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h + UiState.look.d2, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
     }
 }
 

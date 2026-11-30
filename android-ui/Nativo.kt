@@ -149,7 +149,7 @@ object Nativo {
     }
 
     // ---------------------------------------------------------------- lo que se ve
-    fun toast(text: String, ms: Long = 2600) { main.post { UiState.toast = text; UiState.toastMs = ms; UiState.toastN++ } }
+    fun toast(text: String, ms: Long = 2600) { main.post { UiState.toast = text; UiState.toastMs = ms; UiState.toastAt = android.os.SystemClock.uptimeMillis(); UiState.toastN++ } }
 
     /** 5.5 · El tamaño de letra del móvil (1 = normal): ya va dentro de «tk»; esto, para las letras que no van con «tk». */
     @Volatile var sysFont = 1f; private set
