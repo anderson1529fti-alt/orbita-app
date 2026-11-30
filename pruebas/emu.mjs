@@ -1,4 +1,4 @@
-// Pruebas en el emulador (6.1 · Órbita sin Capacitor ni vista web): instala la app recién, y encima de las versiones publicadas
+// Pruebas en el emulador (6.2 · Órbita sin Capacitor ni vista web, con las mezclas largas): instala la app recién, y encima de las versiones publicadas
 // (la 3.9 y la 5.3), le pone música, la maneja (por dentro, preguntándole a Android desde la página de arranque con las
 // herramientas de depuración del WebView, y por fuera, con los botones de Android) y guarda capturas y registros en salida/.
 import { execSync, spawnSync, spawn } from 'node:child_process';
@@ -319,7 +319,7 @@ try {
     log('\n== recién instalada');
     adb(`uninstall ${PKG}`);
     const inst = adb(`install -r -g ${APK}`, { timeout: 240000 });
-    check('la 6.1 se instala (recién, sin nada de antes)', /Success/.test(inst), inst.trim().split('\n').pop());
+    check('la 6.2 se instala (recién, sin nada de antes)', /Success/.test(inst), inst.trim().split('\n').pop());
     grants(); adb('logcat -c'); adb('logcat -b crash -c');
     const tt = startW();
     // (6.0 · la animación de entrada de siempre: unas capturas mientras sale)
@@ -377,10 +377,10 @@ try {
     let c0 = await js(COUNTS);
     for (let k = 0; k < 8; k++) { await sleep(4000); const c1 = await js(COUNTS); if (c1 === c0) break; c0 = c1; }
     const mbOld = pss();
-    // ---- la 6.1, encima (como la instala cualquiera: sin desinstalar)
+    // ---- la 6.2, encima (como la instala cualquiera: sin desinstalar)
     sh(`am force-stop ${PKG}`); await sleep(1500);
     const i1 = adb(`install -r -g ${APK}`, { timeout: 240000 });
-    check(`la 6.1 se instala encima de la ${v} (sin desinstalar)`, /Success/.test(i1), i1.trim().split('\n').pop());
+    check(`la 6.2 se instala encima de la ${v} (sin desinstalar)`, /Success/.test(i1), i1.trim().split('\n').pop());
     grants(); adb('logcat -b crash -c');
     const t0 = Date.now(); const tt = startW();
     await sleep(3000);
@@ -391,7 +391,7 @@ try {
     const s1 = await js(NI); shot(`encima-${v}-ahora`);
     check(`encima de la ${v}: arranca Android solo, pasa tus datos y enseña «Ahora»`, ok && !!s1 && s1.on && s1.ready && s1.shown && s1.migra === 'hecho' && s1.screen === 'inicio',
       JSON.stringify({ tt, readyMs, migra: s1 && [s1.migra, s1.migraDetail], wins: s1 && s1.wins, log: s1 && s1.log && s1.log.slice(-6) }));
-    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.1`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
+    check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.2`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
     await sleep(800); shot(`encima-${v}-novedades`);
     await U('winClose', { id: 'news' }); await sleep(1000);
     // ---- todo lo de antes, en Android tal cual
@@ -406,7 +406,7 @@ try {
     await U('tab', { view: 'inicio' }); await sleep(8000);
     const mbNew = pss();
     meter[v] = { ttOld, mbOld, tt, readyMs, mbNew };
-    log(`  la ${v} (con su parte web): primer fotograma ${ttOld} ms, memoria ${mbOld} MB · la 6.1 encima: primer fotograma ${tt} ms, lista (con el traspaso) en ${readyMs} ms, memoria ${mbNew} MB`);
+    log(`  la ${v} (con su parte web): primer fotograma ${ttOld} ms, memoria ${mbOld} MB · la 6.2 encima: primer fotograma ${tt} ms, lista (con el traspaso) en ${readyMs} ms, memoria ${mbNew} MB`);
     check(`sin cierres por error al instalarla encima de la ${v}`, crashes() === 0, crashText().slice(0, 1500));
     return before;
   };
@@ -549,6 +549,15 @@ try {
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'vozPlay', o: {} }); return 1;`).catch(() => null);
     const vsp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.speaking === true;`, 6000);
     check('y suena como tu voz de DJ (con la música más baja)', vsp, '');
+    // 6.2 · con tu voz puesta, arriba sigue diciendo «DJ Nova» (antes ponía «Nova + Tú»); quién habla va encima
+    const hv = await js(`return await Capacitor.Plugins.OrbitaUi.natHome();`).catch(e => ({ err: String(e) }));
+    check('«Ahora» dice «DJ Nova» arriba aunque hable también tu voz', !!hv && !!hv.dj && hv.dj.name === 'DJ Nova', JSON.stringify(hv && hv.dj && { name: hv.dj.name, role: hv.dj.role }));
+    // 6.2 · las mezclas largas: cómo planea Nova el paso de una de 120 BPM a otra, con y sin la opción
+    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'mzPrueba', o: {} }); return 1;`).catch(() => null); await sleep(500);
+    const mz = await js(NI).then(s => s && s.mz).catch(() => null);
+    const mzOk = !!mz && !!mz.on && mz.on.style === 2 && mz.on.stretch === true && mz.on.xf > 50 && Math.abs(mz.on.rate - 120 / 112) < 0.01 && Math.abs(mz.on.swap - 32) < 0.5 &&
+      mz.off.style !== 2 && !mz.off.stretch && mz.off.xf <= 16 && !mz.lejos.stretch && mz.lejos.style !== 2 && !mz.choque.stretch && mz.choque.style !== 2;
+    check('«Mezclas largas»: con ritmo parecido, Nova mezcla 32 compases cuadrando el ritmo sin cambiar el tono; sin la opción, como en la 6.1', mzOk, JSON.stringify(mz));
     await sleep(2500);
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'vozDel', o: {} }); return 1;`).catch(() => null);
     // «Ajustes», hecho por Android: entero, con capturas (al final de todo)
@@ -754,13 +763,13 @@ try {
     check('sin cierres por error con lo que llega de fuera', crashes() === 0, crashText().slice(0, 1500));
   };
 
-  // ================= la memoria, con la 6.1 compilada como la que se publica =================
+  // ================= la memoria, con la 6.2 compilada como la que se publica =================
   // (lo de arriba es la compilación de pruebas —debug—, que gasta bastante más que la de verdad; las de antes sí son
   //  las publicadas: así se compara lo mismo con lo mismo. Y también la segunda vez que se abre, ya sin traspaso)
   const memDump = name => { const d = sh(`dumpsys meminfo ${PKG}`); try { fs.writeFileSync(`${OUT}/meminfo-${name}.txt`, d); } catch {} const m = d.match(/TOTAL PSS:\s+(\d+)/) || d.match(/\n\s*TOTAL\s+(\d+)/); return m ? Math.round(+m[1] / 1024) : -1; };
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
-    log('\n== memoria con la 6.1 compilada como la que se publica');
+    log('\n== memoria con la 6.2 compilada como la que se publica');
     if (!fs.existsSync(REL)) { log('  (no está la compilación de verdad: sin esta medida)'); return; }
     const m = {};
     const ready = async () => { await sleep(3000); return !!(await cdpConnect()) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000); };
@@ -770,7 +779,7 @@ try {
     adb(`uninstall ${PKG}`);
     const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
     startW(); const ok0 = /Success/.test(i0) && await ready(); await settle();
-    check('la 6.1 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
+    check('la 6.2 compilada como la que se publica arranca (para medir la memoria de verdad)', ok0, i0.trim().split('\n').pop());
     if (!ok0) return;
     m.fresh = memDump('real-recien');
     // (5.5 · con la letra del móvil un poco más grande, como viene en muchos Xiaomi: la letra de Órbita crece como antes)
@@ -800,7 +809,7 @@ try {
     }
     meter.real = m;
     log('  memoria (MB, compilada como la que se publica): ' + JSON.stringify(m));
-    check('sin cierres por error con la 6.1 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
+    check('sin cierres por error con la 6.2 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= en orden =================
@@ -808,7 +817,7 @@ try {
   let before = null;
   for (const [v, f] of OLD) { const b = await upgrade(v, f); if (b) before = b; }
   if (!before) {
-    // (sin las versiones publicadas: la 6.1 recién instalada, con la música del emulador)
+    // (sin las versiones publicadas: la 6.2 recién instalada, con la música del emulador)
     log('  (sin las versiones publicadas: sigue con la recién instalada)');
     adb(`install -r -g ${APK}`, { timeout: 240000 }); grants();
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(8000); await cdpConnect();
@@ -819,7 +828,7 @@ try {
   await vozPropia();
   await extras();
   await ajustes();
-  check('sin cierres por error en toda la prueba de la 6.1', crashes() === 0, crashText().slice(0, 1500));
+  check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));
   fs.writeFileSync(`${OUT}/medidas.json`, JSON.stringify(meter, null, 1));

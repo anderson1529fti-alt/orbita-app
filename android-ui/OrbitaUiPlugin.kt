@@ -388,6 +388,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             r.put("nv", nv)
             r.put("g2p", JSArray(Nativo.g2pOut.toList()))
             r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
+            Pruebas.mz?.let { r.put("mz", JSObject(it.toString())) }
             r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))

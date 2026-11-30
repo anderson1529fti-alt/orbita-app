@@ -27,6 +27,7 @@ object Mezcla {
         val key = if (has("key")) d("key", -1.0).toInt() else -1
         val keyConf = d("keyConf", 0.0)
         val energy = d("energy", 0.0); val bright = d("bright", 0.0); val rate = d("rate", 0.0)
+        val dur = d("dur", 0.0)
     }
 
     /** Los ajustes de sonido (los de la web: «aDirect», «eq», «mixStyle», «mixLen»…). */
@@ -35,6 +36,8 @@ object Mezcla {
         val level get() = Prefs.bool("aLevel", true)
         val mix: String get() = Prefs.get("mixStyle") as? String ?: (if ((Prefs.get("xfade") as? Number)?.toDouble() == 0.0) "corte" else "auto")
         val mixLen: Double get() = Prefs.num("mixLen", 8.0)
+        /** 6.2 · «Mezclas largas»: cuando el ritmo encaja, de 16 a 32 compases y con la velocidad cambiada sin cambiar el tono. */
+        val long: Boolean get() = Prefs.bool("mixLong", false)
     }
 
     private fun jr(x: Double): Double = Math.floor(x + 0.5)
@@ -66,7 +69,7 @@ object Mezcla {
                val aHold: Double, val beat: Double, val hk: Double, val gridA: Double, val gridB: Double, val beatB: Double, val bpmA: Double, val bpmB: Double)
 
     /** «planMix»: cómo pasar de a (que dura durA) a b, con la clase de mezcla y la duración elegidas. */
-    fun plan(aA: Ana?, bA: Ana?, durA: Double, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct): Plan {
+    fun plan(aA: Ana?, bA: Ana?, durA: Double, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long: Boolean = Aud.long): Plan {
         val aIntro = aA?.introStart ?: 0.0
         val aOutro = aA?.outroEnd ?: durA; val aFade = aA?.fadeStart ?: (if (aA == null) durA else null)
         val aBpm = aA?.bpm ?: 0.0; val aConf = aA?.conf ?: 0.0
@@ -95,6 +98,17 @@ object Mezcla {
         var bStart = max(0.0, bIntro - 0.03); var start: Double; var swap = 0.0; var cut = 0.0; var rateB = 1.0; var aHold = 0.0
         val bOne: Double? = if (bBpm > 0) (if ((bA?.downIn ?: Double.NaN).isFinite() && (bA?.barSure ?: 0.0) >= 0.15) bA!!.downIn else (bA?.gridIn ?: Double.NaN)) else null
         fun barsFor(): Double { var n = max(2.0, jr(want / bar)); if (n > 2 && n % 2 != 0.0) n++; if (hk == 0.0) n = min(n, 4.0); return min(16.0, n) }
+        /* 6.2 · la mezcla larga: 32 compases si casan de tono y las dos llevan el ritmo muy claro; si no, 16. Se acorta (a 16
+           o a 8) si empezaría antes del 40 % de la que suena o si se comería más de media canción nueva. */
+        fun barsLong(E: Double): Double {
+            val sure = (aA?.barSure ?: 0.0) >= 0.3 && (bA?.barSure ?: 0.0) >= 0.3
+            var n = if (hk >= 0.85 && aConf >= 3 && bConf >= 3 && sure) 32.0 else 16.0
+            while (n > 8 && E - n * bar < minStart) n /= 2
+            val bLeft = (bA?.dur ?: 0.0) - bStart
+            val sp = if (close) ratio else 1.0
+            if (bLeft > 0) while (n > 8 && n * bar * sp > 0.5 * bLeft) n /= 2
+            return n
+        }
         when (style) {
             "corte" -> { len = 0.08; start = outEnd - len }
             "suave" -> {
@@ -104,12 +118,12 @@ object Mezcla {
             }
             "dj" -> {
                 val E = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
-                val bars = barsFor()
+                if (bOne != null && bOne.isFinite()) bStart = max(0.0, bOne)
+                val bars = if (long && close && hk != 0.0) barsLong(E) else barsFor()
                 start = snapBar(E - bars * bar)
                 if (start + 2 * beat > E) start -= bar
                 len = max(4.0, min(E, start + bars * bar) - start)
                 swap = max(1.5, if (barsA) jr(bars / 2) * bar else snap(start + len / 2) - start)
-                if (bOne != null && bOne.isFinite()) bStart = max(0.0, bOne)
                 rateB = if (close) ratio else 1.0
             }
             "filtro" -> {
@@ -127,9 +141,10 @@ object Mezcla {
 
     /** Lo que el motor necesita para pasar de p a t («naFade»): fundido, dónde empieza, desde dónde entra y su estilo. */
     class Fade(var xf: Double = 0.0, var at: Double = 0.0, var st: Double = 0.0, var style: Int? = null, var beatA: Double? = null, var rate: Double? = null,
-               var swap: Double? = null, var gridA: Double? = null, var gridB: Double? = null, var beatB: Double? = null)
+               var swap: Double? = null, var gridA: Double? = null, var gridB: Double? = null, var beatB: Double? = null, var stretch: Boolean = false)
 
-    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct): Fade {
+    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long): Fade {
+        val long = long0 && !direct
         if (albumPair) return Fade()
         val st = if (tA != null && tA.introStart > 0.3) max(0.0, tA.introStart - 0.03) else 0.0
         if (mixSel == "corte") {
@@ -138,15 +153,16 @@ object Mezcla {
             return Fade(0.0, if (end > 0 && durA - end > 0.4) end else 0.0, st)
         }
         if (durA == 0.0 || pA == null) return Fade(max(2.0, min(16.0, mixLenSel)), 0.0, st, 0)
-        val pl = plan(pA, tA, durA, mixSel, mixLenSel, direct)
-        val djOk = pl.style == "dj" && abs(pl.rateB - 1) <= 0.03
+        val pl = plan(pA, tA, durA, mixSel, mixLenSel, direct, long)
+        // 6.2 · con las mezclas largas la velocidad se cambia sin cambiar el tono: se cuadra hasta un 10 % (antes, un 3 %)
+        val djOk = pl.style == "dj" && abs(pl.rateB - 1) <= (if (long) 0.105 else 0.03)
         val style = if (djOk) 2 else if (pl.style == "eco") 3 else if (pl.style == "dj" || pl.style == "filtro") 1 else 0
         if (pl.style == "dj" && !djOk) pl.len = min(pl.len, 6.0)
-        val o = Fade(max(1.0, min(16.0, if (pl.style == "eco") 4.0 else pl.len)),
+        val o = Fade(max(1.0, min(if (long && djOk) 90.0 else 16.0, if (pl.style == "eco") 4.0 else pl.len)),
             if (pl.style == "eco") max(1.0, pl.start - 2 * (if (pl.beat != 0.0) pl.beat else 0.5)) else if (pl.start > 1) pl.start else 0.0,
             max(0.0, pl.bStart), style)
         if (style == 3) o.beatA = if (pl.beat != 0.0) pl.beat else 0.5
-        if (style == 2) { o.rate = if (pl.rateB != 0.0) pl.rateB else 1.0; o.swap = pl.swap; o.gridA = if (pl.gridA.isFinite()) pl.gridA else 0.0; o.beatA = pl.beat; o.gridB = if (pl.gridB.isFinite()) pl.gridB else 0.0; o.beatB = pl.beatB }
+        if (style == 2) { o.rate = if (pl.rateB != 0.0) pl.rateB else 1.0; o.swap = pl.swap; o.gridA = if (pl.gridA.isFinite()) pl.gridA else 0.0; o.beatA = pl.beat; o.gridB = if (pl.gridB.isFinite()) pl.gridB else 0.0; o.beatB = pl.beatB; o.stretch = long }
         return o
     }
 

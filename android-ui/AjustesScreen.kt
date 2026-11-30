@@ -243,6 +243,11 @@ private fun SoundPanel(sk: Skin) {
                 val lv = if (len >= 0) len else Mezcla.Aud.mixLen.toFloat()
                 Slider("Duración del fundido", "${lv.roundToInt()} s", lv, 2f, 16f, 1f, sk, onChange = { if (!direct) { len = it; Prefs.set("mixLen", it.roundToInt()) } }, onDone = { len = -1f; Player.resync(); Ver.bump() })
             }
+            // 6.2 · las mezclas largas (de prueba): solo cuando la mezcla puede ser de DJ
+            if (mix == "auto" || mix == "dj") RowWrap {
+                Toggle("Mezclas largas", Mezcla.Aud.long, sk) { if (!direct) Ajustes.set("mixLong", !Mezcla.Aud.long) }
+                Note("De prueba. Si el ritmo encaja, Nova mezcla de 16 a 32 compases y cuadra el ritmo sin cambiar el tono.", sk)
+            }
             EqPanel(sk, direct)
             RowWrap {
                 Toggle("Volumen igualado", Mezcla.Aud.level, sk) { if (!direct) { Ajustes.set("aLevel", !Mezcla.Aud.level); Player.current()?.let { Player.applyNorm(Player.slot, it) } } }
