@@ -85,6 +85,9 @@ object Nativo {
     private fun reattach(act: Activity, ui: OrbitaUiPlugin) {
         this.act = act; this.ui = ui; reattaches++
         note("otra vez a la vista (ventana nueva)")
+        // 6.2 b4 · la pantalla nueva deja sin atender lo que se toca (lo pone así al cargarse): se vuelve a atender aquí.
+        // (antes, tras volver a abrirse la pantalla, no salían las portadas nuevas y algunos toques no hacían nada)
+        UiState.emit = emitFn
         try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
         if (!ready) return   // (aún arrancando: al terminar se pone en esta ventana, la de ahora)
         try { Player.init() } catch (t: Throwable) { note("otra ventana (motor): ${t.message}") }
@@ -97,12 +100,15 @@ object Nativo {
         main.postDelayed({ try { Comprension.warm() } catch (ignored: Throwable) { } }, 3000)
     }
 
+    /** Lo que se toca en las pantallas (las portadas que piden, una canción de «Mi música», «me gusta»…): lo atiende Android. */
+    private val emitFn: (String, com.getcapacitor.JSObject) -> Unit = { type, o -> main.post { try { onUi(type, o) } catch (t: Throwable) { note("ui $type: ${t.message}") } } }
+
     private fun begin(act: Activity) {
         Store.init(act)
         // (lo que la parte web dejó puesto en esta misma sesión no vale: aquí manda Android)
         UiState.covers.clear(); UiState.asked.clear(); UiState.coverOrder.clear()
         prevEmit = UiState.emit; prevSink = NovaCore.sink
-        UiState.emit = { type, o -> main.post { try { onUi(type, o) } catch (t: Throwable) { note("ui $type: ${t.message}") } } }
+        UiState.emit = emitFn
         try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
         if (!Migra.done()) { note("traspaso de los datos"); Migra.run(act, false) { ok, msg -> note("traspaso: $ok $msg"); boot() } }
         else boot()

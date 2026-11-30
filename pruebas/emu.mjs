@@ -933,7 +933,11 @@ try {
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
     await U('np-open'); await sleep(2500); shot('remix-sonando');
-    log('  portada del remix sonando: ' + JSON.stringify((await R() || {}).coverUi));
+    const cu = (await R() || {}).coverUi;
+    log('  portada del remix sonando: ' + JSON.stringify(cu));
+    // (la portada la pide la pantalla y la carga Android: también después de que Android vuelva a abrir la pantalla, como
+    //  en «ventana nueva», más arriba)
+    check('la portada del remix se ve en el reproductor (también con la pantalla vuelta a abrir por Android)', !!cu && cu.ui && cu.bar && cu.cachedL, JSON.stringify(cu));
     await U('np-close'); await sleep(800);
     check('«Escuchar ahora» pone el remix', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && !(sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
