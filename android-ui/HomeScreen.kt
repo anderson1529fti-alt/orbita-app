@@ -277,10 +277,12 @@ internal fun cssLinear(deg: Float, size: Size, vararg stops: Pair<Float, Color>)
 internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f): Modifier {
     val p = sk.pal
     val r = (radius * sk.round).dp
-    return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
-        .clip(RoundedCornerShape(r)).background(p.panelSolid)
+    // (6.2 · de cristal: sin la sombra negra de debajo, que se vería a través, y con un reflejo arriba)
+    return (if (p.glass) this else this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp)).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
+        .clip(RoundedCornerShape(r)).background(p.panelLit)
         .drawBehind {
             val w = sk.b.toPx()
+            if (p.glass) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f))
             drawRoundRect(cssLinear(130f, size, 0f to p.accent, 0.4f to Color.Transparent, 0.6f to Color.Transparent, 1f to p.accent2),
                 Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.toPx() - w / 2), style = Stroke(w))
         }
@@ -289,9 +291,13 @@ internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f): Modifier {
 /** El recuadro normal. */
 internal fun Modifier.panel(sk: Skin): Modifier {
     val r = (20f * sk.round).dp
-    val black = sk.pal.bg == Color.Black
+    val p = sk.pal
+    // (6.2 · de cristal: más transparente, sin la sombra negra de debajo y con el borde de luz arriba, como un vidrio)
+    if (p.glass) return this.clip(RoundedCornerShape(r)).background(p.panelBg)
+        .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f)) }
+        .border(sk.b, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), RoundedCornerShape(r))
     return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
-        .background(if (black) Color(0xEB0C0A12) else Color(0xCC140F24)).border(sk.b, sk.pal.line, RoundedCornerShape(r))
+        .background(p.panelBg).border(sk.b, p.line, RoundedCornerShape(r))
 }
 
 /**

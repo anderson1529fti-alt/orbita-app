@@ -73,7 +73,10 @@ internal object Base {
 @Immutable
 internal data class Bg(
     val h: Float = 6f, val s: Float = 1f, val mode: String = "aurora", val base: Int = 0xFF06050B.toInt(),
-    val cover: String = "", val moving: Boolean = false, val t: Double = 0.0, val at: Long = 0L, val fade: Boolean = true
+    val cover: String = "", val moving: Boolean = false, val t: Double = 0.0, val at: Long = 0L, val fade: Boolean = true,
+    // 6.2 · «Tu Órbita»: el segundo color de la aurora (lo que se aparta del principal) y el modo «Negro puro» (luces más
+    // tenues sobre negro de verdad, sin grano)
+    val d2: Float = -45f, val amoled: Boolean = false
 )
 
 @Composable
@@ -217,7 +220,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
             // la aurora: su caja es un 25 % más grande por cada lado; se pinta UNA vez en su propia capa y lo que se mueve
             // (se desplaza, gira y crece desde su centro) es la capa entera, como hace la web: moverla no cuesta casi nada.
             // (la capa, a la mitad de tamaño y estirada al doble: la luz es tan suave que se ve igual, y ocupa un cuarto)
-            val auroraAlpha = if (bg.mode == "portada") .35f else 1f
+            val auroraAlpha = (if (bg.mode == "portada") .35f else 1f) * (if (bg.amoled) .5f else 1f)
             Canvas(
                 Modifier
                     .layout { ms, cs ->
@@ -244,7 +247,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
                     // (la primera de la lista es la de arriba: se pintan de la última a la primera)
                     for (i in AURORA.indices.reversed()) {
                         val a = AURORA[i]
-                        val c = hslaC(bg.h + a[4], bg.s * a[5], a[6], a[7] * auroraAlpha)
+                        val c = hslaC(bg.h + (if (i == 1) bg.d2 else a[4]), bg.s * a[5], a[6], a[7] * auroraAlpha)
                         val c0 = c and 0x00FFFFFF   // (el mismo color, transparente: así se desvanece como en la web)
                         val cx = bw * a[0]; val cy = bh * a[1]; val rx = bw * a[2]; val ry = bh * a[3]
                         val sh = android.graphics.RadialGradient(cx, cy, rx, intArrayOf(c, c0, c0), floatArrayOf(0f, .7f, 1f), Shader.TileMode.CLAMP)
@@ -261,7 +264,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
             if (pv != null) CoverBack(pv, if (cu != null) 1f else 1f - fade.value)
             if (cu != null) CoverBack(cu, if (pv != null || fade.value < 1f) fade.value else 1f)
             // el grano, encima de todo (en «Negro puro» la web no tiene fondo: ni grano)
-            if (noise != null) Canvas(Modifier.fillMaxSize()) {
+            if (noise != null && !bg.amoled) Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas { cv ->
                     val paint = android.graphics.Paint()
                     paint.shader = BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also {

@@ -119,7 +119,6 @@ internal fun NatBar(sk: Skin, bottomInset: Float) {
 @Composable
 private fun PlayerBlock(sk: Skin) {
     val p = sk.pal
-    val black = UiState.look.black
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxWidth().height(Bar.PLAYER.dp)
         .onGloballyPositioned { c -> Bar.topWin = c.positionInWindow().y }
@@ -139,7 +138,7 @@ private fun PlayerBlock(sk: Skin) {
             }
         }
         .glow(p.glow, 0.dp, 50.dp, (-20).dp, (-30).dp)
-        .background(if (black) Color.Black.copy(alpha = 0.96f) else Color(0xF00A0714))
+        .background(p.barBg)
         .drawBehind {
             // la raya de color de arriba (2 px), que se apaga hacia los lados
             drawRect(Brush.horizontalGradient(listOf(Color.Transparent, p.accent, p.accent2, Color.Transparent)), size = Size(size.width, 2.dp.toPx()))
@@ -305,8 +304,7 @@ internal fun Range(sk: Skin, frac: Float, held: Boolean = false) {
 @Composable
 private fun NavBlock(sk: Skin, bottomInset: Float) {
     val p = sk.pal
-    val black = UiState.look.black
-    Column(Modifier.fillMaxWidth().background(if (black) Color.Black else Color(0xF7080610))
+    Column(Modifier.fillMaxWidth().background(p.navBg)
         .drawBehind { drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }
         .padding(top = 5.dp, bottom = (4f + bottomInset).dp, start = 16.dp, end = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(51.77.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

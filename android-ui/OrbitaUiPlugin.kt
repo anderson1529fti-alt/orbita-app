@@ -33,7 +33,13 @@ class UiTrack(
 class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
 
 /** El aspecto que el usuario ha elegido en «Personaliza Órbita» y el color del momento. */
-class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val round: Float = 1f, val tk: Float = 1f, val titles: String = "", val black: Boolean = false)
+/**
+ * El aspecto de la app. 6.2 · «Tu Órbita»: [d2] es lo que se aparta del principal el segundo color (−45 de siempre); [nh] y
+ * [ns], el tono y la fuerza con que se tiñen los fondos y los textos grises (−1: los violetas de siempre); [glass], los
+ * recuadros de cristal; [amoled], el modo «Negro puro».
+ */
+class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val round: Float = 1f, val tk: Float = 1f, val titles: String = "", val black: Boolean = false,
+             val d2: Float = -45f, val nh: Float = -1f, val ns: Float = 1f, val glass: Boolean = false, val amoled: Boolean = false)
 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String)
@@ -114,6 +120,8 @@ object UiState {
     var toast by mutableStateOf("")
     var toastN by mutableStateOf(0)
     var toastMs = 2600L
+    /** 6.2 · cuándo salió el último aviso (una pantalla o ventana que se abre después solo lo enseña lo que le quede) */
+    var toastAt = 0L
     // ---- 4.4 · la conversación con Nova
     /** Qué pantalla se dibuja: «biblioteca» o «chat». */
     var screen by mutableStateOf("biblioteca")
@@ -408,7 +416,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
         r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
-        r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble())
+        r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
+        r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         return r
     }
 

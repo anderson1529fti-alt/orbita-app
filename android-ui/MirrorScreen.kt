@@ -311,8 +311,8 @@ internal val LocalMPass = compositionLocalOf { false }
 internal fun rememberMirrorSkin(): Skin {
     val look = UiState.look
     val dens = LocalDensity.current.density
-    return remember(look.h, look.s, look.glowK, look.black, look.round, look.tk, look.titles, dens) {
-        Skin(Pal(look.h, look.s, look.glowK, look.black), look.round, look.tk, look.titles, (max(1f, floor(dens)) / dens).dp)
+    return remember(look.h, look.s, look.d2, look.glowK, look.black, look.nh, look.ns, look.glass, look.round, look.tk, look.titles, dens) {
+        Skin(palOf(look), look.round, look.tk, look.titles, (max(1f, floor(dens)) / dens).dp)
     }
 }
 

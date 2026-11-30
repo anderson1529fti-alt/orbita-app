@@ -12,6 +12,7 @@ object Novedades {
             "**Vuelven las animaciones de siempre, y algunas nuevas.** El reproductor sale de la barra con la portada volando y se sube o se baja con el dedo; el corazón late al marcar una favorita; los botones rebotan con una vibración corta; la portada late con la música; y, si tu pantalla puede, todo va a 90 o 120 imágenes por segundo.",
             "**Visualizador pequeño** debajo del título, con cuatro estilos (barras, subida, ondas y flujo), y el **menú ⋮** de la canción: añadirla a una lista, compartirla, la velocidad, ponerla de tono de llamada, el temporizador, ocultarla o borrarla.",
             "**Pasos de DJ nuevos:** «A golpes» (las dos canciones se turnan en cada golpe) y «Subida» (la que se va se queda sin graves y la nueva entra de golpe). En «Automática», Nova los usa de vez en cuando; también puedes elegirlos en Ajustes › Sonido y mezclas.",
+            "**Tu Órbita: temas enteros, y los tuyos.** En Ajustes eliges un tema (Obsidian, Aurora, Cyberpunk, Minimal, Glass, Crimson, Ocean o Monochrome) que cambia a la vez el color, el fondo, las esquinas, la letra y el brillo, o creas el tuyo y lo guardas con un nombre. Hay modo **Negro puro**, y «Según la portada» toma dos colores de la canción.",
             "En «Ahora» vuelve a poner **DJ Nova** arriba. Quién habla (Nova, tu voz o las dos) sigue saliendo encima del nombre."
         ),
         "6.1" to listOf(

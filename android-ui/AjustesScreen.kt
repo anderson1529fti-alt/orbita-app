@@ -63,13 +63,13 @@ private val EQ_ICON = mapOf(
 )
 private val VSTYLES = listOf(Triple("natural", "Natural", 1.0 to 1.0), Triple("radio", "Locutora de radio", 1.07 to 1.04), Triple("calma", "Tranquila", 0.92 to 0.97),
     Triple("noche", "Voz de noche", 0.88 to 0.9), Triple("energia", "Con energía", 1.15 to 1.08))
-private val LOOK_OPTS = mapOf(
-    "lkBg" to listOf("aurora" to "Aurora", "quieto" to "Quieto", "portada" to "Portada", "negro" to "Negro puro"),
+internal val LOOK_OPTS = mapOf(
+    "lkBg" to listOf("aurora" to "Aurora", "quieto" to "Quieto", "portada" to "Portada", "negro" to "Negro"),
     "lkRound" to listOf("redondo" to "Redondas", "suave" to "Suaves", "recto" to "Rectas"),
     "lkText" to listOf("s" to "Pequeño", "m" to "Normal", "l" to "Grande"),
     "lkTitles" to listOf("orbita" to "Órbita", "limpia" to "Limpia", "retro" to "Retro"),
     "startView" to listOf("inicio" to "Ahora", "biblioteca" to "Música", "buscar" to "Buscar", "tu" to "Tú"))
-private val LOOK_DEF = mapOf("lkBg" to "aurora", "lkRound" to "redondo", "lkText" to "m", "lkTitles" to "orbita", "startView" to "inicio")
+internal val LOOK_DEF = mapOf("lkBg" to "aurora", "lkRound" to "redondo", "lkText" to "m", "lkTitles" to "orbita", "startView" to "inicio")
 private val WARN = Color(0xFFFFC35C)
 
 /**
@@ -81,7 +81,7 @@ internal object AjDbg {
     @Volatile var top = 0f
     fun visible(y: Double, h: Double): List<String> = pos.entries.filter { it.value[0] < y + h && it.value[0] + it.value[1] > y }.sortedBy { it.value[0] }.map { it.key + "@" + it.value[0].roundToInt() }
 }
-private fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned { c ->
+internal fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned { c ->
     val d = Nativo.act?.resources?.displayMetrics?.density ?: return@onGloballyPositioned
     if (name == "@vista") { AjDbg.top = c.positionInRoot().y; return@onGloballyPositioned }
     val y = (c.positionInRoot().y - AjDbg.top + UiState.pageScroll("ajustes").value) / d
@@ -97,6 +97,7 @@ fun AjustesScreen() {
             PageHead("Ajustes", "sonido, aspecto, DJ y copias" + Ajustes.version().let { if (it.isNotEmpty()) " · versión $it" else "" }, sk)
             Box(Modifier.ajMark("despertador")) { AlarmPanel(sk) }
             Box(Modifier.ajMark("sonido")) { SoundPanel(sk) }
+            Box(Modifier.ajMark("tu-orbita")) { TuOrbitaPanel(sk) }
             Box(Modifier.ajMark("tema")) { ThemePanel(sk) }
             Box(Modifier.ajMark("aspecto")) { LookPanel(sk) }
             Box(Modifier.ajMark("portadas")) { CoversPanel(sk) }
@@ -356,7 +357,7 @@ private fun ThemePanel(sk: Skin) {
     val cur = Prefs.str("theme", "auto")
     val m = Momento.moment()
     Panel(sk) {
-        H2("Tema", sk)
+        H2("Color", sk)
         Note("Elige el color de la app. «Según la portada» toma el color de la canción que suena y cambia con cada una.", sk)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cols = max(1, ((maxWidth.value + 10f) / 160f).toInt())
@@ -419,7 +420,7 @@ private fun LookPanel(sk: Skin) {
         }
         var glow by remember { mutableStateOf(-1f) }
         val gv = if (glow >= 0) glow else Prefs.num("lkGlow", 1.0).toFloat()
-        Slider("Brillo de los efectos", "${Math.round(gv * 100)} %", gv, 0f, 1.6f, 0.05f, sk, Modifier.widthIn(max = 420.dp), onChange = { glow = it; Prefs.set("lkGlow", Math.round(it * 100) / 100.0); Nativo.look() }, onDone = { glow = -1f; Ver.bump() })
+        Slider("Brillo de los efectos", "${Math.round(gv * 100)} %", gv, 0f, 1.6f, 0.05f, sk, Modifier.widthIn(max = 420.dp), onChange = { glow = it; Prefs.set("lkGlow", Math.round(it * 100) / 100.0); Estilos.touched(); Nativo.look() }, onDone = { glow = -1f; Ver.bump() })
         Eyebrow("En la pantalla Ahora", sk)
         RowWrap {
             Toggle("Descubre: canciones nuevas para ti", Prefs.bool("recOn", true), sk) { val on = !Prefs.bool("recOn", true); Ajustes.set("recOn", on); Inicio.mark(); Nativo.toast(if (on) "Descubre encendido: te buscaré canciones nuevas" else "Descubre apagado"); if (on) Recos.refresh(false) }
