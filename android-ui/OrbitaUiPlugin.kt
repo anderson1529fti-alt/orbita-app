@@ -414,7 +414,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
         r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
-        r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble())
+        r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         return r
     }

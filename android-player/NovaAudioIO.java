@@ -207,6 +207,9 @@ final class NovaAudioIO {
            segundos de la canción, así que la barra, la letra y las mezclas siguen bien) */
         static volatile float speed = 1f;
         private float applied = 1f;
+        /* (diagnóstico y pruebas) la velocidad que dice Android que lleva de verdad, y si no la ha querido, por qué */
+        static volatile float real = 1f;
+        static volatile String speedErr = "";
         private final android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
 
         AndroidOutput(int sr) {
@@ -230,7 +233,8 @@ final class NovaAudioIO {
             float sp = speed;
             if (sp != applied) {
                 applied = sp;
-                try { track.setPlaybackParams(new android.media.PlaybackParams().setSpeed(sp).setPitch(1f)); } catch (Throwable ignored) { }
+                try { track.setPlaybackParams(new android.media.PlaybackParams().setSpeed(sp).setPitch(1f)); speedErr = ""; } catch (Throwable e) { speedErr = String.valueOf(e); }
+                try { real = track.getPlaybackParams().getSpeed(); } catch (Throwable e) { real = -1f; }
             }
             track.write(st, 0, frames * 2, AudioTrack.WRITE_BLOCKING);
             written += frames;

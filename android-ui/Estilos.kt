@@ -309,7 +309,7 @@ internal fun TuOrbitaPanel(sk: Skin) {
     val p = sk.pal
     val cur = Estilos.cur()
     Panel(sk, glow = true) {
-        HeadWith({ Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { H2("Tu Órbita", sk); BetaTag("Nuevo", sk) } }) { }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { H2("Tu Órbita", sk); BetaTag("Nuevo", sk) }
         Note("Elige un tema entero (color, fondo, esquinas, letra y brillo) o crea el tuyo y guárdalo con un nombre. Lo puedes cambiar cuando quieras.", sk)
         Column(Modifier.ajMark("modo"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Lbl("Modo", sk)

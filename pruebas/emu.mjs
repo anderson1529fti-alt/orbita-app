@@ -641,12 +641,14 @@ try {
       // (desde el segundo 3, para que no se acabe la canción a mitad: las de prueba duran 40 s)
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'seek', o: { pos: 3 } }); return 1;`).catch(() => null);
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'speed', o: { v: 1.5 } }); return 1;`).catch(() => null);
-      await sleep(600); const r15 = await rate();
+      await sleep(600); const r15 = await rate(); const a15 = await js(NI).catch(() => null);
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'speed', o: { v: 1 } }); return 1;`).catch(() => null);
-      await sleep(600); const r1 = await rate();
-      // (se compara con la normal: el reloj del sonido del emulador no va a la par que el del ordenador que lo mueve)
+      await sleep(600); const r1 = await rate(); const a1 = await js(NI).catch(() => null);
+      // (lo que vale es la velocidad que Android dice que lleva el sonido: medirla con el reloj del emulador no es fiable,
+      //  da de 1,04 a 1,65 veces con el mismo código; la medida se apunta, y que siga sonando sí se comprueba)
       const k = r1 > 0 ? r15 / r1 : -1;
-      check('la velocidad del menú: a 1,5× la canción avanza 1,5 veces más deprisa y vuelve a la normal', r15 > 0 && r1 > 0 && k > 1.3 && k < 1.8, JSON.stringify({ r15, r1, k }));
+      const sOk = !!a15 && Math.abs(a15.speedReal - 1.5) < 0.01 && !!a1 && Math.abs(a1.speedReal - 1) < 0.01 && r15 > 0 && r1 > 0;
+      check('la velocidad del menú: Android pone el sonido a 1,5× (sin pararlo) y vuelve a la normal', sOk, JSON.stringify({ real15: a15 && a15.speedReal, real1: a1 && a1.speedReal, err: a15 && a15.speedErr, r15, r1, k }));
     }
     const sn = await js(NI);
     const clXY = at(sn, 'np-close'); if (clXY) tap(...clXY);
