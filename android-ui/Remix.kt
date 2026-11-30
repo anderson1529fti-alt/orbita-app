@@ -358,7 +358,15 @@ internal object Remix {
     fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("busy", busy).put("step", step).put("prog", prog.toDouble()).put("result", result)
         .put("picked", org.json.JSONArray(picked.toList())).put("err", err).put("warn", warn.size).put("info", info).put("ms", ms).put("voices", voices)
         .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
-        .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr)
+        .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
+    /** (pruebas) cómo ve la pantalla la portada del remix: si la tiene, si la ha pedido y si la tiene ya cargada. */
+    private fun coverUi(): org.json.JSONObject {
+        val t = Lib.byId(result) ?: return org.json.JSONObject()
+        fun w(f: File?): Int { if (f == null) return -1; val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o); return o.outWidth }
+        return org.json.JSONObject().put("ui", Player.uiTrack(t).cover).put("bar", Bar.track?.let { it.id == t.id && it.cover }).put("cached", UiState.covers.containsKey(t.id)).put("cachedL", UiState.covers.containsKey(t.id + "|L"))
+            .put("asked", UiState.asked.contains(t.id)).put("askedL", UiState.asked.contains(t.id + "|L")).put("w", w(Lib.coverFile(t))).put("wL", w(Lib.bigCoverFile(t)))
+            .put("thumb", t.thumb?.toString() ?: "").put("big", t.cover?.toString() ?: "")
+    }
 }
 
 // ---------------------------------------------------------------- la ventana

@@ -660,7 +660,7 @@ try {
       const up2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);
       await sleep(900); shot('nativa-reproductor-barra-visual');
       const dn = await js(NI).catch(() => null); const H = dn && dn.dens ? Math.round((dn.webH || 2200)) : 2200;
-      sh('input swipe 540 1250 540 2250 260');
+      sh('input swipe 540 1250 540 2250 650');
       const gone2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 5000);
       check('el reproductor se cierra bajándolo con el dedo', up2 && gone2, JSON.stringify({ up2, gone2, H, npP: (await js(NI).catch(() => null) || {}).npP }));
     }
@@ -922,7 +922,7 @@ try {
     const secs = Math.round((Date.now() - t0) / 1000);
     await sleep(1500); shot('remix-listo');
     const r2 = await R();
-    log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, portada: r2.cover, portadaErr: r2.coverErr, s: secs }));
+    log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, portada: r2.cover, portadaErr: r2.coverErr, pantalla: r2.coverUi, s: secs }));
     log('  plan: ' + (r2 && r2.info || '').slice(0, 1500));
     meter.remix = { s: secs, ms: r2 && r2.ms, dur: r2 && r2.dur };
     mid = !!r1 && r1.busy;
@@ -933,6 +933,7 @@ try {
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
     await U('np-open'); await sleep(2500); shot('remix-sonando');
+    log('  portada del remix sonando: ' + JSON.stringify((await R() || {}).coverUi));
     await U('np-close'); await sleep(800);
     check('«Escuchar ahora» pone el remix', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && !(sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
