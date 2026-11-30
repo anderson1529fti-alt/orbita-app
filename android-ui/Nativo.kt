@@ -165,13 +165,9 @@ object Nativo {
             val tint = Prefs.num("tmTint", -1.0); if (tint >= 0) { nh = h; ns = tint.coerceIn(0.0, 1.0) }
         } else if (theme == "cover") {
             // con los dos colores de la portada: el principal y el segundo (si no se parecen), también en la barra y el reproductor
-            val cp = Player.current()?.let { VizCtl.coverPal(it.id) }
-            if (cp != null && cp.size >= 2) {
-                val (h1, s1) = Estilos.hueSat(cp[0]); val (h2, s2) = Estilos.hueSat(cp[1])
-                if (s1 >= 0.18) h = h1
-                val dd = ((h2 - h + 540.0) % 360.0) - 180.0
-                if (s2 >= 0.18 && abs(dd) >= 22) d2 = dd
-            }
+            Estilos.coverHD(Player.current(), h)?.let { h = it.first; d2 = it.second }
+            // 6.2 b4 · el tema «Portada» de «Tu Órbita»: los fondos y los textos, teñidos del color de la portada
+            val ct = Prefs.num("cvTint", -1.0); if (ct >= 0) { nh = h; ns = ct.coerceIn(0.0, 1.0) }
         }
         val round = when (Prefs.str("lkRound", "redondo")) { "suave" -> 0.55f; "recto" -> 0.18f; else -> 1f }
         // 5.5 · por el tamaño de letra del móvil también (Ajustes del móvil › Pantalla › Tamaño del texto), como antes: la
@@ -190,7 +186,7 @@ object Nativo {
         val mode = Prefs.str("lkBg", "aurora").let { if (it in listOf("aurora", "quieto", "portada", "negro")) it else "aurora" }
         val lite = Prefs.str("anim", "full") == "lite"
         return Bg(l.h, l.s, mode, if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt(),
-            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled)
+            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0)
     }
 
     fun pushLibrary() {
@@ -304,7 +300,7 @@ object Nativo {
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Remix.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 

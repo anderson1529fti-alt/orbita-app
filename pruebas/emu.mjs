@@ -654,6 +654,16 @@ try {
     const clXY = at(sn, 'np-close'); if (clXY) tap(...clXY);
     const npGone = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 6000);
     check('«Ahora suena» a pantalla completa: se abre desde la barra y se cierra con «Cerrar»', npUp && npGone, JSON.stringify({ npUp, npGone, trXY, clXY, wins: sn && sn.wins }));
+    // 6.2 · y se cierra bajándolo con el dedo (sobre lo de dentro, que antes se quedaba el gesto)
+    {
+      await U('np-open');
+      const up2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);
+      await sleep(900); shot('nativa-reproductor-barra-visual');
+      const dn = await js(NI).catch(() => null); const H = dn && dn.dens ? Math.round((dn.webH || 2200)) : 2200;
+      sh('input swipe 540 1250 540 2250 260');
+      const gone2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 5000);
+      check('el reproductor se cierra bajándolo con el dedo', up2 && gone2, JSON.stringify({ up2, gone2, H, npP: (await js(NI).catch(() => null) || {}).npP }));
+    }
     // el temporizador para dormir: se abre desde la barra, «15 min» lo pone (y la barra lo dice) y se quita
     const slXY = at(await js(NI), 'bar-sleep-open'); if (slXY) tap(...slXY);
     const slUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('sleep');`, 5000);
@@ -812,17 +822,18 @@ try {
     await U('playAny'); await sleep(2500);
     // (lo que pone cada tema: tono, intensidad, segundo color, tinte de los fondos, fondo, esquinas, letra y cristal)
     const WANT = {
-      obsidian: [262, .45, -28, .6, 'negro', .55, 'limpia', false], aurora: [158, .95, 105, 1, 'aurora', 1, 'orbita', false],
+      obsidian: [262, .55, -28, .6, 'quieto', .55, 'limpia', false], aurora: [158, .95, 105, 1, 'aurora', 1, 'orbita', false],
       cyberpunk: [322, 1, -140, 1, 'quieto', .18, 'retro', false], minimal: [215, .3, -12, .25, 'quieto', .55, 'limpia', false],
       glass: [198, .75, 62, .8, 'portada', 1, 'limpia', true], crimson: [352, .9, 28, 1, 'aurora', 1, 'orbita', false],
       ocean: [192, .95, 38, 1, 'aurora', 1, 'limpia', false], monochrome: [0, 0, 0, 0, 'quieto', .18, 'limpia', false]
     };
     const bad = [];
-    for (const id of ['orbita', 'obsidian', 'aurora', 'cyberpunk', 'minimal', 'glass', 'crimson', 'ocean', 'monochrome']) {
+    for (const id of ['orbita', 'portada', 'obsidian', 'aurora', 'cyberpunk', 'minimal', 'glass', 'crimson', 'ocean', 'monochrome']) {
       await U('estilo', { id }); await sleep(900);
       const l = await L();
       const w = WANT[id];
       const ok = !!l && l.style === id && (id === 'orbita' ? (l.theme === 'auto' && l.d2 === -45 && l.nh === -1 && !l.glass && l.bg === 'aurora' && l.round === 1 && l.titles === 'orbita')
+        : id === 'portada' ? (l.theme === 'cover' && near(l.nh, l.h) && Math.abs(l.ns - 1) < .011 && l.bg === 'portada' && !l.glass && l.round === 1 && l.titles === 'orbita' && !l.black)
         : (l.theme === 'tema' && near(l.h, w[0]) && Math.abs(l.s - w[1]) < .011 && Math.abs(l.d2 - w[2]) < .6 && near(l.nh, w[0]) && Math.abs(l.ns - w[3]) < .011 &&
            l.bg === w[4] && Math.abs(l.round - w[5]) < .01 && l.titles === w[6] && l.glass === w[7] && l.black === (w[4] === 'negro')));
       if (!ok) bad.push({ id, l });
@@ -831,7 +842,7 @@ try {
       await U('np-open'); await sleep(2200); shot(`tema-${id}-reproductor`);
       await U('np-close'); await sleep(1000);
     }
-    check('«Tu Órbita»: los 9 temas se ponen con su color, su segundo color, su fondo, sus esquinas, su letra y su cristal', bad.length === 0, JSON.stringify(bad).slice(0, 1500));
+    check('«Tu Órbita»: los 10 temas (con el de la portada) se ponen con su color, su segundo color, su fondo, sus esquinas, su letra y su cristal', bad.length === 0, JSON.stringify(bad).slice(0, 1500));
     // el modo «Negro puro»: fondo negro del todo (con el tema Aurora, que tiene luces)
     await U('estilo', { id: 'aurora' }); await U('estiloModo', { v: 'negro' }); await sleep(1500);
     const ln = await L();
@@ -878,6 +889,64 @@ try {
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     check('«Órbita» vuelve al aspecto de siempre (y sin cierres por error con los temas)', !!lf && lf.style === 'orbita' && lf.theme === 'auto' && lf.d2 === -45 && lf.nh === -1 && !lf.glass && !lf.amoled && lc && lc.theme === 'cover' && crashes() === 0,
       JSON.stringify({ lf, lc, crash: crashText().slice(0, 600) }));
+  };
+
+  // ================= 6.2 beta 4 · «Crear un remix» (DJ Nova Remix) =================
+  const remix = async () => {
+    log('\n== DJ Nova Remix');
+    const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const R = async () => { const s = await js(NI).catch(() => null); return s && s.remix; };
+    const ids = ((before && before.ids) || []).slice(0, 3);
+    // desde el menú «⋮» de la canción que suena: «Crear un remix» abre la ventana con esa canción ya elegida
+    await U('tab', { view: 'inicio' }); await sleep(800);
+    if (ids.length) await U('playIds', { ids }); else await U('playAny');
+    await sleep(2500);
+    const now = (await js(NI).catch(() => ({}))).now;
+    await U('np-open'); await sleep(2200);
+    const moXY = at(await js(NI), 'np-more'); if (moXY) tap(...moXY);
+    const moUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('more');`, 5000);
+    await sleep(700); shot('remix-menu');
+    const rxXY = at(await js(NI), 'menu-remix'); if (rxXY) tap(...rxXY);
+    const rxUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
+    await sleep(900); shot('remix-ventana');
+    const r0 = await R();
+    check('el menú «⋮» tiene «Crear un remix» y abre su ventana con la canción que suena ya elegida', moUp && rxUp && !!r0 && r0.open && r0.picked.length === 1 && r0.picked[0] === now,
+      JSON.stringify({ moUp, rxUp, moXY, rxXY, now, r0 }));
+    // tres canciones (las de la prueba: 40 s cada una) y a hacerlo
+    await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(1200); shot('remix-elegidas');
+    const t0 = Date.now();
+    await U('remixStart'); await sleep(2500); shot('remix-haciendo');
+    const r1 = await R();
+    let mid = false;
+    const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 240000);
+    const secs = Math.round((Date.now() - t0) / 1000);
+    await sleep(1500); shot('remix-listo');
+    const r2 = await R();
+    log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, s: secs }));
+    log('  plan: ' + (r2 && r2.info || '').slice(0, 1500));
+    meter.remix = { s: secs, ms: r2 && r2.ms, dur: r2 && r2.dur };
+    mid = !!r1 && r1.busy;
+    check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música',
+      done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || ''),
+      JSON.stringify({ done, mid, secs, r1: r1 && { busy: r1.busy, step: r1.step, prog: r1.prog }, r2: r2 && { result: r2.result, title: r2.title, dur: r2.dur, err: r2.err } }));
+    // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
+    await U('remixPlay'); await sleep(3000);
+    const sp = await js(NI).catch(() => null);
+    await U('np-open'); await sleep(2500); shot('remix-sonando');
+    await U('np-close'); await sleep(800);
+    check('«Escuchar ahora» pone el remix', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && !(sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    // pidiéndoselo a Nova: «hazme un remix» → lo dice y abre la ventana
+    await U('remixAgain'); await U('remixClose'); await sleep(500);
+    await U('hAsk', { text: 'hazme un remix' }); await sleep(2500);
+    const sn = await js(NI).catch(() => null);
+    shot('remix-pedido-a-nova');
+    check('«hazme un remix» a Nova abre «Crear un remix»', !!sn && (sn.wins || []).includes('remix'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));
+    await U('remixClose'); await sleep(600);
+    // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
+    await U('tab', { view: 'inicio' }); await sleep(1500);
+    log('  botón «Crear remix» de Inicio a la vista: ' + !!at(await js(NI), 'inicio-remix'));
+    check('sin cierres por error con el remix', crashes() === 0, crashText().slice(0, 1500));
   };
 
   const memReal = async () => {
@@ -942,6 +1011,7 @@ try {
   await extras();
   await ajustes();
   await temas();
+  await remix();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

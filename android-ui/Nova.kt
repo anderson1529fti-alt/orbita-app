@@ -219,10 +219,29 @@ object Voz {
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
-            override fun onDone(id: String?) { main.post { if (id == "o$gen") finish() } }
-            @Deprecated("Deprecated in Java") override fun onError(id: String?) { main.post { if (id == "o$gen") finish() } }
+            override fun onDone(id: String?) { files.remove(id ?: "")?.countDown(); main.post { if (id == "o$gen") finish() } }
+            @Deprecated("Deprecated in Java") override fun onError(id: String?) { files.remove(id ?: "")?.countDown(); main.post { if (id == "o$gen") finish() } }
             override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { main.post { if (id == "o$gen") Nova.bubbleReveal(end) } }
         })
+    }
+
+    // 6.2 b4 · frases dichas a un archivo (para los remix), y quién espera a cada una
+    private val files = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
+    /** Una frase dicha con la voz del sistema a un archivo WAV (desde un hilo que no sea el de la pantalla). */
+    fun toFile(text: String, out: java.io.File, ms: Long): Boolean {
+        main.post { ensure() }
+        val t0 = SystemClock.uptimeMillis()
+        while (!(tts != null && ready) && SystemClock.uptimeMillis() - t0 < 6000) Thread.sleep(100)
+        val t = tts ?: return false
+        if (!ready) return false
+        val id = "f" + System.nanoTime()
+        val l = java.util.concurrent.CountDownLatch(1); files[id] = l
+        out.delete()
+        val r = try { t.setSpeechRate(Prefs.num("vRate", 1.0).toFloat()); t.setPitch(Prefs.num("vPitch", 1.0).toFloat()); t.synthesizeToFile(text, android.os.Bundle(), out, id) } catch (e: Throwable) { TextToSpeech.ERROR }
+        if (r != TextToSpeech.SUCCESS) { files.remove(id); return false }
+        l.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        files.remove(id)
+        return out.isFile && out.length() > 44
     }
 
     /** El volumen de la música: lo que baja mientras habla Nova, por lo que suba el despertador. */

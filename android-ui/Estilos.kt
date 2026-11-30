@@ -44,7 +44,7 @@ internal object Estilos {
     class Estilo(val id: String, val name: String, val desc: String, val prefs: Map<String, Any>)
 
     /** Lo que guarda un tema (los mismos ajustes de siempre; el tamaño del texto y el modo no van: son de quien lo usa). */
-    val KEYS = listOf("theme", "tmHue", "tmSat", "tmD2", "tmTint", "customHue", "customSat", "lkBg", "lkRound", "lkTitles", "lkGlow", "lkGlass")
+    val KEYS = listOf("theme", "tmHue", "tmSat", "tmD2", "tmTint", "cvTint", "customHue", "customSat", "lkBg", "lkRound", "lkTitles", "lkGlow", "lkGlass")
 
     private fun tema(h: Int, s: Double, d2: Int, tint: Double, bg: String, round: String, titles: String, glow: Double, glass: Boolean = false): Map<String, Any> =
         mapOf("theme" to "tema", "tmHue" to h, "tmSat" to s, "tmD2" to d2, "tmTint" to tint, "lkBg" to bg, "lkRound" to round, "lkTitles" to titles, "lkGlow" to glow, "lkGlass" to glass)
@@ -52,7 +52,10 @@ internal object Estilos {
     val LIST = listOf(
         Estilo("orbita", "Órbita", "El de siempre: cambia de color con la hora",
             mapOf("theme" to "auto", "lkBg" to "aurora", "lkRound" to "redondo", "lkTitles" to "orbita", "lkGlow" to 1.0, "lkGlass" to false)),
-        Estilo("obsidian", "Obsidian", "Negro volcánico y un violeta frío", tema(262, 0.45, -28, 0.6, "negro", "suave", "limpia", 0.5)),
+        // 6.2 b4 · el de la portada: toma los dos colores de la canción que suena y cambia con cada una (también los fondos)
+        Estilo("portada", "Portada", "Cambia de color con la portada de cada canción",
+            mapOf("theme" to "cover", "cvTint" to 1.0, "lkBg" to "portada", "lkRound" to "redondo", "lkTitles" to "orbita", "lkGlow" to 1.3, "lkGlass" to false)),
+        Estilo("obsidian", "Obsidian", "Negro volcánico y un violeta frío", tema(262, 0.55, -28, 0.6, "quieto", "suave", "limpia", 0.8)),
         Estilo("aurora", "Aurora", "Luces del norte: verde y violeta", tema(158, 0.95, 105, 1.0, "aurora", "redondo", "orbita", 1.3)),
         Estilo("cyberpunk", "Cyberpunk", "Neón magenta y cian, esquinas rectas", tema(322, 1.0, -140, 1.0, "quieto", "recto", "retro", 1.5)),
         Estilo("minimal", "Minimal", "Tranquilo, sin brillos", tema(215, 0.3, -12, 0.25, "quieto", "suave", "limpia", 0.0)),
@@ -74,6 +77,7 @@ internal object Estilos {
         for ((k, v) in prefs) if (k in KEYS && v != null) Prefs.set(k, v)
         // (lo que un tema no dice, como era: el cristal, apagado)
         if (!prefs.containsKey("lkGlass")) Prefs.set("lkGlass", false)
+        if (!prefs.containsKey("cvTint")) Prefs.set("cvTint", -1.0)
     }
     private fun refresh() { Nativo.look(); Nativo.bgSync(); Ver.bump(); Inicio.mark() }
 
@@ -169,12 +173,28 @@ internal object Estilos {
             val t = Json.d(prefs["tmTint"], -1.0); if (t >= 0) { nh = h; ns = t.coerceIn(0.0, 1.0) }
         } else {
             val (a, b) = Momento.tone(theme, Player.current(), Json.d(prefs["customHue"], 200.0), Json.d(prefs["customSat"], 0.9)); h = a; s = max(0.2, b)
+            if (theme == "cover") {
+                coverHD(Player.current(), h)?.let { h = it.first; d2 = it.second }
+                val t = Json.d(prefs["cvTint"], -1.0); if (t >= 0) { nh = h; ns = t.coerceIn(0.0, 1.0) }
+            }
         }
         val bg = Json.s(prefs["lkBg"], "aurora")
         val black = Prefs.str("lkMode", "oscuro") == "negro" || bg == "negro"
         val round = when (Json.s(prefs["lkRound"], "redondo")) { "suave" -> 0.55f; "recto" -> 0.18f; else -> 1f }
         val pal = Pal(h.toFloat(), s.toFloat(), Json.d(prefs["lkGlow"], 1.0).toFloat(), black, d2.toFloat(), nh.toFloat(), ns.toFloat(), Json.b(prefs["lkGlass"]))
         return Look(pal, round, Json.s(prefs["lkTitles"], "orbita"), bg)
+    }
+
+    /** Los dos colores de la portada de una canción: el tono principal y lo que se aparta el segundo (si no se parecen). */
+    fun coverHD(t: Track?, h0: Double): Pair<Double, Double>? {
+        val cp = t?.let { VizCtl.coverPal(it.id) } ?: return null
+        if (cp.size < 2) return null
+        var h = h0; var d2 = -45.0
+        val (h1, s1) = hueSat(cp[0]); val (h2, s2) = hueSat(cp[1])
+        if (s1 >= 0.18) h = h1
+        val dd = ((h2 - h + 540.0) % 360.0) - 180.0
+        if (s2 >= 0.18 && kotlin.math.abs(dd) >= 22) d2 = dd
+        return h to d2
     }
 
     /** El tono y la intensidad (de 0 a 1) de un color de la portada (rgb de 0 a 1). */

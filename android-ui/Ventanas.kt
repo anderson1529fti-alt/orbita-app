@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -246,6 +247,8 @@ fun NatWindows() {
                 "addlist" -> AddListWindow(sk)
                 "speed" -> SpeedWindow(sk)
                 "miniviz" -> MiniVizWindow(sk)
+                // 6.2 b4 · los remix de Nova
+                "remix" -> RemixWindow(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
@@ -331,6 +334,35 @@ private fun NpWindow(sk: Skin) {
     // la portada vuela si se ve la portada (no la letra, el visualizador ni un vídeo) y la lista está arriba del todo
     val atTop by remember { androidx.compose.runtime.derivedStateOf { scroll.value <= 2 } }
     val ghost = mode == 0 && !lite && atTop && Bar.coverWin != null && NpMove.artOk
+    // 6.2 · cerrarlo bajándolo con el dedo: lo que sube y baja dentro (la lista) se queda con el dedo antes que nadie, así
+    // que el reproductor baja con lo que a la lista le sobra (ya arriba del todo, el dedo sigue bajando); mientras baja,
+    // todo el movimiento es suyo, y al soltar se cierra o vuelve arriba según dónde y lo rápido que iba
+    val pull = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var on = false; var at = 1f
+            fun move(dy: Float) {
+                if (!on) { on = true; at = prog.value }
+                at = (at - dy / NpMove.travelOr()).coerceIn(0f, 1f)
+                val to = at; scope.launch { prog.snapTo(to) }
+            }
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (!on || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return Offset.Zero
+                move(available.y); return Offset(0f, available.y)
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || available.y <= 0.5f || lite) return Offset.Zero
+                move(available.y); return Offset(0f, available.y)
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (!on) return androidx.compose.ui.unit.Velocity.Zero
+                on = false
+                val pv = at; val v = available.y / dens / 1000f
+                if ((pv < 0.7f && v > -0.3f) || v > 0.5f) { NpMove.flingMs = NpMove.ms(0f, pv, v * dens); Ventanas.npOpen = false }
+                else scope.launch { prog.animateTo(1f, tween(NpMove.ms(1f, pv, v * dens), easing = SALIDA)) }
+                return available
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { c ->
         val o = c.positionInWindow(); NpMove.rootX = o.x; NpMove.rootY = o.y
         val h = c.size.height.toFloat()
@@ -347,7 +379,7 @@ private fun NpWindow(sk: Skin) {
         }) {
             NpBackdrop(sk, t, wDp, hDp, mode == 0)
             // lo de dentro: una columna de 460 como mucho, con 20 de margen, que se desliza
-            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            Box(Modifier.fillMaxSize().nestedScroll(pull).pointerInput(Unit) {
                 // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
                 var dragging = false; var v = 0f; var lastT = 0L
                 detectVerticalDragGestures(
@@ -423,9 +455,7 @@ private fun NpWindow(sk: Skin) {
                     }
                     // 6.2 · el visualizador pequeño (se elige en «⋮» › «Visualizador»; tocarlo abre esa ventana)
                     @Suppress("UNUSED_VARIABLE") val vn = Ver.n
-                    if (MiniVisual.on() && !lite && mode != 1 && mode != 3) MiniVisualStrip(sk, MiniVisual.style(),
-                        Modifier.fillMaxWidth().height(34.dp).spot("np-miniviz").pointerInput(Unit) { detectTapGestures { Ventanas.open("miniviz") } }.semantics { contentDescription = "Visualizador" })
-                    NpSeek(sk)
+                    NpSeek(sk, MiniVisual.on() && !lite && mode != 1 && mode != 3)
                     // los botones grandes
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, 26f, p.muted, fill = true) }
@@ -646,11 +676,29 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
 }
 
 @Composable
-private fun NpSeek(sk: Skin) {
+private fun NpSeek(sk: Skin, viz: Boolean) {
     val p = sk.pal
     var drag by remember { mutableStateOf<Double?>(null) }
     val dur = Bar.dur
     val pos = drag ?: Bar.pos
+    // 6.2 · con el visualizador encendido, la barra es el visualizador (más alta; los tiempos, debajo a los lados)
+    if (viz) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val k = if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f
+            VisualSeek(sk, MiniVisual.style(), k, drag != null, Modifier.fillMaxWidth().height(46.dp).spot("np-seek").semantics { contentDescription = "Posición" }
+                .pointerInput(dur) { detectTapGestures { o -> if (dur > 0) Player.seek((o.x / maxOf(1f, size.width.toFloat())).coerceIn(0f, 1f) * dur) } }
+                .pointerInput(dur) {
+                    fun at(x: Float): Double = (x / maxOf(1f, size.width.toFloat())).coerceIn(0f, 1f) * dur
+                    detectHorizontalDragGestures(onDragStart = { o -> if (dur > 0) drag = at(o.x) }, onDragEnd = { drag?.let { Player.seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
+                })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
         Box(Modifier.weight(1f).height(20.dp).semantics { contentDescription = "Posición" }

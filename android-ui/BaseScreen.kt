@@ -76,7 +76,9 @@ internal data class Bg(
     val cover: String = "", val moving: Boolean = false, val t: Double = 0.0, val at: Long = 0L, val fade: Boolean = true,
     // 6.2 · «Tu Órbita»: el segundo color de la aurora (lo que se aparta del principal) y el modo «Negro puro» (luces más
     // tenues sobre negro de verdad, sin grano)
-    val d2: Float = -45f, val amoled: Boolean = false
+    val d2: Float = -45f, val amoled: Boolean = false,
+    // 6.2 b4 · un tema de «Tu Órbita» (fondos teñidos): las luces, más vivas
+    val vivid: Boolean = false
 )
 
 @Composable
@@ -220,7 +222,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
             // la aurora: su caja es un 25 % más grande por cada lado; se pinta UNA vez en su propia capa y lo que se mueve
             // (se desplaza, gira y crece desde su centro) es la capa entera, como hace la web: moverla no cuesta casi nada.
             // (la capa, a la mitad de tamaño y estirada al doble: la luz es tan suave que se ve igual, y ocupa un cuarto)
-            val auroraAlpha = (if (bg.mode == "portada") .35f else 1f) * (if (bg.amoled) .5f else 1f)
+            val auroraAlpha = (if (bg.mode == "portada") .35f else 1f) * (if (bg.amoled) .5f else 1f) * (if (bg.vivid) 1.4f else 1f)
             Canvas(
                 Modifier
                     .layout { ms, cs ->
