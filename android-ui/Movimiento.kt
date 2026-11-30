@@ -59,7 +59,8 @@ internal object Luces {
     var l by mutableFloatStateOf(0f); private set
     var slow by mutableFloatStateOf(0f); private set
     private var t = 0L; private var seen: ByteArray? = null; private var avg = 0.4f; private var kickAt = 0L
-    fun on(): Boolean = Prefs.bool("lights", true) && !Nativo.lite()
+    // (6.2 beta 6 · con «Animaciones: suaves», nada late con la música)
+    fun on(): Boolean = Prefs.bool("lights", true) && !Nativo.lite() && !Uso.soft()
     /** Una vez por fotograma (mientras se ve algo que late). Devuelve si aún se mueve. */
     fun step(now: Long, playing: Boolean): Boolean {
         val dt = min(0.06f, if (t > 0) (now - t) / 1000f else 0.016f); t = now

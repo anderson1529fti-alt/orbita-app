@@ -108,7 +108,10 @@ fun OrbitaBase() {
     if (Nativo.on) {
         Box(Modifier.fillMaxSize()) {
             Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
-            Box(Modifier.align(Alignment.BottomCenter)) { NatBar(rememberSkin(), Bar.inset.toFloat()) }
+            // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
+            val ns = rememberSkin()
+            Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin })
+            Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
         }
         return
     }

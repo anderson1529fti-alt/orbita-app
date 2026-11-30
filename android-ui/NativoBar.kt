@@ -130,7 +130,7 @@ private fun PlayerBlock(sk: Skin) {
                 onDragEnd = { if (on) { on = false; NpMove.release(scope, v, density) } },
                 onDragCancel = { if (on) { on = false; NpMove.release(scope, 0f, density) } }
             ) { ch, dy ->
-                if (!on) { if (dy < 0f && Player.has() && !Ventanas.npOpen && NpMove.startDrag()) on = true else return@detectVerticalDragGestures }
+                if (!on) { if (dy < 0f && Uso.arriba == "abrir" && Player.has() && !Ventanas.npOpen && NpMove.startDrag()) on = true else return@detectVerticalDragGestures }
                 val now = android.os.SystemClock.uptimeMillis(); val dt = maxOf(1L, now - lastT); lastT = now
                 val vv = dy / density / dt; v = if (v != 0f) v * 0.35f + vv * 0.65f else vv
                 ch.consume()
@@ -175,7 +175,10 @@ private fun TrackRow(sk: Skin) {
     val swipe = remember { Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val dens = LocalDensity.current.density
-    Row(Modifier.fillMaxWidth().height(56.dp).pointerInput(t?.id) {
+    // (6.2 beta 6 · si en «Gestos» se ha elegido que no haga nada, no se desliza)
+    val swipeOn = Uso.lados == "cambiar"
+    Row(Modifier.fillMaxWidth().height(56.dp).pointerInput(t?.id, swipeOn) {
+        if (!swipeOn) return@pointerInput
         detectHorizontalDragGestures(
             onDragEnd = {
                 val d = swipe.value / dens
@@ -199,6 +202,9 @@ private fun TrackRow(sk: Skin) {
         Column(open.weight(1f, fill = false).graphicsLayer { translationX = (1f - fade.value) * Bar.dir * 10.dp.toPx(); alpha = fade.value }) {
             T(t?.title ?: "Nada sonando", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
             T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", 13.44f * sk.tk, p.muted, maxLines = 1)
+            // 6.2 beta 6 · la siguiente (si se ha pedido verla en «Información que se ve»)
+            val nx = if (t != null && Uso.info("next")) Uso.nextTrack() else null
+            if (nx != null) T("DESPUÉS · " + nx.title, 10.4f * Nativo.sysFont, p.faint, family = Mono, weight = FontWeight.SemiBold, ls = 0.06f, maxLines = 1)
         }
         if (t != null && !Bar.live) {
             Spacer(Modifier.width(12.dp))
@@ -215,21 +221,21 @@ private fun TrackRow(sk: Skin) {
 private fun Controls(sk: Skin) {
     val p = sk.pal
     Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Ctrl(sk, "Aleatorio", on = Bar.shuffle) { Ico(P_SHUFFLE, 18f, if (Bar.shuffle) p.accent else p.muted) }
-        Ctrl(sk, "Anterior", act = "prev") { Ico(P_PREV, 20f, p.muted, fill = true) }
+        Ctrl(sk, "Aleatorio", on = Bar.shuffle) { Ico(P_SHUFFLE, Uso.sz(18f), if (Bar.shuffle) p.accent else p.muted) }
+        Ctrl(sk, "Anterior", act = "prev") { Ico(P_PREV, Uso.sz(20f), p.muted, fill = true) }
         PlayBtn(sk)
-        Ctrl(sk, "Siguiente", act = "next") { Ico(P_NEXT, 20f, p.muted, fill = true) }
+        Ctrl(sk, "Siguiente", act = "next") { Ico(P_NEXT, Uso.sz(20f), p.muted, fill = true) }
         Ctrl(sk, when (Bar.repeat) { "all" -> "Repetir: toda la lista"; "one" -> "Repetir: esta canción"; else -> "Repetir: no" }, act = "repeat", badge = if (Bar.repeat == "one") "1" else "") {
-            Ico(P_REPEAT, 18f, if (Bar.repeat != "off") p.accent else p.muted)
+            Ico(P_REPEAT, Uso.sz(18f), if (Bar.repeat != "off") p.accent else p.muted)
         }
-        Ctrl(sk, "Temporizador para dormir", act = "sleep-open", badge = Bar.sleep) { Ico(P_SLEEP, 18f, if (Bar.sleep.isNotEmpty()) p.accent else p.muted) }
+        Ctrl(sk, "Temporizador para dormir", act = "sleep-open", badge = Bar.sleep) { Ico(P_SLEEP, Uso.sz(18f), if (Bar.sleep.isNotEmpty()) p.accent else p.muted) }
     }
 }
 
 @Composable
 private fun Ctrl(sk: Skin, label: String, act: String = "shuffle", on: Boolean = false, badge: String = "", icon: @Composable () -> Unit) {
     val p = sk.pal
-    Box(Modifier.size(40.dp).spot("bar-" + act).clip(CircleShape).semantics { contentDescription = label }.press(feel = true) { Nativo.onUi(act, org.json.JSONObject()) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(Uso.sz(40f, 1.15f).dp).spot("bar-" + act).clip(CircleShape).semantics { contentDescription = label }.press(feel = true) { Nativo.onUi(act, org.json.JSONObject()) }, contentAlignment = Alignment.Center) {
         icon()
         if (badge.isNotEmpty()) T(badge, 9.6f * Nativo.sysFont, if (on || act == "repeat" || act == "sleep-open") p.accent else p.muted, Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), family = Mono, weight = FontWeight.ExtraBold, lh = 1f)
     }
@@ -247,7 +253,7 @@ private fun PlayBtn(sk: Skin) {
         .semantics { contentDescription = if (playing) "Pausar" else "Reproducir" }.press(0.9f, feel = true) { Nativo.onUi("toggle", org.json.JSONObject()) },
         contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { rotationZ = turn.value * (if (playing) -90f else 90f); val s = 1f - 0.6f * turn.value; scaleX = s; scaleY = s; alpha = 1f - turn.value }) {
-            Ico(if (playing) P_PAUSE else P_PLAY, 22f, p.onAccent, fill = true)
+            Ico(if (playing) P_PAUSE else P_PLAY, Uso.sz(22f), p.onAccent, fill = true)
         }
     }
 }
@@ -258,9 +264,13 @@ private fun SeekRow(sk: Skin) {
     var drag by remember { mutableStateOf<Double?>(null) }
     val dur = Bar.dur
     val pos = drag ?: Bar.pos
+    // (6.2 beta 6 · sin los tiempos si se ha quitado «El tiempo» de lo que se ve)
+    val times = Uso.info("time")
     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(fmtT(pos), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
-        Spacer(Modifier.width(12.dp))
+        if (times) {
+            T(fmtT(pos), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+        }
         Box(Modifier.weight(1f).height(20.dp)
             .semantics { contentDescription = "Posición" }
             .pointerInput(dur) {
@@ -277,8 +287,10 @@ private fun SeekRow(sk: Skin) {
             }) {
             Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f, drag != null)
         }
-        Spacer(Modifier.width(12.dp))
-        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
+        if (times) {
+            Spacer(Modifier.width(12.dp))
+            T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
+        }
     }
 }
 
@@ -308,7 +320,8 @@ private fun NavBlock(sk: Skin, bottomInset: Float) {
         .drawBehind { drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }
         .padding(top = 5.dp, bottom = (4f + bottomInset).dp, start = 16.dp, end = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(51.77.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((id, label, icon) in TABS) {
+            // 6.2 beta 6 · en el orden que se haya elegido, y solo las que se ven («Tu forma de usarla»)
+            for ((id, label, icon) in Uso.tabs()) {
                 val cur = UiState.screen == id
                 // 6.2 · al elegirla, su icono da un saltito
                 val hop = remember { Animatable(0f) }
@@ -316,7 +329,7 @@ private fun NavBlock(sk: Skin, bottomInset: Float) {
                 LaunchedEffect(cur) { if (cur && !was && !Nativo.lite()) { hop.snapTo(0f); hop.animateTo(1f, tween(380, easing = EASE)) }; was = cur }
                 Column(Modifier.weight(1f).height(51.77.dp).spot("tab-" + id).semantics { contentDescription = label }.press(0.96f, feel = true) { Nativo.onUi("tab", org.json.JSONObject().put("view", id)) }
                     .padding(top = 7.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Ico(icon, 20f, if (cur) p.accent else p.muted, Modifier.graphicsLayer {
+                    Ico(icon, Uso.sz(20f, 1.2f), if (cur) p.accent else p.muted, Modifier.graphicsLayer {
                         val x = hop.value; if (x in 0.001f..0.999f) { val b = kotlin.math.sin(x * Math.PI).toFloat(); translationY = -4.dp.toPx() * b; scaleX = 1f + 0.16f * b; scaleY = 1f + 0.16f * b }
                     })
                     T(label, 10.88f * Nativo.sysFont, if (cur) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)

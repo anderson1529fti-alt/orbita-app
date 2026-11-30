@@ -190,7 +190,8 @@ object Nativo {
     internal fun bgNow(): Bg {
         val l = UiState.look
         val mode = Prefs.str("lkBg", "aurora").let { if (it in listOf("aurora", "quieto", "portada", "negro")) it else "aurora" }
-        val lite = Prefs.str("anim", "full") == "lite"
+        // (6.2 beta 6 · con «Animaciones: suaves», el fondo también quieto)
+        val lite = Prefs.str("anim", "full") == "lite" || Prefs.str("anim", "full") == "soft"
         return Bg(l.h, l.s, mode, if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt(),
             if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0)
     }
@@ -306,7 +307,7 @@ object Nativo {
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Remix.onUi(type, o) && !Diseno.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Remix.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 
