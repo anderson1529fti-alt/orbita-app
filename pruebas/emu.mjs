@@ -644,7 +644,9 @@ try {
       await sleep(600); const r15 = await rate();
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'speed', o: { v: 1 } }); return 1;`).catch(() => null);
       await sleep(600); const r1 = await rate();
-      check('la velocidad del menú: a 1,5× la canción avanza más deprisa y vuelve a la normal', r15 > 1.3 && r15 < 1.7 && r1 > 0.85 && r1 < 1.15, JSON.stringify({ r15, r1 }));
+      // (se compara con la normal: el reloj del sonido del emulador no va a la par que el del ordenador que lo mueve)
+      const k = r1 > 0 ? r15 / r1 : -1;
+      check('la velocidad del menú: a 1,5× la canción avanza 1,5 veces más deprisa y vuelve a la normal', r15 > 0 && r1 > 0 && k > 1.35 && k < 1.65, JSON.stringify({ r15, r1, k }));
     }
     const sn = await js(NI);
     const clXY = at(sn, 'np-close'); if (clXY) tap(...clXY);

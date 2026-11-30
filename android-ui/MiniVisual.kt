@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.floor
@@ -62,7 +63,8 @@ internal fun MiniVisualStrip(sk: Skin, style: String, modifier: Modifier, demo: 
             if (!go) delay(200)
         }
     }
-    Canvas(modifier) {
+    // (en su propia capa: así, en cada fotograma, solo se vuelve a pintar la tira y no todo lo que la rodea)
+    Canvas(modifier.graphicsLayer { }) {
         @Suppress("UNUSED_VARIABLE") val f = frame   // (se vuelve a pintar en cada fotograma, sin rehacer nada más)
         val brush = Brush.horizontalGradient(listOf(p.accent, p.accent2, p.accent), 0f, size.width)
         when (style) {
@@ -91,8 +93,9 @@ private fun mvStep(st: MvState, ms: Long, demo: Boolean): Boolean {
             sp != null && sp.size >= 256 -> {
                 val kk = min(255, floor(fx.toDouble().pow(1.7) * 256 * 0.72).toInt() + 1)
                 val raw = (sp[kk].toInt() and 255) / 255f
-                // (los agudos suenan menos: se levantan un poco para que la tira se mueva entera)
-                (raw * (0.85f + 0.55f * fx)).coerceIn(0f, 1f)
+                // (lo más bajo es casi silencio: se quita, y los agudos, que suenan menos, se levantan un poco para que la
+                // tira se mueva entera)
+                ((raw - 0.25f) / 0.7f * (0.85f + 0.55f * fx)).coerceIn(0f, 1f)
             }
             playing -> (0.30f + 0.18f * sin(t * 2.6f + i * 0.55f) + 0.12f * sin(t * 4.3f - i * 1.27f) + 0.28f * kick * (1f - fx)).coerceIn(0.04f, 1f)
             else -> 0f
