@@ -193,7 +193,7 @@ object Cerebro {
             val v = vec(t)
             if (target != null && v != null) s -= abs(v[0] - target) * strength else if (target != null) s -= 0.25 * strength
             val a = Analizador.get(t)
-            if (a != null && pa != null && a.bpm != 0.0 && pa.bpm != 0.0 && a.conf >= 2 && pa.conf >= 2) { var r = a.bpm / pa.bpm; if (r > 1.6) r /= 2 else if (r < 0.625) r *= 2; if (abs(r - 1) <= 0.07) s += 0.35 }
+            if (a != null && pa != null && a.bpm != 0.0 && pa.bpm != 0.0 && a.conf >= 2 && pa.conf >= 2) { var r = a.bpm / pa.bpm; if (r > 1.6) r /= 2 else if (r < 0.625) r *= 2; if (abs(r - 1) <= (if (Mezcla.Aud.long) 0.1 else 0.07)) s += if (Mezcla.Aud.long) 0.5 else 0.35 }
             if (a != null && pa != null) s += (Mezcla.keyCompat(Mezcla.anaKey(pa), Mezcla.anaKey(a)) - 0.5) * 0.5
             s += Random.nextDouble() * explore
             Scored(t, s)
@@ -313,13 +313,17 @@ object Cerebro {
         var request: String? = null; var note: String? = null; var endless = false; var refill: Map<String, Any?>? = null
     }
 
-    fun arrangeArc(list: List<Track>, key: String): List<Track> {
-        val withE = list.map { t -> t to (Analizador.rawOf(t)?.get("energy") as? Number)?.toDouble() }
-        if (withE.count { it.second != null } < list.size * 0.6) return withE.map { it.first }.sortedBy { seeded(key + "o" + it.id) }
-        val sorted = withE.map { it.first to (it.second ?: 0.5) }.sortedBy { it.second }
-        val up = ArrayList<Track>(); val down = ArrayList<Track>()
-        sorted.forEachIndexed { i, x -> if (i % 3 == 2) down.add(x.first) else up.add(x.first) }
-        return up + down.reversed()
+    /** 6.2 · El orden de la mezcla: la energía sigue la forma (el arco de siempre, o solo baja, o solo sube) y cada canción
+     *  casa con la siguiente de tono y de ritmo, sin dos del mismo artista seguidas (Armonia.kt). */
+    @Volatile var ordenFallo: String? = null
+    fun arrangeArc(list: List<Track>, key: String, forma: String = "arco"): List<Track> {
+        if (list.size <= 1) return list
+        val ps = list.map { t -> val a = Analizador.get(t); Armonia.Pieza(t.id, vec(t)?.get(0), if (a != null && a.conf >= 1.5) a.bpm else 0.0, Mezcla.anaKey(a), Biblio.artistKey(t.artist)) }
+        val by = list.associateBy { it.id }
+        val p = if (Mezcla.Aud.long) Armonia.Pesos(ritmo = 1.3) else Armonia.Pesos()
+        val ids = try { Armonia.ordenar(ps, forma, key.hashCode().toLong(), Mezcla::keyCompat, p) } catch (e: Throwable) { ordenFallo = e.toString(); return list }
+        val out = ids.mapNotNull { by[it] }
+        return if (out.size == list.size) out else list
     }
 
     fun intentMix(text: String, pool0: List<Track>, n: Int, m: Momento.Moment): Mix {
@@ -348,8 +352,7 @@ object Cerebro {
         val mins = rq.minutes
         if (mins != null) { val l = ArrayList<Track>(); var tot = 0.0; for (t in ranked) { if (tot >= mins * 60) break; l.add(t); tot += if (t.duration > 0) t.duration else 200.0 }; picked = l }
         else picked = ranked.take(want)
-        val en = { t: Track -> vec(t)?.get(0) ?: 0.5 }
-        val ids = (if (target != null && target <= 0.35) picked.sortedByDescending(en) else if (target != null && target >= 0.75) picked.sortedBy(en) else arrangeArc(picked, "req$now")).map { it.id }
+        val ids = arrangeArc(picked, "req$now", if (target != null && target <= 0.35) "baja" else if (target != null && target >= 0.75) "sube" else "arco").map { it.id }
         val artistName = if (rq.artists.size == 1) pool.firstOrNull { t -> Biblio.artistKey(t.artist) == rq.artists[0] }?.artist ?: "" else ""
         if (gNote.isNotEmpty()) note = (if (note.isNotEmpty()) "$note " else "") + gNote
         val name = if (artistName.isNotEmpty()) "Solo $artistName" else if (rq.genres.isNotEmpty() && gNote.isEmpty()) "Solo ${rq.genres[0]}" else if (rq.liked) "Tus favoritas"

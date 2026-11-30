@@ -108,5 +108,14 @@ object Pruebas {
             return JSONObject().put("xf", x.xf).put("at", x.at).put("st", x.st).put("style", x.style ?: -1).put("rate", x.rate ?: 1.0).put("swap", x.swap ?: -1.0).put("stretch", x.stretch)
         }
         mz = JSONObject().put("off", f(112.0, 0, false)).put("on", f(112.0, 0, true)).put("lejos", f(150.0, 0, true)).put("choque", f(112.0, 6, true))
+        // 6.2 · el orden de las mezclas: 40 canciones de prueba (siempre las mismas) y las canciones que hay en el móvil
+        val r = java.util.Random(7)
+        val ps = (0 until 40).map { i -> Armonia.Pieza("c$i", 0.15 + r.nextDouble() * 0.8, listOf(92.0, 100.0, 120.0, 124.0, 128.0, 140.0)[r.nextInt(6)], r.nextInt(24), "a${r.nextInt(14)}") }
+        fun choques(o: List<String>): Int { val by = ps.associateBy { it.id }; return (0 until o.size - 1).count { Mezcla.keyCompat(by[o[it]]!!.key, by[o[it + 1]]!!.key) == 0.0 } }
+        val t0 = System.nanoTime(); val o = Armonia.ordenar(ps, "arco", 7, Mezcla::keyCompat); val ms = (System.nanoTime() - t0) / 1_000_000
+        val lib = Cerebro.pool(free = true); Cerebro.ordenFallo = null
+        val lo = Cerebro.arrangeArc(lib, "prueba").map { it.id }
+        mz!!.put("orden", JSONObject().put("ms", ms).put("todas", o.sorted() == ps.map { it.id }.sorted()).put("antes", choques(Armonia.forma(ps, "arco").map { ps[it].id })).put("ahora", choques(o))
+            .put("lib", lib.size).put("libOk", lo.sorted() == lib.map { it.id }.sorted()).put("fallo", Cerebro.ordenFallo ?: ""))
     }
 }

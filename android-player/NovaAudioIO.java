@@ -203,6 +203,10 @@ final class NovaAudioIO {
            verdad (incluye el retraso del Bluetooth en los móviles que lo dicen) */
         private long written, lastQ;
         private volatile long lat;
+        /* 6.2 · «Velocidad»: Android la cambia al sacar el sonido, sin cambiar el tono (lo que suena sigue contándose en
+           segundos de la canción, así que la barra, la letra y las mezclas siguen bien) */
+        static volatile float speed = 1f;
+        private float applied = 1f;
         private final android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
 
         AndroidOutput(int sr) {
@@ -223,6 +227,11 @@ final class NovaAudioIO {
             try { track.play(); } catch (Throwable ignored) { }
         }
         public void write(float[] st, int frames) {
+            float sp = speed;
+            if (sp != applied) {
+                applied = sp;
+                try { track.setPlaybackParams(new android.media.PlaybackParams().setSpeed(sp).setPitch(1f)); } catch (Throwable ignored) { }
+            }
             track.write(st, 0, frames * 2, AudioTrack.WRITE_BLOCKING);
             written += frames;
             long now = System.nanoTime();
@@ -231,7 +240,7 @@ final class NovaAudioIO {
         private void measure(long now) {
             long l = -1;
             try {
-                if (track.getTimestamp(ts)) l = written - (ts.framePosition + Math.round((now - ts.nanoTime) * (double) sr / 1e9));
+                if (track.getTimestamp(ts)) l = written - (ts.framePosition + Math.round((now - ts.nanoTime) * (double) sr * applied / 1e9));
             } catch (Throwable ignored) { }
             if (l < 0 || l > 2L * sr) { try { l = written - (track.getPlaybackHeadPosition() & 0xFFFFFFFFL); } catch (Throwable ignored) { l = -1; } }
             if (l < 0 || l > 2L * sr) return;

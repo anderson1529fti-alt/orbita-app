@@ -8,6 +8,10 @@ object Novedades {
     val NEWS = mapOf(
         "6.2" to listOf(
             "**Mezclas largas (de prueba).** Si dos canciones van a un ritmo parecido, Nova puede mezclarlas durante 16 o 32 compases y cuadrar el ritmo sin cambiar el tono, como en una sesión de club. Se enciende en Ajustes › Sonido y mezclas › «Mezclas largas».",
+            "**Mezclas mejor ordenadas.** Nova ordena cada mezcla como un DJ: la energía sube y al final baja un poco (o solo baja si pides algo tranquilo, o solo sube si pides marcha), y cada canción casa con la siguiente de tono y de ritmo. Ya casi nunca van dos del mismo artista seguidas.",
+            "**Vuelven las animaciones de siempre, y algunas nuevas.** El reproductor sale de la barra con la portada volando y se sube o se baja con el dedo; el corazón late al marcar una favorita; los botones rebotan con una vibración corta; la portada late con la música; y, si tu pantalla puede, todo va a 90 o 120 imágenes por segundo.",
+            "**Visualizador pequeño** debajo del título, con cuatro estilos (barras, subida, ondas y flujo), y el **menú ⋮** de la canción: añadirla a una lista, compartirla, la velocidad, ponerla de tono de llamada, el temporizador, ocultarla o borrarla.",
+            "**Pasos de DJ nuevos:** «A golpes» (las dos canciones se turnan en cada golpe) y «Subida» (la que se va se queda sin graves y la nueva entra de golpe). En «Automática», Nova los usa de vez en cuando; también puedes elegirlos en Ajustes › Sonido y mezclas.",
             "En «Ahora» vuelve a poner **DJ Nova** arriba. Quién habla (Nova, tu voz o las dos) sigue saliendo encima del nombre."
         ),
         "6.1" to listOf(

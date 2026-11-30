@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -185,6 +187,9 @@ object Ventanas {
             "sleep" -> { Player.setSleep(o.optString("v")); if (o.optString("v") != "off") gone("sleep") }
             "sleep-close" -> gone("sleep")
             "imp-stop" -> Biblio.stopImport()
+            // 6.2 · (para las pruebas) cerrar una ventana y la velocidad
+            "win-close" -> gone(o.optString("id"))
+            "speed" -> MenuCancion.changeSpeed(o.optDouble("v", 1.0).toFloat())
             else -> return false
         }
         return true
@@ -236,6 +241,11 @@ fun NatWindows() {
                 "news" -> NewsWindow(sk)
                 "lyedit" -> LyEditWindow(sk)
                 "onb" -> OnbWindow(sk)
+                // 6.2 · el menú «⋮» de la canción y lo que abre
+                "more" -> MoreWindow(sk)
+                "addlist" -> AddListWindow(sk)
+                "speed" -> SpeedWindow(sk)
+                "miniviz" -> MiniVizWindow(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
@@ -255,6 +265,47 @@ private fun Modifier.androidx_onPlaced(f: (android.graphics.RectF) -> Unit): Mod
 }
 
 // ---------------------------------------------------------------- «Ahora suena»
+/**
+ * 6.2 · Cómo se mueve el reproductor (como en la web hasta la 5.3): sale de la barra de abajo y vuelve a ella, con la
+ * portada volando entre la pequeña de la barra y la grande, y lo de dentro apareciendo detrás; se sube desde la barra y
+ * se baja con el dedo, y al soltarlo termina más deprisa cuanto más rápido iba el dedo.
+ */
+internal object NpMove {
+    /** Lo que baja cuando está cerrado (hasta el borde de arriba de la barra), en px. */
+    var travel = 0f
+    /** Abierto con el dedo desde la barra: no se anima solo hasta soltarlo. */
+    var dragging = false
+    /** Lo que dura el cierre que viene (tras un tirón), en ms. */
+    var flingMs: Int? = null
+    /** Dónde está la ventana del reproductor (px de la ventana) y la portada grande dentro de él (px, sin moverse). */
+    var rootX = 0f; var rootY = 0f
+    var art: android.graphics.RectF? = null
+    var artOk by mutableStateOf(false)
+    fun travelOr(h: Float = 0f): Float = if (travel > 1f) travel else if (Bar.topWin > 1f) Bar.topWin else if (h > 1f) h else 1600f
+    /** Lo que tarda en ir de [from] a [to]: con un tirón (v en px/ms), entre 120 y 300 ms; si no, según lo que falta. */
+    fun ms(to: Float, from: Float, v: Float?): Int =
+        if (v != null && v != 0f) (abs(to - from) * travelOr() / max(0.9f, abs(v))).roundToInt().coerceIn(120, 300)
+        else max(140, (320 * abs(to - from)).roundToInt())
+    /** El dedo empieza a subir la barra: el reproductor se pone justo encima de ella, cerrado. */
+    fun startDrag(): Boolean {
+        if (!Player.has() || Nativo.lite()) return false
+        dragging = true
+        Toque.tick()
+        Ventanas.open("np")
+        return true
+    }
+    fun dragBy(scope: kotlinx.coroutines.CoroutineScope, dy: Float) {
+        scope.launch { Ventanas.npP.snapTo((Ventanas.npP.value - dy / travelOr()).coerceIn(0f, 1f)) }
+    }
+    /** Al soltar la barra (v: lo rápido que iba el dedo, en dp/ms; hacia arriba es negativo): se abre o se vuelve. */
+    fun release(scope: kotlinx.coroutines.CoroutineScope, v: Float, dens: Float) {
+        val p = Ventanas.npP.value
+        if ((p > 0.3f && v < 0.3f) || v < -0.45f) scope.launch {
+            try { Ventanas.npP.animateTo(1f, tween(ms(1f, p, v * dens), easing = SALIDA)) } finally { dragging = false }
+        } else { dragging = false; flingMs = ms(0f, p, v * dens); Ventanas.close("np") }
+    }
+}
+
 @Composable
 private fun NpWindow(sk: Skin) {
     val p = sk.pal
@@ -262,93 +313,227 @@ private fun NpWindow(sk: Skin) {
     val scope = rememberCoroutineScope()
     val open = Ventanas.npOpen
     val prog = Ventanas.npP
-    // abrir (desde abajo) y cerrar (hacia abajo), como la web: 0,34 s con su curva
+    val lite = Nativo.lite()
+    // abrir (desde la barra) y cerrar (hacia la barra): con su curva, o lo que diga el tirón del dedo
     LaunchedEffect(open) {
-        if (open) prog.animateTo(1f, tween(340, easing = EASE))
-        else { prog.animateTo(0f, tween(300, easing = EASE)); Ventanas.gone("np") }
+        if (open) { if (!NpMove.dragging) { if (lite) prog.snapTo(1f) else prog.animateTo(1f, tween(NpMove.ms(1f, prog.value, null), easing = SALIDA)) } }
+        else {
+            val ms = NpMove.flingMs ?: NpMove.ms(0f, prog.value, null); NpMove.flingMs = null
+            if (lite) prog.snapTo(0f) else prog.animateTo(0f, tween(ms, easing = SALIDA))
+            Ventanas.gone("np")
+        }
     }
     val t = Bar.track
     val cur = Player.current()
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
-    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - prog.value) * size.height }) {
+    val scroll = rememberScrollState()
+    val mode = when { cur?.kind == "yt" -> 1; Ventanas.lyOn -> 2; Ventanas.vizOn -> 3; else -> 0 }
+    // la portada vuela si se ve la portada (no la letra, el visualizador ni un vídeo) y la lista está arriba del todo
+    val atTop by remember { androidx.compose.runtime.derivedStateOf { scroll.value <= 2 } }
+    val ghost = mode == 0 && !lite && atTop && Bar.coverWin != null && NpMove.artOk
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { c ->
+        val o = c.positionInWindow(); NpMove.rootX = o.x; NpMove.rootY = o.y
+        val h = c.size.height.toFloat()
+        NpMove.travel = if (Bar.topWin > 1f) (Bar.topWin - o.y).coerceIn(60f * dens, max(60f * dens, h - 40f * dens)) else h
+    }) {
         val wDp = maxWidth.value; val hDp = maxHeight.value
-        // el fondo: la portada muy desenfocada, con más color y menos luz (o la luz del color de la app, sin portada)
-        Box(Modifier.fillMaxSize().background(p.bg))
-        val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
-        if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
-        if (big != null) {
-            val soft = remember(big, wDp, hDp) { blurredCover(t!!.id, big, (wDp + 120) * dens, (hDp + 120) * dens, 50f * dens) }
-            val cm = remember { val m = ColorMatrix(); m.setToSaturation(1.4f); val b = .45f; m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))); m }
-            if (soft != null) Image(soft, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.1f * (wDp + 120) / wDp; scaleY = 1.1f * (hDp + 120) / hDp },
-                contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.colorMatrix(cm))
-        } else Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f))
-            drawRect(Brush.radialGradient(0f to hsl(UiState.look.h - 45f, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
-        }
-        // lo de dentro: una columna de 460 como mucho, con 20 de margen, que se desliza
-        val scroll = rememberScrollState()
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
-            var dragging = false; var v = 0f; var lastT = 0L; var lastY = 0f
-            detectVerticalDragGestures(
-                onDragStart = { dragging = scroll.value <= 2; v = 0f; lastT = System.currentTimeMillis() },
-                onDragEnd = {
+        val wPx = constraints.maxWidth.toFloat()
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val q = 1f - prog.value
+            translationY = q * NpMove.travelOr(size.height)
+            if (q > 0.001f) { shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp); clip = true }
+            // (al llegar abajo del todo se deja ver la barra: la portada que vuela es la que se queda)
+            alpha = min(1f, prog.value / 0.08f)
+        }) {
+            NpBackdrop(sk, t, wDp, hDp, mode == 0)
+            // lo de dentro: una columna de 460 como mucho, con 20 de margen, que se desliza
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
+                var dragging = false; var v = 0f; var lastT = 0L
+                detectVerticalDragGestures(
+                    onDragStart = { dragging = scroll.value <= 2; v = 0f; lastT = System.currentTimeMillis() },
+                    onDragEnd = {
+                        if (!dragging) return@detectVerticalDragGestures
+                        dragging = false
+                        val pv = prog.value
+                        val close = (pv < 0.7f && v > -0.3f) || v > 0.5f
+                        if (close) { NpMove.flingMs = NpMove.ms(0f, pv, v * dens); Ventanas.npOpen = false }
+                        else scope.launch { prog.animateTo(1f, tween(NpMove.ms(1f, pv, v * dens), easing = SALIDA)) }
+                    },
+                    onDragCancel = { if (dragging) { dragging = false; scope.launch { prog.animateTo(1f, tween(240, easing = SALIDA)) } } }
+                ) { ch, dy ->
                     if (!dragging) return@detectVerticalDragGestures
-                    dragging = false
-                    val close = (prog.value < 0.7f && v > -0.3f) || v > 0.5f
-                    if (close) Ventanas.npOpen = false else scope.launch { prog.animateTo(1f, tween(240, easing = EASE)) }
-                },
-                onDragCancel = { if (dragging) { dragging = false; scope.launch { prog.animateTo(1f, tween(240, easing = EASE)) } } }
-            ) { ch, dy ->
-                if (!dragging) return@detectVerticalDragGestures
-                val now = System.currentTimeMillis(); val dt = max(1L, now - lastT)
-                val vv = dy / dens / dt; v = if (v != 0f) v * .35f + vv * .65f else vv; lastT = now; lastY = dy
-                ch.consume()
-                scope.launch { prog.snapTo((prog.value - dy / size.height).coerceIn(0f, 1f)) }
-            }
-        }, contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(scroll)
-                .padding(start = 20.dp, end = 20.dp, top = maxOf(20f, Nativo.topInset()).dp, bottom = maxOf(20f, Bar.inset.toFloat()).dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                // «Cerrar»
-                Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
-                    .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
-                    T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                    val now = System.currentTimeMillis(); val dt = max(1L, now - lastT)
+                    val vv = dy / dens / dt; v = if (v != 0f) v * .35f + vv * .65f else vv; lastT = now
+                    ch.consume()
+                    scope.launch { prog.snapTo((prog.value - dy / NpMove.travelOr(size.height.toFloat())).coerceIn(0f, 1f)) }
                 }
-                when { cur?.kind == "yt" -> NpVideoSlot(sk); Ventanas.lyOn -> NpLyrics(sk, cur); Ventanas.vizOn -> NpViz(sk); else -> NpArt(sk, t) }
-                // título, artista y me gusta
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
-                        val ts = (min(max(24f, wDp * .06f), 35.2f))
-                        T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f)
-                        Spacer(Modifier.height(4.dp))
-                        T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", 16.8f * sk.tk, p.muted, weight = FontWeight.SemiBold)
-                    }
-                    if (t != null && cur?.net != true) Box(Modifier.size(34.dp).clip(sk.r(10f)).press(.85f) { Biblio.like(t.id) }
-                        .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
-                        Ico(I_HEART, 18f, if (t.liked) p.accent else p.muted, fill = t.liked, round = false)
-                    }
+            }, contentAlignment = Alignment.TopCenter) {
+                val colRef = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+                fun measure() {
+                    val col = colRef[0]; val art = colRef[1]
+                    if (col == null || art == null || !col.isAttached || !art.isAttached) return
+                    val rel = col.localPositionOf(art, Offset.Zero)
+                    val x = (wPx - col.size.width) / 2f + rel.x; val y = rel.y + scroll.value
+                    NpMove.art = android.graphics.RectF(x, y, x + art.size.width, y + art.size.height)
+                    if (!NpMove.artOk) NpMove.artOk = true
                 }
-                NpSeek(sk)
-                // los botones grandes
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).press { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, 26f, p.muted, fill = true) }
-                    val pl = Bar.playing
-                    Box(Modifier.size(68.dp).spot("np-toggle").glow(p.glow, 34.dp, 26.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad).press(.9f) { Player.toggle() }
-                        .semantics { contentDescription = if (pl) "Pausar" else "Reproducir" }, contentAlignment = Alignment.Center) {
-                        Ico(if (pl) I_PAUSE else I_PLAY, 22f, p.onAccent, fill = true)
+                Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()
+                    .graphicsLayer { val f = ((prog.value - 0.15f) / 0.85f).coerceIn(0f, 1f); if (f < 1f) { alpha = f; translationY = 26.dp.toPx() * (1f - f) } }
+                    .onGloballyPositioned { colRef[0] = it; measure() }
+                    .verticalScroll(scroll)
+                    .padding(start = 20.dp, end = 20.dp, top = maxOf(20f, Nativo.topInset()).dp, bottom = maxOf(20f, Bar.inset.toFloat()).dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    // «Cerrar» y, a la derecha (6.2), el menú «⋮» de la canción
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                            .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
+                            T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (t != null) Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                            .press(feel = true) { MenuCancion.open(t.id) }.spot("np-more").semantics { contentDescription = "Más opciones" }, contentAlignment = Alignment.Center) {
+                            Ico(M_MORE, 20f, p.fg, sw = 3.2f)
+                        }
                     }
-                    Box(Modifier.size(40.dp).clip(CircleShape).press { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, 26f, p.muted, fill = true) }
+                    when (mode) {
+                        1 -> NpVideoSlot(sk)
+                        2 -> NpLyrics(sk, cur)
+                        3 -> NpViz(sk)
+                        else -> Box(Modifier.fillMaxWidth().onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost) }
+                    }
+                    // título, artista y me gusta (al cambiar de canción entran deslizándose, detrás de la portada)
+                    val inT = remember { Animatable(1f) }
+                    var seenT by remember { mutableStateOf(t?.id) }
+                    LaunchedEffect(t?.id) { if (seenT != null && t != null && seenT != t.id && !lite) { inT.snapTo(0f); kotlinx.coroutines.delay(40); inT.animateTo(1f, tween(280, easing = EASE)) }; seenT = t?.id }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f).graphicsLayer { val x = inT.value; if (x < 1f) { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } }) {
+                            T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
+                            val ts = (min(max(24f, wDp * .06f), 35.2f))
+                            T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f)
+                            Spacer(Modifier.height(4.dp))
+                            T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", 16.8f * sk.tk, p.muted, weight = FontWeight.SemiBold)
+                        }
+                        if (t != null && cur?.net != true) Box(Modifier.size(34.dp).press(.85f, feel = true) { Biblio.like(t.id) }
+                            .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
+                            HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
+                        }
+                    }
+                    // 6.2 · el visualizador pequeño (se elige en «⋮» › «Visualizador»; tocarlo abre esa ventana)
+                    @Suppress("UNUSED_VARIABLE") val vn = Ver.n
+                    if (MiniVisual.on() && !lite && mode != 1 && mode != 3) MiniVisualStrip(sk, MiniVisual.style(),
+                        Modifier.fillMaxWidth().height(34.dp).spot("np-miniviz").pointerInput(Unit) { detectTapGestures { Ventanas.open("miniviz") } }.semantics { contentDescription = "Visualizador" })
+                    NpSeek(sk)
+                    // los botones grandes
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, 26f, p.muted, fill = true) }
+                        val pl = Bar.playing
+                        // (el icono gira al cambiar, como el de la barra)
+                        val turn = remember { Animatable(0f) }
+                        var wasPl by remember { mutableStateOf(pl) }
+                        LaunchedEffect(pl) { if (wasPl != pl && !lite) { turn.snapTo(1f); turn.animateTo(0f, tween(240)) }; wasPl = pl }
+                        Box(Modifier.size(68.dp).spot("np-toggle").glow(p.glow, 34.dp, 26.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad).press(.9f, feel = true) { Player.toggle() }
+                            .semantics { contentDescription = if (pl) "Pausar" else "Reproducir" }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.graphicsLayer { rotationZ = turn.value * (if (pl) -90f else 90f); val s = 1f - 0.6f * turn.value; scaleX = s; scaleY = s; alpha = 1f - turn.value }) {
+                                Ico(if (pl) I_PAUSE else I_PLAY, 22f, p.onAccent, fill = true)
+                            }
+                        }
+                        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, 26f, p.muted, fill = true) }
+                    }
+                    NpChips(sk, cur)
+                    NpBrain(sk, cur)
+                    NpQueue(sk)
                 }
-                NpChips(sk, cur)
-                NpBrain(sk, cur)
-                NpQueue(sk)
             }
         }
+        // la portada que vuela (por encima de todo, fuera de lo que se mueve)
+        if (ghost) NpGhost(sk, t)
+    }
+}
+
+/** La portada que vuela entre la de la barra (cerrado) y la grande (abierto), siguiendo a [Ventanas.npP]. */
+@Composable
+private fun NpGhost(sk: Skin, t: UiTrack?) {
+    val a = NpMove.art ?: return
+    val c = Bar.coverWin ?: return
+    val dens = LocalDensity.current.density
+    val prog = Ventanas.npP
+    val x1 = a.left; val y1 = a.top; val w1 = max(1f, a.width())
+    val x0 = c[0] - NpMove.rootX; val y0 = c[1] - NpMove.rootY; val s = c[2] / w1
+    val big = (22f * sk.round); val small = (12f * sk.round)
+    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x1.roundToInt(), y1.roundToInt()) }.size((w1 / dens).dp, (a.height() / dens).dp)
+        .graphicsLayer {
+            val pv = prog.value; val q = 1f - pv
+            alpha = if (pv >= 0.999f) 0f else 1f
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            translationX = (x0 - x1) * q; translationY = (y0 - y1) * q
+            val sc = s + (1f - s) * pv; scaleX = sc; scaleY = sc
+            // (las esquinas, de las de la barra a las de la grande, a su tamaño de verdad)
+            shape = RoundedCornerShape(((small + (big - small) * pv) / max(0.05f, sc)).dp); clip = true
+        }) { NpArtFace(sk, t) }
+}
+
+/** Lo que se ve de la portada grande: la imagen o, sin ella, el degradado con la inicial. */
+@Composable
+private fun NpArtFace(sk: Skin, t: UiTrack?) {
+    val dens = LocalDensity.current.density
+    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
+    if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    if (big != null) Image(big, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    else {
+        val h = t?.hue ?: 280f
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(hsl(h, .75f, .5f), hsl(h + 60f, .7f, .22f)))).drawBehind {
+            drawRect(Brush.radialGradient(0f to hsl(h + 40f, .9f, .7f, .9f), .55f to Color.Transparent, center = Offset(size.width * .3f, size.height * .25f), radius = size.width * 1.03f))
+        }, contentAlignment = Alignment.Center) {
+            T(t?.title?.trim()?.take(1)?.uppercase()?.ifEmpty { "♪" } ?: "♪", 112f * sk.tk, Color.White, family = sk.display, weight = sk.displayWeight, lh = 1f, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * El fondo del reproductor: la portada muy desenfocada, con más color y menos luz (o la luz del color de la app, sin
+ * portada). 6.2 · al cambiar de canción, la de antes se va fundiéndose (0,7 s, como en la web) y, con «Luces con la
+ * música», respira un poco con lo que suena.
+ */
+@Composable
+private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boolean) {
+    val p = sk.pal
+    val dens = LocalDensity.current.density
+    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
+    if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    val soft = if (big != null) remember(big, wDp, hDp) { blurredCover(t!!.id, big, (wDp + 120) * dens, (hDp + 120) * dens, 50f * dens) } else null
+    var shown by remember { mutableStateOf(soft) }
+    var old by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var oldPh by remember { mutableStateOf(false) }
+    val fade = remember { Animatable(0f) }
+    LaunchedEffect(soft) {
+        if (soft === shown) return@LaunchedEffect
+        if (Nativo.lite() || Ventanas.npP.value < 0.999f) { shown = soft; old = null; oldPh = false; fade.snapTo(0f); return@LaunchedEffect }
+        old = shown; oldPh = shown == null; shown = soft
+        fade.snapTo(1f); fade.animateTo(0f, tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        old = null; oldPh = false
+    }
+    val cm = remember { val m = ColorMatrix(); m.setToSaturation(1.4f); val b = .45f; m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))); m }
+    val breathe = art && Luces.on()
+    Box(Modifier.fillMaxSize().background(p.bg))
+    NpBgLayer(sk, shown, cm, breathe, wDp, hDp) { 1f }
+    if (old != null || oldPh) NpBgLayer(sk, old, cm, breathe, wDp, hDp) { fade.value }
+}
+
+@Composable
+private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
+    val p = sk.pal
+    if (img != null) Image(img, null, Modifier.fillMaxSize().graphicsLayer {
+        alpha = a()
+        val k = if (breathe) 1f + 0.04f * Luces.slow + 0.012f * Luces.k else 1f
+        scaleX = 1.1f * k * (wDp + 120) / wDp; scaleY = 1.1f * k * (hDp + 120) / hDp
+    }, contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.colorMatrix(cm))
+    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() }) {
+        val w = size.width; val h = size.height
+        drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f))
+        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h - 45f, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
     }
 }
 
@@ -364,36 +549,95 @@ private fun npSource(t: Track?): String = when {
     else -> "Desde tu biblioteca"
 }
 
+/**
+ * La portada grande: se arrastra a los lados para cambiar de canción (y vuelve a su sitio con un rebote si no llegas),
+ * entra deslizándose al cambiar, aparece con un pequeño zoom cuando llega su imagen, se encoge un poco en pausa, late con
+ * su halo («Luces con la música») y con dos toques la marcas como favorita.
+ */
 @Composable
-private fun NpArt(sk: Skin, t: UiTrack?) {
+private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
     val p = sk.pal
     val dens = LocalDensity.current.density
     val shape = sk.r(22f)
-    var dx by remember { mutableStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val lite = Nativo.lite()
+    val dx = remember { Animatable(0f) }
     // al cambiar de canción: la portada entra deslizándose desde donde se fue
     val slide = remember { Animatable(0f) }
     var seen by remember { mutableStateOf(t?.id) }
-    LaunchedEffect(t?.id) { if (seen != null && t != null && seen != t.id) { slide.snapTo(Bar.dir.toFloat()); slide.animateTo(0f, tween(450, easing = EASE)) }; seen = t?.id }
+    LaunchedEffect(t?.id) { if (seen != null && t != null && seen != t.id && !lite) { slide.snapTo(Bar.dir.toFloat()); slide.animateTo(0f, tween(450, easing = EASE)) }; seen = t?.id }
+    // cuando llega la imagen (con el reproductor ya abierto): aparece con un pequeño zoom («artIn» de la web)
+    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] != null else false
+    val appear = remember { Animatable(1f) }
+    var hadBig by remember { mutableStateOf(big to t?.id) }
+    LaunchedEffect(big, t?.id) {
+        if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npP.value >= 0.999f) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
+        hadBig = big to t?.id
+    }
+    // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote)
+    val pl = Bar.playing
+    val shrink = remember { Animatable(if (pl || lite) 1f else 0.93f) }
+    LaunchedEffect(pl) { if (lite) shrink.snapTo(1f) else shrink.animateTo(if (pl) 1f else 0.93f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f)) }
+    // dos toques: favorita, con un corazón grande que late en el centro
+    val burst = remember { Animatable(1f) }
+    // el halo con los colores de la portada (si «Luces con la música»)
+    val lights = Luces.on() && t != null
+    @Suppress("UNUSED_VARIABLE") val pv = VizCtl.ver
+    val pal = if (lights && t != null) VizCtl.coverPal(t.id) else null
+    val halo = if (lights) remember(pal, UiState.look.h) {
+        val c1 = pal?.getOrNull(0)?.let { Color(it[0], it[1], it[2]) } ?: p.accent
+        val c2 = pal?.getOrNull(1)?.let { Color(it[0], it[1], it[2]) } ?: p.accent2
+        Halo.of(c1, c2)
+    } else null
+    if (lights) LaunchedEffect(Unit) {
+        while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
+    }
     Box(Modifier.fillMaxWidth().aspectRatio(1f)
-        .graphicsLayer { translationX = dx * .35f * dens + slide.value * 48f * dens; rotationZ = dx * .02f; alpha = 1f - abs(slide.value) }
-        .pointerInput(Unit) {
-            detectHorizontalDragGestures(onDragEnd = {
-                val d = dx; dx = 0f
-                if (abs(d) > 70) { if (d < 0) Player.next(false) else Player.prev() }
-            }, onDragCancel = { dx = 0f }) { ch, a -> dx += a / dens; ch.consume() }
+        .graphicsLayer { alpha = if (hide && Ventanas.npP.value < 0.999f) 0f else 1f }) {
+        if (halo != null) androidx.compose.foundation.Canvas(Modifier.matchParentSize().graphicsLayer {
+            val l = Luces.l; val k = Luces.k
+            alpha = min(.95f, .22f + .45f * l + .35f * k)
+            val sc = (1f + .03f * l + .07f * k) * shrink.value
+            scaleX = sc; scaleY = sc
+        }) {
+            // (como «inset: -4%» con «blur(30px)»: la imagen pequeñita, agrandada, ya sale difuminada)
+            val grow = this.size.width * 0.04f + 30.dp.toPx() * 1.6f
+            drawImage(halo, dstOffset = androidx.compose.ui.unit.IntOffset((-grow).roundToInt(), (-grow).roundToInt()),
+                dstSize = androidx.compose.ui.unit.IntSize((this.size.width + 2 * grow).roundToInt(), (this.size.height + 2 * grow).roundToInt()),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
         }
-        .glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp)
-        .clip(shape).border(sk.b, p.line2, shape)) {
-        val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
-        if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
-        if (big != null) Image(big, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else {
-            val h = t?.hue ?: 280f
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(hsl(h, .75f, .5f), hsl(h + 60f, .7f, .22f)))).drawBehind {
-                drawRect(Brush.radialGradient(0f to hsl(h + 40f, .9f, .7f, .9f), .55f to Color.Transparent, center = Offset(size.width * .3f, size.height * .25f), radius = size.width * 1.03f))
-            }, contentAlignment = Alignment.Center) {
-                T(t?.title?.trim()?.take(1)?.uppercase()?.ifEmpty { "♪" } ?: "♪", 112f * sk.tk, Color.White, family = sk.display, weight = sk.displayWeight, lh = 1f, maxLines = 1)
+        Box(Modifier.fillMaxSize()
+            .graphicsLayer {
+                translationX = dx.value * .35f + slide.value * 48f * dens; rotationZ = dx.value / dens * .02f
+                alpha = (1f - abs(slide.value)) * (if (appear.value < 1f) appear.value else 1f)
+                val sc = (if (appear.value < 1f) .96f + .04f * appear.value else 1f) * shrink.value
+                scaleX = sc; scaleY = sc
             }
+            .pointerInput(t?.id) {
+                detectHorizontalDragGestures(onDragEnd = {
+                    val d = dx.value / dens
+                    if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev(); scope.launch { dx.snapTo(0f) } }
+                    else scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                }, onDragCancel = { scope.launch { dx.animateTo(0f, tween(200)) } }) { ch, a -> ch.consume(); scope.launch { dx.snapTo(dx.value + a) } }
+            }
+            .pointerInput(t?.id) {
+                detectTapGestures(onDoubleTap = {
+                    if (t == null || Player.current()?.net == true) return@detectTapGestures
+                    Toque.tick()
+                    if (!t.liked) Biblio.like(t.id)
+                    if (!lite) scope.launch { burst.snapTo(0f); burst.animateTo(1f, tween(900)) }
+                })
+            }
+            .glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp)
+            .clip(shape).border(sk.b, p.line2, shape)) {
+            NpArtFace(sk, t)
+            // el corazón grande de los dos toques: crece con un rebote y se va
+            if (burst.value < 1f) Box(Modifier.align(Alignment.Center).graphicsLayer {
+                val x = burst.value
+                val sc = if (x < .25f) .4f + .85f * (x / .25f) else if (x < .4f) 1.25f - .25f * ((x - .25f) / .15f) else 1f
+                scaleX = sc; scaleY = sc
+                alpha = if (x < .7f) 1f else 1f - (x - .7f) / .3f
+            }) { Ico(I_HEART, 96f, Color.White, fill = true, round = false) }
         }
     }
 }
@@ -414,7 +658,7 @@ private fun NpSeek(sk: Skin) {
             .pointerInput(dur) {
                 fun at(x: Float): Double { val th = 8.dp.toPx(); return ((x - th) / maxOf(1f, size.width - 2 * th)).coerceIn(0f, 1f) * dur }
                 detectHorizontalDragGestures(onDragStart = { o -> if (dur > 0) drag = at(o.x) }, onDragEnd = { drag?.let { Player.seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
-            }) { Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f) }
+            }) { Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f, drag != null) }
         T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
     }
 }
@@ -443,6 +687,8 @@ private fun NpChips(sk: Skin, t: Track?) {
         val q = t?.let { Biblio.quality(it) }
         Hifi(sk, if (t != null && t.net) (if (t.kind == "radio") "RADIO EN DIRECTO" else if (t.kind == "yt") "YOUTUBE" else "AVANCE 30 S") else (q?.short ?: "DIRECTO"))
         if (t != null && t.album.isNotEmpty()) Hifi(sk, t.album)
+        // 6.2 · si va más deprisa o más despacio, se ve (y tocándolo se cambia)
+        if (MenuCancion.speed != 1f && t != null && !t.net) Hifi(sk, "VELOCIDAD " + MenuCancion.x(MenuCancion.speed), true) { Ventanas.open("speed") }
         val left = Player.sleepLeft()
         val mins = if (left != null && left > 0) ((left + 59999) / 60000).toInt() else 0
         Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") }
@@ -502,7 +748,7 @@ private fun NpQueue(sk: Skin) {
 
 // ---------------------------------------------------------------- las ventanas pequeñas (con fondo oscuro)
 @Composable
-private fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
+internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
     val p = sk.pal
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(200)) }

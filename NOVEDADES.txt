@@ -1,9 +1,17 @@
-Órbita 6.2 beta: fase 5, primera parte. Nova empieza a mezclar como un DJ de club.
+Órbita 6.2 beta: fase 5, primeras partes. Nova empieza a mezclar como un DJ de club.
 
 - Mezclas largas (de prueba, apagadas al principio): si dos canciones van a un ritmo parecido (hasta un 10 % de diferencia), Nova las mezcla durante 16 o 32 compases. Primero entran los agudos de la nueva, en el compás del medio cambian los graves de una a otra y al final se va la de antes. Se encienden en Ajustes › Sonido y mezclas › «Mezclas largas».
 - Para cuadrar el ritmo, Órbita cambia la velocidad sin cambiar el tono (antes, al acelerar una canción también subía un poco el tono, como un disco). Después vuelve poco a poco a su velocidad.
 - En una mezcla larga, la canción nueva pasa a ser «la que suena» (título, portada, letra) cuando le llegan los graves, no medio minuto antes.
 - La barra, la letra y las luces siguen bien aunque la canción vaya un poco acelerada o frenada.
+- Mezclas mejor ordenadas: Nova ordena cada mezcla (la tuya, la del día y las que le pides) como un DJ. La energía sube y al final baja un poco (o solo baja si pides algo tranquilo, o solo sube si pides marcha), y cada canción casa con la siguiente de tono (rueda de Camelot) y de ritmo, para que el paso suene bien y, con «Mezclas largas», pueda ser largo. Ya casi nunca van dos del mismo artista seguidas.
+- Vuelven las animaciones de la web (hasta la 5.3) que se habían perdido en Android: el reproductor sale de la barra con la portada volando de la pequeña a la grande (y vuelve a ella al cerrarlo), se sube desde la barra con el dedo y se baja igual; el corazón late con un aro de luz al marcar una favorita; los botones se hunden y rebotan con una vibración corta; la portada late con el bombo con un halo de sus colores («Luces con la música»); y el fondo del reproductor se funde al cambiar de canción.
+- Animaciones nuevas: deslizar la canción de la barra a un lado pasa a la siguiente o a la anterior; la portada grande se arrastra a los lados, se encoge un poco en pausa y con dos toques marcas la canción como favorita; las listas entran en cascada; el icono de la pestaña da un saltito; y la bolita de la barra de tiempo crece al arrastrarla.
+- Si la pantalla del móvil puede, Órbita va a 90 o 120 imágenes por segundo (con «Animaciones: ligeras», lo que decida el móvil).
+- El motor vuelve a analizar lo que suena mientras se ve algo que lo usa (desde la 5.4 los visualizadores, el disco y las luces se movían con un adorno, no con la música).
+- Visualizador pequeño en «Ahora suena», debajo del título: barras, subida, ondas o flujo. Se enciende, se apaga y se elige (viendo cómo se mueve cada uno) en el menú ⋮ › «Visualizador», o tocándolo.
+- Menú ⋮ de la canción, arriba a la derecha del reproductor: añadir a una lista (o a una nueva), compartir la canción, el visualizador pequeño, la velocidad (de 0,5× a 2×, sin cambiar el tono), ponerla de tono de llamada, el temporizador para dormir, ocultarla en Órbita y borrarla (las del móvil, con la pregunta de Android).
+- Pasos de DJ nuevos: «A golpes» (con el ritmo cuadrado, las dos canciones se turnan en cada golpe dos compases y se queda la nueva) y «Subida» (la que se va se queda sin graves poco a poco y la nueva entra de golpe en el primer tiempo del compás). En «Automática», Nova los usa de vez en cuando, como un DJ; también se pueden elegir fijos en Ajustes › Sonido y mezclas.
 - En «Ahora» vuelve a poner «DJ Nova» arriba (con tu voz puesta ponía «Nova + Tú»). Quién habla sigue saliendo encima del nombre.
 
 Órbita 6.1: por dentro más ordenada. Órbita ya no lleva ninguna página web al arrancar.

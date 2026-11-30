@@ -238,7 +238,7 @@ private fun SoundPanel(sk: Skin) {
             Eyebrow("Entre canciones", sk)
             Chips { for (id in Mezcla.MIX_ORDER) Chip(Mezcla.MIX_STYLES[id]!!.first, mix == id, sk) { if (!direct) { Ajustes.set("mixStyle", id); Player.resync() } } }
             Note(Mezcla.MIX_STYLES[mix]?.second ?: "", sk)
-            if (mix !in listOf("corte", "eco")) {
+            if (mix !in listOf("corte", "eco", "golpes", "subida")) {
                 var len by remember { mutableStateOf(-1f) }
                 val lv = if (len >= 0) len else Mezcla.Aud.mixLen.toFloat()
                 Slider("Duración del fundido", "${lv.roundToInt()} s", lv, 2f, 16f, 1f, sk, onChange = { if (!direct) { len = it; Prefs.set("mixLen", it.roundToInt()) } }, onDone = { len = -1f; Player.resync(); Ver.bump() })

@@ -18,7 +18,7 @@ object Ajustes {
         when (k) {
             "lkForYou", "lkMixer", "lkTicker", "heroMode" -> Inicio.mark()
             "djFreq", "who" -> Inicio.mark()
-            "anim" -> { Nativo.look(); Inicio.mark() }
+            "anim" -> { Nativo.look(); Inicio.mark(); Nativo.act?.let { Anfitrion.fluid(it) } }
             "aDirect", "aLevel", "mixStyle", "mixLong" -> { Player.applyEq(); Player.resync(); Inicio.mark() }
         }
         Ver.bump()

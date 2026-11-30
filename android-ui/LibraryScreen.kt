@@ -100,6 +100,7 @@ import com.getcapacitor.JSArray
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.floor
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- el aspecto de Órbita (los mismos valores que su CSS)
@@ -267,13 +268,25 @@ internal object Sombras {
     }
 }
 
-/** Al tocar, los botones se encogen un poco (como en la web). */
+/** Al tocar, los botones se hunden un poco y, al soltarlos, rebotan (un poco más grandes y a su tamaño, como en la web);
+ *  con [feel], además vibran un poco (los de la música, las pestañas y el corazón). */
 @Composable
-internal fun Modifier.press(scale: Float = 0.94f, enabled: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun Modifier.press(scale: Float = 0.94f, enabled: Boolean = true, feel: Boolean = false, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
-    val down by src.collectIsPressedAsState()
-    val k by animateFloatAsState(if (down && enabled) scale else 1f, tween(120), label = "p")
-    return this.graphicsLayer { scaleX = k; scaleY = k }.clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    val k = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(src) {
+        src.interactions.collect { i ->
+            when (i) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> {
+                    if (feel) Toque.tick()
+                    if (!Nativo.lite()) launch { k.animateTo(scale, tween(90)) }
+                }
+                is androidx.compose.foundation.interaction.PressInteraction.Release, is androidx.compose.foundation.interaction.PressInteraction.Cancel ->
+                    if (!Nativo.lite()) launch { k.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = 300; scale at 0; 1.04f at 165; 1f at 300 }) } else k.snapTo(1f)
+            }
+        }
+    }
+    return this.graphicsLayer { val v = if (enabled) k.value else 1f; scaleX = v; scaleY = v }.clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
 }
 
 @Composable
@@ -365,8 +378,8 @@ private fun TrackRow(t: UiTrack, playing: Boolean, sk: Skin, onPlay: () -> Unit)
                 }
             }
         } else {
-            Box(Modifier.size(34.dp).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f) { UiState.send("like") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) {
-                Ico(I_HEART, 18f, if (t.liked) p.accent else p.muted, fill = t.liked, round = false)
+            Box(Modifier.size(34.dp).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f, feel = true) { UiState.send("like") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) {
+                HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
             }
             Spacer(Modifier.width(10.dp))
             if (t.demo) Spacer(Modifier.width(40.dp))
@@ -433,6 +446,7 @@ fun OrbitaScreens() {
     androidx.compose.runtime.key(scr) {
         val vin = remember { androidx.compose.animation.core.Animatable(if (Nativo.lite()) 1f else 0f) }
         LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
+        remember { Cascada.enter(); 0 }
         Box(Modifier.fillMaxSize().graphicsLayer { val v = vin.value; if (v < 1f) { alpha = 0.4f + 0.6f * v; translationY = (1f - v) * 6.dp.toPx() } }) { OrbitaScreen(scr) }
     }
 }
@@ -562,7 +576,8 @@ fun LibraryScreen() {
             }
             items(rows.size, key = { "t:" + rows[it].id }) { i ->
                 val t = rows[i]
-                TrackRow(t, t.id == now, sk) { play(i) }
+                // (6.2 · las que se ven al entrar llegan en cascada)
+                Box(Modifier.cascade(i)) { TrackRow(t, t.id == now, sk) { play(i) } }
             }
             // ---- las pistas de demostración
             UiState.demos?.let { b ->

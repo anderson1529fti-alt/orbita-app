@@ -696,6 +696,7 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
         val dR = R * 0.74f
         val ctr = Offset(cx, cy)
         // lo que suena, por frecuencias
+        if (playing && v.on("own")) Espectro.use()   // (6.2 · que el motor lo analice mientras se ve el disco)
         val spec = NovaCore.lastSpec
         val own = playing && v.on("own") && spec != null && spec.size >= 256 && SystemClock.uptimeMillis() - NovaCore.lastSpecAt < 500
         var level = 0f
