@@ -1,0 +1,41 @@
+package __PACKAGE__
+
+/**
+ * Fase 4, parte 2 · «Órbita se ha actualizado»: lo nuevo de la versión que se acaba de instalar, una vez (lo que la web
+ * enseñaba con «showNews»). Lo de cada versión, con lo que va en negrita entre asteriscos dobles.
+ */
+object Novedades {
+    val NEWS = mapOf(
+        "6.1" to listOf(
+            "**Órbita 6.1, por dentro más ordenada.** Ya no lleva ninguna página web al arrancar: todo es de Android, también la animación de entrada (el logo con su planeta y «Tu música · tu DJ»). Se ve y se toca igual que siempre.",
+            "El despertador, el widget y «Compartir con Órbita» van directos a Android, sin pasar por la parte web de antes."
+        ),
+        "6.0" to listOf(
+            "**Órbita 6.0, la primera versión final desde la 3.9.** Por dentro ya es una app de Android de principio a fin. Se ve y se toca como siempre, y tus canciones, listas, grabaciones, letras, ajustes y escuchas pasan solas: no hay que hacer nada.",
+            "**Visualizadores nuevos**, hechos con la gráfica del móvil, y en el reproductor **la letra tipo karaoke y el videoclip**.",
+            "**Todas mis canciones**, **mezclas armónicas** (Nova une las que pegan de tono, como un DJ) y **Descubre**: canciones nuevas para ti, con muestras de 30 segundos.",
+            "**Nova te escucha sin salir de Órbita**, entiende mejor lo que le dices con tus palabras y puede hablar con **voz propia**.",
+            "**La música sigue aunque cierres Órbita** desde las apps recientes, y el «play» de los auriculares la retoma donde se quedó."
+        ),
+        "5.4" to listOf(
+            "**Órbita ya es una app de Android de principio a fin**: tus datos, el reproductor, «Buscar», «Tu voz», la letra, el visualizador, «Tu año», el despertador y todo lo que Nova decide y recuerda los hace Android. La parte web se ha ido.",
+            "Se ve y se toca igual que siempre.",
+            "Tus canciones, listas, grabaciones, letras, ajustes y escuchas siguen ahí: no hay que hacer nada.",
+            "YouTube se sigue viendo con su reproductor oficial (es lo único que va en una página dentro de la app, como pide YouTube)."
+        )
+    )
+    var ver = ""; private set
+    var items: List<String> = emptyList(); private set
+    /** Al abrir: si esta versión trae novedades y aún no se han visto. */
+    fun show() {
+        val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
+        var list = NEWS[mm] ?: return
+        val seen = Prefs.str("newsSeen", "")
+        if (seen == mm) return
+        // (quien llega a la 6.1 sin haber pasado por la 6.0 —desde la 3.9, por ejemplo— ve también lo de la 6.0)
+        if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
+        Prefs.set("newsSeen", mm)
+        ver = "Versión $v instalada"; items = list
+        Ventanas.open("news")
+    }
+}

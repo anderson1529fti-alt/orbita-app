@@ -1,3 +1,10 @@
+Órbita 6.1: por dentro más ordenada. Órbita ya no lleva ninguna página web al arrancar.
+
+- Órbita arranca como una app de Android normal: sin Capacitor ni la vista web que llevaba debajo de todo desde el principio. Se ve y se toca igual que siempre.
+- La animación de entrada (el logo con su planeta, su satélite y «Tu música · tu DJ») la dibuja Android, igual que la de siempre y con los mismos tiempos. Se puede quitar en Ajustes › «Animación al abrir».
+- El despertador, el widget y «Compartir con Órbita» van directos a Android, sin pasar por la parte web de antes.
+- Tus datos de las versiones de antes (hasta la 3.9) siguen pasando solos a Android, como en la 6.0.
+
 Órbita 6.0: la primera versión final desde la 3.9. Órbita ya es una app de Android de principio a fin.
 
 Lo nuevo para quien viene de la 3.9 (el detalle de cada paso, más abajo, de la 4.0 a la 5.4)
