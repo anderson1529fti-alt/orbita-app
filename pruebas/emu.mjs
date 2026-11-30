@@ -622,6 +622,30 @@ try {
     const trXY = at(await js(NI), 'bar-track'); if (trXY) tap(...trXY);
     const npUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);
     await sleep(1500); shot('nativa-reproductor');
+    // 6.2 · el menú «⋮»: se abre, «Visualizador» deja elegir el estilo del pequeño (tocando su muestra) y la velocidad
+    // cambia de verdad lo rápido que avanza la canción (sin pararla)
+    {
+      const moXY = at(await js(NI), 'np-more'); if (moXY) tap(...moXY);
+      const moUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('more');`, 5000);
+      await sleep(700); shot('nativa-menu-cancion');
+      const vzXY = at(await js(NI), 'menu-viz'); if (vzXY) tap(...vzXY);
+      const vzUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('miniviz') && !s.wins.includes('more');`, 5000);
+      await sleep(900); shot('nativa-visualizador-estilos');
+      const onXY = at(await js(NI), 'miniviz-ondas'); if (onXY) tap(...onXY);
+      const vzOn = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.miniViz === 'ondas';`, 4000);
+      await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'win-close', o: { id: 'miniviz' } }); return 1;`).catch(() => null);
+      await sleep(900); shot('nativa-reproductor-ondas');
+      check('el menú «⋮» de la canción se abre y «Visualizador» cambia el estilo del pequeño', moUp && vzUp && vzOn, JSON.stringify({ moUp, vzUp, vzOn, moXY, vzXY, onXY }));
+      // la velocidad: a 1,5× la canción avanza más deprisa (y sigue sonando); luego, a la normal
+      const rate = async () => { const a = await js(NI); await sleep(3000); const b = await js(NI); return a && b && a.pos && b.pos && b.pos.playing ? (+b.pos.pos - +a.pos.pos) / 3 : -1; };
+      // (desde el segundo 3, para que no se acabe la canción a mitad: las de prueba duran 40 s)
+      await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'seek', o: { pos: 3 } }); return 1;`).catch(() => null);
+      await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'speed', o: { v: 1.5 } }); return 1;`).catch(() => null);
+      await sleep(600); const r15 = await rate();
+      await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'speed', o: { v: 1 } }); return 1;`).catch(() => null);
+      await sleep(600); const r1 = await rate();
+      check('la velocidad del menú: a 1,5× la canción avanza más deprisa y vuelve a la normal', r15 > 1.3 && r15 < 1.7 && r1 > 0.85 && r1 < 1.15, JSON.stringify({ r15, r1 }));
+    }
     const sn = await js(NI);
     const clXY = at(sn, 'np-close'); if (clXY) tap(...clXY);
     const npGone = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 6000);

@@ -273,6 +273,10 @@ public final class NovaAudioEngine {
         /** 4.1 · eco: la que se va se corta en un pulso y deja un eco que se apaga mientras entra la otra (para dos
          *  canciones que no pegan de tono ni de ritmo: lo que hace un DJ para cambiar de golpe sin que choquen) */
         public static final int ECO = 3;
+        /** 6.2 · a golpes: con el ritmo cuadrado, una y otra se turnan en cada pulso (el primer compás a negras, el segundo a
+         *  corcheas) y la nueva se queda. subida: la que se va pierde los graves poco a poco, como un «riser», y la nueva
+         *  entra de golpe en el primer pulso del compás. */
+        public static final int GOLPES = 4, SUBIDA = 5;
         public final String src; public final double xf, at, st; public final float g;
         public int style = SUAVE;
         /** dj: en qué segundo del fundido cambian los graves de manos; la velocidad de esta para cuadrar el ritmo; las rejillas de pulsos. */
@@ -652,7 +656,7 @@ public final class NovaAudioEngine {
                         if (!xfMarked && xfDone >= markAt) { xfMarked = true; addMark(r, xf, d2, bPos); }
                         if (xfMarked) anchor(r, bPos, bRate); else anchor(r, curPos, curRate);
                         // dj: los pulsos de las dos, en fase (como un DJ que toca el plato)
-                        if (xf.style == Item.DJ && xf.beatA > 0 && xf.beatB > 0) {
+                        if ((xf.style == Item.DJ || xf.style == Item.GOLPES) && xf.beatA > 0 && xf.beatB > 0) {
                             double err = (curPos - xf.gridA) / xf.beatA - (bPos - xf.gridB) / xf.beatB;
                             err -= Math.floor(err); if (err > 0.5) err -= 1;
                             /* 4.0b3 · corrección pequeña y suave (antes hasta ±4 % de golpe cada 10 ms: la entrante «ondulaba») */
@@ -712,6 +716,13 @@ public final class NovaAudioEngine {
         private float cDown(double x) { x = Math.max(0, Math.min(1, x)); return (float) Math.cos(x * Math.PI / 2); }
         private float cS(double x) { x = Math.max(0, Math.min(1, x)); return (float) (0.5 - 0.5 * Math.cos(x * Math.PI)); }
         private double sweep(double f0, double f1, double u) { u = Math.max(0, Math.min(1, u)); return f0 * Math.pow(f1 / f0, u); }
+        /** A golpes: si en el punto p del fundido suena la que se va (en corcheas: 2 compases son 16). */
+        private boolean golpeA(double p) {
+            int e = (int) Math.floor(p * 16 + 1e-6);
+            if (e < 8) return (e / 2) % 2 == 0;
+            if (e < 12) return e % 2 == 0;
+            return false;
+        }
         private double swapAt(Item it) { return it.swap > 0 && it.xf > 0 ? Math.max(0.15, Math.min(0.85, it.swap / it.xf)) : 0.55; }
 
         /** Volumen de la que se va [0] y de la que entra [1] en el punto p (0…1) del fundido. */
@@ -721,6 +732,8 @@ public final class NovaAudioEngine {
                 return new float[] { p < c ? 1f : (float) Math.max(0, 1 - (p - c) / 0.012), p < c * 0.85 ? 0f : cUp((p - c * 0.85) / 0.3) };
             }
             if (it.style == Item.FILTRO) return new float[] { p < 0.2 ? 1f : cDown((p - 0.2) / 0.75), cUp(p / 0.8) };
+            if (it.style == Item.GOLPES) { boolean a = golpeA(p); return new float[] { a ? 1f : 0f, a ? 0f : 1f }; }
+            if (it.style == Item.SUBIDA) return new float[] { p < 1 ? 1f : 0f, p < 1 ? 0f : 1f };
             if (it.style == Item.DJ) {
                 double sw = swapAt(it), bf = it.beatA > 0 ? it.beatA / it.xf : 0.08;
                 double xa = Math.max(0.05, sw - 0.75 * bf);
@@ -734,7 +747,13 @@ public final class NovaAudioEngine {
         /** Los filtros en el punto p: los graves nunca suenan dos veces a la vez. Devuelve si el paso-altos de la que se va está puesto. */
         private boolean shape(Item it, double p, Biquad hpA, Biquad lpA, Biquad hpB) {
             double nyq = rate * 0.45;
-            if (it.style == Item.ECO) { lpOn = false; hpBOn = false; return false; }
+            if (it.style == Item.ECO || it.style == Item.GOLPES) { lpOn = false; hpBOn = false; return false; }
+            if (it.style == Item.SUBIDA) {
+                // (casi todo el barrido al final, como sube la tensión antes de que entre la nueva)
+                lpOn = false; hpBOn = false;
+                hpA.now(Biquad.HIGHPASS, sweep(16, 1700, Math.pow(Math.max(0, Math.min(1, p)), 1.5)), rate);
+                return true;
+            }
             if (it.style == Item.FILTRO) {
                 lpOn = true; lpA.now(Biquad.LOWPASS, sweep(nyq, 420, p), rate);
                 hpBOn = p < 0.75; if (hpBOn) hpB.now(Biquad.HIGHPASS, sweep(1500, 20, p / 0.75), rate);

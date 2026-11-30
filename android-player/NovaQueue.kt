@@ -52,7 +52,7 @@ class PItem {
         o.put("src", src); o.put("id", id); o.put("title", title); o.put("artist", artist); o.put("album", album)
         o.put("dur", dur); o.put("xf", xf); o.put("at", at); o.put("st", st); o.put("style", style)
         if (!g.isNaN()) o.put("g", g.toDouble())
-        if (style == NovaAudioEngine.Item.DJ) { o.put("swap", swap); o.put("rate", rate); o.put("gridA", gridA); o.put("gridB", gridB); o.put("beatB", beatB) }
+        if (style == NovaAudioEngine.Item.DJ || style == NovaAudioEngine.Item.GOLPES) { o.put("swap", swap); o.put("rate", rate); o.put("gridA", gridA); o.put("gridB", gridB); o.put("beatB", beatB) }
         if (beatA != 0.0) o.put("beatA", beatA)
         if (stretch) o.put("stretch", true)
         return o
@@ -72,7 +72,7 @@ class PItem {
             it.dur = num(j, "dur", 0.0); it.xf = num(j, "xf", 0.0); it.at = num(j, "at", 0.0); it.st = num(j, "st", 0.0)
             val g = num(j, "g", Double.NaN)
             it.g = if (g.isNaN()) Float.NaN else g.toFloat()
-            it.style = j.optInt("style", 0).coerceIn(0, 3)   // 3 = eco (4.1)
+            it.style = j.optInt("style", 0).coerceIn(0, 5)   // 3 = eco (4.1); 4 = a golpes, 5 = subida (6.2)
             it.swap = num(j, "swap", -1.0); it.rate = num(j, "rate", 1.0).coerceIn(0.85, 1.15)
             it.gridA = num(j, "gridA", 0.0); it.beatA = num(j, "beatA", 0.0); it.gridB = num(j, "gridB", 0.0); it.beatB = num(j, "beatB", 0.0)
             it.stretch = j.optBoolean("stretch", false) && it.style == NovaAudioEngine.Item.DJ

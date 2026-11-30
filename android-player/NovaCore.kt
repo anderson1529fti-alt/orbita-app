@@ -186,6 +186,9 @@ object NovaCore : NovaAudioEngine.Listener {
 
     private fun ctx(): Context = app ?: throw IllegalStateException("NovaCore sin iniciar")
 
+    /** 6.2 · «Velocidad» (menú «⋮» de la canción): la salida de sonido va más deprisa o más despacio sin cambiar el tono. */
+    fun setSpeed(v: Float) { NovaAudioIO.AndroidOutput.speed = v.coerceIn(0.5f, 2f) }
+
     fun eng(): NovaAudioEngine {
         engine?.let { return it }
         synchronized(lock) {

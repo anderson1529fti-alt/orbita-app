@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,7 +126,7 @@ private fun PlayerBlock(sk: Skin) {
         // 6.2 · subir la barra con el dedo abre el reproductor siguiéndolo (como en la web: soltarlo decide, según dónde y lo rápido)
         .pointerInput(Unit) {
             var on = false; var v = 0f; var lastT = 0L
-            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+            detectVerticalDragGestures(
                 onDragStart = { on = false; v = 0f; lastT = android.os.SystemClock.uptimeMillis() },
                 onDragEnd = { if (on) { on = false; NpMove.release(scope, v, density) } },
                 onDragCancel = { if (on) { on = false; NpMove.release(scope, 0f, density) } }

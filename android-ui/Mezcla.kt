@@ -1,6 +1,7 @@
 package __PACKAGE__
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -69,7 +70,7 @@ object Mezcla {
                val aHold: Double, val beat: Double, val hk: Double, val gridA: Double, val gridB: Double, val beatB: Double, val bpmA: Double, val bpmB: Double)
 
     /** «planMix»: cómo pasar de a (que dura durA) a b, con la clase de mezcla y la duración elegidas. */
-    fun plan(aA: Ana?, bA: Ana?, durA: Double, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long: Boolean = Aud.long): Plan {
+    fun plan(aA: Ana?, bA: Ana?, durA: Double, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long: Boolean = Aud.long, seed: Int = 0): Plan {
         val aIntro = aA?.introStart ?: 0.0
         val aOutro = aA?.outroEnd ?: durA; val aFade = aA?.fadeStart ?: (if (aA == null) durA else null)
         val aBpm = aA?.bpm ?: 0.0; val aConf = aA?.conf ?: 0.0
@@ -86,9 +87,20 @@ object Mezcla {
         val want = max(2.0, min(16.0, mixLenSel))
         var style = mixSel; var len = want
         if (direct) style = if (style == "corte") "corte" else "suave"
-        else if (style == "auto") style = if (close) (if (hk == 0.0) "filtro" else "dj") else (if (beatA && beatB) (if (hk == 0.0 && aConf >= 2) "eco" else "filtro") else "suave")
+        else if (style == "auto") {
+            style = if (close) (if (hk == 0.0) "filtro" else "dj") else (if (beatA && beatB) (if (hk == 0.0 && aConf >= 2) "eco" else "filtro") else "suave")
+            /* 6.2 · como un DJ, Nova cambia de truco de vez en cuando (siempre el mismo para las mismas dos canciones): a golpes
+               si el ritmo cuadra y el tono casa; una subida si las dos llevan el ritmo claro. Con «Mezclas largas», las mezclas
+               de DJ siguen siendo largas (la subida solo sale donde no habría mezcla de DJ). Sin semilla, como antes. */
+            val r = Math.floorMod(seed * 31 + 7, 100)
+            val djHere = close && hk > 0.0
+            if (seed != 0 && !long && djHere && aConf >= 2.5 && bConf >= 2.5 && r < 18) style = "golpes"
+            else if (seed != 0 && !(long && djHere) && beatA && beatB && aConf >= 2 && r >= 82) style = "subida"
+        }
         else if (style == "dj" && !tempoOK) style = "suave"
         else if (style == "filtro" && !beatA) style = "suave"
+        else if (style == "golpes" && !close) style = if (beatA && beatB) "filtro" else "suave"
+        else if (style == "subida" && !beatA) style = "suave"
         val beat = if (aBpm > 0) 60 / aBpm else 0.5; val bar = 4 * beat
         val gridOut = aA?.gridOut ?: Double.NaN; val downOut = aA?.downOut ?: Double.NaN
         val barsA = aBpm > 0 && downOut.isFinite() && (aA?.barSure ?: 0.0) >= 0.15
@@ -126,6 +138,27 @@ object Mezcla {
                 swap = max(1.5, if (barsA) jr(bars / 2) * bar else snap(start + len / 2) - start)
                 rateB = if (close) ratio else 1.0
             }
+            "golpes" -> {
+                // dos compases, con la nueva desde su primer pulso y al ritmo de la otra
+                val E = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
+                if (bOne != null && bOne.isFinite()) bStart = max(0.0, bOne)
+                start = snapBar(E - 2 * bar); if (start + 2 * beat > E) start -= bar
+                len = 2 * bar
+                swap = len * 0.75
+                rateB = ratio
+            }
+            "subida" -> {
+                // dos compases (uno si no cabe) y la nueva entra justo en un primer pulso de los suyos
+                val E = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
+                val n = if (E - 2 * bar >= minStart) 2.0 else 1.0
+                start = snapBar(E - n * bar); if (start + beat > E) start -= bar
+                len = n * bar
+                val barB = if (bBpm > 0) 240 / bBpm else 0.0
+                val one = if (bOne != null && bOne.isFinite()) bOne else max(0.0, bIntro - 0.03)
+                var s = one - len
+                if (s < 0 && barB > 0) s += ceil(-s / barB - 1e-9) * barB
+                bStart = max(0.0, s)
+            }
             "filtro" -> {
                 val E = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd; val bars = barsFor()
                 start = snapBar(E - bars * bar - 0.2)
@@ -143,7 +176,7 @@ object Mezcla {
     class Fade(var xf: Double = 0.0, var at: Double = 0.0, var st: Double = 0.0, var style: Int? = null, var beatA: Double? = null, var rate: Double? = null,
                var swap: Double? = null, var gridA: Double? = null, var gridB: Double? = null, var beatB: Double? = null, var stretch: Boolean = false)
 
-    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long): Fade {
+    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long, seed: Int = 0): Fade {
         val long = long0 && !direct
         if (albumPair) return Fade()
         val st = if (tA != null && tA.introStart > 0.3) max(0.0, tA.introStart - 0.03) else 0.0
@@ -153,7 +186,16 @@ object Mezcla {
             return Fade(0.0, if (end > 0 && durA - end > 0.4) end else 0.0, st)
         }
         if (durA == 0.0 || pA == null) return Fade(max(2.0, min(16.0, mixLenSel)), 0.0, st, 0)
-        val pl = plan(pA, tA, durA, mixSel, mixLenSel, direct, long)
+        val pl = plan(pA, tA, durA, mixSel, mixLenSel, direct, long, seed)
+        // 6.2 · a golpes y subida (si a golpes no puede cuadrar el ritmo sin que se note en el tono, mejor un filtro)
+        if (pl.style == "golpes" && abs(pl.rateB - 1) <= 0.03) {
+            val o = Fade(max(1.0, pl.len), if (pl.start > 1) pl.start else 0.0, max(0.0, pl.bStart), 4)
+            o.rate = if (pl.rateB != 0.0) pl.rateB else 1.0; o.swap = pl.swap; o.gridA = if (pl.gridA.isFinite()) pl.gridA else 0.0; o.beatA = pl.beat
+            o.gridB = if (pl.gridB.isFinite()) pl.gridB else 0.0; o.beatB = pl.beatB
+            return o
+        }
+        if (pl.style == "subida") { val o = Fade(max(1.0, pl.len), if (pl.start > 1) pl.start else 0.0, max(0.0, pl.bStart), 5); o.beatA = pl.beat; return o }
+        if (pl.style == "golpes") return Fade(max(1.0, min(16.0, pl.len * 2)), if (pl.start > 1) pl.start else 0.0, max(0.0, pl.bStart), 1)
         // 6.2 · con las mezclas largas la velocidad se cambia sin cambiar el tono: se cuadra hasta un 10 % (antes, un 3 %)
         val djOk = pl.style == "dj" && abs(pl.rateB - 1) <= (if (long) 0.105 else 0.03)
         val style = if (djOk) 2 else if (pl.style == "eco") 3 else if (pl.style == "dj" || pl.style == "filtro") 1 else 0
@@ -217,12 +259,14 @@ object Mezcla {
     fun eqName(): String = (eqPreset(Prefs.str("eq", "plano")) ?: EQ_PRESETS[0]).name
     fun eqActive(): Boolean = !Aud.direct && eqGains().any { it != 0 }
 
-    val MIX_ORDER = listOf("auto", "dj", "filtro", "suave", "eco", "corte")
+    val MIX_ORDER = listOf("auto", "dj", "golpes", "subida", "filtro", "suave", "eco", "corte")
     val MIX_STYLES = mapOf(
-        "auto" to ("Automática" to "Nova elige en cada cambio: mezcla de DJ si el ritmo encaja, filtro si las dos tienen golpe y un fundido si no. Cuánto dura, lo eliges tú abajo."),
+        "auto" to ("Automática" to "Nova elige en cada cambio, como un DJ: mezcla de DJ si el ritmo encaja (y a veces a golpes o una subida), filtro o eco si las dos tienen golpe y un fundido si no. Cuánto dura, lo eliges tú abajo."),
         "dj" to ("DJ" to "Iguala el tempo, cuadra los golpes y pasa los graves de una canción a la otra, como en una cabina."),
         "suave" to ("Fundido" to "Una canción baja mientras la otra sube, sin silencios."),
         "eco" to ("Eco" to "La canción se despide con un eco al ritmo y entra la siguiente."),
+        "golpes" to ("A golpes" to "Con el ritmo cuadrado, las dos canciones se turnan en cada golpe durante dos compases y se queda la nueva. Si el ritmo no encaja, un filtro."),
+        "subida" to ("Subida" to "La canción se va quedando sin graves, como antes de un estallido, y la siguiente entra de golpe en el primer tiempo del compás."),
         "filtro" to ("Filtro" to "La canción se va apagando hacia los graves mientras la siguiente entra desde los agudos, cuadrado al compás."),
         "corte" to ("Corte seco" to "Sin mezcla, pero quitando el silencio del final y del principio.")
     )

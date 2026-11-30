@@ -187,6 +187,9 @@ object Ventanas {
             "sleep" -> { Player.setSleep(o.optString("v")); if (o.optString("v") != "off") gone("sleep") }
             "sleep-close" -> gone("sleep")
             "imp-stop" -> Biblio.stopImport()
+            // 6.2 · (para las pruebas) cerrar una ventana y la velocidad
+            "win-close" -> gone(o.optString("id"))
+            "speed" -> MenuCancion.setSpeed(o.optDouble("v", 1.0).toFloat())
             else -> return false
         }
         return true
@@ -238,6 +241,11 @@ fun NatWindows() {
                 "news" -> NewsWindow(sk)
                 "lyedit" -> LyEditWindow(sk)
                 "onb" -> OnbWindow(sk)
+                // 6.2 · el menú «⋮» de la canción y lo que abre
+                "more" -> MoreWindow(sk)
+                "addlist" -> AddListWindow(sk)
+                "speed" -> SpeedWindow(sk)
+                "miniviz" -> MiniVizWindow(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
@@ -376,12 +384,19 @@ private fun NpWindow(sk: Skin) {
                     .verticalScroll(scroll)
                     .padding(start = 20.dp, end = 20.dp, top = maxOf(20f, Nativo.topInset()).dp, bottom = maxOf(20f, Bar.inset.toFloat()).dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    // «Cerrar»
-                    Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
-                        .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
-                        T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                    // «Cerrar» y, a la derecha (6.2), el menú «⋮» de la canción
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                            .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
+                            T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (t != null) Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                            .press(feel = true) { MenuCancion.open(t.id) }.spot("np-more").semantics { contentDescription = "Más opciones" }, contentAlignment = Alignment.Center) {
+                            Ico(M_MORE, 20f, p.fg, sw = 3.2f)
+                        }
                     }
                     when (mode) {
                         1 -> NpVideoSlot(sk)
@@ -406,6 +421,10 @@ private fun NpWindow(sk: Skin) {
                             HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
                         }
                     }
+                    // 6.2 · el visualizador pequeño (se elige en «⋮» › «Visualizador»; tocarlo abre esa ventana)
+                    @Suppress("UNUSED_VARIABLE") val vn = Ver.n
+                    if (MiniVisual.on() && !lite && mode != 1 && mode != 3) MiniVisualStrip(sk, MiniVisual.style(),
+                        Modifier.fillMaxWidth().height(34.dp).spot("np-miniviz").pointerInput(Unit) { detectTapGestures { Ventanas.open("miniviz") } }.semantics { contentDescription = "Visualizador" })
                     NpSeek(sk)
                     // los botones grandes
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
@@ -668,6 +687,8 @@ private fun NpChips(sk: Skin, t: Track?) {
         val q = t?.let { Biblio.quality(it) }
         Hifi(sk, if (t != null && t.net) (if (t.kind == "radio") "RADIO EN DIRECTO" else if (t.kind == "yt") "YOUTUBE" else "AVANCE 30 S") else (q?.short ?: "DIRECTO"))
         if (t != null && t.album.isNotEmpty()) Hifi(sk, t.album)
+        // 6.2 · si va más deprisa o más despacio, se ve (y tocándolo se cambia)
+        if (MenuCancion.speed != 1f && t != null && !t.net) Hifi(sk, "VELOCIDAD " + MenuCancion.x(MenuCancion.speed), true) { Ventanas.open("speed") }
         val left = Player.sleepLeft()
         val mins = if (left != null && left > 0) ((left + 59999) / 60000).toInt() else 0
         Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") }
@@ -727,7 +748,7 @@ private fun NpQueue(sk: Skin) {
 
 // ---------------------------------------------------------------- las ventanas pequeñas (con fondo oscuro)
 @Composable
-private fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
+internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
     val p = sk.pal
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, tween(200)) }

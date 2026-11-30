@@ -107,6 +107,22 @@ fun main() {
     val off = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false)
     check("sin la opción, como en la 6.1 (8 s, sin cambio de tono)", off.style == 2 && !off.stretch && off.xf <= 16, "xf ${off.xf} style ${off.style}")
 
+    // ---- 3 · los pasos de DJ nuevos (6.2): a golpes y subida
+    val g = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "golpes", 8.0, false, false)
+    check("a golpes: dos compases, al ritmo de la otra y desde el primer pulso de la nueva", g.style == 4 && abs(g.xf - 4.0) < 0.01 && abs((g.rate ?: 0.0) - 120 / 118.0) < 1e-6 && abs(g.st - 0.25) < 0.01,
+        "xf ${g.xf} rate ${g.rate} st ${g.st}")
+    val gFar = Mezcla.fade(ana(120.0, 0), ana(112.0, 0), 200.0, false, "golpes", 8.0, false, false)
+    check("a golpes: si cuadrar el ritmo cambiaría el tono, un filtro", gFar.style == 1, "style ${gFar.style}")
+    val sb = Mezcla.fade(ana(120.0, 0), ana(118.0, 3), 200.0, false, "subida", 8.0, false, false)
+    val barB = 240 / 118.0
+    val k = (sb.st + sb.xf - 0.25) / barB
+    check("subida: dos compases y la nueva entra justo en un primer pulso suyo", sb.style == 5 && abs(sb.xf - 4.0) < 0.01 && abs(k - Math.round(k)) < 1e-6 && sb.st >= 0, "xf ${sb.xf} st ${sb.st} (compás ${"%.3f".format(k)})")
+    var nG = 0; var nS = 0; var nD = 0
+    for (sd in 0 until 400) { val f = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false, sd * 7919); when (f.style) { 4 -> nG++; 5 -> nS++; 2 -> nD++ } }
+    check("automática: casi siempre mezcla de DJ y a veces a golpes o una subida", nD > 200 && nG in 30..120 && nS in 30..120, "DJ $nD · a golpes $nG · subida $nS de 400")
+    val same2 = (0 until 20).all { Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false, 1234).style == Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false, 1234).style }
+    check("automática: las mismas dos canciones, el mismo truco", same2, "")
+
     println(if (fails == 0) "TODO BIEN" else "$fails MAL")
     kotlin.system.exitProcess(if (fails == 0) 0 else 1)
 }

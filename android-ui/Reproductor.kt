@@ -351,7 +351,7 @@ object Player {
         val j = JSONObject()
         j.put("src", src); j.put("id", t.id); j.put("title", t.title); j.put("artist", t.artist); j.put("album", t.album); j.put("dur", t.duration)
         j.put("g", Mezcla.normGain(Analizador.get(t)))
-        val f = if (prev == null) Mezcla.Fade() else Mezcla.fade(Analizador.get(prev), Analizador.get(t), prev.duration, albumPair(prev, t))
+        val f = if (prev == null) Mezcla.Fade() else Mezcla.fade(Analizador.get(prev), Analizador.get(t), prev.duration, albumPair(prev, t), seed = (prev.id + ">" + t.id).hashCode())
         j.put("xf", f.xf); j.put("at", f.at); j.put("st", f.st)
         f.style?.let { j.put("style", it) }; f.beatA?.let { j.put("beatA", it) }; f.rate?.let { j.put("rate", it) }; f.swap?.let { j.put("swap", it) }
         f.gridA?.let { j.put("gridA", it) }; f.gridB?.let { j.put("gridB", it) }; f.beatB?.let { j.put("beatB", it) }

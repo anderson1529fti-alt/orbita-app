@@ -196,7 +196,64 @@ public class PruebaMezcla {
             "a los 30 s suena " + srcMid + " (" + String.format("%.2f", posMid) + ") · " + ev);
     }
 
+    // ---------------------------------------------------------------- 4 · los pasos de DJ nuevos (a golpes y subida)
+    /** Cuánto suena el tono f entre t0 y t1 (Goertzel, por trama). */
+    static double pw(float[] a, double t0, double t1, double f) {
+        int s0 = (int) (t0 * OUT), s1 = (int) (t1 * OUT); double k = 2 * Math.cos(2 * Math.PI * f / OUT), q1 = 0, q2 = 0;
+        for (int i = s0; i < s1; i++) { double q0 = a[i * 2] + k * q1 - q2; q2 = q1; q1 = q0; }
+        double n = Math.max(1, s1 - s0); return (q1 * q1 + q2 * q2 - k * q1 * q2) / (n * n);
+    }
+    static float[] efecto(int style, double xf, double bpmB, int[] zOut) throws Exception {
+        SONGS.clear();
+        SONGS.put("a", new Song(60, 120, 1500, 0.5f, 440, 0)); SONGS.put("b", new Song(60, bpmB, 4000, 0.5f, 660, 0));
+        Out out = new Out();
+        NovaAudioEngine eng = new NovaAudioEngine(src -> new Dec(SONGS.get(src)), out, new NovaAudioEngine.Listener() {
+            public void onEvent(String type, int slot, String src, double pos, double dur, String msg) { if (type.equals("error")) System.out.println("error " + msg); }
+            public void onSpectrum(byte[] bins) { }
+        });
+        out.eng = eng;
+        NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", xf, 20, 0, Float.NaN);
+        it.style = style; it.rate = style == NovaAudioEngine.Item.GOLPES ? 120 / bpmB : 1; it.gridA = 0; it.beatA = 0.5; it.gridB = 0; it.beatB = 60 / bpmB;
+        eng.start(); eng.load(0, "a", 0, true); eng.setItems(0, Collections.singletonList(it));
+        while (out.n < 30 * OUT) Thread.sleep(20);
+        eng.release();
+        int z = 0; while (z < out.n && Math.abs(out.all[2 * z]) < 1e-6) z++;
+        zOut[0] = z; return out.all;
+    }
+    static void pruebaEfectos() throws Exception {
+        int[] z = { 0 };
+        // a golpes: 2 compases (4 s); en cada corchea suena una u otra, según el dibujo, y luego se queda la nueva
+        float[] all = efecto(NovaAudioEngine.Item.GOLPES, 4.0, 117, z);
+        double t0 = z[0] / (double) OUT + 20;
+        StringBuilder got = new StringBuilder(), want = new StringBuilder(); int ok = 0;
+        for (int e = 0; e < 16; e++) {
+            double a0 = t0 + e * 0.25 + 0.06, a1 = a0 + 0.13;
+            double pa = pw(all, a0, a1, 440), pb = pw(all, a0, a1, 660);
+            boolean isA = pa > pb * 4, isB = pb > pa * 4;
+            boolean wA = e < 8 ? (e / 2) % 2 == 0 : e < 12 && e % 2 == 0;
+            got.append(isA ? 'A' : isB ? 'B' : '?'); want.append(wA ? 'A' : 'B');
+            if ((wA && isA) || (!wA && isB)) ok++;
+        }
+        double after = pw(all, t0 + 4.3, t0 + 5.3, 660), afterA = pw(all, t0 + 4.3, t0 + 5.3, 440);
+        check("A golpes: se turnan en cada pulso (y luego a corcheas) y se queda la nueva", ok == 16 && after > afterA * 20, "oído " + got + " · toca " + want);
+        int zero = 0, run = 0; for (int i = OUT; i < 29 * OUT; i++) { if (all[2 * i] == 0f) { run++; if (run == 32) zero++; } else run = 0; }
+        check("A golpes: sin cortes", zero == 0, zero + " trozos en silencio");
+        // subida: la que se va pierde los graves poco a poco y la nueva entra de golpe al final, en el pulso
+        all = efecto(NovaAudioEngine.Item.SUBIDA, 4.0, 128, z);
+        t0 = z[0] / (double) OUT + 20;
+        double bassBefore = pw(all, t0 - 2, t0 - 1, 55), bassEnd = pw(all, t0 + 3.3, t0 + 3.9, 55);
+        double toneMid = pw(all, t0 + 1, t0 + 2, 440), toneBefore = pw(all, t0 - 2, t0 - 1, 440);
+        double bIn = pw(all, t0 + 0.2, t0 + 3.8, 660), bAfter = pw(all, t0 + 4.2, t0 + 5.2, 660), aAfter = pw(all, t0 + 4.2, t0 + 5.2, 440);
+        check("Subida: los graves de la que se va desaparecen poco a poco y lo demás sigue", bassEnd < bassBefore * 0.05 && toneMid > toneBefore * 0.5,
+            String.format("graves al final %.1f %% de antes · el tono a mitad %.0f %%", 100 * bassEnd / bassBefore, 100 * toneMid / toneBefore));
+        check("Subida: la nueva no suena hasta el final y entonces entra entera (y la otra se va)", bIn < bAfter * 0.01 && aAfter < bAfter * 0.01,
+            String.format("la nueva antes %.2g · después %.2g · la de antes después %.2g", bIn, bAfter, aAfter));
+        zero = 0; run = 0; for (int i = OUT; i < 29 * OUT; i++) { if (all[2 * i] == 0f) { run++; if (run == 32) zero++; } else run = 0; }
+        check("Subida: sin cortes", zero == 0, zero + " trozos en silencio");
+    }
+
     public static void main(String[] a) throws Exception {
+        pruebaEfectos();
         pruebaToques();
         pruebaStretch();
         pruebaMezcla("Mezcla larga (+7 %)", true, 112);
