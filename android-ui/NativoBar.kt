@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,10 @@ internal object Bar {
     var inset by mutableDoubleStateOf(0.0)
     /** (para las pruebas) dónde está cada botón en la pantalla, en píxeles: x, y, ancho, alto. */
     val rects = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+    /** 6.2 · Dónde está, en píxeles de la ventana: el borde de arriba de la barra y la portada pequeña (x, y, ancho, alto),
+     *  para que el reproductor salga de ahí y la portada vuele de una a otra. */
+    @Volatile var topWin = 0f
+    @Volatile var coverWin: FloatArray? = null
     /** El alto que ocupa (en «px» de CSS), sin lo de abajo del todo del móvil. */
     const val PLAYER = 152f
     const val NAV = 60.77f
@@ -114,7 +119,24 @@ internal fun NatBar(sk: Skin, bottomInset: Float) {
 private fun PlayerBlock(sk: Skin) {
     val p = sk.pal
     val black = UiState.look.black
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxWidth().height(Bar.PLAYER.dp)
+        .onGloballyPositioned { c -> Bar.topWin = c.positionInWindow().y }
+        // 6.2 · subir la barra con el dedo abre el reproductor siguiéndolo (como en la web: soltarlo decide, según dónde y lo rápido)
+        .pointerInput(Unit) {
+            var on = false; var v = 0f; var lastT = 0L
+            androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                onDragStart = { on = false; v = 0f; lastT = android.os.SystemClock.uptimeMillis() },
+                onDragEnd = { if (on) { on = false; NpMove.release(scope, v, density) } },
+                onDragCancel = { if (on) { on = false; NpMove.release(scope, 0f, density) } }
+            ) { ch, dy ->
+                if (!on) { if (dy < 0f && Player.has() && !Ventanas.npOpen && NpMove.startDrag()) on = true else return@detectVerticalDragGestures }
+                val now = android.os.SystemClock.uptimeMillis(); val dt = maxOf(1L, now - lastT); lastT = now
+                val vv = dy / density / dt; v = if (v != 0f) v * 0.35f + vv * 0.65f else vv
+                ch.consume()
+                NpMove.dragBy(scope, dy)
+            }
+        }
         .glow(p.glow, 0.dp, 50.dp, (-20).dp, (-30).dp)
         .background(if (black) Color.Black.copy(alpha = 0.96f) else Color(0xF00A0714))
         .drawBehind {
@@ -149,9 +171,27 @@ private fun TrackRow(sk: Skin) {
         }
         seen = t?.id
     }
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 6.2 · deslizar la canción a un lado cambia a la siguiente (o a la anterior): la portada y los textos siguen al dedo
+    val swipe = remember { Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val dens = LocalDensity.current.density
+    Row(Modifier.fillMaxWidth().height(56.dp).pointerInput(t?.id) {
+        detectHorizontalDragGestures(
+            onDragEnd = {
+                val d = swipe.value / dens
+                if (kotlin.math.abs(d) > 64f && t != null) {
+                    // (la nueva entra deslizándose desde ese lado, con su movimiento de siempre)
+                    Toque.tick()
+                    scope.launch { swipe.snapTo(0f) }
+                    Nativo.onUi(if (d < 0) "next" else "prev", org.json.JSONObject())
+                } else scope.launch { swipe.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+            },
+            onDragCancel = { scope.launch { swipe.animateTo(0f, tween(200, easing = EASE)) } }
+        ) { ch, dx -> if (t != null && !Nativo.lite()) { ch.consume(); scope.launch { swipe.snapTo(swipe.value + dx) } } }
+    }.graphicsLayer { translationX = swipe.value * 0.6f; alpha = 1f - minOf(0.6f, kotlin.math.abs(swipe.value) / (300f * dens)) }, verticalAlignment = Alignment.CenterVertically) {
         val open = Modifier.pointerInput(Unit) { detectTapGestures { Nativo.onUi("np-open", org.json.JSONObject()) } }.spot("bar-track")
-        Box(open.graphicsLayer { translationX = slide.value * 26.dp.toPx(); alpha = 1f - kotlin.math.abs(slide.value) }) {
+        Box(open.onGloballyPositioned { c -> val o = c.positionInWindow(); Bar.coverWin = floatArrayOf(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat()) }
+            .graphicsLayer { translationX = slide.value * 26.dp.toPx(); alpha = 1f - kotlin.math.abs(slide.value) }) {
             if (t != null) Cover(t, sk, 56f, 12f)
             else Cover(UiTrack("", "", "", "", "", 0.0, 0.0, 0, 0.0, false, false, false, false, false, 280f), sk, 56f, 12f)
         }
@@ -162,10 +202,10 @@ private fun TrackRow(sk: Skin) {
         }
         if (t != null && !Bar.live) {
             Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(34.dp).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f) {
+            Box(Modifier.size(34.dp).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f, feel = true) {
                 Nativo.onUi("like", org.json.JSONObject().put("id", t.id))
             }, contentAlignment = Alignment.Center) {
-                Ico(P_HEART, 18f, if (t.liked) p.accent else p.muted, fill = t.liked)
+                HeartIco(P_HEART, t.liked, t.id, 18f, p.accent, p.muted)
             }
         }
     }
@@ -189,7 +229,7 @@ private fun Controls(sk: Skin) {
 @Composable
 private fun Ctrl(sk: Skin, label: String, act: String = "shuffle", on: Boolean = false, badge: String = "", icon: @Composable () -> Unit) {
     val p = sk.pal
-    Box(Modifier.size(40.dp).spot("bar-" + act).clip(CircleShape).semantics { contentDescription = label }.press { Nativo.onUi(act, org.json.JSONObject()) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).spot("bar-" + act).clip(CircleShape).semantics { contentDescription = label }.press(feel = true) { Nativo.onUi(act, org.json.JSONObject()) }, contentAlignment = Alignment.Center) {
         icon()
         if (badge.isNotEmpty()) T(badge, 9.6f * Nativo.sysFont, if (on || act == "repeat" || act == "sleep-open") p.accent else p.muted, Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 3.dp), family = Mono, weight = FontWeight.ExtraBold, lh = 1f)
     }
@@ -204,7 +244,7 @@ private fun PlayBtn(sk: Skin) {
     var was by remember { mutableStateOf(playing) }
     LaunchedEffect(playing) { if (was != playing) { turn.snapTo(1f); turn.animateTo(0f, tween(240)) }; was = playing }
     Box(Modifier.size(46.dp).spot("bar-toggle").glow(p.glow, 23.dp, 26.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad)
-        .semantics { contentDescription = if (playing) "Pausar" else "Reproducir" }.press(0.9f) { Nativo.onUi("toggle", org.json.JSONObject()) },
+        .semantics { contentDescription = if (playing) "Pausar" else "Reproducir" }.press(0.9f, feel = true) { Nativo.onUi("toggle", org.json.JSONObject()) },
         contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { rotationZ = turn.value * (if (playing) -90f else 90f); val s = 1f - 0.6f * turn.value; scaleX = s; scaleY = s; alpha = 1f - turn.value }) {
             Ico(if (playing) P_PAUSE else P_PLAY, 22f, p.onAccent, fill = true)
@@ -235,26 +275,29 @@ private fun SeekRow(sk: Skin) {
                     onDragCancel = { drag = null }
                 ) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
             }) {
-            Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f)
+            Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f, drag != null)
         }
         Spacer(Modifier.width(12.dp))
         T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, Modifier.widthIn(min = 28.81.dp), family = Mono, maxLines = 1)
     }
 }
 
-/** Una barra como la «range» de la web: carril de 6, relleno de color hasta donde va y la bolita blanca con su halo. */
+/** Una barra como la «range» de la web: carril de 6, relleno de color hasta donde va y la bolita blanca con su halo.
+ *  6.2 · mientras la arrastras, la bolita crece un poco. */
 @Composable
-internal fun Range(sk: Skin, frac: Float) {
+internal fun Range(sk: Skin, frac: Float, held: Boolean = false) {
     val p = sk.pal
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (held && !Nativo.lite()) 1f else 0f, tween(160), label = "g")
     Canvas(Modifier.fillMaxWidth().height(20.dp)) {
         val h = 6.dp.toPx(); val y = (size.height - h) / 2; val th = 8.dp.toPx()
         val cx = th + frac * (size.width - 2 * th)
         drawRoundRect(Color.White.copy(alpha = 0.13f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
         if (cx > 0f) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, size.width), Offset(0f, y), Size(cx, h), CornerRadius(h / 2))
         val c = Offset(cx, size.height / 2)
-        drawCircle(p.accent.copy(alpha = 0.55f), 8.dp.toPx() + 6.dp.toPx(), c, alpha = 0.35f)
-        drawCircle(p.wash, 8.dp.toPx() + 4.dp.toPx(), c)
-        drawCircle(Color.White, 8.dp.toPx(), c)
+        val k = 1f + 0.25f * grow
+        drawCircle(p.accent.copy(alpha = 0.55f), (8.dp.toPx() + 6.dp.toPx()) * k, c, alpha = 0.35f + 0.2f * grow)
+        drawCircle(p.wash, (8.dp.toPx() + 4.dp.toPx()) * k, c)
+        drawCircle(Color.White, 8.dp.toPx() * k, c)
     }
 }
 
@@ -268,9 +311,15 @@ private fun NavBlock(sk: Skin, bottomInset: Float) {
         Row(Modifier.fillMaxWidth().height(51.77.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((id, label, icon) in TABS) {
                 val cur = UiState.screen == id
-                Column(Modifier.weight(1f).height(51.77.dp).spot("tab-" + id).semantics { contentDescription = label }.press(0.96f) { Nativo.onUi("tab", org.json.JSONObject().put("view", id)) }
+                // 6.2 · al elegirla, su icono da un saltito
+                val hop = remember { Animatable(0f) }
+                var was by remember { mutableStateOf(cur) }
+                LaunchedEffect(cur) { if (cur && !was && !Nativo.lite()) { hop.snapTo(0f); hop.animateTo(1f, tween(380, easing = EASE)) }; was = cur }
+                Column(Modifier.weight(1f).height(51.77.dp).spot("tab-" + id).semantics { contentDescription = label }.press(0.96f, feel = true) { Nativo.onUi("tab", org.json.JSONObject().put("view", id)) }
                     .padding(top = 7.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Ico(icon, 20f, if (cur) p.accent else p.muted)
+                    Ico(icon, 20f, if (cur) p.accent else p.muted, Modifier.graphicsLayer {
+                        val x = hop.value; if (x in 0.001f..0.999f) { val b = kotlin.math.sin(x * Math.PI).toFloat(); translationY = -4.dp.toPx() * b; scaleX = 1f + 0.16f * b; scaleY = 1f + 0.16f * b }
+                    })
                     T(label, 10.88f * Nativo.sysFont, if (cur) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)
                 }
             }

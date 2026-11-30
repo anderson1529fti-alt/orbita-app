@@ -74,7 +74,23 @@ object Anfitrion {
         try { Recibir.newIntent(i) } catch (ignored: Throwable) { }
     }
 
-    @JvmStatic fun resume(a: Activity) { try { uis[a]?.onResume() } catch (ignored: Throwable) { } }
+    @JvmStatic fun resume(a: Activity) { fluid(a); try { uis[a]?.onResume() } catch (ignored: Throwable) { } }
+
+    /**
+     * 6.2 · Que se mueva tan suave como deje la pantalla (90 o 120 imágenes por segundo, si las tiene): se le pide al
+     * móvil su modo más rápido con la misma resolución. Con «Animaciones: ligeras», lo que el móvil decida (gasta menos).
+     */
+    @JvmStatic fun fluid(a: Activity) {
+        try {
+            val w = a.window
+            @Suppress("DEPRECATION") val d = (if (Build.VERSION.SDK_INT >= 30) a.display else a.windowManager.defaultDisplay) ?: return
+            val cur = d.mode
+            val best = if (Nativo.lite()) null else d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate }
+            val want = best?.modeId ?: 0
+            val lp = w.attributes
+            if (lp.preferredDisplayModeId != want) { lp.preferredDisplayModeId = want; w.attributes = lp }
+        } catch (ignored: Throwable) { }
+    }
 
     @JvmStatic fun pause(a: Activity) { try { uis[a]?.onPause() } catch (ignored: Throwable) { } }
 

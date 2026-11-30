@@ -127,6 +127,14 @@ object VizCtl {
         fun rgb(c: C) = floatArrayOf(min(255, Math.round(c.r * 1.15).toInt()) / 255f, min(255, Math.round(c.g * 1.15).toInt()) / 255f, min(255, Math.round(c.b * 1.15).toInt()) / 255f)
         return listOf(rgb(c1), rgb(c2))
     }
+    /** 6.2 · Los dos colores de la portada de una canción (para el halo del reproductor), o null si aún no se saben
+     *  (se buscan aparte y, al llegar, se rehace lo que los mira: [ver]). */
+    fun coverPal(id: String): List<FloatArray>? {
+        if (palCache.containsKey(id)) return palCache[id]
+        val t = Lib.byId(id) ?: return null
+        if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) palCache.remove(it) }; ver++ } }
+        return null
+    }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
         if (Json.s(o["color"]) == "portada" && t != null) {
@@ -143,6 +151,8 @@ object VizCtl {
     fun sync(force: Boolean = false) {
         try {
             val which = which()
+            // 6.2 · el motor analiza lo que suena mientras se ve un visualizador (o algo lo mira: el disco, las luces…)
+            Espectro.sync(which.isNotEmpty() && Player.playing)
             val t = Player.current(); val playing = t != null && Player.playing
             val o = opts(); val lite = Nativo.lite()
             val an = if (t != null && !t.net) Analizador.get(t) else null

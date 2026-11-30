@@ -252,7 +252,7 @@ object Inicio {
         val t = Player.current(); val playing = t != null && Player.playing
         val dur = if (t != null && Bar.dur > 0) Bar.dur else 0.0
         val v = JSONObject().put("id", t?.id ?: "").put("title", t?.title ?: "").put("play", if (playing) 1 else 0).put("own", if (playing && t?.net != true) 1 else 0)
-            .put("dur", Math.round(dur * 100) / 100.0).put("art", if (t != null && Lib.coverFile(t) != null) t.id else "").put("lit", 1).put("rm", if (Nativo.reduceMotion()) 1 else 0)
+            .put("dur", Math.round(dur * 100) / 100.0).put("art", if (t != null && Lib.coverFile(t) != null) t.id else "").put("lit", if (Luces.on()) 1 else 0).put("rm", if (Nativo.reduceMotion()) 1 else 0)
             .put("slow", if (Nativo.lite()) 1 else 0)
         val key = v.toString(); val now = System.currentTimeMillis()
         if (key == vinKey && now - vinSent < 5000) return
