@@ -64,11 +64,12 @@ internal object Remix {
     var warn by mutableStateOf<List<String>>(emptyList())
     var err by mutableStateOf("")
     // (para las pruebas y el diagnóstico)
-    @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""
+    @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""; @Volatile var coverErr = ""
     @Volatile private var stop = false
     private val main = Handler(Looper.getMainLooper())
 
-    fun usable(t: Track): Boolean = !t.net && t.kind != "yt" && (t.duration <= 0 || t.duration in 15.0..720.0)
+    /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
+    fun usable(t: Track): Boolean = !t.net && t.kind != "yt" && !t.srcKey.startsWith("remix|") && (t.duration <= 0 || t.duration in 15.0..720.0)
 
     /** Abrir la ventana (con una canción ya elegida, si se dice). */
     fun open(withId: String? = null) {
@@ -278,7 +279,8 @@ internal object Remix {
         t.title = title; t.artist = Nova.djName(); t.album = "Remixes de ${Nova.djName()}"; t.genre = "Remix"
         t.duration = dur; t.addedAt = System.currentTimeMillis().toDouble()
         t.size = dst.length(); t.codec = "M4A"; t.srcKey = "remix|$id"
-        try { Biblio.setCover(t, cover(plan)) } catch (e: Throwable) { Nativo.note("remix: portada ${e.message}") }
+        coverErr = ""
+        try { Biblio.setCover(t, cover(plan)) } catch (e: Throwable) { coverErr = e.toString() + " @ " + e.stackTrace.take(3).joinToString(" < "); Nativo.note("remix: portada $coverErr") }
         Store.putRec("audio", id, Json.str(mapOf("\$blob" to rel, "type" to "audio/mp4", "size" to t.size, "name" to "$title.m4a", "lastModified" to System.currentTimeMillis())))
         Lib.save(t)
         synchronized(Lib) { Lib.add(t) }
@@ -356,6 +358,7 @@ internal object Remix {
     fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("busy", busy).put("step", step).put("prog", prog.toDouble()).put("result", result)
         .put("picked", org.json.JSONArray(picked.toList())).put("err", err).put("warn", warn.size).put("info", info).put("ms", ms).put("voices", voices)
         .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
+        .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr)
 }
 
 // ---------------------------------------------------------------- la ventana

@@ -922,13 +922,13 @@ try {
     const secs = Math.round((Date.now() - t0) / 1000);
     await sleep(1500); shot('remix-listo');
     const r2 = await R();
-    log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, s: secs }));
+    log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, portada: r2.cover, portadaErr: r2.coverErr, s: secs }));
     log('  plan: ' + (r2 && r2.info || '').slice(0, 1500));
     meter.remix = { s: secs, ms: r2 && r2.ms, dur: r2 && r2.dur };
     mid = !!r1 && r1.busy;
-    check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música',
-      done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || ''),
-      JSON.stringify({ done, mid, secs, r1: r1 && { busy: r1.busy, step: r1.step, prog: r1.prog }, r2: r2 && { result: r2.result, title: r2.title, dur: r2.dur, err: r2.err } }));
+    check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música, con su portada',
+      done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || '') && r2.cover > 1000,
+      JSON.stringify({ done, mid, secs, r1: r1 && { busy: r1.busy, step: r1.step, prog: r1.prog }, r2: r2 && { result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, cover: r2.cover, coverErr: r2.coverErr } }));
     // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
@@ -941,7 +941,8 @@ try {
     await U('hAsk', { text: 'hazme un remix' }); await sleep(2500);
     const sn = await js(NI).catch(() => null);
     shot('remix-pedido-a-nova');
-    check('«hazme un remix» a Nova abre «Crear un remix»', !!sn && (sn.wins || []).includes('remix'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));
+    check('«hazme un remix» a Nova abre «Crear un remix» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result),
+      JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, chat: (sn.chat || []).slice(-2) }));
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
     await U('tab', { view: 'inicio' }); await sleep(1500);
