@@ -172,7 +172,7 @@ private fun DisenoCard(where: String, o: Diseno.Op, on: Boolean, sk: Skin, modif
     val p = sk.pal
     val shape = sk.r(16f)
     Column(modifier.then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press(feel = true) { onClick() }
-        .clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape)
+        .clip(shape).background(hole(0.3f)).border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape)
         .semantics { contentDescription = "Diseño ${o.name}" }.padding(10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         DisenoMuestra(where, o.id, sk, Modifier.fillMaxWidth().height(138.dp))
         T(o.name, 14.4f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
@@ -201,14 +201,14 @@ private fun DisenoMuestra(where: String, id: String, sk: Skin, modifier: Modifie
             drawRect(p.bg, Offset(x0, 0f), Size(pw, ph))
             drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.32f), Color.Transparent), Offset(x0 + 15f * u, 12f * u), 70f * u), Offset(x0, 0f), Size(pw, ph))
             drawRect(Brush.radialGradient(listOf(p.accent2.copy(alpha = 0.24f), Color.Transparent), Offset(x0 + 95f * u, 40f * u), 60f * u), Offset(x0, 0f), Size(pw, ph))
-            val panel = p.panelBg; val line = Color.White.copy(alpha = 0.14f)
+            val panel = p.panelBg; val line = ink(0.14f)
             fun title(y: Float) { R(8f, y, 58f, 7f, p.fg); R(8f, y + 10f, 34f, 4f, p.muted) }
             fun seek(y: Float) { R(8f, y, 84f, 2f, line, 1f); RB(8f, y, 44f, 2f, grad(8f, y, 44f, 2f), 1f) }
             fun play(y: Float) { C(30f, y, 3f, p.muted); CB(50f, y, 9f, grad(41f, y - 9f, 18f, 18f)); C(70f, y, 3f, p.muted) }
             when ("$where-$id") {
                 "inicio-minimal" -> {
-                    R(6f, 7f, 34f, 6f, Color.White.copy(alpha = 0.12f), 3f)
-                    RB(6f, 19f, 60f, 8f, Brush.horizontalGradient(listOf(Color.White, p.accent), x0 + 6f * u, x0 + 66f * u))
+                    R(6f, 7f, 34f, 6f, ink(0.12f), 3f)
+                    RB(6f, 19f, 60f, 8f, Brush.horizontalGradient(listOf(p.hi, p.accent), x0 + 6f * u, x0 + 66f * u))
                     R(6f, 34f, 88f, 40f, panel, 5f)
                     RB(11f, 39f, 22f, 22f, grad(11f, 39f, 22f, 22f), 3f)
                     R(37f, 43f, 36f, 5f, p.fg); R(37f, 52f, 24f, 4f, p.muted)
@@ -216,12 +216,12 @@ private fun DisenoMuestra(where: String, id: String, sk: Skin, modifier: Modifie
                     CB(84f, 49f, 7f, grad(77f, 42f, 14f, 14f))
                     R(6f, 80f, 88f, 44f, panel, 5f)
                     C(16f, 92f, 6f, p.accent.copy(alpha = 0.7f)); R(26f, 88f, 40f, 4f, p.fg); R(26f, 96f, 26f, 3f, p.muted)
-                    R(11f, 106f, 78f, 12f, Color.Black.copy(alpha = 0.3f), 3f)
+                    R(11f, 106f, 78f, 12f, hole(0.3f), 3f)
                 }
                 "inicio-portada" -> {
                     RB(0f, 0f, 100f, 104f, Brush.linearGradient(listOf(p.accent, p.accent2, p.bg), Offset(x0, 0f), Offset(x0 + pw, 104f * u)), 0f)
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, p.bg), 60f * u, 104f * u), Offset(x0, 60f * u), Size(pw, 44f * u))
-                    R(6f, 7f, 34f, 6f, Color.Black.copy(alpha = 0.35f), 3f); C(91f, 10f, 4f, Color.Black.copy(alpha = 0.35f))
+                    R(6f, 7f, 34f, 6f, hole(0.35f), 3f); C(91f, 10f, 4f, hole(0.35f))
                     R(6f, 62f, 30f, 3f, Color.White.copy(alpha = 0.7f)); R(6f, 68f, 66f, 9f, Color.White); R(6f, 81f, 36f, 4f, Color.White.copy(alpha = 0.7f))
                     RB(6f, 90f, 26f, 8f, grad(6f, 90f, 26f, 8f), 4f); R(35f, 90f, 22f, 8f, Color.White.copy(alpha = 0.16f), 4f)
                     R(6f, 108f, 88f, 34f, panel, 5f)
@@ -229,25 +229,25 @@ private fun DisenoMuestra(where: String, id: String, sk: Skin, modifier: Modifie
                     R(6f, 148f, 88f, 24f, panel, 5f)
                 }
                 "inicio-clasico" -> {
-                    R(6f, 7f, 34f, 6f, Color.White.copy(alpha = 0.12f), 3f); C(91f, 10f, 4f, Color.White.copy(alpha = 0.12f))
-                    RB(6f, 19f, 46f, 10f, Brush.horizontalGradient(listOf(Color.White, p.accent, p.accent2), x0 + 6f * u, x0 + 52f * u))
+                    R(6f, 7f, 34f, 6f, ink(0.12f), 3f); C(91f, 10f, 4f, ink(0.12f))
+                    RB(6f, 19f, 46f, 10f, Brush.horizontalGradient(listOf(p.hi, p.accent, p.accent2), x0 + 6f * u, x0 + 52f * u))
                     R(6f, 32f, 32f, 4f, p.accent2.copy(alpha = 0.7f)); R(6f, 40f, 40f, 3f, p.muted)
                     C(76f, 30f, 17f, Color(0xFF0C0A12)); C(76f, 30f, 17f, p.accent.copy(alpha = 0.15f))
                     CB(76f, 30f, 6f, grad(70f, 24f, 12f, 12f))
                     R(0f, 53f, 100f, 6f, p.accent.copy(alpha = 0.22f), 0f)
                     R(6f, 64f, 88f, 42f, panel, 5f)
                     C(16f, 76f, 6f, p.accent.copy(alpha = 0.7f)); R(26f, 72f, 40f, 4f, p.fg); R(26f, 80f, 26f, 3f, p.muted)
-                    R(11f, 90f, 78f, 11f, Color.Black.copy(alpha = 0.3f), 3f)
+                    R(11f, 90f, 78f, 11f, hole(0.3f), 3f)
                     R(6f, 112f, 88f, 30f, panel, 5f); R(6f, 148f, 88f, 26f, panel, 5f)
                 }
                 "np-sangre" -> {
                     drawRect(grad(0f, 0f, 100f, 100f), Offset(x0, 0f), Size(pw, 100f * u))
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, p.bg), 62f * u, 100f * u), Offset(x0, 62f * u), Size(pw, 38f * u))
-                    R(6f, 7f, 22f, 6f, Color.Black.copy(alpha = 0.4f), 3f); C(91f, 10f, 4f, Color.Black.copy(alpha = 0.4f))
+                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
                     title(104f); seek(128f); play(146f)
                 }
                 "np-vinilo" -> {
-                    R(6f, 7f, 22f, 6f, Color.Black.copy(alpha = 0.4f), 3f); C(91f, 10f, 4f, Color.Black.copy(alpha = 0.4f))
+                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
                     drawCircle(Brush.radialGradient(listOf(Color(0xFF1D1828), Color(0xFF050409)), Offset(x0 + 48f * u, 58f * u), 40f * u), 40f * u, Offset(x0 + 48f * u, 58f * u))
                     for (k in 0 until 6) drawCircle(Color.White.copy(alpha = 0.06f), (18f + k * 3.6f) * u, Offset(x0 + 48f * u, 58f * u), style = Stroke(0.6f * u))
                     CB(48f, 58f, 14f, grad(34f, 44f, 28f, 28f)); C(48f, 58f, 1.6f, Color(0xFF06050B))
@@ -256,21 +256,21 @@ private fun DisenoMuestra(where: String, id: String, sk: Skin, modifier: Modifie
                     title(104f); seek(128f); play(146f)
                 }
                 "np-compacto" -> {
-                    R(6f, 7f, 22f, 6f, Color.Black.copy(alpha = 0.4f), 3f); C(91f, 10f, 4f, Color.Black.copy(alpha = 0.4f))
+                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
                     RB(8f, 20f, 34f, 34f, grad(8f, 20f, 34f, 34f), 4f)
                     R(47f, 26f, 44f, 7f, p.fg); R(47f, 37f, 28f, 4f, p.muted)
                     seek(62f); play(78f)
-                    for (k in 0 until 4) { R(8f, 94f + k * 17f, 84f, 13f, Color.Black.copy(alpha = 0.3f), 3f); RB(10f, 96f + k * 17f, 9f, 9f, grad(10f, 96f, 9f, 9f), 2f); R(23f, 98f + k * 17f, 36f, 3f, p.fg.copy(alpha = 0.8f)) }
+                    for (k in 0 until 4) { R(8f, 94f + k * 17f, 84f, 13f, hole(0.3f), 3f); RB(10f, 96f + k * 17f, 9f, 9f, grad(10f, 96f, 9f, 9f), 2f); R(23f, 98f + k * 17f, 36f, 3f, p.fg.copy(alpha = 0.8f)) }
                 }
                 else -> {   // el reproductor de siempre
-                    R(6f, 7f, 22f, 6f, Color.Black.copy(alpha = 0.4f), 3f); C(91f, 10f, 4f, Color.Black.copy(alpha = 0.4f))
+                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
                     RB(8f, 18f, 84f, 82f, grad(8f, 18f, 84f, 82f), 6f)
                     title(104f); seek(128f); play(146f)
                 }
             }
-            if (H > 168f) R(8f, 162f, 84f, 4f, Color.White.copy(alpha = 0.08f), 2f)
+            if (H > 168f) R(8f, 162f, 84f, 4f, ink(0.08f), 2f)
         }
-        drawPath(shape, Color.White.copy(alpha = 0.16f), style = Stroke(max(1f, 0.8f * u)))
+        drawPath(shape, ink(0.16f), style = Stroke(max(1f, 0.8f * u)))
     }
 }
 
@@ -283,7 +283,7 @@ internal fun HeroMini(top: JSONObject, sk: Skin, lite: Boolean) {
         HeroTopRow(top, sk, lite)
         val day = top.str("day").lowercase().replaceFirstChar { it.uppercase() }
         T(listOf(day, top.str("frag")).filter { it.isNotEmpty() }.joinToString(" "), 27f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.15f, ls = -0.03f, maxLines = 2,
-            brush = Brush.horizontalGradient(listOf(Color.White, p.accent, p.accent2)))
+            brush = Brush.horizontalGradient(listOf(p.hi, p.accent, p.accent2)))
         NowCard(sk)
     }
 }
@@ -311,7 +311,7 @@ internal fun NowCard(sk: Skin) {
         if (t != null) {
             val dur = Bar.dur
             val f = if (dur > 0) (Bar.pos / dur).toFloat().coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(ink(0.1f))) {
                 Box(Modifier.fillMaxWidth(max(0.001f, f)).height(4.dp).clip(CircleShape).background(p.grad))
             }
             NowButtons(sk, 56f, Modifier.fillMaxWidth())
@@ -356,7 +356,7 @@ internal fun HomeCoverBg(sk: Skin) {
         val soft = if (big != null && t != null) remember(big, w, h) { blurredCover(t.id + "|inicio", big, w, h, 46f * dens) } else null
         if (soft != null) Image(soft, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (UiState.look.amoled) 0.3f else 0.55f }, contentScale = ContentScale.Crop)
         else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.22f), Color.Transparent))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), p.bg.copy(alpha = 0.75f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if (p.light) Color.White.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.15f), p.bg.copy(alpha = 0.75f)))))
     }
 }
 
@@ -434,7 +434,7 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
         val ctr = Offset(size.width * 0.47f, size.height / 2f)
         val R = s * 0.44f
         // la sombra y el plato
-        drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), ctr + Offset(0f, s * 0.03f), R * 1.16f), R * 1.16f, ctr + Offset(0f, s * 0.03f))
+        drawCircle(Brush.radialGradient(listOf(shadow(0.55f), Color.Transparent), ctr + Offset(0f, s * 0.03f), R * 1.16f), R * 1.16f, ctr + Offset(0f, s * 0.03f))
         drawCircle(Brush.radialGradient(0f to Color(0xFF221D2E), 0.35f to Color(0xFF141019), 1f to Color(0xFF050409), center = ctr, radius = R), R, ctr)
         val gw = max(1f, s / 420f)
         for (k in 0 until 30) drawCircle(Color.White.copy(alpha = if (k % 5 == 0) 0.075f else 0.032f), R * (0.44f + k * 0.0185f), ctr, style = Stroke(gw))

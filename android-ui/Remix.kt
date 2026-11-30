@@ -399,7 +399,7 @@ private fun RemixBusy(sk: Skin) {
     Column(Modifier.fillMaxWidth().spot("remix-busy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Note("${Nova.djName()} está escuchando tus canciones, buscando lo mejor de cada una y mezclándolas. Tarda un poco: puedes cerrar esto y seguir con la música.", sk)
         T(Remix.step, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2)
-        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f))) {
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(ink(.08f))) {
             Box(Modifier.fillMaxWidth(Remix.prog.coerceIn(0.02f, 1f)).height(10.dp).clip(CircleShape).background(p.grad))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -458,7 +458,7 @@ private fun RemixPick(sk: Skin) {
         for (t in all.take(60)) {
             val on = t.id in Remix.picked
             val shape = sk.r(12f)
-            Row(Modifier.fillMaxWidth().clip(shape).background(if (on) p.wash else Color.Black.copy(alpha = .22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
+            Row(Modifier.fillMaxWidth().clip(shape).background(if (on) p.wash else hole(.22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
                 .press(0.98f) { Remix.toggle(t.id) }.spot("remix-c-${t.id}").semantics { contentDescription = (if (on) "Quitar " else "Elegir ") + t.title }
                 .padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Cover(Player.uiTrack(t), sk, 38f, 8f)

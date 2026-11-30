@@ -81,7 +81,7 @@ internal fun PageHead(title: String, meta: String, sk: Skin, grow: Int = -1, ext
         // (la caja mide lo que en la web: el interlineado de 0,95 es menor que la letra)
         Box(Modifier.height((33.6f * 0.95f * sk.tk).dp), contentAlignment = Alignment.CenterStart) {
             T(title.uppercase(), 33.6f * sk.tk, p.fg, Modifier.wrapContentHeight(unbounded = true), family = sk.display, weight = sk.displayWeight, lh = 1.2f, ls = -0.045f, maxLines = 1,
-                brush = Brush.horizontalGradient(0.2f to Color.White, 0.8f to p.accent))
+                brush = Brush.horizontalGradient(0.2f to p.hi, 0.8f to p.accent))
         }
         // (en la web el dato está siempre, aunque vacío: cuenta para repartir el sitio)
         if (meta.isNotEmpty()) T(meta, 14.4f * sk.tk, p.muted, family = Mono, maxLines = 1) else Spacer(Modifier)
@@ -94,7 +94,7 @@ internal fun PageHead(title: String, meta: String, sk: Skin, grow: Int = -1, ext
 internal fun EmptyBox(o: JSONObject?, sk: Skin) {
     val p = sk.pal
     val r = (20f * sk.round).dp
-    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T(o.str("h"), 18.4f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f)
         T(o.str("t"), 15f * sk.tk, p.muted)
         val b = o.obj("btn")
@@ -240,7 +240,7 @@ private fun TuBlock(b: JSONObject, sk: Skin) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wpx = constraints.maxWidth.toFloat()
                 T(b.str("big"), 48f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1f, ls = -0.03f, maxLines = 1,
-                    brush = Brush.horizontalGradient(0.2f to Color.White, 0.8f to p.accent, startX = 0f, endX = wpx))
+                    brush = Brush.horizontalGradient(0.2f to p.hi, 0.8f to p.accent, startX = 0f, endX = wpx))
             }
             HFlow(28.dp, 10.dp, Modifier.fillMaxWidth()) {
                 for (st in b.arr("stats")) Column {
@@ -327,7 +327,7 @@ private fun TuRow(r: JSONObject, sk: Skin) {
             // (la columna del número mide 1,6 veces la letra de la fila; el número, 1,6 veces la suya, pegado a la izquierda)
             Box(Modifier.width((24f * sk.tk).dp)) { T(r.str("n"), 12.8f * sk.tk, p.faint, Modifier.width(nw), family = Mono, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.End) }
             T(r.str("t"), 15f * sk.tk, p.fg, Modifier.width((r.num("aw", 0f).takeIf { it > 8f } ?: (105f * sk.tk)).dp), weight = FontWeight.Bold, maxLines = 1)
-            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.07f))) {
+            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(ink(0.07f))) {
                 Box(Modifier.fillMaxWidth(r.num("w", 0f).coerceIn(0f, 100f) / 100f).height(8.dp).background(p.accent, RoundedCornerShape(0.dp, 4.dp, 4.dp, 0.dp)))
             }
             T(r.str("v"), 12.16f * sk.tk, p.muted, family = Mono, maxLines = 1)
@@ -409,7 +409,7 @@ private fun Chart(o: JSONObject, sk: Skin) {
                     }
                 }) {
                     val k = size.width / w0
-                    if (sel >= 0 && sel < hits.size) drawRect(Color.White.copy(alpha = 0.06f), Offset(hits[sel].num("x", 0f) * k, 0f), Size(hits[sel].num("w", 0f) * k, size.height))
+                    if (sel >= 0 && sel < hits.size) drawRect(ink(0.06f), Offset(hits[sel].num("x", 0f) * k, 0f), Size(hits[sel].num("w", 0f) * k, size.height))
                     drawRect(p.line2, Offset(0f, (h0 - 0.5f) * k - sk.b.toPx() / 2), Size(size.width, sk.b.toPx()))
                     for (b in bars) {
                         val x = b.num("x", 0f); val y = b.num("y", 0f); val h = h0 - y
@@ -423,7 +423,7 @@ private fun Chart(o: JSONObject, sk: Skin) {
                     val hit = hits[sel]
                     val ts = RoundedCornerShape(10.dp)
                     CenterAt((hit.num("x", 0f) + hit.num("w", 0f) / 2f) / w0 * 100f, above = true, clampPx = 40f * dens) {
-                        Column(Modifier.glow(Color.Black.copy(alpha = 0.9f), 10.dp, 30.dp, 10.dp, (-10).dp).clip(ts).background(p.panelSolid).border(sk.b, p.line2, ts).padding(horizontal = 10.dp + sk.b, vertical = 6.dp + sk.b)) {
+                        Column(Modifier.glow(shadow(0.9f), 10.dp, 30.dp, 10.dp, (-10).dp).clip(ts).background(p.panelSolid).border(sk.b, p.line2, ts).padding(horizontal = 10.dp + sk.b, vertical = 6.dp + sk.b)) {
                             T(hit.str("v"), 12.48f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1.25f, maxLines = 1)
                             T(hit.str("l"), 11.52f * sk.tk, p.muted, lh = 1.25f, maxLines = 1)
                         }

@@ -122,7 +122,7 @@ private fun Bubble(m: UiMsg, sk: Skin, maxW: Dp) {
     val r4 = (4f * sk.round).dp
     val shape = if (m.me) RoundedCornerShape(r, r, r4, r) else RoundedCornerShape(r, r, r, r4)
     var mod = Modifier.widthIn(max = maxW).clip(shape)
-    mod = if (m.me) mod.background(p.grad) else mod.background(Color.White.copy(alpha = 0.06f)).border(sk.b, p.line2, shape)
+    mod = if (m.me) mod.background(p.grad) else mod.background(ink(0.06f)).border(sk.b, p.line2, shape)
     val b = if (m.me) 0.dp else sk.b
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -191,7 +191,7 @@ private fun ChatInput(sk: Skin) {
             val w = 3.dp.toPx()
             drawRoundRect(p.wash, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius((14f * sk.round).dp.toPx() + w / 2), style = Stroke(w))
         }
-        Box(box.clip(shape).background(Color.Black.copy(alpha = 0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
+        Box(box.clip(shape).background(hole(0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
             BasicTextField(
                 value = UiState.chatDraft, onValueChange = { UiState.chatDraft = it.take(240) },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Mensaje para la DJ" }.onFocusChanged {
@@ -211,7 +211,7 @@ private fun ChatInput(sk: Skin) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (UiState.chatMic) {
                 val bs = sk.r(14f)
-                Box(Modifier.semantics { contentDescription = "Háblale" }.press { UiState.send("chatMic") }.clip(bs).background(Color.White.copy(alpha = 0.04f)).border(sk.b, p.line2, bs)
+                Box(Modifier.semantics { contentDescription = "Háblale" }.press { UiState.send("chatMic") }.clip(bs).background(ink(0.04f)).border(sk.b, p.line2, bs)
                     .padding(horizontal = 18.dp + sk.b, vertical = 12.dp + sk.b)) {
                     Box(Modifier.height((21.75f * sk.tk).dp), contentAlignment = Alignment.Center) { Ico(I_MIC, 18f, p.fg) }
                 }

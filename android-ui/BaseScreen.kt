@@ -78,7 +78,9 @@ internal data class Bg(
     // tenues sobre negro de verdad, sin grano)
     val d2: Float = -45f, val amoled: Boolean = false,
     // 6.2 b4 · un tema de «Tu Órbita» (fondos teñidos): las luces, más vivas
-    val vivid: Boolean = false
+    val vivid: Boolean = false,
+    // 6.2 beta 8 · el modo claro: las luces, claras y suaves (como acuarela), y la portada de fondo, aclarada
+    val light: Boolean = false
 )
 
 @Composable
@@ -254,7 +256,9 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
                     // (la primera de la lista es la de arriba: se pintan de la última a la primera)
                     for (i in AURORA.indices.reversed()) {
                         val a = AURORA[i]
-                        val c = hslaC(bg.h + (if (i == 1) bg.d2 else a[4]), bg.s * a[5], a[6], a[7] * auroraAlpha)
+                        // (6.2 beta 8 · con el modo claro, luces claras y algo menos fuertes, como acuarela)
+                        val c = if (bg.light) hslaC(bg.h + (if (i == 1) bg.d2 else a[4]), bg.s * a[5] * .9f, a[6] + .22f, a[7] * auroraAlpha * .72f)
+                            else hslaC(bg.h + (if (i == 1) bg.d2 else a[4]), bg.s * a[5], a[6], a[7] * auroraAlpha)
                         val c0 = c and 0x00FFFFFF   // (el mismo color, transparente: así se desvanece como en la web)
                         val cx = bw * a[0]; val cy = bh * a[1]; val rx = bw * a[2]; val ry = bh * a[3]
                         val sh = android.graphics.RadialGradient(cx, cy, rx, intArrayOf(c, c0, c0), floatArrayOf(0f, .7f, 1f), Shader.TileMode.CLAMP)
@@ -268,8 +272,8 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
         }
         if (bg.mode != "negro") {
             val pv = prev; val cu = cur
-            if (pv != null) CoverBack(pv, if (cu != null) 1f else 1f - fade.value)
-            if (cu != null) CoverBack(cu, if (pv != null || fade.value < 1f) fade.value else 1f)
+            if (pv != null) CoverBack(pv, if (cu != null) 1f else 1f - fade.value, bg.light)
+            if (cu != null) CoverBack(cu, if (pv != null || fade.value < 1f) fade.value else 1f, bg.light)
             // el grano, encima de todo (en «Negro puro» la web no tiene fondo: ni grano)
             if (noise != null && !bg.amoled) Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas { cv ->
@@ -277,7 +281,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
                     paint.shader = BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also {
                         val k = 180f * dens / noise.width; val m = android.graphics.Matrix(); m.setScale(k, k); it.setLocalMatrix(m)
                     }
-                    paint.alpha = (0.05f * 255f).roundToInt()
+                    paint.alpha = ((if (bg.light) 0.035f else 0.05f) * 255f).roundToInt()
                     cv.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
                 }
             }
@@ -291,12 +295,13 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
  * (fuera de ella no hay nada): por eso la caja entera es la capa que se desenfoca.
  */
 @Composable
-private fun CoverBack(bmp: androidx.compose.ui.graphics.ImageBitmap, alpha: Float) {
+private fun CoverBack(bmp: androidx.compose.ui.graphics.ImageBitmap, alpha: Float, light: Boolean = false) {
     val dens = LocalDensity.current.density
-    val cm = remember {
-        val m = ColorMatrix(); m.setToSaturation(1.35f)
-        val b = .42f
-        val br = ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+    val cm = remember(light) {
+        val m = ColorMatrix(); m.setToSaturation(if (light) 1.2f else 1.35f)
+        // (6.2 beta 8 · con el modo claro, aclarada: como si se viera a través de un papel)
+        val b = if (light) .4f else .42f; val o = if (light) 255f * .6f else 0f
+        val br = ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, o, 0f, b, 0f, 0f, o, 0f, 0f, b, 0f, o, 0f, 0f, 0f, 1f, 0f))
         m.timesAssign(br); m
     }
     var mod = Modifier.layout { ms, cs ->

@@ -39,7 +39,9 @@ class UiBox(val title: String, val text: String, val button: String, val act: St
  * recuadros de cristal; [amoled], el modo «Negro puro».
  */
 class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val round: Float = 1f, val tk: Float = 1f, val titles: String = "", val black: Boolean = false,
-             val d2: Float = -45f, val nh: Float = -1f, val ns: Float = 1f, val glass: Boolean = false, val amoled: Boolean = false)
+             val d2: Float = -45f, val nh: Float = -1f, val ns: Float = 1f, val glass: Boolean = false, val amoled: Boolean = false,
+             /** 6.2 beta 8 · el modo claro: fondo claro y letras oscuras. */
+             val light: Boolean = false)
 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String)
@@ -418,6 +420,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
         r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("bgBase", Base.bg.base.toLong() and 0xFFFFFFFFL)
         r.put("remix", try { Remix.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("diseno", try { Diseno.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("uso", try { Uso.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })

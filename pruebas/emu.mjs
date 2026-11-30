@@ -1225,6 +1225,56 @@ try {
       JSON.stringify({ s5: brief(s5), crash: crashText().slice(0, 800) }));
   };
 
+  // ================= 6.2 beta 8 · el modo claro =================
+  const claro = async () => {
+    log('\n== Modo claro');
+    const L = async () => { const s = await js(NI).catch(() => null); return s && s.look ? Object.assign({}, s.look, { bgBase: s.bgBase }) : null; };
+    const lum = c => { const v = Number(c) >>> 0; const r = (v >>> 16) & 255, g = (v >>> 8) & 255, b = v & 255; return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const AJ = y => js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, Math.round(y))} });`).catch(e => ({ err: String(e) }));
+    const pos = async n => { const s = await js(NI).catch(() => null); return s && s.ajPos ? s.ajPos[n] : undefined; };
+    const ids = ((before && before.ids) || []).slice(0, 5);
+    if (ids.length) await U('playIds', { ids }); else await U('playAny');
+    await sleep(2000);
+    await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1500);
+    const l1 = await L();
+    await U('tab', { view: 'inicio' }); await sleep(2200); shot('claro-ahora');
+    await U('tab', { view: 'biblioteca' }); await sleep(1800); shot('claro-musica');
+    await U('tab', { view: 'buscar' }); await sleep(1500); shot('claro-buscar');
+    await U('tab', { view: 'tu' }); await sleep(1500); shot('claro-tu');
+    await U('tab', { view: 'ajustes' }); await sleep(1600);
+    { const y = await pos('modo'); if (y !== undefined) { await AJ(y - 420); await sleep(1300); shot('claro-ajustes'); } }
+    await U('tab', { view: 'inicio' }); await sleep(800);
+    await U('np-open'); await sleep(2500); shot('claro-reproductor');
+    const mxy = at(await js(NI).catch(() => null), 'np-more'); if (mxy) { tap(...mxy); await sleep(1200); shot('claro-menu'); await U('winClose', { id: 'more' }); await sleep(800); }
+    await U('lyTest'); await sleep(1500); await U('test-seek', { pos: 2.5 }); await sleep(2200); shot('claro-letra');
+    await U('lyOff'); await sleep(600);
+    await U('np-close'); await sleep(1000);
+    // los diseños: Inicio Minimal y Portada, y el reproductor con la portada a sangre
+    await U('disenoInicio', { v: 'minimal' }); await U('tab', { view: 'inicio' }); await sleep(2000); shot('claro-inicio-minimal');
+    await U('disenoInicio', { v: 'portada' }); await sleep(2200); shot('claro-inicio-portada');
+    await U('disenoInicio', { v: 'clasico' }); await sleep(400);
+    await U('disenoNp', { v: 'sangre' }); await U('np-open'); await sleep(2500); shot('claro-reproductor-sangre'); await U('np-close'); await sleep(1000);
+    await U('disenoNp', { v: 'clasico' }); await sleep(400);
+    // con un tema teñido (Ocean) y con el de la portada
+    await U('estilo', { id: 'ocean' }); await sleep(1500);
+    const l2 = await L();
+    await U('tab', { view: 'inicio' }); await sleep(2000); shot('claro-tema-ocean-ahora');
+    await U('np-open'); await sleep(2200); shot('claro-tema-ocean-reproductor'); await U('np-close'); await sleep(1000);
+    await U('estilo', { id: 'portada' }); await sleep(1500); await U('tab', { view: 'biblioteca' }); await sleep(2000); shot('claro-tema-portada-musica');
+    await U('estilo', { id: 'orbita' }); await sleep(800);
+    // y se vuelve al oscuro
+    await U('estiloModo', { v: 'oscuro' }); await sleep(1500);
+    await U('tab', { view: 'inicio' }); await sleep(1500);
+    const l3 = await L();
+    shot('claro-vuelta-oscuro');
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(600);
+    log('  modo claro: ' + JSON.stringify({ l1, l2, l3, lum: [l1 && lum(l1.bgBase), l2 && lum(l2.bgBase), l3 && lum(l3.bgBase)] }));
+    check('el modo claro pone el fondo claro (con el tema de siempre y con uno teñido)', !!l1 && l1.light === true && l1.mode === 'claro' && lum(l1.bgBase) > 0.8 && !!l2 && l2.light === true && l2.style === 'ocean' && lum(l2.bgBase) > 0.8,
+      JSON.stringify({ l1, l2 }));
+    check('se vuelve al oscuro (y sin cierres por error con el modo claro)', !!l3 && l3.light === false && l3.mode === 'oscuro' && lum(l3.bgBase) < 0.1 && crashes() === 0, JSON.stringify({ l3, crash: crashText().slice(0, 800) }));
+  };
+
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
     log('\n== memoria con la 6.2 compilada como la que se publica');
@@ -1291,6 +1341,7 @@ try {
   await disenos();
   await uso();
   await columnas();
+  await claro();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

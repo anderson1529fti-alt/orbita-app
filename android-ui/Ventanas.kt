@@ -245,12 +245,13 @@ fun NatWindows() {
                 "sleep" -> SleepWindow(sk)
                 "edit" -> EditWindow(sk)
                 "imp" -> ImportPill(sk, Modifier.align(Alignment.BottomCenter))
-                "alarm" -> AlarmWindow(sk)
-                "viz" -> VizFullWindow(sk)
-                "recap" -> RecapWindow(sk)
+                // (6.2 beta 8 · estas, siempre oscuras: también con el modo claro)
+                "alarm" -> AlarmWindow(remember(sk) { sk.dark() })
+                "viz" -> VizFullWindow(remember(sk) { sk.dark() })
+                "recap" -> RecapWindow(remember(sk) { sk.dark() })
                 "news" -> NewsWindow(sk)
                 "lyedit" -> LyEditWindow(sk)
-                "onb" -> OnbWindow(sk)
+                "onb" -> OnbWindow(remember(sk) { sk.dark() })
                 // 6.2 · el menú «⋮» de la canción y lo que abre
                 "more" -> MoreWindow(sk)
                 "addlist" -> AddListWindow(sk)
@@ -445,14 +446,14 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     Row(Modifier.fillMaxWidth().onGloballyPositioned { closeH = it.size.height }, verticalAlignment = Alignment.CenterVertically) {
                         // (6.2 beta 7 · a la derecha no se cierra: solo dice qué es)
                         if (docked) T("AHORA SUENA", 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
-                        else Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                        else Row(Modifier.clip(CircleShape).background(hole(.4f)).border(sk.b, p.line2, CircleShape)
                             .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
                             T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
                         }
                         Spacer(Modifier.weight(1f))
-                        if (t != null) Box(Modifier.size(38.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                        if (t != null) Box(Modifier.size(38.dp).clip(CircleShape).background(hole(.4f)).border(sk.b, p.line2, CircleShape)
                             .press(feel = true) { MenuCancion.open(t.id) }.spot("np-more").semantics { contentDescription = "Más opciones" }, contentAlignment = Alignment.Center) {
                             Ico(M_MORE, 20f, p.fg, sw = 3.2f)
                         }
@@ -505,7 +506,7 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     if (!(mode == 0 && dsn == "compacto")) Titles(Modifier.fillMaxWidth(), false)
                     // 6.2 beta 6 · la siguiente canción (si se ha pedido verla); tocarla pasa a ella
                     val nx = if (t != null && Uso.info("next")) Uso.nextTrack() else null
-                    if (nx != null) Row(Modifier.fillMaxWidth().clip(sk.r(12f)).background(Color.Black.copy(alpha = .22f)).press { Player.next(false) }.spot("np-next")
+                    if (nx != null) Row(Modifier.fillMaxWidth().clip(sk.r(12f)).background(hole(.22f)).press { Player.next(false) }.spot("np-next")
                         .semantics { contentDescription = "Siguiente: ${nx.title}" }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         T("DESPUÉS", 10.4f * Nativo.sysFont, p.accent, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
                         T(nx.title + (if (nx.artist.isNotEmpty()) " · " + nx.artist else ""), 13.6f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
@@ -615,7 +616,11 @@ private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boole
         fade.snapTo(1f); fade.animateTo(0f, tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         old = null; oldPh = false
     }
-    val cm = remember { val m = ColorMatrix(); m.setToSaturation(1.4f); val b = .45f; m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))); m }
+    // (6.2 beta 8 · con el modo claro, la portada de fondo aclarada en vez de oscurecida)
+    val cm = remember(p.light) {
+        val m = ColorMatrix(); m.setToSaturation(if (p.light) 1.25f else 1.4f); val b = if (p.light) .4f else .45f; val o = if (p.light) 255f * .58f else 0f
+        m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, o, 0f, b, 0f, 0f, o, 0f, 0f, b, 0f, o, 0f, 0f, 0f, 1f, 0f))); m
+    }
     val breathe = art && Luces.on()
     Box(Modifier.fillMaxSize().background(p.bg))
     NpBgLayer(sk, shown, cm, breathe, wDp, hDp) { 1f }
@@ -717,8 +722,8 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
     val frame = when (ds) {
         "sangre" -> Modifier.fadeBottom(0.55f)
         "vinilo" -> Modifier
-        "compacto" -> Modifier.glow(Color.Black.copy(alpha = .9f), (rad * sk.round).dp, 40.dp, 18.dp, (-14).dp).clip(shape).border(sk.b, p.line2, shape)
-        else -> Modifier.glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp).clip(shape).border(sk.b, p.line2, shape)
+        "compacto" -> Modifier.glow(shadow(.9f), (rad * sk.round).dp, 40.dp, 18.dp, (-14).dp).clip(shape).border(sk.b, p.line2, shape)
+        else -> Modifier.glow(shadow(.9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp).clip(shape).border(sk.b, p.line2, shape)
     }
     @Composable fun Face(x: UiTrack?) { if (ds == "vinilo") VinylDisc(sk, x, Modifier.fillMaxSize()) else NpArtFace(sk, x) }
     Box((if (ds == "sangre") Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(1f))
@@ -870,7 +875,7 @@ internal fun SmallBtn(sk: Skin, text: String, size: Float = 13.6f, primary: Bool
     val p = sk.pal
     val shape = sk.r(11f)
     var m = Modifier.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else m.background(Color.White.copy(alpha = .04f)).border(sk.b, if (on) p.accent else p.line2, shape)
+    m = if (primary) m.background(p.grad) else m.background(ink(.04f)).border(sk.b, if (on) p.accent else p.line2, shape)
     Box(m.graphicsLayer { alpha = if (enabled) 1f else .5f }.padding(horizontal = 13.dp + sk.b, vertical = 8.dp + sk.b), contentAlignment = Alignment.Center) {
         T(text, size * sk.tk, if (primary) p.onAccent else if (on) p.accent else p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
     }
@@ -889,7 +894,7 @@ private fun NpQueue(sk: Skin) {
             key(t.id + "|" + i) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val shape = sk.r(12f)
-                    Row(Modifier.weight(1f).clip(shape).background(Color.Black.copy(alpha = .28f)).border(sk.b, p.line, shape).press { Player.jumpTo(i) }
+                    Row(Modifier.weight(1f).clip(shape).background(hole(.28f)).border(sk.b, p.line, shape).press { Player.jumpTo(i) }
                         .padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Cover(Player.uiTrack(t), sk, 38f, 8f)
                         Column(Modifier.weight(1f)) {
@@ -938,7 +943,7 @@ private fun SleepWindow(sk: Skin) {
         T(if (on) "La música se parará en $mins ${if (mins == 1) "minuto" else "minutos"}. Puedes cambiarlo o desactivarlo." else "La música bajará poco a poco y se parará sola. Nova te dará las buenas noches.", 13.44f * sk.tk, p.muted)
         val opts = listOf("15" to "15 min", "30" to "30 min", "45" to "45 min", "60" to "1 hora", "90" to "1 h 30", "track" to "Esta canción")
         for (row in opts.chunked(3)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((v, label) in row) Box(Modifier.weight(1f).spot("sleep-$v").clip(CircleShape).background(Color.Black.copy(alpha = .3f)).border(sk.b, p.line2, CircleShape)
+            for ((v, label) in row) Box(Modifier.weight(1f).spot("sleep-$v").clip(CircleShape).background(hole(.3f)).border(sk.b, p.line2, CircleShape)
                 .press { Ventanas.onUi("sleep", JSONObject().put("v", v)) }.padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                 T(label, 14.08f * sk.tk, p.muted, weight = FontWeight.ExtraBold, maxLines = 1, align = TextAlign.Center)
             }
@@ -956,7 +961,7 @@ private fun Field(sk: Skin, label: String, value: String, onChange: (String) -> 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         T(label, 13.12f * sk.tk, p.muted, weight = FontWeight.Bold)
         val shape = sk.r(11f)
-        BasicTextField(value, onChange, Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp),
+        BasicTextField(value, onChange, Modifier.fillMaxWidth().clip(shape).background(hole(.4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp),
             textStyle = style(15f * sk.tk, p.fg), singleLine = true, cursorBrush = SolidColor(p.accent))
     }
 }
@@ -1033,7 +1038,7 @@ private fun LyEditWindow(sk: Skin) {
         H2(sk, "Letra de «${Ventanas.lyEditTitle}»")
         T("Pega la letra. Si cada línea lleva su tiempo, como [01:23.45], irá sincronizada con la música. Déjala vacía para borrarla.", 13.44f * sk.tk, p.muted)
         val shape = RoundedCornerShape(11.dp)
-        BasicTextField(Ventanas.lyText, { Ventanas.lyText = it.take(20000) }, Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(shape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp),
+        BasicTextField(Ventanas.lyText, { Ventanas.lyText = it.take(20000) }, Modifier.fillMaxWidth().heightIn(min = 220.dp).clip(shape).background(hole(.4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp),
             textStyle = style(14.4f * sk.tk, p.fg), cursorBrush = SolidColor(p.accent))
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             SmallBtn(sk, "Cancelar") { Ventanas.gone("lyedit") }
@@ -1054,7 +1059,7 @@ private fun ImportPill(sk: Skin, modifier: Modifier) {
         .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             T(if (j.cancel) "Parando…" else "Importando ${j.done} de ${j.total}" + if (j.skipped > 0) " · ${j.skipped} ya estaban" else "", 13.44f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .12f))) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ink(.12f))) {
                 Box(Modifier.fillMaxWidth(if (j.total > 0) j.done.toFloat() / j.total else 0f).height(6.dp).background(p.grad))
             }
         }

@@ -114,7 +114,7 @@ internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifie
     var m = modifier
     if (on) m = m.glow(p.glow, 999.dp, 22.dp, 6.dp, (-8).dp)
     m = m.press(onClick = onClick).clip(shape)
-    m = if (on) m.background(p.grad).padding(sk.b) else m.background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
+    m = if (on) m.background(p.grad).padding(sk.b) else m.background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
     Box(m.padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
         T(t, 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
     }
@@ -126,7 +126,7 @@ internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifie
 internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, onPick: (String) -> Unit) {
     val p = sk.pal
     val shape = sk.r(12f)
-    val box = Modifier.clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
+    val box = Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
     @Composable fun item(i: Int, id: String, name: String, m: Modifier) {
         val on = id == cur
         Box(m.drawBehind { if (i > 0) drawRect(p.line2, Offset.Zero, Size(sk.b.toPx(), size.height)) }.padding(start = if (i > 0) sk.b else 0.dp)
@@ -176,7 +176,7 @@ internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin
         val top = cy - th / 2
         if (hue) drawRoundRect(Brush.horizontalGradient(listOf(hsl(0f, .9f, .6f), hsl(60f, .9f, .55f), hsl(120f, .8f, .5f), hsl(180f, .85f, .5f), hsl(240f, .85f, .62f), hsl(300f, .85f, .6f), hsl(359f, .9f, .6f))), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
         else {
-            drawRoundRect(Color.White.copy(alpha = 0.13f), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
+            drawRoundRect(ink(0.13f), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
             if (cx > 0) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, max(1f, cx)), Offset(0f, top), Size(cx, th), CornerRadius(th / 2))
         }
         drawIntoCanvas { cv ->
@@ -205,7 +205,7 @@ internal fun Slider(label: String, valText: String, value: Float, min0: Float, m
 /** Un campo de texto de la app (oscuro, con su borde; letra de máquina si es una clave). */
 @Composable
 internal fun Field(value: String, onValue: (String) -> Unit, sk: Skin, modifier: Modifier = Modifier, placeholder: String = "", password: Boolean = false, mono: Boolean = true,
-                   size: Float = 13.6f, padH: Dp = 12.dp, padV: Dp = 10.dp, radius: Float = 11f, bg: Color = Color.Black.copy(alpha = 0.4f), single: Boolean = true, minLines: Int = 1,
+                   size: Float = 13.6f, padH: Dp = 12.dp, padV: Dp = 10.dp, radius: Float = 11f, bg: Color = hole(0.4f), single: Boolean = true, minLines: Int = 1,
                    kb: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null) {
     val p = sk.pal
     val shape = sk.r(radius)
@@ -253,7 +253,7 @@ internal fun InfoBox(bold: String, rest: String, sk: Skin) {
         pushStyle(androidx.compose.ui.text.SpanStyle(color = p.fg, fontWeight = FontWeight.Bold)); append(bold); pop()
         append(rest)
     }
-    Box(Modifier.fillMaxWidth().clip(sk.r(14f)).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, sk.r(14f)).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
+    Box(Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.3f)).border(sk.b, p.line2, sk.r(14f)).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
         androidx.compose.foundation.text.BasicText(txt, Modifier.lines(14.4f * sk.tk * 1.45f), style = style(14.4f * sk.tk, p.muted))
     }
 }
@@ -261,7 +261,7 @@ internal fun InfoBox(bold: String, rest: String, sk: Skin) {
 /** La barra de lo ocupado («meter»). */
 @Composable
 internal fun Meter(frac: Float, sk: Skin) {
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.1f))) {
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(ink(0.1f))) {
         Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(8.dp).background(sk.pal.grad))
     }
 }
@@ -310,7 +310,7 @@ internal fun DText(b: String, s: String, sk: Skin, modifier: Modifier = Modifier
 @Composable
 internal fun PermRow(t: String, d: String, sk: Skin, state: Pair<String, String>? = null, btn: String? = null, onBtn: () -> Unit = {}) {
     val p = sk.pal
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(sk.r(14f)).background(Color.Black.copy(alpha = 0.28f)).border(sk.b, p.line, sk.r(14f)).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = 0, basis = 240.dp) {
+    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.28f)).border(sk.b, p.line, sk.r(14f)).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = 0, basis = 240.dp) {
         DText(t, d, sk)
         if (state != null) StateTag(state.second, state.first, sk)
         if (btn != null) HBtn(btn, sk, primary = true, kind = 1, onClick = onBtn)
@@ -322,7 +322,7 @@ internal fun PermRow(t: String, d: String, sk: Skin, state: Pair<String, String>
 internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
     val p = sk.pal
     val shape = sk.r(16f)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(p.wash, Color.Black.copy(alpha = 0.3f)))).border(sk.b, p.accent, shape)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(p.wash, hole(0.3f)))).border(sk.b, p.accent, shape)
         .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
@@ -331,7 +331,7 @@ internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
 internal fun UpdateBox(b: String, t: String, sk: Skin, buttons: @Composable () -> Unit) {
     val p = sk.pal
     val shape = sk.r(16f)
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().glow(p.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(Brush.horizontalGradient(listOf(p.wash, Color.Black.copy(alpha = 0.35f))))
+    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().glow(p.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(Brush.horizontalGradient(listOf(p.wash, hole(0.35f))))
         .border(sk.b, p.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), grow = 0, basis = 240.dp) {
         DText(b, t, sk, display = true)
         buttons()

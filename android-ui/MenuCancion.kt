@@ -286,7 +286,7 @@ internal fun AddListWindow(sk: Skin) {
             val ids = (Json.list(pl["trackIds"]) ?: emptyList()).map { Json.s(it) }
             val has = t.id in ids
             val shape = sk.r(12f)
-            Row(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = .28f)).border(sk.b, if (has) p.accent else p.line, shape)
+            Row(Modifier.fillMaxWidth().clip(shape).background(hole(.28f)).border(sk.b, if (has) p.accent else p.line, shape)
                 .press(0.97f, feel = true) { MenuCancion.addTo(pl) }.padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 T(name, 15f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.Bold, maxLines = 1)
@@ -294,7 +294,7 @@ internal fun AddListWindow(sk: Skin) {
             }
         }
         val shape = sk.r(11f)
-        Box(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp)) {
+        Box(Modifier.fillMaxWidth().clip(shape).background(hole(.4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp)) {
             if (MenuCancion.newName.isEmpty()) T("Nombre de una lista nueva", 15f * sk.tk, p.faint, maxLines = 1)
             BasicTextField(MenuCancion.newName, { MenuCancion.newName = it.take(60) }, Modifier.fillMaxWidth().semantics { contentDescription = "Nombre de la lista nueva" },
                 textStyle = style(15f * sk.tk, p.fg), singleLine = true, cursorBrush = SolidColor(p.accent))
@@ -337,7 +337,7 @@ internal fun MiniVizWindow(sk: Skin) {
             for ((id, label) in row) {
                 val sel = on && id == cur
                 val shape = sk.r(14f)
-                Column(Modifier.weight(1f).clip(shape).background(Color.Black.copy(alpha = .3f)).border(if (sel) sk.b * 2 else sk.b, if (sel) p.accent else p.line2, shape)
+                Column(Modifier.weight(1f).clip(shape).background(hole(.3f)).border(if (sel) sk.b * 2 else sk.b, if (sel) p.accent else p.line2, shape)
                     .press(0.96f, feel = true) { MiniVisual.pick(id) }.spot("miniviz-$id").semantics { contentDescription = "Estilo $label" }.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     VisualSeek(sk, id, 0.42f, false, Modifier.fillMaxWidth().height(38.dp), demo = true)
