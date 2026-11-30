@@ -189,7 +189,7 @@ object Ventanas {
             "imp-stop" -> Biblio.stopImport()
             // 6.2 · (para las pruebas) cerrar una ventana y la velocidad
             "win-close" -> gone(o.optString("id"))
-            "speed" -> MenuCancion.setSpeed(o.optDouble("v", 1.0).toFloat())
+            "speed" -> MenuCancion.changeSpeed(o.optDouble("v", 1.0).toFloat())
             else -> return false
         }
         return true

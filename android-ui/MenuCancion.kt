@@ -56,7 +56,7 @@ internal object MenuCancion {
     fun go(next: String) { Ventanas.gone("more"); Ventanas.open(next) }
     fun x(v: Float): String = (if (v == v.toInt().toFloat()) v.toInt().toString() else v.toString().replace('.', ',')) + "×"
 
-    fun setSpeed(v: Float) {
+    fun changeSpeed(v: Float) {
         speed = v
         NovaCore.setSpeed(v)
         Ventanas.gen++
@@ -312,9 +312,9 @@ internal fun SpeedWindow(sk: Skin) {
     Modal(sk, "Velocidad", { Ventanas.gone("speed") }) {
         H2("Velocidad", sk)
         Note("Cambia la velocidad sin cambiar el tono. Al cerrar Órbita vuelve a la normal.", sk)
-        Chips { for (v in MenuCancion.SPEEDS) Chip(MenuCancion.x(v), MenuCancion.speed == v, sk) { MenuCancion.setSpeed(v) } }
+        Chips { for (v in MenuCancion.SPEEDS) Chip(MenuCancion.x(v), MenuCancion.speed == v, sk) { MenuCancion.changeSpeed(v) } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            if (MenuCancion.speed != 1f) SmallBtn(sk, "Normal") { MenuCancion.setSpeed(1f) }
+            if (MenuCancion.speed != 1f) SmallBtn(sk, "Normal") { MenuCancion.changeSpeed(1f) }
             SmallBtn(sk, "Listo", primary = true) { Ventanas.gone("speed") }
         }
     }
