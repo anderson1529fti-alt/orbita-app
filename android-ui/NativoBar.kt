@@ -109,10 +109,11 @@ private fun fmtT(s: Double): String {
 
 /** La barra entera, pegada abajo (con el hueco de los botones del móvil debajo de las pestañas). */
 @Composable
-internal fun NatBar(sk: Skin, bottomInset: Float) {
+internal fun NatBar(sk: Skin, bottomInset: Float, navOnly: Boolean = false) {
     Column(Modifier.fillMaxWidth()) {
-        PlayerBlock(sk)
-        NavBlock(sk, bottomInset)
+        // (6.2 beta 7 · con dos columnas, solo las pestañas: la canción y sus botones están en el reproductor, a la derecha)
+        if (!navOnly) PlayerBlock(sk)
+        NavBlock(sk, bottomInset, navOnly)
     }
 }
 
@@ -314,11 +315,14 @@ internal fun Range(sk: Skin, frac: Float, held: Boolean = false) {
 }
 
 @Composable
-private fun NavBlock(sk: Skin, bottomInset: Float) {
+private fun NavBlock(sk: Skin, bottomInset: Float, navOnly: Boolean = false) {
     val p = sk.pal
-    Column(Modifier.fillMaxWidth().background(p.navBg)
+    // (6.2 beta 7 · con dos columnas, lo de arriba de la barra es esto: hasta donde llegan las ondas de «Intensas»; y se
+    //  aparta de la cámara si está a la izquierda)
+    Column(Modifier.fillMaxWidth().then(if (navOnly) Modifier.onGloballyPositioned { c -> Bar.topWin = c.positionInWindow().y } else Modifier)
+        .background(p.navBg)
         .drawBehind { drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }
-        .padding(top = 5.dp, bottom = (4f + bottomInset).dp, start = 16.dp, end = 16.dp)) {
+        .padding(top = 5.dp, bottom = (4f + bottomInset).dp, start = (16f + if (navOnly) Dos.padL else 0f).dp, end = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(51.77.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // 6.2 beta 6 · en el orden que se haya elegido, y solo las que se ven («Tu forma de usarla»)
             for ((id, label, icon) in Uso.tabs()) {

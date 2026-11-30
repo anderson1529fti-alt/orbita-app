@@ -92,7 +92,7 @@ object VizCtl {
     /** El lienzo que se ve ahora: «vizFS», «vizNP», «vizHero» o «». */
     fun which(): String = when {
         "viz" in Ventanas.stack -> "vizFS"
-        "np" in Ventanas.stack && Ventanas.npOpen && Ventanas.vizOn && Player.current()?.kind != "yt" -> "vizNP"
+        Ventanas.npShown() && Ventanas.vizOn && Player.current()?.kind != "yt" -> "vizNP"
         UiState.screen == "inicio" && Prefs.str("heroMode", "vinyl") == "viz" && !("np" in Ventanas.stack && Ventanas.npOpen) -> "vizHero"
         else -> ""
     }

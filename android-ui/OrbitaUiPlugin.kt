@@ -421,6 +421,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("remix", try { Remix.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("diseno", try { Diseno.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("uso", try { Uso.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("dos", try { Dos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("hostW", (host?.width ?: 0)); r.put("hostX", (host?.x ?: 0f).toDouble()); r.put("orient", activity.resources.configuration.orientation)
         return r
     }
 
@@ -432,8 +434,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         // 5.5 · por debajo de la hora y la batería (como la web: «padding-top: env(safe-area-inset-top)»)
         val top = topCut() / dens
-        dpr = dens; x = 0f; y = top; w = wv.width / dens
-        h = maxOf(100f, wv.height / dens - top - (Bar.PLAYER + Bar.NAV + inset / dens))
+        // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), en la de la izquierda y sin la barra de la canción
+        cols(dens, inset)
+        dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
+        h = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
         place()
         UiState.screen = screen
         host?.visibility = View.VISIBLE
@@ -464,10 +468,31 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         val top = topCut() / dens
-        val nh = maxOf(100f, wv.height / dens - top - (Bar.PLAYER + Bar.NAV + inset / dens))
-        if (y == top && h == nh && w == wv.width / dens) return
-        y = top; w = wv.width / dens; h = nh
+        cols(dens, inset)
+        val nh = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
+        val nx = if (Dos.on) Dos.padL else 0f
+        val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
+        if (y == top && h == nh && w == nw && x == nx) return
+        x = nx; y = top; w = nw; h = nh
         place()
+    }
+
+    /** 6.2 beta 7 · Que se vuelva a colocar todo (al elegir una o dos columnas). */
+    internal fun relayout() { try { stage.post { try { reShow() } catch (ignored: Throwable) { } } } catch (ignored: Throwable) { } }
+
+    /**
+     * 6.2 beta 7 · Si van dos columnas: con el tamaño de la pantalla (sin contar el teclado, que no las cambia) y lo que tapan
+     * a los lados la cámara o los botones del móvil (en horizontal). Y lo de abajo del todo, que al girar cambia.
+     */
+    private fun cols(dens: Float, inset: Int) {
+        val wv = stage
+        val root = wv.parent as? View
+        val ins = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()) } catch (t: Throwable) { null }
+        val l = (ins?.left ?: 0) / dens; val r = (ins?.right ?: 0) / dens
+        val fullH = maxOf(wv.height, root?.height ?: 0)
+        Dos.update(wv.width / dens, fullH / dens, l, r)
+        val b = (inset / dens).toDouble()
+        if (Base.on && Bar.inset != b) Bar.inset = b
     }
 
     /**

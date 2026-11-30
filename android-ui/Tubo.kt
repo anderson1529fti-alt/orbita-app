@@ -463,10 +463,11 @@ object Tubo {
         val fl = box ?: return
         val a = Nativo.act ?: return
         val on = src.isNotEmpty() && Player.mode == 3
-        docked = on && !("np" in Ventanas.stack && Ventanas.npOpen)
+        // (6.2 beta 7 · con dos columnas el reproductor se ve siempre, a la derecha: el vídeo va en él)
+        docked = on && !Ventanas.npShown()
         if (!on) { fl.visibility = View.GONE; return }
         val d = a.resources.displayMetrics.density
-        val big = "np" in Ventanas.stack && Ventanas.npOpen
+        val big = Ventanas.npShown()
         val r = slot
         val lp = fl.layoutParams as FrameLayout.LayoutParams
         val wl = web?.layoutParams as? FrameLayout.LayoutParams

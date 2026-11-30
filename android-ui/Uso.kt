@@ -94,6 +94,12 @@ internal object Uso {
     /** Lo de [n] si los controles son los normales, y algo más si son grandes. */
     fun sz(n: Float, k: Float = 1.25f): Float = if (big) n * k else n
 
+    // ---------------------------------------------------------------- en horizontal y en tablet
+    /** 6.2 beta 7 · Dos columnas (lo que viene puesto: la pantalla a la izquierda y el reproductor a la derecha) o una,
+     *  como en vertical. */
+    val dosCol: Boolean get() = s("columnas", "dos") != "una"
+    fun setDosCol(on: Boolean) { put("columnas", if (on) "dos" else "una"); Nativo.ui?.relayout() }
+
     // ---------------------------------------------------------------- lo que se ve
     /** «time» (los tiempos de la barra), «qual» (la calidad), «src» (de dónde viene) y «next» (la siguiente canción). */
     val INFO = listOf("time" to "El tiempo", "qual" to "La calidad", "src" to "De dónde viene", "next" to "La siguiente canción")
@@ -117,7 +123,7 @@ internal object Uso {
 
     // ---------------------------------------------------------------- para las pruebas y el diagnóstico
     fun info(): JSONObject = JSONObject().put("tabs", JSONArray(tabs().map { it.first })).put("order", JSONArray(tabOrder())).put("lados", lados).put("doble", doble)
-        .put("arriba", arriba).put("abajo", abajo).put("big", big).put("anim", anim()).put("intense", intense)
+        .put("arriba", arriba).put("abajo", abajo).put("big", big).put("anim", anim()).put("intense", intense).put("columnas", dosCol)
         .put("info", JSONObject().apply { for ((k, _) in INFO) put(k, info(k)) })
     fun onUi(type: String, o: JSONObject): Boolean {
         when (type) {
@@ -129,6 +135,7 @@ internal object Uso {
             "usoTamano" -> setBig(o.optString("v") == "grande")
             "usoInfo" -> setInfo(o.optString("k"), o.optBoolean("on"))
             "usoAnim" -> setAnim(o.optString("v"))
+            "usoColumnas" -> setDosCol(o.optString("v") != "una")
             else -> return false
         }
         return true
@@ -190,6 +197,13 @@ internal fun UsoPanel(sk: Skin) {
             Seg(listOf("normal" to "Normal", "grande" to "Grande"), if (Uso.big) "grande" else "normal", sk) { Uso.setBig(it == "grande") }
         }
         Note("«Grande»: los botones de la barra, de las pestañas, del reproductor y de «Ahora», más grandes y fáciles de tocar.", sk)
+
+        // 6.2 beta 7 · en horizontal y en tablet
+        Column(Modifier.ajMark("uso-columnas"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Eyebrow("En horizontal y en tablet", sk)
+            Seg(listOf("dos" to "Dos columnas", "una" to "Una columna"), if (Uso.dosCol) "dos" else "una", sk) { Uso.setDosCol(it == "dos") }
+        }
+        Note(if (Uso.dosCol) "Con la tablet tumbada o el móvil en horizontal, la pantalla a la izquierda y el reproductor a la derecha, siempre a la vista." else "En horizontal, igual que en vertical: el reproductor se abre desde la barra.", sk)
 
         // lo que se ve
         Eyebrow("Información que se ve", sk, Modifier.ajMark("uso-info"))

@@ -102,6 +102,8 @@ object Ventanas {
 
     fun open(id: String) {
         if (id == "np" && !Player.has()) { Player.toggle(); return }
+        // (6.2 beta 7 · con dos columnas el reproductor ya está a la vista, a la derecha)
+        if (id == "np" && Dos.on) return
         if (id !in stack) stack = stack + id
         if (id == "np") npOpen = true
         gen++
@@ -113,6 +115,11 @@ object Ventanas {
         if (id == "np") { npOpen = false; Tubo.place(); return }   // (se va con su animación; al acabar, [gone])
         gone(id)
     }
+
+    /** 6.2 beta 7 · Se ve el reproductor: abierto encima o, con dos columnas, a la derecha. */
+    fun npShown(): Boolean = Dos.on || ("np" in stack && npOpen)
+    /** Abierto del todo (o a la derecha, con dos columnas). */
+    fun npFull(): Boolean = Dos.on || npP.value >= 0.999f
 
     fun gone(id: String) {
         stack = stack - id
@@ -311,8 +318,12 @@ internal object NpMove {
     }
 }
 
+/** 6.2 beta 7 · El reproductor a la derecha, con dos columnas: el mismo, siempre abierto, sin «Cerrar» ni moverse. */
 @Composable
-private fun NpWindow(sk: Skin) {
+internal fun NpDock(sk: Skin) = NpWindow(sk, docked = true)
+
+@Composable
+private fun NpWindow(sk: Skin, docked: Boolean = false) {
     val p = sk.pal
     val dens = LocalDensity.current.density
     val scope = rememberCoroutineScope()
@@ -321,6 +332,7 @@ private fun NpWindow(sk: Skin) {
     val lite = Nativo.lite()
     // abrir (desde la barra) y cerrar (hacia la barra): con su curva, o lo que diga el tirón del dedo
     LaunchedEffect(open) {
+        if (docked) return@LaunchedEffect
         if (open) { if (!NpMove.dragging) { if (lite) prog.snapTo(1f) else prog.animateTo(1f, tween(NpMove.ms(1f, prog.value, null), easing = SALIDA)) } }
         else {
             val ms = NpMove.flingMs ?: NpMove.ms(0f, prog.value, null); NpMove.flingMs = null
@@ -336,9 +348,8 @@ private fun NpWindow(sk: Skin) {
     // la portada vuela si se ve la portada (no la letra, el visualizador ni un vídeo) y la lista está arriba del todo
     val atTop by remember { androidx.compose.runtime.derivedStateOf { scroll.value <= 2 } }
     // 6.2 beta 5 · el diseño del reproductor que se haya elegido (solo cuando se ve la portada; el disco no vuela)
-    val dsn = if (mode == 0) Diseno.np else "clasico"
+    val dsn0 = if (mode == 0) Diseno.np else "clasico"
     val paso = Diseno.paso
-    val ghost = mode == 0 && dsn != "vinilo" && !lite && atTop && Bar.coverWin != null && NpMove.artOk
     // 6.2 · cerrarlo bajándolo con el dedo: lo que sube y baja dentro (la lista) se queda con el dedo antes que nadie, así
     // que el reproductor baja con lo que a la lista le sobra (ya arriba del todo, el dedo sigue bajando); mientras baja,
     // todo el movimiento es suyo, y al soltar se cierra o vuelve arriba según dónde y lo rápido que iba
@@ -355,7 +366,7 @@ private fun NpWindow(sk: Skin) {
                 move(available.y); return Offset(0f, available.y)
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
-                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || available.y <= 0.5f || lite || Uso.abajo != "cerrar") return Offset.Zero
+                if (docked || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || available.y <= 0.5f || lite || Uso.abajo != "cerrar") return Offset.Zero
                 move(available.y); return Offset(0f, available.y)
             }
             override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
@@ -369,13 +380,18 @@ private fun NpWindow(sk: Skin) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { c ->
+        if (docked) return@onGloballyPositioned
         val o = c.positionInWindow(); NpMove.rootX = o.x; NpMove.rootY = o.y
         val h = c.size.height.toFloat()
         NpMove.travel = if (Bar.topWin > 1f) (Bar.topWin - o.y).coerceIn(60f * dens, max(60f * dens, h - 40f * dens)) else h
     }) {
         val wDp = maxWidth.value; val hDp = maxHeight.value
         val wPx = constraints.maxWidth.toFloat()
+        // (6.2 beta 7 · a la derecha y con poco alto, como el móvil en horizontal: «Compacto», para que quepan los botones)
+        val dsn = if (docked && mode == 0 && hDp < 560f) "compacto" else dsn0
+        val ghost = !docked && mode == 0 && dsn != "vinilo" && !lite && atTop && Bar.coverWin != null && NpMove.artOk
         Box(Modifier.fillMaxSize().graphicsLayer {
+            if (docked) return@graphicsLayer
             val q = 1f - prog.value
             translationY = q * NpMove.travelOr(size.height)
             if (q > 0.001f) { shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp); clip = true }
@@ -390,7 +406,7 @@ private fun NpWindow(sk: Skin) {
                 // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
                 var dragging = false; var v = 0f; var lastT = 0L
                 detectVerticalDragGestures(
-                    onDragStart = { dragging = scroll.value <= 2 && Uso.abajo == "cerrar"; v = 0f; lastT = System.currentTimeMillis() },
+                    onDragStart = { dragging = !docked && scroll.value <= 2 && Uso.abajo == "cerrar"; v = 0f; lastT = System.currentTimeMillis() },
                     onDragEnd = {
                         if (!dragging) return@detectVerticalDragGestures
                         dragging = false
@@ -411,6 +427,7 @@ private fun NpWindow(sk: Skin) {
                 val colRef = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
                 var closeH by remember { mutableIntStateOf(0) }
                 fun measure() {
+                    if (docked) return
                     val col = colRef[0]; val art = colRef[1]
                     if (col == null || art == null || !col.isAttached || !art.isAttached) return
                     val rel = col.localPositionOf(art, Offset.Zero)
@@ -419,14 +436,16 @@ private fun NpWindow(sk: Skin) {
                     if (!NpMove.artOk) NpMove.artOk = true
                 }
                 Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()
-                    .graphicsLayer { val f = ((prog.value - 0.15f) / 0.85f).coerceIn(0f, 1f); if (f < 1f) { alpha = f; translationY = 26.dp.toPx() * (1f - f) } }
+                    .graphicsLayer { if (docked) return@graphicsLayer; val f = ((prog.value - 0.15f) / 0.85f).coerceIn(0f, 1f); if (f < 1f) { alpha = f; translationY = 26.dp.toPx() * (1f - f) } }
                     .onGloballyPositioned { colRef[0] = it; measure() }
                     .verticalScroll(scroll)
                     .padding(start = 20.dp, end = 20.dp, top = maxOf(20f, Nativo.topInset()).dp, bottom = maxOf(20f, Bar.inset.toFloat()).dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     // «Cerrar» y, a la derecha (6.2), el menú «⋮» de la canción
                     Row(Modifier.fillMaxWidth().onGloballyPositioned { closeH = it.size.height }, verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
+                        // (6.2 beta 7 · a la derecha no se cierra: solo dice qué es)
+                        if (docked) T("AHORA SUENA", 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
+                        else Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
                             .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Ico(I_DOWN, 18f, p.fg, sw = 2.4f)
@@ -591,7 +610,7 @@ private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boole
     val fade = remember { Animatable(0f) }
     LaunchedEffect(soft) {
         if (soft === shown) return@LaunchedEffect
-        if (Nativo.lite() || Ventanas.npP.value < 0.999f) { shown = soft; old = null; oldPh = false; fade.snapTo(0f); return@LaunchedEffect }
+        if (Nativo.lite() || !Ventanas.npFull()) { shown = soft; old = null; oldPh = false; fade.snapTo(0f); return@LaunchedEffect }
         old = shown; oldPh = shown == null; shown = soft
         fade.snapTo(1f); fade.animateTo(0f, tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         old = null; oldPh = false
@@ -670,7 +689,7 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
     val appear = remember { Animatable(1f) }
     var hadBig by remember { mutableStateOf(big to t?.id) }
     LaunchedEffect(big, t?.id) {
-        if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npP.value >= 0.999f) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
+        if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npFull()) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
         hadBig = big to t?.id
     }
     // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote). (Ni la de lado a lado ni el disco.)
