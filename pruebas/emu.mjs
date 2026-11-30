@@ -1149,6 +1149,82 @@ try {
       uf.info.time && uf.info.qual && uf.info.src && !uf.info.next && crashes() === 0, JSON.stringify({ uf, crash: crashText().slice(0, 800) }));
   };
 
+  // ================= 6.2 beta 7 · dos columnas: el móvil en horizontal y una tablet =================
+  const columnas = async () => {
+    log('\n== Dos columnas (el móvil en horizontal y una tablet)');
+    const D = async () => { const s = await js(NI).catch(() => null); return s && !s.__err && s.dos ? s : null; };
+    const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const ready = async () => { await sleep(1500); await cdpConnect(); return await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000); };
+    const brief = s => s && { dos: s.dos, hostW: s.hostW, hostX: s.hostX, orient: s.orient, screen: s.screen, wins: s.wins, dock: rect(s, 'dock'), tg: rect(s, 'np-toggle'), tabTu: rect(s, 'tab-tu') };
+    const accel = sh('settings get system accelerometer_rotation').trim();
+    const s0 = await D();
+    check('en vertical, como siempre (una columna)', !!s0 && s0.dos.on === false, JSON.stringify(brief(s0)));
+    const ids = ((before && before.ids) || []).slice(0, 5);
+    if (ids.length) await U('playIds', { ids }); else await U('playAny');
+    await sleep(2500);
+    await U('tab', { view: 'inicio' }); await sleep(800);
+    // el móvil en horizontal
+    sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1');
+    await sleep(3500); await ready(); await sleep(1500);
+    const s1 = await D();
+    shot('columnas-movil-ahora');
+    const dk = rect(s1, 'dock'), tg = rect(s1, 'np-toggle'), tu = rect(s1, 'tab-tu');
+    const inDock = !!dk && !!tg && tg[0] >= dk[0] - 2;
+    const leftOk = !!s1 && !!dk && s1.hostX + s1.hostW <= dk[0] + 3 && !!tu && tu[0] + tu[2] <= dk[0] + 3;
+    log('  en horizontal: ' + JSON.stringify(brief(s1)));
+    check('con el móvil en horizontal, dos columnas: la pantalla y las pestañas a la izquierda y el reproductor a la derecha', !!s1 && s1.orient === 2 && s1.dos.on === true && inDock && leftOk, JSON.stringify(brief(s1)));
+    // el botón grande del reproductor de la derecha pausa y vuelve a poner la música; las pestañas cambian de pantalla
+    const g = {};
+    g.p0 = !!(s1 && s1.playing);
+    const txy = at(s1, 'np-toggle'); if (txy) tap(...txy); await sleep(1500);
+    g.p1 = !!((await D()) || {}).playing;
+    if (txy) tap(...txy); await sleep(1500);
+    g.p2 = !!((await D()) || {}).playing;
+    const mxy = at(s1, 'tab-biblioteca'); if (mxy) tap(...mxy); await sleep(1800);
+    g.scr = ((await D()) || {}).screen;
+    shot('columnas-movil-musica');
+    await U('np-open'); await sleep(1500);
+    const s2 = await D(); g.wins = s2 && s2.wins;
+    shot('columnas-movil-np-open');
+    log('  tocar: ' + JSON.stringify(g));
+    check('en dos columnas: el reproductor de la derecha se toca (pausa y vuelve), las pestañas van, y «abrir el reproductor» no tapa nada', g.p0 !== g.p1 && g.p1 !== g.p2 && g.scr === 'biblioteca' && !!s2 && !(s2.wins || []).includes('np'), JSON.stringify(g));
+    // «Una columna» (en «Tu forma de usarla»): en horizontal, como en vertical
+    await U('usoColumnas', { v: 'una' }); await sleep(1800);
+    const s2b = await D(); shot('columnas-movil-una');
+    await U('usoColumnas', { v: 'dos' }); await sleep(1800);
+    const s2c = await D();
+    check('«Una columna» deja el horizontal como en vertical, y «Dos columnas» lo vuelve a poner', !!s2b && s2b.dos.on === false && !!s2b.uso && s2b.uso.columnas === false && s2b.hostW > (s1 ? s1.hostW : 0) && !!s2c && s2c.dos.on === true && s2c.uso.columnas === true,
+      JSON.stringify({ una: brief(s2b), dos: brief(s2c) }));
+    // una tablet (1280 × 800), tumbada y de pie
+    sh('wm size 1600x2560'); sh('wm density 320');
+    await sleep(4500); await ready(); await U('tab', { view: 'inicio' }); await sleep(2500);
+    const s3 = await D();
+    shot('columnas-tablet-ahora');
+    await U('tab', { view: 'biblioteca' }); await sleep(2000); shot('columnas-tablet-musica');
+    await U('disenoNp', { v: 'sangre' }); await sleep(1800); shot('columnas-tablet-sangre');
+    await U('disenoNp', { v: 'clasico' }); await sleep(600);
+    log('  tablet tumbada: ' + JSON.stringify(brief(s3)));
+    sh('settings put system user_rotation 0');
+    await sleep(3500); await ready(); await U('tab', { view: 'inicio' }); await sleep(2000);
+    const s4 = await D();
+    shot('columnas-tablet-de-pie');
+    log('  tablet de pie: ' + JSON.stringify(brief(s4)));
+    check('en una tablet tumbada, dos columnas (y de pie, una, como siempre)', !!s3 && s3.dos.on === true && s3.dos.w > 1100 && s3.dos.rightW >= 400 && !!s4 && s4.dos.on === false, JSON.stringify({ s3: brief(s3), s4: brief(s4) }));
+    // vuelve el móvil de siempre: una columna, y el reproductor se abre encima
+    sh('wm size reset'); sh('wm density reset'); sh('settings put system user_rotation 0'); if (/^[01]$/.test(accel)) sh('settings put system accelerometer_rotation ' + accel);
+    await sleep(4500); await ready(); await U('tab', { view: 'inicio' }); await sleep(1500);
+    await U('np-open'); await sleep(2200);
+    const s5 = await D();
+    shot('columnas-vuelta-np');
+    await U('np-close'); await sleep(1200);
+    const s6 = await D();
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(600);
+    log('  de vuelta: ' + JSON.stringify({ s5: brief(s5), npP: s5 && s5.npP, w6: s6 && s6.wins }));
+    check('vuelve a una columna: el reproductor se abre encima y se cierra (y sin cierres por error al girar)', !!s5 && s5.dos.on === false && (s5.wins || []).includes('np') && s5.npP > 0.5 && !!s6 && !(s6.wins || []).includes('np') && crashes() === 0,
+      JSON.stringify({ s5: brief(s5), crash: crashText().slice(0, 800) }));
+  };
+
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
     log('\n== memoria con la 6.2 compilada como la que se publica');
@@ -1214,6 +1290,7 @@ try {
   await remix();
   await disenos();
   await uso();
+  await columnas();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

@@ -111,7 +111,9 @@ fun OrbitaBase() {
             // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
             val ns = rememberSkin()
             Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin })
-            Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
+            // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
+            if (Dos.on) DosBase(ns)
+            else Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
         }
         return
     }
