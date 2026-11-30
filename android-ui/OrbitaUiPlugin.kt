@@ -1,16 +1,9 @@
 package __PACKAGE__
 
 import android.app.Activity
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import androidx.activity.result.ActivityResult
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
@@ -18,18 +11,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
-import com.getcapacitor.Plugin
-import com.getcapacitor.PluginCall
-import com.getcapacitor.PluginMethod
-import com.getcapacitor.annotation.ActivityCallback
-import com.getcapacitor.annotation.CapacitorPlugin
-import com.getcapacitor.annotation.Permission
-import com.getcapacitor.annotation.PermissionCallback
-import com.getcapacitor.PermissionState
 import org.json.JSONObject
 import java.text.Normalizer
 import kotlin.math.roundToInt
@@ -258,12 +242,14 @@ object UiState {
 }
 
 /**
- * 4.3 · Fase 2: las pantallas nativas de Órbita (Kotlin y Compose). La primera es «Mi música». Se dibujan encima de
- * la zona de contenido de la app de siempre (que sigue poniendo el fondo, el reproductor de abajo y las pestañas) y le
- * cuentan a la app lo que toca el usuario. Si algo falla, la app vuelve sola a la pantalla de siempre.
+ * 4.3 · Fase 2: las pantallas nativas de Órbita (Kotlin y Compose). Desde la 5.4 son toda la app.
+ * 6.1 · Ya no es un plugin de Capacitor: lo crea la pantalla de Órbita ([Anfitrion]) y pone sus capas (el fondo y la
+ * barra de abajo, la pantalla de cada pestaña, las ventanas, el oído y la animación de entrada) donde estaba la vista web,
+ * en «stage»: una vista vacía, del tamaño de la pantalla, que se encoge cuando sale el teclado (como hacía la web).
+ * Lo que tiene «Llamada» son las preguntas de las pruebas del emulador y del diagnóstico ([Pruebas]).
  */
-@CapacitorPlugin(name = "OrbitaUi", permissions = [Permission(alias = "mic", strings = [android.Manifest.permission.RECORD_AUDIO])])
-class OrbitaUiPlugin : Plugin() {
+class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, internal val stage: View) {
+    private val context: android.content.Context get() = activity
     private var host: ComposeView? = null
     private var x = 0f
     private var y = 0f
@@ -273,8 +259,7 @@ class OrbitaUiPlugin : Plugin() {
 
     // ---------------------------------------------------------------- fase 4, parte 2 · los datos, en Android
     /** Pasa los datos de la parte web a Android (si no se ha hecho ya; «force»: otra vez, desde cero). */
-    @PluginMethod
-    fun dataMigrate(call: PluginCall) {
+    fun dataMigrate(call: Llamada) {
         val force = call.getBoolean("force", false) ?: false
         activity.runOnUiThread {
             try { Migra.run(activity, force) { ok, msg -> call.resolve(dataInfoObj().apply { put("ok", ok); put("msg", msg) }) } }
@@ -282,8 +267,7 @@ class OrbitaUiPlugin : Plugin() {
         }
     }
 
-    @PluginMethod
-    fun dataInfo(call: PluginCall) { Thread { try { call.resolve(dataInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } }.start() }
+    fun dataInfo(call: Llamada) { Thread { try { call.resolve(dataInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } }.start() }
 
     private fun dataInfoObj(): JSObject {
         Store.init(context)
@@ -298,8 +282,7 @@ class OrbitaUiPlugin : Plugin() {
     }
 
     /** Para las pruebas: lo guardado (los ajustes, un almacén, las escuchas, o la huella de un archivo). */
-    @PluginMethod
-    fun dataDump(call: PluginCall) {
+    fun dataDump(call: Llamada) {
         Thread {
             try {
                 Store.init(context)
@@ -317,27 +300,12 @@ class OrbitaUiPlugin : Plugin() {
     }
 
     // ---------------------------------------------------------------- fase 4, parte 2 · Órbita sin la parte web
-    /** La página de arranque de la Órbita nativa lo pide: desde aquí todo lo lleva Android ([Nativo]). */
-    @PluginMethod
-    fun nativo(call: PluginCall) {
-        activity.runOnUiThread {
-            try {
-                Nativo.start(activity, this)
-                // (la web no enseña nada en la Órbita nativa: que no se quede con los toques de lo que hay debajo; si está
-                // la animación de entrada, se va ella sola al acabar)
-                if (!introUp) bridge.webView.visibility = View.INVISIBLE
-                call.resolve(natInfoObj())
-            } catch (t: Throwable) { call.reject(t.message ?: "error") }
-        }
-    }
 
     /** Para las pruebas: cómo va la Órbita nativa. */
-    @PluginMethod
-    fun natInfo(call: PluginCall) { activity.runOnUiThread { try { call.resolve(natInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } } }
+    fun natInfo(call: Llamada) { activity.runOnUiThread { try { call.resolve(natInfoObj()) } catch (t: Throwable) { call.reject(t.message ?: "error") } } }
 
     /** Para las pruebas: «Ahora» tal como lo prepara Android (las mismas piezas que mandaba la web). */
-    @PluginMethod
-    fun natHome(call: PluginCall) {
+    fun natHome(call: Llamada) {
         activity.runOnUiThread {
             try {
                 Inicio.sync(false)
@@ -350,8 +318,7 @@ class OrbitaUiPlugin : Plugin() {
     }
 
     /** Para las pruebas: «Mis listas» o «Tú» tal como los prepara Android (las mismas piezas que mandaba la web). */
-    @PluginMethod
-    fun natPage(call: PluginCall) {
+    fun natPage(call: Llamada) {
         val name = call.getString("name", "") ?: ""
         activity.runOnUiThread {
             try {
@@ -364,8 +331,7 @@ class OrbitaUiPlugin : Plugin() {
     }
 
     /** Para las pruebas: mueve una pantalla nativa hasta «y» (en puntos), para sacar sus capturas. */
-    @PluginMethod
-    fun natScroll(call: PluginCall) {
+    fun natScroll(call: Llamada) {
         val name = call.getString("name", "") ?: ""
         val y = call.getDouble("y", 0.0) ?: 0.0
         activity.runOnUiThread {
@@ -385,8 +351,7 @@ class OrbitaUiPlugin : Plugin() {
     }
 
     /** Para las pruebas: lo que se toca en una pantalla nativa, como si se hubiera tocado. */
-    @PluginMethod
-    fun natUi(call: PluginCall) {
+    fun natUi(call: Llamada) {
         val type = call.getString("type", "") ?: ""
         val o = call.getObject("o", JSObject()) ?: JSObject()
         activity.runOnUiThread { try { Nativo.onUi(type, o); call.resolve() } catch (t: Throwable) { call.reject(t.message ?: "error") } }
@@ -395,7 +360,7 @@ class OrbitaUiPlugin : Plugin() {
     private fun natInfoObj(): JSObject {
         val r = JSObject()
         r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
-        r.put("intro", introState); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
+        r.put("intro", introState); r.put("introT", Intro.times()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
             val b = JSObject(); val c = Buscar.cur
@@ -423,6 +388,7 @@ class OrbitaUiPlugin : Plugin() {
             r.put("nv", nv)
             r.put("g2p", JSArray(Nativo.g2pOut.toList()))
             r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
+            Pruebas.mz?.let { r.put("mz", JSObject(it.toString())) }
             r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))
@@ -438,7 +404,7 @@ class OrbitaUiPlugin : Plugin() {
         r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
         r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
         r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on)
-        r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", bridge.webView.height); r.put("webY", bridge.webView.y.toDouble())
+        r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
         r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
@@ -448,7 +414,7 @@ class OrbitaUiPlugin : Plugin() {
     /** Enseña una pantalla nativa, sin la web: a todo lo ancho, encima de la barra de abajo. */
     internal fun nativoShow(screen: String) {
         ensureHost()
-        val wv = bridge.webView
+        val wv = stage
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         // 5.5 · por debajo de la hora y la batería (como la web: «padding-top: env(safe-area-inset-top)»)
@@ -458,6 +424,20 @@ class OrbitaUiPlugin : Plugin() {
         place()
         UiState.screen = screen
         host?.visibility = View.VISIBLE
+        // 6.1 · (la animación de entrada se va cuando esta pantalla ya se ha dibujado de verdad: sin un rato en negro)
+        if (Intro.drawn == 0L && !drawWatch) host?.let { v ->
+            drawWatch = true
+            val obs = v.viewTreeObserver
+            obs.addOnDrawListener(object : android.view.ViewTreeObserver.OnDrawListener {
+                override fun onDraw() {
+                    if (Intro.drawn != 0L || v.visibility != View.VISIBLE || v.width <= 1) return
+                    // (después de este fotograma: el de la pantalla ya pedido)
+                    v.post { if (Intro.drawn == 0L) Intro.drawn = android.os.SystemClock.uptimeMillis() }
+                    val me = this
+                    v.post { try { if (obs.isAlive) obs.removeOnDrawListener(me) else v.viewTreeObserver.removeOnDrawListener(me) } catch (ignored: Throwable) { } }
+                }
+            })
+        }
         if (!showWatch) {
             // (si cambian el tamaño o la barra de arriba —al girar, con el teclado, la primera vez que Android los sabe—, otra vez)
             showWatch = true
@@ -465,8 +445,9 @@ class OrbitaUiPlugin : Plugin() {
         }
     }
     private var showWatch = false
+    private var drawWatch = false
     private fun reShow() {
-        val wv = bridge.webView
+        val wv = stage
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         val top = topCut() / dens
@@ -482,7 +463,7 @@ class OrbitaUiPlugin : Plugin() {
      * sola con «safe-area»; con una vieja (la del emulador de las pruebas), la pone ya por debajo y aquí sale 0.
      */
     internal fun topCut(): Int {
-        val wv = bridge.webView
+        val wv = stage
         val ins = androidx.core.view.ViewCompat.getRootWindowInsets(wv)
             ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())?.top ?: 0
         val loc = IntArray(2); wv.getLocationInWindow(loc)
@@ -492,7 +473,6 @@ class OrbitaUiPlugin : Plugin() {
     /** (las pruebas, al volver a la app de siempre) la web a la vista y las capas nativas fuera */
     internal fun nativoOff() {
         Nativo.stop()
-        bridge.webView.visibility = View.VISIBLE
         natWinHost?.visibility = View.GONE
         Base.on = false; baseHost?.visibility = View.GONE
         host?.visibility = View.GONE
@@ -506,7 +486,7 @@ class OrbitaUiPlugin : Plugin() {
             val cv = ComposeView(activity)
             cv.setContent { NatWindows() }
             cv.translationZ = 50f
-            val wv = bridge.webView
+            val wv = stage
             (wv.parent as ViewGroup).addView(cv, ViewGroup.LayoutParams(maxOf(1, wv.width), maxOf(1, wv.height)))
             natWinHost = cv
             wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeNatWin() } catch (ignored: Throwable) { } }
@@ -517,7 +497,7 @@ class OrbitaUiPlugin : Plugin() {
     }
     private fun placeNatWin() {
         val v = natWinHost ?: return
-        val wv = bridge.webView
+        val wv = stage
         val lp = v.layoutParams
         if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
         v.x = wv.x; v.y = wv.y
@@ -526,7 +506,7 @@ class OrbitaUiPlugin : Plugin() {
     /** El fondo y la barra de abajo de la Órbita nativa (la barra, de Android de verdad: se toca y se lee). */
     internal fun nativoBase(bg: Bg) {
         ensureBaseHost(); placeBase()
-        val wv = bridge.webView
+        val wv = stage
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         Bar.inset = (inset / dens).toDouble()
@@ -535,51 +515,86 @@ class OrbitaUiPlugin : Plugin() {
         baseHost?.visibility = View.VISIBLE
     }
 
-    // ---------------------------------------------------------------- 5.5 · la animación de entrada (la de la web de siempre)
+    // ---------------------------------------------------------------- la animación de entrada de siempre (6.1: la dibuja Android)
     @Volatile private var introUp = false
     /** (diagnóstico y pruebas) «» aún nada, «sale», «hecho», «no» (quitada o pantalla vuelta a crear) */
     @Volatile var introState = ""; private set
-    private fun introShow() {
-        val wv = bridge.webView
+    private var introView: IntroView? = null
+    /** La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. */
+    private fun introShow(go: () -> Unit) {
         introUp = true; introState = "sale"
-        wv.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
-        wv.visibility = View.VISIBLE
-        // (por si la página no avisa al acabar)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ introHide() }, 9000)
+        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas; aún sin Nativo en marcha, así que
+        //  se mira aquí, con esta pantalla)
+        val rm = try { Prefs.str("anim", "full") == "lite" || android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (t: Throwable) { false }
+        val v = IntroView(activity, rm, go) { introHide() }
+        v.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
+        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        introView = v
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; y por si no termina sola)
+        stage.post { h.postDelayed({ go() }, 300) }
+        h.postDelayed({ introHide() }, 10000)
     }
     private fun introHide() {
         if (!introUp) return
         introUp = false; introState = "hecho"
-        val wv = bridge.webView
-        wv.translationZ = 0f
-        if (Nativo.on) wv.visibility = View.INVISIBLE
-    }
-    /** La página de arranque: la animación de entrada ha terminado. */
-    @PluginMethod
-    fun introDone(call: PluginCall) {
-        activity.runOnUiThread { try { introHide() } catch (ignored: Throwable) { }; call.resolve() }
-    }
-    /** La página de arranque pregunta si se ve (si no, se quita sin esperar). */
-    @PluginMethod
-    fun introAsk(call: PluginCall) {
-        val r = JSObject(); r.put("show", introUp); r.put("lite", try { Nativo.reduceMotion() } catch (t: Throwable) { false }); call.resolve(r)
+        val v = introView; introView = null
+        if (v != null) try { v.stop(); (v.parent as? ViewGroup)?.removeView(v) } catch (ignored: Throwable) { }
     }
 
-    override fun load() {
+    /** 6.1 · Si Órbita no puede arrancar: lo dice (como la página de arranque de antes), en vez de quedarse en negro. */
+    private fun fallo(t: Throwable) {
+        try {
+            val d = activity.resources.displayMetrics.density
+            val box = android.widget.LinearLayout(activity)
+            box.orientation = android.widget.LinearLayout.VERTICAL
+            box.gravity = android.view.Gravity.CENTER
+            box.setPadding((32 * d).toInt(), (32 * d).toInt(), (32 * d).toInt(), (32 * d).toInt())
+            box.setBackgroundColor(0xFF06050B.toInt())
+            box.isClickable = true
+            box.translationZ = 400f
+            fun line(text: String, sp: Float, bold: Boolean, alpha: Float) = android.widget.TextView(activity).apply {
+                this.text = text; textSize = sp; setTextColor(0xFFE9E6F5.toInt()); this.alpha = alpha
+                gravity = android.view.Gravity.CENTER; if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, (7 * d).toInt(), 0, (7 * d).toInt())
+            }
+            box.addView(line("Órbita no ha podido arrancar", 18f, true, 1f))
+            box.addView(line("Ciérrala del todo y vuelve a abrirla. Tus canciones y ajustes siguen guardados en el móvil.", 16f, false, 1f))
+            box.addView(line(t.message ?: t.javaClass.simpleName, 13f, false, 0.6f))
+            val b = android.widget.Button(activity)
+            b.text = "Probar otra vez"; b.isAllCaps = false; b.setTextColor(0xFFFFFFFF.toInt())
+            b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 999 * d; setColor(0xFF7C5CFF.toInt()) }
+            b.setOnClickListener { try { activity.recreate() } catch (ignored: Throwable) { } }
+            box.addView(b, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * d).toInt() })
+            (stage.parent as ViewGroup).addView(box, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        } catch (ignored: Throwable) { }
+    }
+
+    /** Al abrirse la pantalla de Órbita (la llama [Anfitrion]). */
+    fun load() {
         try { Store.init(context) } catch (ignored: Throwable) { }
-        // 5.4 · Órbita es solo Android: arranca en cuanto la actividad está lista, sin esperar a la página de arranque (si
-        // Android vuelve a crear la actividad con la app ya en marcha, se pone en la nueva; si algo fallara aquí, la página
-        // lo vuelve a pedir con «nativo»)
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            try {
-                // 5.5 · la primera vez en este proceso (no si Android solo ha vuelto a crear la pantalla), la animación de
-                // entrada de siempre, si no está quitada en Ajustes: la dibuja la página de arranque, encima de todo
-                val first = !Nativo.on
-                Nativo.start(activity, this)
-                if (first && !Prefs.bool("introOff", false)) introShow() else { introState = "no"; bridge.webView.visibility = View.INVISIBLE }
-            } catch (t: Throwable) { }
+        // 5.4 · Órbita es solo Android: arranca en cuanto la pantalla está lista (si Android vuelve a crear la pantalla con
+        // la app ya en marcha, se pone en la nueva)
+        var started = false
+        val go = {
+            if (!started && !activity.isDestroyed) {
+                started = true
+                Intro.begun = android.os.SystemClock.uptimeMillis()
+                try { Nativo.start(activity, this) } catch (t: Throwable) { introHide(); fallo(t) }
+            }
         }
-        UiState.emit = { _, o -> try { notifyListeners("ui", o) } catch (ignored: Throwable) { } }
+        // la primera vez en este proceso (no si Android solo ha vuelto a crear la pantalla), la animación de entrada de
+        // siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto se ve
+        val intro = !Nativo.on && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
+        // (sin ella, Órbita arranca justo después de verse la pantalla: así no se queda la de inicio de Android más rato)
+        if (intro) {
+            try { introShow(go) } catch (t: Throwable) { introState = "no"; stage.post { go() } }
+        } else {
+            introState = "no"
+            stage.post { go() }
+        }
+        // (lo que se toca en las pantallas lo atiende Android: lo pone Nativo al arrancar)
+        UiState.emit = { _, _ -> }
         // 5.3 · el grano del fondo, preparado ya (unos milisegundos, fuera del hilo de la pantalla)
         try { val d = activity.resources.displayMetrics.density; Thread({ try { Noise.make(d) } catch (ignored: Throwable) { } }, "orbita-grano").start() } catch (ignored: Throwable) { }
         // 5.1 · lo que va entendiendo y cómo acabó, a la app (lo que se va entendiendo, como mucho cada 150 ms)
@@ -603,27 +618,24 @@ class OrbitaUiPlugin : Plugin() {
 
     // la app se va (o se apaga la pantalla) mientras escucha: deja de escuchar (pedir el permiso también la deja en
     // pausa un momento: eso no cuenta)
-    override fun handleOnResume() {
-        super.handleOnResume()
+    fun onResume() {
         try { if (Nativo.on) Nativo.onBack() } catch (ignored: Throwable) { }
     }
 
-    override fun handleOnPause() {
-        super.handleOnPause()
+    fun onPause() {
         try { if (Nativo.on) Nativo.onAway() } catch (ignored: Throwable) { }
         if (!Ear.asking && Ear.step != "perm" && (Ear.on || Ear.busy)) { Ear.cancel(); earBack.isEnabled = false }
     }
 
     // la app se cierra: suelta el reconocimiento de voz
-    override fun handleOnDestroy() {
+    fun onDestroy() {
+        try { introView?.stop() } catch (ignored: Throwable) { }
         try { Ear.release() } catch (ignored: Throwable) { }
         try { Mind.release() } catch (ignored: Throwable) { }
-        super.handleOnDestroy()
     }
 
     // ---------------------------------------------------------------- 5.1 · Nova te escucha
     private var earHost: ComposeView? = null
-    private var earCall: PluginCall? = null
     // (antes de preguntar por el micrófono: ¿ya se le había dicho que no una vez? Si se le vuelve a decir que no, Android
     // ya no pregunta más, y Órbita se acuerda para ir directa a la ventana de Google, sin asomar el recuadro)
     private var micWhy = false
@@ -635,37 +647,9 @@ class OrbitaUiPlugin : Plugin() {
         v.setContent { EarLayer() }
         v.visibility = View.GONE
         v.translationZ = 45f   // (por encima de las ventanas)
-        val wv = bridge.webView
+        val wv = stage
         (wv.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         earHost = v; Ear.host = v
-    }
-
-    /**
-     * Escucha: el recuadro de abajo con el aro de Nova y lo que va entendiendo; al acabar llega «earEnd» con lo dicho.
-     * Contesta enseguida {ok: true}, o {ok: false, code} si no puede (sin reconocimiento de voz en el móvil, o sin
-     * permiso del micrófono): entonces la app usa la ventana de Google de siempre.
-     */
-    @PluginMethod
-    fun listen(call: PluginCall) {
-        val who = call.getString("who", "Nova") ?: "Nova"
-        val lite = call.getBoolean("lite", false) == true
-        activity.runOnUiThread {
-            try {
-                if (Ear.busy) { call.resolve(JSObject().put("ok", false).put("code", "busy")); return@runOnUiThread }
-                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(context)) { call.resolve(JSObject().put("ok", false).put("code", "norec")); return@runOnUiThread }
-                ensureEarHost()
-                if (getPermissionState("mic") != PermissionState.GRANTED) {
-                    if (earPrefs().getBoolean("nunca", false) && !micRationale()) { call.resolve(JSObject().put("ok", false).put("code", "denied")); return@runOnUiThread }
-                    micWhy = micRationale()
-                    Ear.ask(who, lite); earBack.isEnabled = true
-                    earCall = call
-                    requestPermissionForAlias("mic", call, "afterMic")
-                    return@runOnUiThread
-                }
-                if (earPrefs().contains("nunca")) earPrefs().edit().remove("nunca").apply()
-                earGo(call)
-            } catch (t: Throwable) { call.resolve(JSObject().put("ok", false).put("code", "err")) }
-        }
     }
 
     /** Fase 4, parte 2 · Escuchar desde la Órbita nativa (sin la web): lo mismo que «listen», con su permiso. */
@@ -692,105 +676,15 @@ class OrbitaUiPlugin : Plugin() {
         return "ok"
     }
 
-    @PermissionCallback
-    private fun afterMic(call: PluginCall) {
-        earCall = null
-        // (si mientras tanto se canceló —«Cancelar», «atrás» o la app—, no escucha ni abre nada)
-        val wanted = Ear.asking
-        if (getPermissionState("mic") == PermissionState.GRANTED && wanted) { Ear.asking = false; earGo(call); return }
-        if (wanted && micWhy && !micRationale()) try { earPrefs().edit().putBoolean("nunca", true).apply() } catch (ignored: Throwable) { }
-        Ear.close(); earBack.isEnabled = false
-        call.resolve(JSObject().put("ok", false).put("code", if (wanted) "denied" else "cancel"))
-    }
-
-    private fun earGo(call: PluginCall) {
-        val lang = call.getString("lang", "es-ES") ?: "es-ES"
-        val offline = call.getBoolean("offline", false) == true
-        Ear.open(call.getString("who", "Nova") ?: "Nova", call.getBoolean("lite", false) == true, false)
-        Ear.start(context, lang, offline)
-        earBack.isEnabled = true
-        call.resolve(JSObject().put("ok", true))
-    }
-
-    /**
-     * 5.2 · El cerebro de comprensión de Nova, en Android: los mismos mensajes que usaba la parte web con su «worker»
-     * («init», «embed», «bank», «classify», «tokenize» y «reset»). Los vectores van y vienen en base64.
-     */
-    @PluginMethod
-    fun brain(call: PluginCall) { Mind.handle(context, call) }
-
-    /** «Listo» desde la app: deja de escuchar y se queda con lo dicho. */
-    @PluginMethod
-    fun listenStop(call: PluginCall) { activity.runOnUiThread { Ear.finish() }; call.resolve() }
-
-    /** Cancelar desde la app: nada le llega a Nova. */
-    @PluginMethod
-    fun listenCancel(call: PluginCall) { activity.runOnUiThread { Ear.cancel(); earBack.isEnabled = false }; call.resolve() }
-
-    private fun num(call: PluginCall, k: String, d: Float): Float {
-        val o = call.data?.opt(k)
-        return if (o is Number) o.toFloat() else d
-    }
-
-    private fun readRect(call: PluginCall) {
-        x = num(call, "x", x); y = num(call, "y", y); w = num(call, "w", w); h = num(call, "h", h); dpr = num(call, "dpr", dpr)
-    }
-
-    /** Los márgenes que manda la web con la pantalla (si los manda). */
-    private fun readPad(call: PluginCall): List<Float>? {
-        val a = call.getArray("pad") ?: return null
-        if (a.length() != 4) return null
-        return List(4) { i -> a.optDouble(i, 14.0).toFloat().coerceIn(0f, 200f) }
-    }
-
     private fun place() {
         val v = host ?: return
-        val wv = bridge.webView
+        val wv = stage
         val pw = maxOf(1, (w * dpr).roundToInt())
         val ph = maxOf(1, (h * dpr).roundToInt())
         val lp = v.layoutParams
         if (lp.width != pw || lp.height != ph) { lp.width = pw; lp.height = ph; v.layoutParams = lp }
         v.x = wv.x + x * dpr
         v.y = wv.y + y * dpr
-    }
-
-    // ---- 4.8 · la capa de las ventanas: encima de todo, del tamaño de la web entera
-    private var winHost: View? = null
-    private fun ensureWinHost() {
-        if (winHost != null) return
-        val cv = ComposeView(activity)
-        cv.setContent { OrbitaWindows() }
-        // 5.0 · en un marco que pasa al vídeo de la web lo que se toca en su hueco
-        val v = WinFrame(activity) { bridge.webView }
-        v.addView(cv, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        v.visibility = View.GONE
-        v.translationZ = 40f   // (siempre por encima de la pantalla nativa, aunque se cree antes que ella)
-        val wv = bridge.webView
-        (wv.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(maxOf(1, wv.width), maxOf(1, wv.height)))
-        winHost = v
-        placeWin()
-        // (cuando la web cambia de tamaño, por ejemplo al salir el teclado, la capa también)
-        wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeWin() } catch (ignored: Throwable) { } }
-        UiState.winGone = { activity.runOnUiThread { hideWin(false) } }
-    }
-    private fun placeWin() {
-        val v = winHost ?: return
-        val wv = bridge.webView
-        val lp = v.layoutParams
-        if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
-        v.x = wv.x; v.y = wv.y
-    }
-    private fun hideWin(clear: Boolean) {
-        val v = winHost ?: return
-        if (v.visibility != View.GONE) {
-            v.visibility = View.GONE
-            try {
-                v.clearFocus()
-                (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
-            } catch (ignored: Throwable) { }
-        }
-        UiState.winAlpha = 1f
-        if (clear) { UiState.wins = emptyList(); UiState.winParts.clear(); UiState.ytDock = null }
     }
 
     // ---- 5.3 · la capa de abajo: el fondo y la barra de abajo. Justo encima de la web (debajo de la pantalla nativa, las
@@ -803,7 +697,7 @@ class OrbitaUiPlugin : Plugin() {
         v.visibility = View.GONE
         // (lo que se toca aquí le llega a la web: lo que lee TalkBack, también lo de la web, que es lo que se toca)
         v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        val wv = bridge.webView
+        val wv = stage
         val parent = wv.parent as ViewGroup
         parent.addView(v, parent.indexOfChild(wv) + 1, ViewGroup.LayoutParams(maxOf(1, wv.width), maxOf(1, wv.height)))
         baseHost = v
@@ -812,56 +706,10 @@ class OrbitaUiPlugin : Plugin() {
     }
     private fun placeBase() {
         val v = baseHost ?: return
-        val wv = bridge.webView
+        val wv = stage
         val lp = v.layoutParams
         if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
         v.x = wv.x; v.y = wv.y
-    }
-
-    /**
-     * 5.3 · El fondo y la barra de abajo: {on} (si se ve), {fixed} (dónde va cada parte de la barra), {parts} (lo que ha
-     * cambiado de cada una) y {bg} (cómo es el fondo y por dónde va su movimiento).
-     */
-    @PluginMethod
-    fun base(call: PluginCall) {
-        val on = call.getBoolean("on", false) == true
-        var fixed: List<WFix>? = null
-        val parts = HashMap<Int, List<MNode>>()
-        var bg: Bg? = null
-        try {
-            val fa = call.getArray("fixed")
-            if (fa != null) {
-                val out = ArrayList<WFix>()
-                for (i in 0 until fa.length()) {
-                    val a = fa.optJSONArray(i) ?: continue
-                    out.add(WFix(a.optInt(0), a.optDouble(1, 0.0).toFloat(), a.optDouble(2, 0.0).toFloat(), a.optDouble(3, 0.0).toFloat(), a.optDouble(4, 0.0).toFloat()))
-                }
-                fixed = out
-            }
-            val po = call.getObject("parts")
-            if (po != null) { val ks = po.keys(); while (ks.hasNext()) { val k = ks.next(); val o = po.optJSONObject(k) ?: continue; parts[k.toInt()] = mParsePart(o) } }
-            val b = call.getObject("bg")
-            if (b != null) bg = Bg(b.optDouble("h", 6.0).toFloat(), b.optDouble("s", 1.0).toFloat(), b.optString("mode", "aurora"), b.optLong("base", 0xFF06050BL).toInt(),
-                b.optString("cover", ""), b.optBoolean("moving", false), b.optDouble("t", 0.0), android.os.SystemClock.uptimeMillis(), b.optBoolean("fade", true))
-        } catch (t: Throwable) { call.reject("La barra de abajo no se entiende: " + t.message, "UI"); return }
-        activity.runOnUiThread {
-            try {
-                ensureBaseHost(); placeBase()
-                if (fixed != null) {
-                    Base.fixed = fixed
-                    val keep = fixed.map { it.k }.toSet()
-                    for (k in Base.parts.keys.toList()) if (k !in keep) Base.parts.remove(k)
-                }
-                for ((k, v) in parts) Base.parts[k] = v
-                if (bg != null) Base.bg = bg
-                Base.syncs++
-                Base.on = on
-                baseHost?.visibility = if (on) View.VISIBLE else View.GONE
-                call.resolve()
-            } catch (t: Throwable) {
-                call.reject("No he podido poner el fondo y la barra: " + t.message, "UI")
-            }
-        }
     }
 
     private fun ensureHost() {
@@ -869,496 +717,8 @@ class OrbitaUiPlugin : Plugin() {
         val v = ComposeView(activity)
         v.setContent { OrbitaScreens() }
         v.visibility = View.GONE
-        (bridge.webView.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(1, 1))
+        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(1, 1))
         host = v
     }
 
-    @PluginMethod
-    fun status(call: PluginCall) {
-        val r = JSObject()
-        r.put("available", true); r.put("v", 12)
-        try {
-            r.put("covers", UiState.covers.size); r.put("songs", UiState.tracks.size)
-            r.put("screen", UiState.screen); r.put("msgs", UiState.chatMsgs.size); r.put("shown", host?.visibility == View.VISIBLE)
-            r.put("pages", UiState.pages.size); r.put("y", (if (UiState.screen in UiState.PAGES) UiState.pageScroll(UiState.screen).value.toFloat() else if (UiState.screen in UiState.MIRROR) UiState.mirY(UiState.screen, dpr) else 0f).toDouble())
-            r.put("mirror", UiState.mirParts.size)
-            r.put("wins", UiState.wins.joinToString(",") { it.id }); r.put("winShown", winHost?.visibility == View.VISIBLE)
-            // (para las pruebas: el último envío de la web que se ha puesto y lo que dice cada ventana, de arriba abajo)
-            r.put("winSeq", UiState.winSeq); r.put("winTexts", JSArray(winTexts(40)))
-            // 4.9 · los visualizadores: cuál se ve, cuántos fotogramas lleva y cómo (para las pruebas y el diagnóstico)
-            r.put("vizActive", Viz.active); r.put("vizFrames", Viz.frames); r.put("vizDrawn", Viz.drawn); r.put("vizErr", Viz.err); r.put("vizTwo", Viz.two)
-            r.put("vizCover", Viz.coverOk); r.put("vizYaw", Viz.yaw.toDouble()); r.put("vizPitch", Viz.pitch.toDouble()); r.put("vizZoom", Viz.zoom.toDouble())
-            // 5.0 · la letra: qué caja se ve, qué verso está encendido, por dónde va y cuánto lleva de relleno
-            UiState.ytHole().let { h -> r.put("ytHole", if (h == null) "" else "${h.left.roundToInt()},${h.top.roundToInt()},${h.width.roundToInt()}x${h.height.roundToInt()}") }
-            // 5.1 · el oído: si escucha, en qué paso, lo entendido, cuánto se oye y cómo acabó la última vez
-            r.put("earOn", Ear.on); r.put("earStep", Ear.step); r.put("earWords", Ear.words); r.put("earLevel", Ear.level.toDouble()); r.put("earMax", Ear.maxLevel.toDouble())
-            r.put("earSessions", Ear.sessions); r.put("earLast", Ear.last); r.put("earPartials", Ear.partials); r.put("earLevels", Ear.levels); r.put("earPermCards", Ear.permCards); r.put("earAsking", Ear.asking)
-            r.put("brainThreads", Mind.threads); r.put("brainLoad", Mind.loadMs); r.put("brainCalls", Mind.calls)
-            // 5.3 · la capa de abajo (el fondo y la barra): si se ve, cuántas veces ha llegado, qué fondo dibuja y sus partes
-            r.put("winPass", UiState.winPass()); r.put("passFwd", UiState.passFwd); r.put("animFrames", MAnimStat.frames); r.put("barFrames", MAnimStat.bars); r.put("rgLast", MAnimStat.rg); r.put("rcLast", MAnimStat.rc); r.put("baseShown", baseHost?.visibility == View.VISIBLE); r.put("baseOn", Base.on); r.put("baseLive", Base.live); r.put("baseSyncs", Base.syncs); r.put("baseFrames", Base.frames)
-            r.put("baseDrawn", Base.drawn); r.put("baseParts", Base.fixed.size); r.put("noiseMs", Base.noiseMs); r.put("baseTexts", JSArray(baseTexts(30)))
-            r.put("bgDrift", driftAt(Base.bg, android.os.SystemClock.uptimeMillis()).toDouble())
-            r.put("ytDock", UiState.ytDock != null); r.put("ytSlot", UiState.ytSlot != null); r.put("ytFwd", UiState.ytFwd)
-            r.put("lyDrawn", Ly.drawn); r.put("lyIdx", Ly.shown); r.put("lyY", Ly.y.toDouble()); r.put("lyFill", Ly.fill.toDouble()); r.put("lyTaps", Ly.taps); r.put("lyGen", Ly.g); r.put("lyAt", Ly.i)
-            UiState.wins.firstOrNull { it.sc != null }?.let { r.put("winY", UiState.winY(it.id, dpr).toDouble()) }
-            r.put("home", UiState.hTop != null && UiState.hDj != null); r.put("homeY", UiState.homeList.firstVisibleItemIndex * 100000 + UiState.homeList.firstVisibleItemScrollOffset)
-        } catch (ignored: Throwable) { }
-        call.resolve(r)
-    }
-
-    /** Enseña la pantalla nativa en el hueco que dice la app (en píxeles de la web). */
-    @PluginMethod
-    fun show(call: PluginCall) {
-        readRect(call)
-        val top = call.getBoolean("top", false) == true
-        val asked = call.getString("screen", "biblioteca") ?: "biblioteca"
-        val screen = if (asked == "chat" || asked == "inicio" || asked in UiState.PAGES || asked in UiState.MIRROR) asked else "biblioteca"
-        val pad = readPad(call)
-        activity.runOnUiThread {
-            try {
-                ensureHost(); place()
-                if (pad != null && pad != UiState.chatPad) UiState.chatPad = pad
-                if (UiState.screen != screen) {
-                    // otra pantalla: se suelta el teclado de la anterior
-                    try { host?.clearFocus() } catch (ignored: Throwable) { }
-                    UiState.screen = screen
-                }
-                // al entrar desde otra pestaña, la lista empieza arriba (como la pantalla de siempre)
-                if (top) {
-                    if (screen == "inicio") UiState.homeList.requestScrollToItem(0)
-                    else if (screen == "biblioteca") UiState.list.requestScrollToItem(0)
-                    else if (screen in UiState.PAGES) UiState.pageScroll(screen).dispatchRawDelta(-1.0e7f)
-                    else if (screen in UiState.MIRROR) UiState.mirList(screen).requestScrollToItem(0)
-                }
-                host?.visibility = View.VISIBLE
-                call.resolve()
-            } catch (t: Throwable) {
-                call.reject("No he podido enseñar la pantalla: " + t.message, "UI")
-            }
-        }
-    }
-
-    @PluginMethod
-    fun rect(call: PluginCall) {
-        readRect(call)
-        val pad = readPad(call)
-        activity.runOnUiThread { try { place(); if (pad != null && pad != UiState.chatPad) UiState.chatPad = pad } catch (ignored: Throwable) { } }
-        call.resolve()
-    }
-
-    @PluginMethod
-    fun hide(call: PluginCall) {
-        activity.runOnUiThread {
-            UiState.hideN = UiState.hideN + 1
-            val v = host
-            if (v != null && v.visibility != View.GONE) {
-                v.visibility = View.GONE
-                try {
-                    v.clearFocus()
-                    (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
-                } catch (ignored: Throwable) { }
-            }
-        }
-        call.resolve()
-    }
-
-    /** 4.4 · La conversación con Nova: quién es, qué suena, los mensajes, las sugerencias y si hay micrófono. */
-    @PluginMethod
-    fun chat(call: PluginCall) {
-        val msgs = ArrayList<UiMsg>()
-        val arr = call.getArray("msgs")
-        if (arr != null) for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            msgs.add(UiMsg(o.optInt("me") == 1, o.optString("t")))
-        }
-        val chips = ArrayList<String>()
-        val ca = call.getArray("chips")
-        if (ca != null) for (i in 0 until ca.length()) { val c = ca.optString(i); if (c.isNotEmpty()) chips.add(c) }
-        val name = call.getString("name", "Nova") ?: "Nova"
-        val now = call.getString("now", "") ?: ""
-        val mic = call.getBoolean("mic", false) == true
-        val draft = call.getString("draft", "") ?: ""
-        activity.runOnUiThread {
-            UiState.chatName = name; UiState.chatNow = now; UiState.chatMsgs = msgs; UiState.chatChips = chips; UiState.chatMic = mic
-            if (draft.isNotEmpty()) UiState.chatDraft = draft.take(240)
-        }
-        call.resolve()
-    }
-
-    /** 4.5 · «Ahora»: las partes que han cambiado (cada una entera). */
-    @PluginMethod
-    fun home(call: PluginCall) {
-        val d = call.data
-        activity.runOnUiThread {
-            try {
-                if (d.has("top")) UiState.hTop = d.optJSONObject("top")
-                if (d.has("tick")) UiState.hTick = d.optJSONObject("tick")
-                if (d.has("dj")) {
-                    val o = d.optJSONObject("dj")
-                    // lo que hay escrito en la caja de la app (si ella lo cambia: una idea que se tocó, o se vació al mandarlo)
-                    val was = UiState.hDj?.optString("inp", "") ?: ""
-                    val now = o?.optString("inp", "") ?: ""
-                    if (now != was) UiState.homeDraft = now
-                    UiState.hDj = o
-                }
-                if (d.has("bub")) UiState.hBub = d.optJSONObject("bub")
-                if (d.has("slot")) UiState.hSlot = d.optJSONObject("slot")
-                if (d.has("fy")) UiState.hFy = d.optJSONObject("fy")
-                if (d.has("mixer")) UiState.hMixer = d.optJSONObject("mixer")
-                if (d.has("out")) UiState.hOut = d.optJSONObject("out")
-            } catch (ignored: Throwable) { }
-        }
-        call.resolve()
-    }
-
-    /** 4.6 · Las partes que han cambiado de una de las pantallas nuevas. */
-    @PluginMethod
-    fun page(call: PluginCall) {
-        val name = call.getString("name", "") ?: ""
-        val parts = call.getObject("parts")
-        if (name.isEmpty() || parts == null) { call.resolve(); return }
-        activity.runOnUiThread {
-            try {
-                val it = parts.keys()
-                while (it.hasNext()) { val k = it.next(); val o = parts.optJSONObject(k); if (o != null) UiState.pages["$name.$k"] = o }
-            } catch (ignored: Throwable) { }
-        }
-        call.resolve()
-    }
-
-    /**
-     * 4.7 · «Buscar» y «Ajustes»: lo que ha cambiado de la pantalla de siempre (dónde va cada parte y las piezas de las
-     * partes nuevas o cambiadas). Se lee aquí, fuera de la pantalla, y se enseña de una vez.
-     */
-    @PluginMethod
-    fun mirror(call: PluginCall) {
-        val name = call.getString("name", "") ?: ""
-        if (name !in UiState.MIRROR) { call.resolve(); return }
-        try {
-            val oa = call.getArray("order")
-            val order = ArrayList<MPos>()
-            if (oa != null) for (i in 0 until oa.length()) {
-                val a = oa.optJSONArray(i) ?: continue
-                order.add(MPos(a.optInt(0), a.optDouble(1, 0.0).toFloat(), a.optDouble(2, 0.0).toFloat(), a.optDouble(3, 0.0).toFloat(), a.optDouble(4, 0.0).toFloat()))
-            }
-            val total = num(call, "h", 0f)
-            val parts = call.getObject("parts")
-            val parsed = HashMap<String, List<MNode>>()
-            if (parts != null) {
-                val it = parts.keys()
-                while (it.hasNext()) { val k = it.next(); val o = parts.optJSONObject(k) ?: continue; parsed["$name.$k"] = mParsePart(o) }
-            }
-            activity.runOnUiThread {
-                try {
-                    for ((k, v) in parsed) UiState.mirParts[k] = v
-                    if (oa != null && UiState.mirOrder[name] != order) {
-                        UiState.mirOrder[name] = order
-                        val keep = HashSet<String>()
-                        for (p in order) keep.add("$name.${p.k}")
-                        val gone = UiState.mirParts.keys.filter { it.startsWith("$name.") && it !in keep }
-                        for (k in gone) UiState.mirParts.remove(k)
-                    }
-                    if (total > 0f && UiState.mirTotal[name] != total) UiState.mirTotal[name] = total
-                } catch (ignored: Throwable) { }
-            }
-            call.resolve()
-        } catch (t: Throwable) {
-            call.reject("No he podido leer la pantalla: " + t.message, "UI")
-        }
-    }
-
-    /** 4.7 · «Cambiar la hora» del despertador: el reloj de Android. Devuelve la hora elegida (o nada si se cancela). */
-    @PluginMethod
-    fun time(call: PluginCall) {
-        val h = (call.getInt("h", 7) ?: 7).coerceIn(0, 23)
-        val m = (call.getInt("m", 30) ?: 30).coerceIn(0, 59)
-        activity.runOnUiThread {
-            try {
-                var done = false
-                val d = android.app.TimePickerDialog(activity, { _, hh, mm ->
-                    if (!done) { done = true; val r = JSObject(); r.put("h", hh); r.put("m", mm); call.resolve(r) }
-                }, h, m, true)
-                d.setOnDismissListener { if (!done) { done = true; call.resolve(JSObject()) } }
-                d.show()
-            } catch (t: Throwable) {
-                call.reject("No he podido abrir el reloj: " + t.message, "TIME")
-            }
-        }
-    }
-
-    /**
-     * 4.8 · Las ventanas que hay a la vista (de abajo arriba) y lo que ha cambiado de cada una: dónde va cada parte y las
-     * piezas de las partes nuevas o cambiadas. Se lee aquí, fuera de la pantalla, y se enseña de una vez.
-     */
-    @PluginMethod
-    fun win(call: PluginCall) {
-        try {
-            val ids = call.getArray("list")
-            val list = ArrayList<String>()
-            if (ids != null) for (i in 0 until ids.length()) list.add(ids.optString(i))
-            val wins = call.getObject("wins")
-            val defs = HashMap<String, WDef>()
-            val parts = HashMap<String, List<MNode>>()
-            if (wins != null) {
-                val it = wins.keys()
-                while (it.hasNext()) {
-                    val id = it.next(); val o = wins.optJSONObject(id) ?: continue
-                    defs[id] = wDef(id, o)
-                    val ps = o.optJSONObject("parts")
-                    if (ps != null) { val pk = ps.keys(); while (pk.hasNext()) { val k = pk.next(); val po = ps.optJSONObject(k) ?: continue; parts["$id.$k"] = mParsePart(po) } }
-                }
-            }
-            val force = call.getBoolean("force", false) == true
-            val seq = call.getInt("seq", 0) ?: 0
-            activity.runOnUiThread {
-                try {
-                    ensureWinHost(); placeWin()
-                    for ((k, v) in parts) UiState.winParts[k] = v
-                    UiState.winSeq = seq
-                    val cur = UiState.wins.associateBy { it.id }
-                    val next = list.mapNotNull { defs[it] ?: cur[it] }
-                    if (next != UiState.wins) UiState.wins = next
-                    val keep = HashSet<String>()
-                    for (w in next) { for (f in w.fixed) keep.add("${w.id}.${f.k}"); w.sc?.order?.forEach { keep.add("${w.id}.${it.k}") } }
-                    for (k in UiState.winParts.keys.filter { it !in keep }) UiState.winParts.remove(k)
-                    // una ventana que sale: por donde la tiene la web
-                    for (w in next) { val sc = w.sc; if (sc != null && (force || cur[w.id] == null)) UiState.winGo(w.id, sc.y0, dpr) }
-                    UiState.winAlpha = 1f
-                    if (next.isEmpty()) hideWin(true) else winHost?.let { v -> if (v.visibility != View.VISIBLE) { v.visibility = View.VISIBLE; v.invalidate() } }
-                } catch (t: Throwable) { android.util.Log.w("OrbitaUi", "ventanas: " + t) }
-            }
-            call.resolve()
-        } catch (t: Throwable) {
-            android.util.Log.w("OrbitaUi", "ventanas, al leer: " + t)
-            call.reject("No he podido leer la ventana: " + t.message, "UI")
-        }
-    }
-
-    @PluginMethod
-    fun winHide(call: PluginCall) {
-        activity.runOnUiThread { try { hideWin(true) } catch (ignored: Throwable) { } }
-        call.resolve()
-    }
-
-    /** La web ha movido lo que se desliza en una ventana (o lo pide una prueba): la nativa va a la misma altura. */
-    /** 5.0 · El videoclip: dónde está el vídeo de la web (en px de la web) o que ya no está. */
-    @PluginMethod
-    fun yt(call: PluginCall) {
-        val on = call.getInt("on", 0) == 1
-        val k = activity.resources.displayMetrics.density
-        val r = if (on) androidx.compose.ui.geometry.Rect(num(call, "x", 0f) * k, num(call, "y", 0f) * k, (num(call, "x", 0f) + num(call, "w", 0f)) * k, (num(call, "y", 0f) + num(call, "h", 0f)) * k) else null
-        activity.runOnUiThread { UiState.ytDock = r; winHost?.invalidate() }
-        call.resolve()
-    }
-
-    /** 5.0 · La letra: qué verso se canta (de qué letra) y cuánto dura su relleno; Android la lleva, la enciende y la llena. */
-    @PluginMethod
-    fun ly(call: PluginCall) {
-        val o = call.data
-        try { android.os.Handler(android.os.Looper.getMainLooper()).post { try { Ly.set(o) } catch (ignored: Throwable) { } } } catch (ignored: Throwable) { }
-        call.resolve()
-    }
-
-    /** 4.9 · Los visualizadores: qué lienzo se ve, el estilo y sus ajustes, los colores y la portada (los dibuja Android). */
-    @PluginMethod
-    fun viz(call: PluginCall) {
-        try { Viz.set(call.data) } catch (t: Throwable) { Viz.err = "ajustes: " + t.toString().take(120) }
-        call.resolve()
-    }
-
-    @PluginMethod
-    fun winScroll(call: PluginCall) {
-        val id = call.getString("id", "") ?: ""
-        val y = num(call, "y", 0f)
-        activity.runOnUiThread { try { UiState.winGo(id, y, dpr) } catch (ignored: Throwable) { } }
-        call.resolve()
-    }
-
-    /** 4.5 · El disco de «Ahora»: qué suena, si suena y por dónde va. */
-    @PluginMethod
-    fun vinyl(call: PluginCall) {
-        val d = call.data
-        val at = android.os.SystemClock.uptimeMillis()
-        activity.runOnUiThread { UiState.hVinAt = at; UiState.hVin = d }
-        call.resolve()
-    }
-
-    /** Mover la lista: arriba del todo o al final. */
-    @PluginMethod
-    fun scroll(call: PluginCall) {
-        val end = call.getString("to", "top") == "end"
-        val y = num(call, "y", -1f)
-        activity.runOnUiThread {
-            try {
-                if (UiState.screen in UiState.MIRROR) {
-                    val n = UiState.screen
-                    if (y >= 0f) UiState.mirGo(n, y, dpr)
-                    else if (end) UiState.mirList(n).requestScrollToItem(maxOf(0, (UiState.mirOrder[n]?.size ?: 1) - 1), 1 shl 28)
-                    else UiState.mirList(n).requestScrollToItem(0)
-                    return@runOnUiThread
-                }
-                val pg = UiState.screen in UiState.PAGES
-                val st: androidx.compose.foundation.gestures.ScrollableState = if (pg) UiState.pageScroll(UiState.screen) else if (UiState.screen == "inicio") UiState.homeList else UiState.list
-                if (y >= 0f) {
-                    // (pruebas) a una altura exacta, medida como en la web: desde arriba del todo
-                    st.dispatchRawDelta(-1.0e7f)
-                    st.dispatchRawDelta(y * dpr)
-                } else if (pg) st.dispatchRawDelta(if (end) 1.0e7f else -1.0e7f)
-                else {
-                    val ls = if (UiState.screen == "inicio") UiState.homeList else UiState.list
-                    ls.requestScrollToItem(if (end) maxOf(0, ls.layoutInfo.totalItemsCount - 1) else 0)
-                }
-            } catch (ignored: Throwable) { }
-        }
-        call.resolve()
-    }
-
-    @PluginMethod
-    fun look(call: PluginCall) {
-        val l = UiLook(num(call, "h", 276f), num(call, "s", 1f), num(call, "glowK", 1f), num(call, "round", 1f), num(call, "tk", 1f),
-            call.getString("titles", "") ?: "", call.getBoolean("black", false) == true)
-        activity.runOnUiThread { UiState.look = l }
-        call.resolve()
-    }
-
-    private fun box(o: JSONObject?): UiBox? = if (o == null) null else
-        UiBox(o.optString("title"), o.optString("text"), o.optString("button"), o.optString("act"), o.optBoolean("primary"), o.optBoolean("enabled", true))
-
-    /** La biblioteca entera (se manda cuando cambia) y lo que la rodea. */
-    @PluginMethod
-    fun library(call: PluginCall) {
-        try {
-            val d = call.data
-            val arr = d.optJSONArray("tracks")
-            var list: ArrayList<UiTrack>? = null
-            if (arr != null) {
-                list = ArrayList(arr.length())
-                val seen = HashSet<String>()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    if (!seen.add(o.optString("id"))) continue   // (cada canción, una sola vez: la lista no admite repetidas)
-                    list.add(UiTrack(o.optString("id"), o.optString("t"), o.optString("a"), o.optString("al"), o.optString("f"),
-                        o.optDouble("d", 0.0), o.optDouble("ad", 0.0), o.optInt("p", 0), o.optDouble("lp", 0.0),
-                        o.optInt("l") == 1, o.optInt("dm") == 1, o.optInt("mn") == 1, o.optInt("dv") == 1, o.optInt("c") == 1, o.optDouble("h", 280.0).toFloat()))
-                }
-            }
-            val dev = box(d.optJSONObject("dev"))
-            val demos = box(d.optJSONObject("demos"))
-            activity.runOnUiThread {
-                if (list != null) {
-                    // las portadas de canciones que ya no están (o que han cambiado) se sueltan
-                    val changed = d.optJSONArray("coversChanged")
-                    if (changed != null) for (i in 0 until changed.length()) UiState.dropCover(changed.optString(i))
-                    UiState.tracks = list
-                }
-                if (d.has("filter")) UiState.filter = d.optString("filter", "all")
-                if (d.has("sort")) UiState.sort = d.optString("sort", "recent")
-                if (d.has("search")) UiState.search = d.optString("search", "")
-                if (d.has("meta")) UiState.meta = d.optString("meta")
-                if (d.has("warn")) { UiState.warn = d.optString("warn"); UiState.warnText = d.optString("warnText") }
-                if (d.has("dev")) UiState.dev = dev
-                if (d.has("demos")) UiState.demos = demos
-                if (d.has("drop")) UiState.drop = d.optString("drop")
-                if (d.has("showDev")) UiState.showDev = d.optBoolean("showDev")
-                if (d.has("now")) UiState.nowId = d.optString("now")
-            }
-            call.resolve()
-        } catch (t: Throwable) {
-            call.reject("No he podido leer la biblioteca: " + t.message, "UI")
-        }
-    }
-
-    @PluginMethod
-    fun now(call: PluginCall) {
-        val id = call.getString("id", "") ?: ""
-        activity.runOnUiThread { UiState.nowId = id }
-        call.resolve()
-    }
-
-    /** Las portadas que pidió la pantalla (las guarda la app; llegan como imágenes pequeñas). */
-    @PluginMethod
-    fun covers(call: PluginCall) {
-        val arr = call.getArray("list")
-        val got = ArrayList<Pair<String, ImageBitmap>>()
-        // del tamaño al que se ven en la lista (46 de lado): así ocupan poca memoria aunque haya miles de canciones
-        val side = maxOf(32, Math.ceil(num(call, "side", 46f).coerceIn(32f, 400f).toDouble() * context.resources.displayMetrics.density).toInt())
-        if (arr != null) for (i in 0 until arr.length()) {
-            try {
-                val o = arr.optJSONObject(i) ?: continue
-                val u = o.optString("data")
-                val k = u.indexOf(";base64,")
-                if (k < 0) continue
-                val bmp = decodeArt(Base64.decode(u.substring(k + 8), Base64.DEFAULT), side) ?: continue
-                got.add(o.optString("id") to bmp.asImageBitmap())
-            } catch (ignored: Throwable) { }
-        }
-        activity.runOnUiThread {
-            for ((id, bmp) in got) {
-                if (!UiState.covers.containsKey(id)) UiState.coverOrder.addLast(id)
-                UiState.covers[id] = bmp
-            }
-            while (UiState.coverOrder.size > UiState.COVERS_MAX) {
-                val old = UiState.coverOrder.removeFirst()
-                UiState.covers.remove(old); UiState.asked.remove(old)
-            }
-        }
-        call.resolve()
-    }
-
-    /** Un aviso corto (los de la app quedarían tapados por la pantalla nativa). */
-    @PluginMethod
-    fun toast(call: PluginCall) {
-        val t = call.getString("text", "") ?: ""
-        val ms = num(call, "ms", 2600f).toLong().coerceIn(800L, 15000L)
-        activity.runOnUiThread { UiState.toast = t; UiState.toastMs = ms; UiState.toastN++ }
-        call.resolve()
-    }
-
-    /** «Añadir canciones»: el selector de archivos de Android. Devuelve las direcciones para que la app los importe. */
-    @PluginMethod
-    fun pick(call: PluginCall) {
-        try {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-            i.addCategory(Intent.CATEGORY_OPENABLE)
-            i.type = "*/*"
-            // (4.7: quien llama puede decir qué tipos y si es uno solo; si no, canciones e imágenes, varias)
-            val ask = call.getArray("mime")
-            val types = ArrayList<String>()
-            if (ask != null) for (k in 0 until ask.length()) { val t = ask.optString(k, ""); if (t.contains('/')) types.add(t) }
-            if (types.isEmpty()) { types.add("audio/*"); types.add("image/*") }
-            if (!(types.size == 1 && types[0] == "*/*")) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
-            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("one", false) != true)
-            startActivityForResult(call, i, "picked")
-        } catch (t: Throwable) {
-            call.reject("No he podido abrir el selector: " + t.message, "PICK")
-        }
-    }
-
-    @ActivityCallback
-    fun picked(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
-        val out = JSArray()
-        try {
-            val data = result.data
-            if (result.resultCode == Activity.RESULT_OK && data != null) {
-                val uris = ArrayList<Uri>()
-                val clip = data.clipData
-                if (clip != null) for (k in 0 until clip.itemCount) clip.getItemAt(k).uri?.let { uris.add(it) }
-                else data.data?.let { uris.add(it) }
-                val cr = context.contentResolver
-                for (u in uris) {
-                    var name = u.lastPathSegment ?: "archivo"
-                    try {
-                        cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { name = it } }
-                    } catch (ignored: Throwable) { }
-                    val o = JSObject()
-                    o.put("uri", u.toString()); o.put("name", name); o.put("type", cr.getType(u) ?: "")
-                    out.put(o)
-                }
-            }
-        } catch (ignored: Throwable) { }
-        val r = JSObject()
-        r.put("files", out)
-        call.resolve(r)
-    }
 }

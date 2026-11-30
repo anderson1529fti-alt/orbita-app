@@ -25,6 +25,8 @@ class PItem {
     var gridB = 0.0
     var beatB = 0.0
     var style = 0
+    /** 6.2 · mezcla larga: velocidad cambiada sin cambiar el tono (ver NovaAudioEngine.Item.stretch). */
+    var stretch = false
     var g = Float.NaN
     /** Único para cada canción de la cola (la misma canción dos veces son dos): lo usa el aviso de Android. */
     var uid: Long = nextUid()
@@ -32,7 +34,7 @@ class PItem {
     fun engineItem(): NovaAudioEngine.Item {
         val it = NovaAudioEngine.Item(src, xf, at, st, g)
         it.style = style; it.swap = swap; it.rate = rate
-        it.gridA = gridA; it.beatA = beatA; it.gridB = gridB; it.beatB = beatB
+        it.gridA = gridA; it.beatA = beatA; it.gridB = gridB; it.beatB = beatB; it.stretch = stretch
         return it
     }
 
@@ -41,7 +43,7 @@ class PItem {
         val o = PItem()
         o.src = src; o.id = id; o.title = title; o.artist = artist; o.album = album
         o.dur = dur; o.xf = xf; o.at = at; o.st = st; o.swap = swap; o.rate = rate
-        o.gridA = gridA; o.beatA = beatA; o.gridB = gridB; o.beatB = beatB; o.style = style; o.g = g
+        o.gridA = gridA; o.beatA = beatA; o.gridB = gridB; o.beatB = beatB; o.style = style; o.g = g; o.stretch = stretch
         return o
     }
 
@@ -52,6 +54,7 @@ class PItem {
         if (!g.isNaN()) o.put("g", g.toDouble())
         if (style == NovaAudioEngine.Item.DJ) { o.put("swap", swap); o.put("rate", rate); o.put("gridA", gridA); o.put("gridB", gridB); o.put("beatB", beatB) }
         if (beatA != 0.0) o.put("beatA", beatA)
+        if (stretch) o.put("stretch", true)
         return o
     }
 
@@ -72,6 +75,7 @@ class PItem {
             it.style = j.optInt("style", 0).coerceIn(0, 3)   // 3 = eco (4.1)
             it.swap = num(j, "swap", -1.0); it.rate = num(j, "rate", 1.0).coerceIn(0.85, 1.15)
             it.gridA = num(j, "gridA", 0.0); it.beatA = num(j, "beatA", 0.0); it.gridB = num(j, "gridB", 0.0); it.beatB = num(j, "beatB", 0.0)
+            it.stretch = j.optBoolean("stretch", false) && it.style == NovaAudioEngine.Item.DJ
             return it
         }
 

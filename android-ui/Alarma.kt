@@ -269,7 +269,7 @@ object Alarma {
     }
 
     private fun show() { Ventanas.open("alarm") }
-    private fun hide() { Ventanas.gone("alarm"); try { NovaAlarmPlugin.releaseLock() } catch (ignored: Throwable) { } }
+    private fun hide() { Ventanas.gone("alarm"); try { NovaAlarm.releaseLock() } catch (ignored: Throwable) { } }
 
     /** Posponer, «Ya me levanto» (la música sigue) o apagar. fromPhone: se tocó en el aviso del móvil (o su hora). */
     fun end(how: String, fromPhone: Long = 0L, auto: Boolean = false) {

@@ -19,7 +19,7 @@ object Ajustes {
             "lkForYou", "lkMixer", "lkTicker", "heroMode" -> Inicio.mark()
             "djFreq", "who" -> Inicio.mark()
             "anim" -> { Nativo.look(); Inicio.mark() }
-            "aDirect", "aLevel", "mixStyle" -> { Player.applyEq(); Player.resync(); Inicio.mark() }
+            "aDirect", "aLevel", "mixStyle", "mixLong" -> { Player.applyEq(); Player.resync(); Inicio.mark() }
         }
         Ver.bump()
     }
@@ -177,7 +177,7 @@ object Ajustes {
         val t = Player.current()
         val sb = StringBuilder()
         sb.append("Órbita ${version().ifEmpty { "?" }}${if (Json.b(cfg()["beta"])) " beta" else ""} · motor Android · Órbita nativa (Kotlin y Compose) · Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.MODEL})\n")
-        sb.append("Ahora: ${if (t != null) t.title + " — " + t.artist else "nada"} · ${if (Player.playing) "sonando" else "en pausa"} · mezcla ${Mezcla.Aud.mix} ${Mezcla.Aud.mixLen.toInt()}s · igualar ${Mezcla.Aud.level} · directo ${Mezcla.Aud.direct}\n")
+        sb.append("Ahora: ${if (t != null) t.title + " — " + t.artist else "nada"} · ${if (Player.playing) "sonando" else "en pausa"} · mezcla ${Mezcla.Aud.mix} ${Mezcla.Aud.mixLen.toInt()}s${if (Mezcla.Aud.long) " largas" else ""} · igualar ${Mezcla.Aud.level} · directo ${Mezcla.Aud.direct}\n")
         sb.append("Canciones: ${Lib.tracks.count { !it.demo }} · listas: ${Lib.playlists.size} · escuchas guardadas: ${Memoria.events.size}\n")
         sb.append("Descubre: ${if (Prefs.bool("recOn", true)) "encendido" else "apagado"} · ${Recos.count()} recomendaciones\n")
         sb.append("Pantalla: ${UiState.screen}${if (Ventanas.stack.isNotEmpty()) " · ventanas: " + Ventanas.stack.joinToString(" + ") else ""}\n\n")

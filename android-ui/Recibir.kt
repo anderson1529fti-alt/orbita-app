@@ -30,6 +30,24 @@ object Recibir {
     /** (al terminar de arrancar: lo que llegó mientras tanto) */
     fun onReady() { val p = pending ?: return; pending = null; main.postDelayed({ share(p) }, 600) }
 
+    /**
+     * 6.1 · Con Órbita ya abierta llega otra orden (compartir algo con ella, un botón del widget): si ya está lista, se
+     * atiende al momento; si aún arranca, la atiende ella al terminar (es la orden que tiene la pantalla).
+     */
+    fun newIntent(i: android.content.Intent) {
+        if (Nativo.ready) main.post { try { launch(i) } catch (t: Throwable) { Nativo.note("compartido: ${t.message}") } }
+    }
+
+    /** Las canciones que otras apps compartieron con Órbita y se copiaron (hasta la 6.0): las de hace más de un día, fuera. */
+    fun cleanShared(ctx: android.content.Context) {
+        Thread({
+            try {
+                val old = System.currentTimeMillis() - 24L * 3600 * 1000
+                File(ctx.cacheDir, "shared").listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+            } catch (ignored: Throwable) { }
+        }, "orbita-compartido").start()
+    }
+
     /** Lo que traía la orden con la que se abrió Órbita (compartir algo con ella, un botón del widget). */
     fun launch(i: android.content.Intent) {
         if (i.getBooleanExtra("orbita_done", false)) return

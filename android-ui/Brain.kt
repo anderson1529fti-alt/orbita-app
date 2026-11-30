@@ -10,7 +10,6 @@ import android.util.JsonReader
 import android.util.JsonToken
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
-import com.getcapacitor.PluginCall
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -41,7 +40,7 @@ internal object Mind {
     @Volatile var loadMs = 0L
     @Volatile var calls = 0
 
-    fun handle(ctx: Context, call: PluginCall) {
+    fun handle(ctx: Context, call: Llamada) {
         val type = call.getString("type", "") ?: ""
         exec.execute {
             try {
@@ -53,7 +52,7 @@ internal object Mind {
         }
     }
 
-    private fun run(ctx: Context, type: String, call: PluginCall): JSObject {
+    private fun run(ctx: Context, type: String, call: Llamada): JSObject {
         val r = JSObject().put("ok", true)
         when (type) {
             "init" -> {

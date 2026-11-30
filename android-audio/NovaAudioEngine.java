@@ -231,7 +231,7 @@ public final class NovaAudioEngine {
     public double latency() { return latNow / (double) rate; }
     /** 4.0b3 · Por dónde va lo que SE OYE (lo de position() menos lo que aún espera en la salida): para la barra, la letra
      *  y el ritmo de las luces. */
-    public double heardPosition(int slot) { Slot s = slots[slot]; long pf = s.playedFrames - latNow; return s.baseSec + Math.max(0, pf) / (double) rate; }
+    public double heardPosition(int slot) { Slot s = slots[slot]; long pf = s.playedFrames - latNow; return s.baseSec + Math.max(0, pf) * s.speedNow / rate; }
 
     private volatile boolean mixingNow;
     private void process(float[] buf, int frames) {
@@ -277,6 +277,9 @@ public final class NovaAudioEngine {
         public int style = SUAVE;
         /** dj: en qué segundo del fundido cambian los graves de manos; la velocidad de esta para cuadrar el ritmo; las rejillas de pulsos. */
         public double swap = -1, rate = 1, gridA, beatA, gridB, beatB;
+        /** 6.2 · mezcla larga: la velocidad se cambia sin cambiar el tono ([Stretch]) y la canción nueva pasa a ser «la que
+         *  suena» cuando le llegan los graves (en swap), no al empezar a entrar. */
+        public boolean stretch;
         public Item(String src, double xf, double at, double st, float g) { this.src = src; this.xf = Math.max(0, xf); this.at = at; this.st = Math.max(0, st); this.g = g; }
         public static Item plain(String src) { return new Item(src, 0, 0, 0, Float.NaN); }
     }
@@ -313,6 +316,12 @@ public final class NovaAudioEngine {
         // lo que el hilo de sonido ya ha sacado (tramas a la frecuencia de salida) desde el principio de la canción actual
         volatile long playedFrames;
         volatile double baseSec;
+        /* 6.2 · a qué velocidad va lo que suena (1 = la normal). position() = baseSec + playedFrames·speedNow/rate: así la
+           barra, la letra y las luces siguen bien aunque la canción vaya un poco acelerada o frenada para cuadrar el ritmo */
+        volatile double speedNow = 1;
+        // (lo usa solo el hilo que decodifica) el último «ancla» de velocidad que se dejó en el anillo
+        private long anLast = Long.MIN_VALUE / 4;
+        private double anV = 1;
         Ring ring;
         Thread feeder;
         volatile int gen;
@@ -333,7 +342,7 @@ public final class NovaAudioEngine {
 
         synchronized void load(String s, double startAt, boolean play) {
             stopFeeder();
-            src = s; durUs = 0; playedFrames = 0; baseSec = Math.max(0, startAt);
+            src = s; durUs = 0; playedFrames = 0; baseSec = Math.max(0, startAt); speedNow = 1;
             eof = false; failed = false; endedSent = false; overlapping = false;
             synchronized (upcoming) { upcoming.clear(); nextItem = null; opening = null; }
             synchronized (marks) { marks.clear(); markInfo.clear(); }
@@ -368,7 +377,7 @@ public final class NovaAudioEngine {
             /* si ya se estaban preparando las siguientes (o están fundiéndose), se vuelve a abrir esta y se conservan
                todas, en orden */
             ArrayDeque<Item> rest = new ArrayDeque<>();
-            synchronized (marks) { for (Object[] info : markInfo) rest.add((Item) info[0]); }
+            synchronized (marks) { for (Object[] info : markInfo) if (info[0] != null) rest.add((Item) info[0]); }
             Item op = opening;
             if (op != null && !rest.contains(op)) rest.add(op);
             if (!rest.isEmpty() || overlapping) {
@@ -380,7 +389,7 @@ public final class NovaAudioEngine {
             }
             synchronized (this) {
                 seekTo = Math.max(0, pos); seekReq++;
-                baseSec = seekTo; playedFrames = 0; eof = false; endedSent = false;
+                baseSec = seekTo; playedFrames = 0; speedNow = 1; eof = false; endedSent = false;
                 synchronized (marks) { marks.clear(); markInfo.clear(); }
                 if (ring != null) ring.clear();
             }
@@ -398,7 +407,7 @@ public final class NovaAudioEngine {
         void setItems(java.util.List<Item> list) {
             ArrayDeque<Item> q = new ArrayDeque<>();
             if (list != null) for (Item x : list) if (x != null && x.src != null && !x.src.isEmpty()) q.add(x);
-            synchronized (marks) { for (Object[] info : markInfo) { if (!q.isEmpty() && q.peek().src.equals(((Item) info[0]).src)) q.poll(); } }
+            synchronized (marks) { for (Object[] info : markInfo) { if (info[0] != null && !q.isEmpty() && q.peek().src.equals(((Item) info[0]).src)) q.poll(); } }
             synchronized (upcoming) {
                 Item op = opening;
                 if (op != null && !q.isEmpty() && q.peek().src.equals(op.src)) q.poll();
@@ -409,7 +418,7 @@ public final class NovaAudioEngine {
         private Item peekNext() { return nextItem; }
         private Item pollNext() { synchronized (upcoming) { Item x = nextItem; nextItem = upcoming.poll(); return x; } }
 
-        double position() { return baseSec + playedFrames / (double) rate; }
+        double position() { return baseSec + playedFrames * speedNow / rate; }
 
         /** Abre la siguiente de la cola que se pueda abrir (si una falla, la de después). */
         private Object[] openNext(int my) {
@@ -432,20 +441,39 @@ public final class NovaAudioEngine {
             return null;
         }
 
-        private void addMark(Ring r, Item it, Decoder d) {
-            synchronized (marks) { marks.add(new long[] { r.written(), d.durationUs(), (long) (it.st * 1e6) }); markInfo.add(new Object[] { it }); opening = null; }
+        private void addMark(Ring r, Item it, Decoder d) { addMark(r, it, d, it.st); }
+        /** 6.2 · la marca de «aquí empieza esta canción», con el segundo de su archivo que suena en ese punto. */
+        private void addMark(Ring r, Item it, Decoder d, double posSec) {
+            synchronized (marks) { marks.add(new long[] { r.written(), d.durationUs(), Math.round(Math.max(0, posSec) * 1e6) }); markInfo.add(new Object[] { it }); opening = null; }
+            anV = 1; anLast = Long.MIN_VALUE / 4;
         }
 
-        /** Decodifica un trozo de d en la cola f (ya a la frecuencia de salida). -1 al acabar. */
-        private int decodeInto(Decoder d, Resampler[] rs, Fifo f, float[] in) throws Exception {
+        /** 6.2 · Un «ancla» en el anillo: a partir de aquí, lo que suena va por el segundo pos del archivo, a velocidad v.
+         *  Solo hace falta con la velocidad cambiada (cada 1/8 s) y una vez más al volver a la normal. */
+        private void anchor(Ring r, double pos, double v) {
+            final boolean one = v == 1.0;
+            if (one && anV == 1.0) return;
+            long w = r.written();
+            if (!one && Math.abs(v - anV) < 0.002 && w - anLast < rate / 8) return;
+            anLast = w; anV = v;
+            synchronized (marks) { marks.add(new long[] { w, -1, Math.round(pos * 1e6), Math.round(v * 1e6) }); markInfo.add(new Object[] { null }); }
+        }
+
+        /** Decodifica un trozo de d en la cola f (ya a la frecuencia de salida). -1 al acabar. 6.2: si hay ts[0], pasa por
+         *  él (velocidad cambiada sin cambiar el tono); al acabar la canción, lo que le quedaba dentro sale también. */
+        private int decodeInto(Decoder d, Resampler[] rs, Stretch[] ts, Fifo f, float[] in) throws Exception {
             int ch = Math.max(1, d.channels());
             if (rs[0] == null || rs[0].rate() != d.sampleRate()) rs[0] = new Resampler(d.sampleRate(), rate);
             int want = Math.min(4096, in.length / ch);
             int n = d.read(in, want);
-            if (n <= 0) return n;
+            if (n <= 0) {
+                if (n < 0 && ts[0] != null) { float[] o = ts[0].flush(); if (ts[0].outFrames() > 0) f.push(o, ts[0].outFrames()); }
+                return n;
+            }
             float[] st = toStereo(in, n, ch);
             float[] o = rs[0].process(st, n);
-            f.push(o, rs[0].outFrames());
+            if (ts[0] != null) { float[] so = ts[0].process(o, rs[0].outFrames()); if (ts[0].outFrames() > 0) f.push(so, ts[0].outFrames()); }
+            else f.push(o, rs[0].outFrames());
             return n;
         }
 
@@ -453,6 +481,9 @@ public final class NovaAudioEngine {
         private void feed(int my, String first) {
             Decoder d = null, d2 = null;
             Resampler[] rs = { null }, rs2 = { null };
+            // 6.2 · cambio de velocidad sin cambiar el tono: el de la que suena y el de la que entra (null = sin él)
+            Stretch[] ts = { null }, ts2 = { null };
+            boolean xfMarked = false; long markAt = 0;
             Fifo f1 = new Fifo(), f2 = new Fifo();
             float[] in = new float[4096 * 8];
             float[] outb = new float[4096 * 2];
@@ -473,6 +504,7 @@ public final class NovaAudioEngine {
                         double to = seekTo;
                         d.seekUs((long) (to * 1e6));
                         if (rs[0] != null) { rs[0].reset(); rs[0].setSpeed(1); }
+                        ts[0] = null; anV = 1;
                         f1.clear(); d1Done = false; curPos = to; curRate = 1; glide = 0;
                         Ring rr = ring; if (rr != null) rr.clear();
                         seekDone = sr;
@@ -498,10 +530,17 @@ public final class NovaAudioEngine {
                                     xf = (Item) o[0]; d2 = (Decoder) o[1]; rs2[0] = null; f2.clear();
                                     xfLen = Math.max(1, Math.round(xf.xf * rate)); xfDone = 0;
                                     bPos = xf.st; bRate = xf.rate > 0 ? xf.rate : 1;
+                                    ts2[0] = xf.stretch ? new Stretch(rate) : null;
+                                    if (ts2[0] != null) ts2[0].setTempo(bRate);
                                     hpA.reset(); lpA.reset(); hpB.reset(); hpA.identity(); lpA.identity();
                                     wA = 0f; wL = 0f; wB = 1f;
                                     if (xf.style == Item.ECO) ecoStart(xf);
-                                    overlapping = true; addMark(r, xf, d2);
+                                    overlapping = true;
+                                    /* 6.2 · en la mezcla larga, la nueva pasa a ser «la que suena» cuando le llegan los graves
+                                       (antes, el título cambiaba medio minuto antes de oírse); en las demás, al empezar */
+                                    xfMarked = !xf.stretch;
+                                    markAt = Math.round(xfLen * (xf.style == Item.DJ ? swapAt(xf) : 0.5));
+                                    if (xfMarked) addMark(r, xf, d2);
                                     continue;
                                 }
                             }
@@ -509,7 +548,7 @@ public final class NovaAudioEngine {
                             d1Done = true; f1.clear();
                         }
                         if (!d1Done && f1.frames() < 2048) {
-                            int n = decodeInto(d, rs, f1, in);
+                            int n = decodeInto(d, rs, ts, f1, in);
                             if (n < 0) d1Done = true;
                             else if (n == 0) { Thread.sleep(2); continue; }
                         }
@@ -520,11 +559,13 @@ public final class NovaAudioEngine {
                             for (int i = 0; i < m; i++) { gNow += (gt - gNow) * 0.0002f; outb[2 * i] = f1.l(i) * gNow; outb[2 * i + 1] = f1.r(i) * gNow; }
                             if (my != gen) return;
                             r.write(outb, m); f1.drop(m); curPos += m * curRate / rate;
+                            anchor(r, curPos, curRate);
                             // después de un fundido con el ritmo cuadrado: vuelve poco a poco a su velocidad
                             if (glide != 0) {
                                 curRate += glide * m;
                                 if ((glide > 0 && curRate >= 1) || (glide < 0 && curRate <= 1)) { curRate = 1; glide = 0; }
-                                if (rs[0] != null) rs[0].setSpeed(curRate);
+                                if (ts[0] != null) ts[0].setTempo(curRate);
+                                else if (rs[0] != null) rs[0].setSpeed(curRate);
                             }
                             continue;
                         }
@@ -539,7 +580,7 @@ public final class NovaAudioEngine {
                                 eof = true; return;
                             }
                             Item it = (Item) o[0];
-                            d.close(); d = (Decoder) o[1]; cur = it.src; rs[0] = null;
+                            d.close(); d = (Decoder) o[1]; cur = it.src; rs[0] = null; ts[0] = null;
                             curDurUs = d.durationUs(); curPos = it.st; curRate = 1; glide = 0; d1Done = false;
                             if (!Float.isNaN(it.g)) songGain = clamp(it.g, 0f, 4f);
                             addMark(r, it, d);
@@ -548,10 +589,10 @@ public final class NovaAudioEngine {
                     }
 
                     // el fundido: las dos a la vez, en trozos de 10 ms para que filtros y volúmenes se muevan suaves
-                    if (rs2[0] == null) { rs2[0] = new Resampler(d2.sampleRate(), rate); rs2[0].setSpeed(bRate); }
-                    if (!d1Done && f1.frames() < 2048) { int n = decodeInto(d, rs, f1, in); if (n < 0) d1Done = true; }
+                    if (rs2[0] == null) { rs2[0] = new Resampler(d2.sampleRate(), rate); rs2[0].setSpeed(ts2[0] != null ? 1 : bRate); }
+                    if (!d1Done && f1.frames() < 2048) { int n = decodeInto(d, rs, ts, f1, in); if (n < 0) d1Done = true; }
                     boolean d2Done = false;
-                    if (f2.frames() < 2048) { int n2 = decodeInto(d2, rs2, f2, in); if (n2 < 0) d2Done = true; }
+                    if (f2.frames() < 2048) { int n2 = decodeInto(d2, rs2, ts2, f2, in); if (n2 < 0) d2Done = true; }
                     int m = d1Done ? f2.frames() : Math.min(f1.frames(), f2.frames());
                     m = Math.min(Math.min(m, space), 480);
                     m = (int) Math.min(m, Math.max(1, xfLen - xfDone));
@@ -608,6 +649,8 @@ public final class NovaAudioEngine {
                         if (my != gen) return;
                         r.write(outb, m); f1.drop(m); f2.drop(m); xfDone += m;
                         curPos += m * curRate / rate; bPos += m * bRate / rate;
+                        if (!xfMarked && xfDone >= markAt) { xfMarked = true; addMark(r, xf, d2, bPos); }
+                        if (xfMarked) anchor(r, bPos, bRate); else anchor(r, curPos, curRate);
                         // dj: los pulsos de las dos, en fase (como un DJ que toca el plato)
                         if (xf.style == Item.DJ && xf.beatA > 0 && xf.beatB > 0) {
                             double err = (curPos - xf.gridA) / xf.beatA - (bPos - xf.gridB) / xf.beatB;
@@ -615,18 +658,22 @@ public final class NovaAudioEngine {
                             /* 4.0b3 · corrección pequeña y suave (antes hasta ±4 % de golpe cada 10 ms: la entrante «ondulaba») */
                             double want = xf.rate * (1 + Math.max(-0.008, Math.min(0.008, err * 0.12)));
                             bRate += (want - bRate) * 0.12;
-                            rs2[0].setSpeed(bRate);
+                            if (ts2[0] != null) ts2[0].setTempo(bRate); else rs2[0].setSpeed(bRate);
                         }
                     }
                     if (xfDone >= xfLen || d2Done || (d1Done && f1.frames() == 0)) {
                         // terminado: la nueva sigue sola (y si iba acelerada o frenada, vuelve despacio a su velocidad)
-                        d.close(); d = d2; d2 = null; rs[0] = rs2[0]; rs2[0] = null;
+                        if (!xfMarked) { xfMarked = true; addMark(r, xf, d2, bPos); }
+                        final boolean longMix = xf.stretch;
+                        d.close(); d = d2; d2 = null; rs[0] = rs2[0]; rs2[0] = null; ts[0] = ts2[0]; ts2[0] = null;
                         if (!Float.isNaN(xf.g)) { songGain = clamp(xf.g, 0f, 4f); gNow = songGain; }
                         else { songGain = 1f; gNow = 1f; }   // 4.0b3 · la entrante sonó a 1 en el fundido: sigue igual (sin escalón)
                         Fifo tmp = f1; f1 = f2; f2 = tmp; f2.clear();
                         cur = xf.src; curDurUs = d.durationUs(); curPos = bPos; curRate = bRate;
                         // 4.0b3 · vuelve a su velocidad en 16 s (antes 6: se notaba cómo cambiaba el tono al empezar)
-                        glide = Math.abs(curRate - 1) > 1e-4 ? (1 - curRate) / (16.0 * rate) : 0;
+                        // 6.2 · sin cambiar el tono, más despacio aún (32 s): así casi no se nota que vuelve a su ritmo
+                        glide = Math.abs(curRate - 1) > 1e-4 ? (1 - curRate) / ((longMix ? 32.0 : 16.0) * rate) : 0;
+                        if (glide == 0 && curRate != 1) { curRate = 1; if (ts[0] != null) ts[0].setTempo(1); else if (rs[0] != null) rs[0].setSpeed(1); }
                         d1Done = d2Done; xf = null; overlapping = false;
                     }
                 }
@@ -736,17 +783,25 @@ public final class NovaAudioEngine {
 
         private void advance(Ring r, int got) {
             long readPos = r.readTotal();
+            boolean counted = false;
             synchronized (marks) {
                 while (!marks.isEmpty() && readPos >= marks.peek()[0]) {
                     long[] m = marks.poll(); Object[] info = markInfo.poll();
-                    Item it = (Item) info[0];
                     long over = readPos - m[0];
-                    src = it.src; durUs = m[1]; baseSec = m[2] / 1e6; playedFrames = over;
+                    if (info[0] == null) {
+                        // 6.2 · un ancla: desde aquí va por el segundo m[2] a velocidad m[3] (sin saltos en la barra)
+                        if (!counted) { playedFrames += got; counted = true; }
+                        double v = m[3] / 1e6;
+                        baseSec = m[2] / 1e6 + over * v / rate - playedFrames * v / rate; speedNow = v;
+                        continue;
+                    }
+                    Item it = (Item) info[0];
+                    src = it.src; durUs = m[1]; baseSec = m[2] / 1e6; playedFrames = over; speedNow = 1;
                     emit("gapless", id, src, position(), durUs / 1e6, null);
                     return;
                 }
             }
-            playedFrames += got;
+            if (!counted) playedFrames += got;
         }
 
         void afterBlock() {
@@ -858,6 +913,117 @@ public final class NovaAudioEngine {
             pos -= frames;
             System.arraycopy(work, frames * 2, hist, 0, TAPS * 2);
             outFrames = n;
+            return outBuf;
+        }
+    }
+
+    /**
+     * 6.2 · Cambia la velocidad SIN cambiar el tono (WSOLA, lo que hacen los programas de DJ). El sonido se corta en
+     * tramos de 70 ms; cada tramo nuevo se busca, a ±8 ms de donde le toca, en el punto que mejor encaja con el final
+     * del anterior, y los dos se funden en 10 ms. A velocidad 1 los tramos van seguidos: sale exactamente lo que entra.
+     * La salida n corresponde a la entrada n·velocidad (±8 ms como mucho, sin que el error se acumule).
+     */
+    static final class Stretch {
+        private final int S, O, H;          // tramo, solape y media ventana de búsqueda (en tramas)
+        private double tempo = 1;
+        private float[] buf = new float[0]; // lo que ha entrado y aún hace falta (estéreo)
+        private int len;                    // tramas en buf
+        private double pos;                 // dónde le tocaría empezar al tramo siguiente (en buf)
+        private int last = -1;              // dónde empezó el tramo anterior (en buf)
+        private final float[] tail;         // las O tramas del final del tramo anterior (para el solape)
+        private boolean first = true, done;
+        private float[] outBuf = new float[0];
+        private int outFrames;
+
+        Stretch(int rate) {
+            S = Math.max(64, (int) Math.round(0.070 * rate));
+            O = Math.max(16, (int) Math.round(0.010 * rate));
+            H = Math.max(8, (int) Math.round(0.008 * rate));
+            tail = new float[O * 2];
+        }
+        void setTempo(double t) { tempo = Math.max(0.8, Math.min(1.25, t)); }
+        double tempo() { return tempo; }
+        int outFrames() { return outFrames; }
+
+        /** in: tramas estéreo; devuelve el búfer de salida (outFrames() tramas, puede ser 0). */
+        float[] process(float[] in, int frames) {
+            outFrames = 0;
+            if (done) return outBuf;
+            if ((len + frames) * 2 > buf.length) buf = java.util.Arrays.copyOf(buf, Math.max((len + frames) * 2, buf.length * 2));
+            System.arraycopy(in, 0, buf, len * 2, frames * 2); len += frames;
+            final int step = S - O;
+            while (true) {
+                int best;
+                if (first) {
+                    if (len < S) break;
+                    best = 0;
+                } else if (tempo == 1.0) {
+                    best = last + step;                       // seguido: sin buscar, sale igual que entra
+                    if (best + S > len) break;
+                } else {
+                    int p = (int) Math.floor(pos);
+                    int lo = Math.max(0, p - H), hi = p + H;
+                    if (hi + S > len) break;
+                    best = search(lo, hi);
+                }
+                if (outBuf.length < (outFrames + step) * 2) outBuf = java.util.Arrays.copyOf(outBuf, Math.max((outFrames + step) * 2, outBuf.length * 2));
+                int o = outFrames * 2;
+                if (first) System.arraycopy(buf, 0, outBuf, o, step * 2);
+                else {
+                    for (int i = 0; i < O; i++) {
+                        float u = (i + 0.5f) / O, v = 1f - u;
+                        int b = (best + i) * 2;
+                        outBuf[o + 2 * i] = tail[2 * i] * v + buf[b] * u;
+                        outBuf[o + 2 * i + 1] = tail[2 * i + 1] * v + buf[b + 1] * u;
+                    }
+                    System.arraycopy(buf, (best + O) * 2, outBuf, o + O * 2, (S - 2 * O) * 2);
+                }
+                System.arraycopy(buf, (best + step) * 2, tail, 0, O * 2);
+                outFrames += step;
+                last = best; first = false;
+                pos += step * tempo;
+            }
+            // lo que ya no hará falta, fuera
+            if (!first) {
+                int keep = Math.min((int) Math.floor(pos) - H, last + step);
+                if (keep > 0) {
+                    System.arraycopy(buf, keep * 2, buf, 0, (len - keep) * 2);
+                    len -= keep; pos -= keep; last -= keep;
+                }
+            }
+            return outBuf;
+        }
+
+        /** Dónde encaja mejor el tramo nuevo con el final del anterior: primero a saltos de 2, luego afinando. */
+        private int search(int lo, int hi) {
+            int best = lo; double bc = Double.NEGATIVE_INFINITY;
+            for (int k = lo; k <= hi; k += 2) { double c = corr(k, 2); if (c > bc) { bc = c; best = k; } }
+            int b0 = best; bc = Double.NEGATIVE_INFINITY;
+            for (int k = Math.max(lo, b0 - 2); k <= Math.min(hi, b0 + 2); k++) { double c = corr(k, 1); if (c > bc) { bc = c; best = k; } }
+            return best;
+        }
+        private double corr(int k, int every) {
+            double num = 0, den = 1e-9;
+            for (int i = 0; i < O; i += every) {
+                float t = tail[2 * i] + tail[2 * i + 1];
+                int b = (k + i) * 2; float c = buf[b] + buf[b + 1];
+                num += t * c; den += c * c;
+            }
+            return num / Math.sqrt(den);
+        }
+
+        /** Al acabar la canción: el final del último tramo y lo que quedaba detrás, tal cual. Una sola vez. */
+        float[] flush() {
+            outFrames = 0;
+            if (done) return outBuf;
+            done = true;
+            int from = first ? 0 : Math.min(len, last + S);
+            int n = (first ? 0 : O) + Math.max(0, len - from);
+            if (outBuf.length < n * 2) outBuf = new float[n * 2];
+            int o = 0;
+            if (!first) { System.arraycopy(tail, 0, outBuf, 0, O * 2); o = O; }
+            if (len > from) System.arraycopy(buf, from * 2, outBuf, o * 2, (len - from) * 2);
+            outFrames = n; len = 0;
             return outBuf;
         }
     }

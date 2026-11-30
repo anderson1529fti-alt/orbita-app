@@ -31,21 +31,21 @@ public class NovaAlarmReceiver extends BroadcastReceiver {
                 String kind = intent.getStringExtra("kind");
                 if (kind == null) kind = "alarm";
                 long ring = NovaAlarm.fire(c, kind);
-                NovaAlarmPlugin.emit("fire", ring, kind);
+                NovaAlarm.emit("fire", ring, kind);
             } else if (NovaAlarm.ACTION_BACKUP.equals(a)) {
                 long ring = intent.getLongExtra("ring", 0);
                 if (ring == NovaAlarm.prefs(c).getLong("ringAt", -1) && NovaAlarm.prefs(c).getInt("ringState", 0) == NovaAlarm.RINGING) {
                     NovaAlarm.ringLoud(c, ring);
-                    NovaAlarmPlugin.emit("backup", ring, null);
+                    NovaAlarm.emit("backup", ring, null);
                 }
             } else if (NovaAlarm.ACTION_SNOOZE.equals(a)) {
                 long at = NovaAlarm.snooze(c);
-                NovaAlarmPlugin.emit("snooze", at, null);
-                NovaAlarmPlugin.releaseLock();
+                NovaAlarm.emit("snooze", at, null);
+                NovaAlarm.releaseLock();
             } else if (NovaAlarm.ACTION_STOP.equals(a)) {
                 NovaAlarm.stop(c, false);
-                NovaAlarmPlugin.emit("stop", 0, null);
-                NovaAlarmPlugin.releaseLock();
+                NovaAlarm.emit("stop", 0, null);
+                NovaAlarm.releaseLock();
             }
         } catch (Throwable ignored) {
             // un despertador nunca debe cerrar la app

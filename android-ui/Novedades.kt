@@ -6,6 +6,14 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "6.2" to listOf(
+            "**Mezclas largas (de prueba).** Si dos canciones van a un ritmo parecido, Nova puede mezclarlas durante 16 o 32 compases y cuadrar el ritmo sin cambiar el tono, como en una sesión de club. Se enciende en Ajustes › Sonido y mezclas › «Mezclas largas».",
+            "En «Ahora» vuelve a poner **DJ Nova** arriba. Quién habla (Nova, tu voz o las dos) sigue saliendo encima del nombre."
+        ),
+        "6.1" to listOf(
+            "**Órbita 6.1, por dentro más ordenada.** Ya no lleva ninguna página web al arrancar: todo es de Android, también la animación de entrada (el logo con su planeta y «Tu música · tu DJ»). Se ve y se toca igual que siempre.",
+            "El despertador, el widget y «Compartir con Órbita» van directos a Android, sin pasar por la parte web de antes."
+        ),
         "6.0" to listOf(
             "**Órbita 6.0, la primera versión final desde la 3.9.** Por dentro ya es una app de Android de principio a fin. Se ve y se toca como siempre, y tus canciones, listas, grabaciones, letras, ajustes y escuchas pasan solas: no hay que hacer nada.",
             "**Visualizadores nuevos**, hechos con la gráfica del móvil, y en el reproductor **la letra tipo karaoke y el videoclip**.",
@@ -25,8 +33,13 @@ object Novedades {
     /** Al abrir: si esta versión trae novedades y aún no se han visto. */
     fun show() {
         val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
-        val list = NEWS[mm] ?: return
-        if (Prefs.str("newsSeen", "") == mm) return
+        var list = NEWS[mm] ?: return
+        val seen = Prefs.str("newsSeen", "")
+        if (seen == mm) return
+        // (quien llega a la 6.1 sin haber pasado por la 6.0 —desde la 3.9, por ejemplo— ve también lo de la 6.0)
+        if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
+        // (y quien llega a la 6.2 sin la 6.1 ve también lo de la 6.1, y lo de la 6.0 si tampoco la tuvo)
+        if (mm == "6.2" && seen != "6.1") list = list + NEWS.getValue("6.1") + (if (seen != "6.0") NEWS.getValue("6.0") else emptyList())
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

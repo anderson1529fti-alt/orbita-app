@@ -36,7 +36,8 @@ object Nova {
     fun voiceOn(): Boolean = Prefs.bool("voiceOn", true)
     fun intros(): Boolean = Prefs.bool("intros", true)
     fun who(): String = Prefs.str("who", "nova")
-    fun djName(): String = when (who()) { "mine" -> "DJ Tú"; "mix" -> "${name()} + Tú"; else -> "DJ ${name()}" }
+    /** 6.2 · el nombre de arriba siempre es «DJ Nova» (o el que le hayas puesto); quién habla lo dice la línea de encima. */
+    fun djName(): String = "DJ ${name()}"
     fun djRole(): String = when (who()) { "mine" -> "Con tus grabaciones"; "mix" -> "Por turnos"; else -> "Tu asistente musical" }
     /** El nombre de la mezcla que suena (si es una mezcla). */
     var mixName: String? = null

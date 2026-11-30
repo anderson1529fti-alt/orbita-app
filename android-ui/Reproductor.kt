@@ -355,6 +355,7 @@ object Player {
         j.put("xf", f.xf); j.put("at", f.at); j.put("st", f.st)
         f.style?.let { j.put("style", it) }; f.beatA?.let { j.put("beatA", it) }; f.rate?.let { j.put("rate", it) }; f.swap?.let { j.put("swap", it) }
         f.gridA?.let { j.put("gridA", it) }; f.gridB?.let { j.put("gridB", it) }; f.beatB?.let { j.put("beatB", it) }
+        if (f.stretch) j.put("stretch", true)
         return PItem.fromJson(j)
     }
 

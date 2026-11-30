@@ -278,7 +278,7 @@ object Tubo {
         web?.let { return it }
         val a = Nativo.act ?: return null
         // (encima de las ventanas nativas; lo que no es el vídeo deja pasar los toques)
-        val parent = (Nativo.ui?.bridge?.webView?.parent as? ViewGroup) ?: a.findViewById(android.R.id.content) ?: return null
+        val parent = (Nativo.ui?.stage?.parent as? ViewGroup) ?: a.findViewById(android.R.id.content) ?: return null
         val layer = FrameLayout(a)
         layer.translationZ = 55f
         parent.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

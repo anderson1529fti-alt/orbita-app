@@ -319,4 +319,67 @@ final class NovaAlarm {
         } catch (SecurityException ignored) {
         }
     }
+
+    // ---------------------------------------------------------------- 6.1 · con la pantalla de Órbita (sin Capacitor)
+    // (lo que hacía NovaAlarmPlugin cuando había parte web: ahora lo llama la pantalla de Órbita directamente)
+    private static java.lang.ref.WeakReference<android.app.Activity> act = new java.lang.ref.WeakReference<>(null);
+
+    /** Se abre la pantalla de Órbita: si es porque suena el despertador, encima del bloqueo; y la alarma, siempre programada. */
+    static void attach(android.app.Activity a) {
+        act = new java.lang.ref.WeakReference<>(a);
+        checkIntent(a, a.getIntent());
+        // (por si se perdió: app actualizada, hora cambiada…)
+        try {
+            schedule(a);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void detach(android.app.Activity a) {
+        if (act.get() == a) act = new java.lang.ref.WeakReference<>(null);
+    }
+
+    /** La orden con la que se abrió (o volvió) Órbita: ¿viene del despertador que suena? */
+    static void checkIntent(android.app.Activity a, Intent i) {
+        if (i == null || !i.hasExtra(EXTRA_RING)) return;
+        long ring = i.getLongExtra(EXTRA_RING, 0);
+        i.removeExtra(EXTRA_RING);
+        SharedPreferences p = prefs(a);
+        if (ring <= 0 || p.getInt("ringState", 0) == DONE) return;
+        overLock(a, true);
+        emit("open", ring, p.getString("ringKind", "alarm"));
+    }
+
+    /** Lo que avisa el móvil (suena, «Posponer», «Apagar»…), a Órbita. */
+    static void emit(String type, long ring, String kind) {
+        try {
+            Alarma.javaEvent(type, ring, kind);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Ya no suena: la pantalla de Órbita deja de ponerse encima del bloqueo. */
+    static void releaseLock() {
+        android.app.Activity a = act.get();
+        if (a != null) overLock(a, false);
+    }
+
+    /** Encima de la pantalla de bloqueo y con la pantalla encendida, solo mientras suena el despertador. */
+    static void overLock(final android.app.Activity a, final boolean on) {
+        a.runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 27) {
+                    a.setShowWhenLocked(on);
+                    a.setTurnScreenOn(on);
+                } else {
+                    int f = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
+                    if (on) a.getWindow().addFlags(f);
+                    else a.getWindow().clearFlags(f);
+                }
+                if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
 }
