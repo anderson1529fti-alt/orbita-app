@@ -943,13 +943,37 @@ try {
     await U('np-close'); await sleep(800);
     check('«Escuchar ahora» pone el remix', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && !(sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
-    // pidiéndoselo a Nova: «hazme un remix» → lo dice y abre la ventana
+    // ===== 7.0 beta 1 · Remix 2.0: el plan, las opciones, «otra versión» y el estilo pedido a Nova
+    const pj = (r) => { try { return JSON.parse(r && r.info || '{}'); } catch (e) { return {}; } };
+    const ri = pj(r2);
+    check('Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una; hasta 15 canciones',
+      ri.style === 'fiesta' && (ri.songs || []).length === 3 && (ri.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.secs > 5) && !!r2.opts && r2.opts.max === 15,
+      JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
+    // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
+    await U('remixOpen'); await sleep(900);
+    await U('remixOpts', { dur: 'larga', style: 'regueton', names: true }); await sleep(900);
+    shot('remix-opciones');
+    const ro = await R();
+    await U('remixOther'); await sleep(400);
+    const rMid = await R(); await sleep(1500); shot('remix-otra-haciendo');
+    const done2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+    await sleep(1500); shot('remix-otra-lista');
+    const r3 = await R(); const ri3 = pj(r3);
+    log('  otra versión: ' + JSON.stringify(r3 && { result: r3.result, title: r3.title, dur: r3.dur, err: r3.err, ms: r3.ms, seed: r3.seed, heard: r3.heard, voces: r3.voices, medio: rMid && rMid.step }));
+    log('  plan: ' + (r3 && r3.info || '').slice(0, 1500));
+    meter.remixOtra = { ms: r3 && r3.ms, dur: r3 && r3.dur };
+    check('Remix 2.0: «Otra versión» (larga y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres',
+      done2 && !!ro && ro.opts.dur === 'larga' && ro.opts.style === 'regueton' && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
+      ri3.style === 'regueton' && r3.seed !== 0 && r3.heard >= 3 && !!rMid && !/Escuchando/.test(rMid.step || '') && /Ahora suena|Y ahora|Con ustedes|Sigue la fiesta/.test(r3.voices || ''),
+      JSON.stringify({ done2, ro: ro && ro.opts, r3: r3 && { result: r3.result, title: r3.title, err: r3.err, seed: r3.seed, heard: r3.heard }, medio: rMid && rMid.step, style: ri3.style, trans: ri3.trans }));
+    // pidiéndoselo a Nova: «hazme un remix chill» → lo dice y abre la ventana con ese estilo
     await U('remixAgain'); await U('remixClose'); await sleep(500);
-    await U('hAsk', { text: 'hazme un remix' }); await sleep(2500);
+    await U('hAsk', { text: 'hazme un remix chill' }); await sleep(2500);
     const sn = await js(NI).catch(() => null);
     shot('remix-pedido-a-nova');
-    check('«hazme un remix» a Nova abre «Crear un remix» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result),
-      JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, chat: (sn.chat || []).slice(-2) }));
+    check('«hazme un remix chill» a Nova abre «Crear un remix» con el estilo «Chill» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result) && sn.remix.opts && sn.remix.opts.style === 'chill',
+      JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, opts: sn.remix && sn.remix.opts, chat: (sn.chat || []).slice(-2) }));
+    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
     await U('tab', { view: 'inicio' }); await sleep(1500);

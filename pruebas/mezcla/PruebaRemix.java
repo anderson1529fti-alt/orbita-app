@@ -160,12 +160,13 @@ public class PruebaRemix {
         int[] keys = { 21, 0, 16, 2 };
 
         // --- 1 · análisis
-        List<NovaRemix.Song> ss = new ArrayList<>();
+        List<NovaRemix.Song> ss = new ArrayList<>(), pristine = new ArrayList<>();
         int si = 0;
         long t0 = System.currentTimeMillis();
         for (Song s : SONGS.values()) {
             NovaRemix.Song a = NovaRemix.analyze(s.id, s.id, "Canción " + s.id.toUpperCase(), s.mono11(), 11025, 0, Double.NaN, keys[si], energy[si]);
             si++;
+            pristine.add(a.copy());
             ss.add(a);
             // los golpes frente a los de verdad (desde el primer golpe con batería: compás 8)
             double beat = 60 / s.bpm, err = 0; int n = 0;
@@ -259,9 +260,126 @@ public class PruebaRemix {
         writeWav(dir + "/remix-prueba.wav", all, n);
         for (Song s : SONGS.values()) writeWav(dir + "/cancion-" + s.id + ".wav", s.st, s.frames);
         System.out.println("  guardado: " + dir + "/remix-prueba.wav");
+        all = null;
+        remix2(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
 
     static float peak(float[] x) { float m = 0; for (float v : x) m = Math.max(m, Math.abs(v)); return m; }
+
+    // ---------------------------------------------------------------- 7.0 beta 1 · Remix 2.0
+    static List<NovaRemix.Song> copies(List<NovaRemix.Song> src) { List<NovaRemix.Song> o = new ArrayList<>(); for (NovaRemix.Song s : src) o.add(s.copy()); return o; }
+    static NovaRemix.Voices voices(double T, int n) {
+        double b = 60 / T; NovaRemix.Voices vz = new NovaRemix.Voices();
+        vz.tag = NovaRemix.voiceFx(fakeVoice(1.3, 180, 7), 22050, b, true);
+        vz.presenta = NovaRemix.voiceFx(fakeVoice(1.1, 175, 8), 22050, b, true);
+        float[] dj = fakeVoice(0.45, 185, 9);
+        vz.dj = NovaRemix.voiceFx(dj, 22050, b, false);
+        vz.di = NovaRemix.voiceFx(NovaRemix.head(NovaRemix.trim(dj, 22050), 0.45, 22050), 22050, b, false);
+        vz.drops.add(NovaRemix.voiceFx(fakeVoice(0.9, 190, 10), 22050, b, true));
+        vz.end = NovaRemix.voiceFx(fakeVoice(2.0, 170, 11), 22050, b, true);
+        vz.names = new NovaRemix.Clip[n];
+        for (int i = 0; i < n; i++) vz.names[i] = NovaRemix.voiceFx(fakeVoice(1.0, 200, 20 + i), 22050, b, true);
+        return vz;
+    }
+    /** Hace el remix entero (sin guardarlo): lo que dura, el pico y si hay algo roto. */
+    static float[] render(NovaRemix.Plan p, NovaRemix.Voices vz, boolean keep, double[] stats) throws Exception {
+        NovaRemix.Renderer r = new NovaRemix.Renderer(p, src -> new Dec(SONGS.get(src)), vz);
+        float[] all = keep ? new float[(int) (r.total + SR) * 2] : null; float[] buf = new float[4096 * 2];
+        int n = 0; float pk = 0; boolean nan = false;
+        while (true) { int k = r.read(buf, 4096); if (k < 0) break; for (int i = 0; i < k * 2; i++) { float v = buf[i]; if (Float.isNaN(v)) nan = true; pk = Math.max(pk, Math.abs(v)); } if (keep) System.arraycopy(buf, 0, all, n * 2, k * 2); n += k; }
+        stats[0] = n / (double) SR; stats[1] = pk; stats[2] = nan ? 1 : 0; stats[3] = n == r.total ? 1 : 0; stats[4] = r.voices.size(); stats[5] = r.fx.size();
+        // (las voces no se pisan)
+        int clash = 0; for (NovaRemix.Voice a : r.voices) for (NovaRemix.Voice b : r.voices) if (a != b && a.at < b.at && b.at < a.at + a.c.dryEnd - SR / 50) clash++;
+        stats[6] = clash;
+        if (clash > 0) for (NovaRemix.Voice a : r.voices) System.out.println(String.format(Locale.US, "    voz en %.2f s (%.2f s seca)", a.at / (double) SR, a.c.dryEnd / (double) SR));
+        return all;
+    }
+
+    static void remix2(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== Remix 2.0");
+        // --- lo que dura: corta, normal y larga (unos 35, 60 y 90 s de cada una)
+        double[] tot = new double[3]; double[] per = { 35, 60, 90 }; StringBuilder db = new StringBuilder(); boolean perOk = true;
+        for (int k = 0; k < 3; k++) {
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.perSong = per[k];
+            NovaRemix.Plan p = NovaRemix.plan(copies(base), o);
+            double sum = 0; for (NovaRemix.Song s : p.order) { double sec = s.len * 4 * 60 / (s.fit ? p.T : s.bpm); sum += sec; if (k == 1 && (sec < 33 || sec > 95)) perOk = false; }
+            tot[k] = sum; db.append(String.format(Locale.US, "%.0f s: %.0f s en total · ", per[k], sum));
+        }
+        check("remix 2.0: lo que dura sube con «corta», «normal» y «larga»", tot[0] < tot[1] && tot[1] < tot[2] && tot[1] > 4 * 45, db.toString());
+        check("remix 2.0: con «normal», cada canción dura más o menos un minuto", perOk, "");
+        // --- tonos que chocan: una canción sube o baja medio tono (y el ritmo sigue cuadrando)
+        List<NovaRemix.Song> ks = copies(base.subList(0, 3));
+        ks.get(0).key = 21; ks.get(1).key = 0; ks.get(2).key = 1;   // La menor, Do mayor y Do# mayor (choca con las dos)
+        NovaRemix.Plan pk = NovaRemix.plan(ks, new NovaRemix.Opts());
+        boolean kOk = true; int shifted = 0; StringBuilder kb = new StringBuilder();
+        for (int i = 0; i < pk.order.size(); i++) { NovaRemix.Song s = pk.order.get(i); if (s.shift != 0) shifted++; kb.append(s.id).append(':').append(NovaRemix.keyCode(s.key)).append("→").append(NovaRemix.keyCode(s.keyOut)).append(' '); if (Math.abs(s.shift) > 1) kOk = false; }
+        for (int i = 0; i + 1 < pk.order.size(); i++) if (NovaRemix.keyCompat(pk.order.get(i).keyOut, pk.order.get(i + 1).keyOut) < 0.85) kOk = false;
+        check("remix 2.0: si dos tonos chocan, una sube o baja medio tono (como mucho) y ya casan", kOk && shifted >= 1, kb.toString());
+        double[] st = new double[8];
+        float[] all = render(pk, voices(pk.T, pk.order.size()), true, st);
+        StringBuilder gb = new StringBuilder(); boolean gridOk = true;
+        NovaRemix.Renderer rr = new NovaRemix.Renderer(pk, src -> new Dec(SONGS.get(src)), new NovaRemix.Voices());
+        for (NovaRemix.Deck d : rr.decks) {
+            double a = d.outBar(d.s.body), b = d.outBar(d.s.body + d.s.len - 2);
+            List<Double> kk = kicks(all, a, b); double beat = d.beatSec; int off = 0;
+            for (double k : kk) { double rel = (k - a) / beat; if (Math.abs(rel - Math.round(rel)) * beat > 0.03) off++; }
+            gb.append(String.format(Locale.US, "%s(%+d): %d golpes, %d fuera · ", d.s.id, d.s.shift, kk.size(), off));
+            if (kk.size() < 8 || off > kk.size() / 10) gridOk = false;
+        }
+        check("remix 2.0: con medio tono cambiado, los golpes siguen cayendo a su ritmo", gridOk && st[3] == 1 && st[2] == 0 && st[1] <= 0.892, gb.toString() + String.format(Locale.US, " pico %.3f", st[1]));
+        all = null;
+        // --- los estilos: cada uno con sus pasos (y todos suenan bien)
+        String[] sn = NovaRemix.SNAME; boolean stOk = true; StringBuilder sb = new StringBuilder();
+        java.util.Map<Integer, NovaRemix.Plan> byStyle = new java.util.HashMap<>();
+        for (int sty = 0; sty < 4; sty++) {
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.style = sty;
+            NovaRemix.Plan p = NovaRemix.plan(copies(base), o); byStyle.put(sty, p);
+            float[] wav = render(p, voices(p.T, p.order.size()), true, st);
+            writeWav(dir + "/remix-" + sn[sty] + ".wav", wav, (int) Math.round(st[0] * SR)); wav = null;
+            System.out.println("  " + sn[sty] + ": " + p.info());
+            StringBuilder tb = new StringBuilder(); for (int i = 0; i < p.trans.length; i++) tb.append(NovaRemix.TNAME[p.trans[i]]).append(p.xBars[i]).append(' ');
+            sb.append(String.format(Locale.US, "%s: %s(%.0f s, pico %.3f, %d voces, %d efectos, %d choques) · ", sn[sty], tb, st[0], st[1], (int) st[4], (int) st[5], (int) st[6]));
+            if (st[2] != 0 || st[3] != 1 || st[1] > 0.892 || st[6] > 0) stOk = false;
+            if (sty == NovaRemix.CHILL && st[5] > 0) stOk = false;
+        }
+        check("remix 2.0: los cuatro estilos suenan sin pasarse, sin romperse y sin voces pisadas", stOk, sb.toString());
+        boolean chillOk = true; for (int t : byStyle.get(NovaRemix.CHILL).trans) if (t == NovaRemix.ROLL || t == NovaRemix.CORTE) chillOk = false;
+        boolean regOk = false; for (int t : byStyle.get(NovaRemix.REGUETON).trans) if (t == NovaRemix.CORTE) regOk = true;
+        check("remix 2.0: chill sin bucles ni cortes, y reguetón con frenazo", chillOk && regOk, "");
+        // --- con 12 canciones: el orden se busca (no se prueban todas), rápido, y sigue el viaje de energía
+        List<NovaRemix.Song> many = new ArrayList<>();
+        int[] keys12 = { 21, 0, 16, 7, 2, 23, 9, 19, 4, 14, 11, 18 };
+        for (int i = 0; i < 12; i++) { NovaRemix.Song s = base.get(i % 3).copy(); NovaRemix.Song c = new NovaRemix.Song(s.id, s.src, "Canción " + (i + 1)); many.add(s); s.energy = (i * 7 % 12) / 11.0; s.key = keys12[i]; }
+        long t0 = System.currentTimeMillis();
+        NovaRemix.Plan pm = NovaRemix.plan(many, new NovaRemix.Opts());
+        long msPlan = System.currentTimeMillis() - t0;
+        java.util.Set<NovaRemix.Song> seen = new java.util.HashSet<>(pm.order);
+        double sum12 = 0; for (NovaRemix.Song s : pm.order) sum12 += s.len * 4 * 60 / pm.T;
+        double eA = 0, eZ = 0; for (int i = 0; i < 4; i++) { eA += pm.order.get(i).energy; eZ += pm.order.get(8 + i).energy; }
+        // (lo que cuesta el orden encontrado frente al mejor de 20 000 órdenes al azar)
+        NovaRemix.Cost cf = new NovaRemix.Cost(many, new NovaRemix.Opts());
+        int[] found = new int[12]; for (int i = 0; i < 12; i++) found[i] = many.indexOf(pm.order.get(i));
+        double cFound = cf.of(found), cRand = Double.POSITIVE_INFINITY; Random rr2 = new Random(3);
+        int[] o = new int[12]; for (int i = 0; i < 12; i++) o[i] = i;
+        for (int k = 0; k < 20000; k++) { for (int i = 11; i > 0; i--) { int j = rr2.nextInt(i + 1); int t = o[i]; o[i] = o[j]; o[j] = t; } cRand = Math.min(cRand, cf.of(o)); }
+        StringBuilder eb = new StringBuilder(); for (NovaRemix.Song s : pm.order) eb.append(String.format(Locale.US, "%.2f/%s ", s.energy, NovaRemix.keyCode(s.keyOut)));
+        check("remix 2.0: 12 canciones: todas, en menos de 3 s, mejor orden que al azar y la energía sube", seen.size() == 12 && msPlan < 3000 && cFound <= cRand + 1e-9 && eZ > eA,
+            String.format(Locale.US, "%d ms · coste %.2f (al azar, el mejor: %.2f) · %.1f min · %s", msPlan, cFound, cRand, sum12 / 60, eb));
+        // --- «otra versión»: otro plan con las mismas canciones
+        List<NovaRemix.Song> many2 = new ArrayList<>(); for (NovaRemix.Song s : many) { NovaRemix.Song c = s.copy(); many2.add(c); }
+        NovaRemix.Opts o2 = new NovaRemix.Opts(); o2.seed = 12345;
+        NovaRemix.Plan p0 = NovaRemix.plan(copies(base), new NovaRemix.Opts()), p1 = NovaRemix.plan(copies(base), o2);
+        StringBuilder a0 = new StringBuilder(), a1 = new StringBuilder();
+        for (NovaRemix.Song s : p0.order) a0.append(s.id); for (int t : p0.trans) a0.append(t);
+        for (NovaRemix.Song s : p1.order) a1.append(s.id); for (int t : p1.trans) a1.append(t);
+        check("remix 2.0: «otra versión» cambia el orden o los pasos", !a0.toString().equals(a1.toString()), a0 + " → " + a1);
+        // --- y las voces con el nombre de cada canción (en el remix de fiesta)
+        NovaRemix.Plan pf = byStyle.get(NovaRemix.FIESTA);
+        NovaRemix.Voices vn = voices(pf.T, pf.order.size()); NovaRemix.Voices v0 = voices(pf.T, pf.order.size()); v0.names = null;
+        double[] s1 = new double[8], s0 = new double[8];
+        render(pf, vn, false, s1); render(NovaRemix.plan(copies(base), new NovaRemix.Opts()), v0, false, s0);
+        check("remix 2.0: Nova dice el nombre de alguna canción antes de que entre", s1[4] > s0[4] && s1[6] == 0, String.format(Locale.US, "%d voces con nombres, %d sin ellos", (int) s1[4], (int) s0[4]));
+    }
 }
