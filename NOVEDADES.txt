@@ -1,9 +1,10 @@
-Órbita 6.2 beta: fase 5, primera parte. Nova empieza a mezclar como un DJ de club.
+Órbita 6.2 beta: fase 5, primeras partes. Nova empieza a mezclar como un DJ de club.
 
 - Mezclas largas (de prueba, apagadas al principio): si dos canciones van a un ritmo parecido (hasta un 10 % de diferencia), Nova las mezcla durante 16 o 32 compases. Primero entran los agudos de la nueva, en el compás del medio cambian los graves de una a otra y al final se va la de antes. Se encienden en Ajustes › Sonido y mezclas › «Mezclas largas».
 - Para cuadrar el ritmo, Órbita cambia la velocidad sin cambiar el tono (antes, al acelerar una canción también subía un poco el tono, como un disco). Después vuelve poco a poco a su velocidad.
 - En una mezcla larga, la canción nueva pasa a ser «la que suena» (título, portada, letra) cuando le llegan los graves, no medio minuto antes.
 - La barra, la letra y las luces siguen bien aunque la canción vaya un poco acelerada o frenada.
+- Mezclas mejor ordenadas: Nova ordena cada mezcla (la tuya, la del día y las que le pides) como un DJ. La energía sube y al final baja un poco (o solo baja si pides algo tranquilo, o solo sube si pides marcha), y cada canción casa con la siguiente de tono (rueda de Camelot) y de ritmo, para que el paso suene bien y, con «Mezclas largas», pueda ser largo. Ya casi nunca van dos del mismo artista seguidas.
 - En «Ahora» vuelve a poner «DJ Nova» arriba (con tu voz puesta ponía «Nova + Tú»). Quién habla sigue saliendo encima del nombre.
 
 Órbita 6.1: por dentro más ordenada. Órbita ya no lleva ninguna página web al arrancar.

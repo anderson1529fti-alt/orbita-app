@@ -8,6 +8,7 @@ object Novedades {
     val NEWS = mapOf(
         "6.2" to listOf(
             "**Mezclas largas (de prueba).** Si dos canciones van a un ritmo parecido, Nova puede mezclarlas durante 16 o 32 compases y cuadrar el ritmo sin cambiar el tono, como en una sesión de club. Se enciende en Ajustes › Sonido y mezclas › «Mezclas largas».",
+            "**Mezclas mejor ordenadas.** Nova ordena cada mezcla como un DJ: la energía sube y al final baja un poco (o solo baja si pides algo tranquilo, o solo sube si pides marcha), y cada canción casa con la siguiente de tono y de ritmo. Ya casi nunca van dos del mismo artista seguidas.",
             "En «Ahora» vuelve a poner **DJ Nova** arriba. Quién habla (Nova, tu voz o las dos) sigue saliendo encima del nombre."
         ),
         "6.1" to listOf(
