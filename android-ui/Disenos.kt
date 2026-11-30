@@ -321,15 +321,17 @@ internal fun NowCard(sk: Skin) {
 
 /** Anterior, reproducir o pausar, y siguiente. */
 @Composable
-private fun NowButtons(sk: Skin, big: Float, modifier: Modifier, onDark: Boolean = false) {
+private fun NowButtons(sk: Skin, big0: Float, modifier: Modifier, onDark: Boolean = false) {
     val p = sk.pal
     val pl = Bar.playing
     val side = if (onDark) Color.White.copy(alpha = 0.85f) else p.muted
+    // (6.2 beta 6 · con «Tamaño de los controles: grande», más grandes)
+    val big = Uso.sz(big0, 1.18f); val sb = Uso.sz(40f, 1.3f); val si = Uso.sz(22f, 1.3f)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp, if (onDark) Alignment.Start else Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(D_PREV, 22f, side, fill = true) }
+        Box(Modifier.size(sb.dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(D_PREV, si, side, fill = true) }
         Box(Modifier.size(big.dp).spot("inicio-play").glow(p.glow, (big / 2f).dp, 22.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad).press(0.9f, feel = true) { Player.toggle() }
             .semantics { contentDescription = if (pl) "Pausar" else "Reproducir" }, contentAlignment = Alignment.Center) { Ico(if (pl) D_PAUSE else D_PLAY, big * 0.36f, p.onAccent, fill = true) }
-        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(D_NEXT, 22f, side, fill = true) }
+        Box(Modifier.size(sb.dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(D_NEXT, si, side, fill = true) }
     }
 }
 

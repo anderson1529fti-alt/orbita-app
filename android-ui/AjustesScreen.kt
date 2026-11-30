@@ -98,6 +98,7 @@ fun AjustesScreen() {
             Box(Modifier.ajMark("despertador")) { AlarmPanel(sk) }
             Box(Modifier.ajMark("sonido")) { SoundPanel(sk) }
             Box(Modifier.ajMark("tu-orbita")) { TuOrbitaPanel(sk) }
+            Box(Modifier.ajMark("uso")) { UsoPanel(sk) }
             Box(Modifier.ajMark("tema")) { ThemePanel(sk) }
             Box(Modifier.ajMark("aspecto")) { LookPanel(sk) }
             Box(Modifier.ajMark("portadas")) { CoversPanel(sk) }
@@ -541,9 +542,9 @@ private fun PerfPanel(sk: Skin) {
         H2("Rendimiento y almacenamiento", sk)
         RowWrap {
             Lbl("Animaciones", sk)
-            Seg(listOf("full" to "Completas", "lite" to "Ligeras (ahorran batería)"), Prefs.str("anim", "full"), sk) { v -> Ajustes.set("anim", v); Nativo.bgSync() }
+            Seg(Uso.ANIM, Uso.anim(), sk) { v -> Uso.setAnim(v) }
         }
-        Note("«Ligeras»: menos movimiento y sin luces (los botones no rebotan, las canciones cambian sin deslizarse). Va más suave en móviles lentos y gasta menos batería.", sk)
+        Note("«Ninguna»: todo quieto y sin luces (los botones no rebotan, las canciones cambian sin moverse); va más suave en móviles lentos y gasta menos batería. «Suaves»: sin latir con la música y con el fondo quieto. «Intensas»: además, partículas y ondas en el fondo. Lo mismo que en «Tu forma de usarla».", sk)
         RowWrap {
             Toggle("Luces con la música", Prefs.bool("lights", true), sk) { Ajustes.set("lights", !Prefs.bool("lights", true)) }
             Note("Un halo con los colores de la portada que late con el bombo, el vinilo que brilla con el ritmo y las letras que se van llenando.", sk)

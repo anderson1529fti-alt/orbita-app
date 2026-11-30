@@ -1048,6 +1048,107 @@ try {
     check('vuelve a lo de siempre (y sin cierres por error con los diseños)', !!df && df.home === 'clasico' && df.np === 'clasico' && df.paso === 'deslizar' && crashes() === 0, JSON.stringify({ df, crash: crashText().slice(0, 800) }));
   };
 
+  // ================= 6.2 beta 6 · «Tu forma de usarla»: pestañas, gestos, tamaño, lo que se ve y las animaciones =================
+  const uso = async () => {
+    log('\n== Tu forma de usarla');
+    const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    const AJ = y => js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, Math.round(y))} });`).catch(e => ({ err: String(e) }));
+    const pos = async n => { const s = await js(NI).catch(() => null); return s && s.ajPos ? s.ajPos[n] : undefined; };
+    const S = async () => { const s = await js(NI).catch(() => null); return s && s.uso; };
+    const now = async () => (await js(NI).catch(() => ({}))).now;
+    const npOpen = async () => { const s = await js(NI).catch(() => null); return !!s && (s.wins || []).includes('np') && s.npP > 0.5; };
+    const u0 = await S();
+    check('lo que viene puesto es lo de siempre (las 5 pestañas en su orden, los gestos de siempre, botones normales, la información de siempre y animaciones normales)',
+      !!u0 && u0.tabs.join(',') === 'inicio,buscar,biblioteca,listas,tu' && u0.lados === 'cambiar' && u0.doble === 'megusta' && u0.arriba === 'abrir' && u0.abajo === 'cerrar' && !u0.big && u0.anim === 'full' && !u0.intense &&
+      u0.info.time && u0.info.qual && u0.info.src && !u0.info.next, JSON.stringify(u0));
+    const ids = ((before && before.ids) || []).slice(0, 5);
+    if (ids.length) await U('playIds', { ids }); else await U('playAny');
+    await sleep(2500);
+    // en Ajustes
+    await U('tab', { view: 'ajustes' }); await sleep(1800);
+    let n = 0;
+    for (const m of ['uso', 'uso-gestos', 'uso-info']) { const y = await pos(m); if (y !== undefined) { n++; await AJ(y - 12); await sleep(1300); shot('uso-ajustes-' + n); } }
+    check('Ajustes tiene «Tu forma de usarla» (pestañas, gestos, tamaño, información y animaciones)', n === 3 && (await pos('uso-tamano')) !== undefined && (await pos('uso-anim')) !== undefined, 'apartados: ' + n);
+    // las pestañas: «Música» la primera y «Listas» oculta; tocar la primera lleva a «Mi música»
+    await U('usoTabs', { order: ['biblioteca', 'inicio', 'buscar', 'listas', 'tu'], hide: ['listas'] }); await sleep(1500);
+    const s1 = await js(NI).catch(() => null);
+    const x = k => (rect(s1, 'tab-' + k) || [-1])[0];
+    const labels = (() => { try { const y0 = (rect(s1, 'tab-inicio') || [0, 0])[1]; return ui().filter(q => ['Ahora', 'Buscar', 'Música', 'Listas', 'Tú'].includes(q.text) && q.b[1] >= y0 - 10).sort((a, b) => a.b[0] - b.b[0]).map(q => q.text); } catch { return []; } })();
+    shot('uso-pestanas');
+    const mxy = at(s1, 'tab-biblioteca'); if (mxy) tap(...mxy); await sleep(1500);
+    const scr = (await js(NI).catch(() => ({}))).screen;
+    log('  pestañas: ' + JSON.stringify({ tabs: s1 && s1.uso && s1.uso.tabs, x: ['biblioteca', 'inicio', 'buscar', 'tu'].map(x), labels, scr }));
+    check('las pestañas se cambian de orden y se ocultan (y la que va primera lleva a su pantalla)', !!s1 && s1.uso.tabs.join(',') === 'biblioteca,inicio,buscar,tu' && x('biblioteca') < x('inicio') && x('inicio') < x('buscar') && x('buscar') < x('tu') && scr === 'biblioteca',
+      JSON.stringify({ tabs: s1 && s1.uso && s1.uso.tabs, labels, scr }));
+    await U('usoTabs', { order: ['inicio', 'buscar', 'biblioteca', 'listas', 'tu'], hide: [] }); await U('tab', { view: 'inicio' }); await sleep(1500);
+    // los gestos: deslizar la canción en la barra (con «Nada» no cambia; con «Cambiar», sí)
+    const s2 = await js(NI).catch(() => null);
+    const bt = rect(s2, 'bar-track'); const by = bt ? Math.round(bt[1] + bt[3] / 2) : 0;
+    const g = {};
+    await U('usoGesto', { k: 'gLados', v: 'nada' }); await sleep(600);
+    let a = await now(); if (by) sh(`input swipe 900 ${by} 250 ${by} 300`); await sleep(1800); g.ladosNada = a === await now();
+    await U('usoGesto', { k: 'gLados', v: 'cambiar' }); await sleep(600);
+    a = await now(); if (by) sh(`input swipe 900 ${by} 250 ${by} 300`); await sleep(1800); g.ladosCambia = a !== await now();
+    // subir la barra con el dedo: con «Nada», no abre; con «Abre el reproductor», sí
+    const tg = rect(s2, 'bar-toggle'); const uy = tg ? Math.round(tg[1] - 40) : 0;
+    await U('usoGesto', { k: 'gArriba', v: 'nada' }); await sleep(600);
+    if (uy) sh(`input swipe 540 ${uy} 540 ${uy - 900} 500`); await sleep(1800); g.arribaNada = !(await npOpen());
+    await U('np-close'); await sleep(800);
+    await U('usoGesto', { k: 'gArriba', v: 'abrir' }); await sleep(600);
+    if (uy) sh(`input swipe 540 ${uy} 540 ${uy - 900} 500`); await sleep(1800); g.arribaAbre = await npOpen();
+    // bajar el reproductor: con «Nada», se queda; con «Lo cierra», se cierra
+    await U('np-open'); await sleep(1800);
+    await U('usoGesto', { k: 'gAbajo', v: 'nada' }); await sleep(600);
+    sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoNada = await npOpen();
+    await U('usoGesto', { k: 'gAbajo', v: 'cerrar' }); await sleep(600);
+    sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoCierra = !(await npOpen());
+    await U('np-close'); await sleep(800);
+    // (los dos toques no se pueden hacer bien desde la prueba: se mira que se guarda)
+    await U('usoGesto', { k: 'gDoble', v: 'pausa' }); await sleep(400); g.doble = (await S() || {}).doble; await U('usoGesto', { k: 'gDoble', v: 'megusta' });
+    log('  gestos: ' + JSON.stringify(g));
+    check('los gestos: deslizar la canción, subir la barra y bajar el reproductor hacen lo elegido (o nada); los dos toques se guardan', g.ladosNada && g.ladosCambia && g.arribaNada && g.arribaAbre && g.abajoNada && g.abajoCierra && g.doble === 'pausa', JSON.stringify(g));
+    // el tamaño de los controles
+    await U('np-open'); await sleep(2200);
+    const t0 = rect(await js(NI).catch(() => null), 'np-toggle');
+    await U('np-close'); await sleep(1000);
+    await U('usoTamano', { v: 'grande' }); await sleep(800);
+    await U('np-open'); await sleep(2200); shot('uso-grande-reproductor');
+    const t1 = rect(await js(NI).catch(() => null), 'np-toggle');
+    await U('np-close'); await sleep(1000);
+    await U('tab', { view: 'inicio' }); await sleep(1500); shot('uso-grande-ahora');
+    const b1 = rect(await js(NI).catch(() => null), 'bar-prev');
+    await U('usoTamano', { v: 'normal' }); await sleep(800);
+    const b0 = rect(await js(NI).catch(() => null), 'bar-prev');
+    check('«Grande»: los botones del reproductor y de la barra crecen (y vuelven a su tamaño)', !!t0 && !!t1 && t1[2] > t0[2] * 1.15 && !!b0 && !!b1 && b1[2] > b0[2] * 1.08, JSON.stringify({ t0, t1, b0, b1 }));
+    // lo que se ve: sin tiempo, calidad ni de dónde viene; con la siguiente canción
+    for (const [k, on] of [['time', false], ['qual', false], ['src', false], ['next', true]]) await U('usoInfo', { k, on });
+    await sleep(800);
+    await U('np-open'); await sleep(2200); shot('uso-info-reproductor');
+    const s3 = await js(NI).catch(() => null);
+    const nxt = rect(s3, 'np-next');
+    const txt = (() => { try { return ui().map(q => q.text).filter(Boolean); } catch { return []; } })();
+    await U('np-close'); await sleep(1000); shot('uso-info-barra');
+    const noTime = !txt.some(q => /^\d+:\d\d$/.test(q)); const hasNext = txt.some(q => /^DESPUÉS/.test(q));
+    log('  lo que se ve: ' + JSON.stringify({ info: s3 && s3.uso && s3.uso.info, nxt, noTime, hasNext, txt: txt.slice(0, 40) }));
+    check('«Información que se ve»: se quitan el tiempo, la calidad y de dónde viene, y sale la siguiente canción en el reproductor', !!s3 && !s3.uso.info.time && !s3.uso.info.qual && !s3.uso.info.src && s3.uso.info.next && !!nxt, JSON.stringify({ info: s3 && s3.uso && s3.uso.info, nxt, noTime, hasNext }));
+    for (const [k, on] of [['time', true], ['qual', true], ['src', true], ['next', false]]) await U('usoInfo', { k, on });
+    // las animaciones: «Intensas» (con fotos: partículas y ondas), «Suaves» y «Ninguna»
+    await U('usoAnim', { v: 'intense' }); await sleep(800);
+    await U('tab', { view: 'inicio' }); await sleep(2500); shot('uso-intensas-ahora');
+    await U('tab', { view: 'biblioteca' }); await sleep(2500); shot('uso-intensas-musica');
+    await U('np-open'); await sleep(2500); shot('uso-intensas-reproductor'); await U('np-close'); await sleep(1000);
+    const ui1 = await S();
+    await U('usoAnim', { v: 'soft' }); await sleep(600); const ui2 = await S();
+    await U('usoAnim', { v: 'lite' }); await sleep(600); const ui3 = await S();
+    await U('usoAnim', { v: 'full' }); await sleep(600); const uf = await S();
+    await U('tab', { view: 'inicio' }); await sleep(800);
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    check('las animaciones: intensas, suaves, ninguna y normales se ponen', !!ui1 && ui1.anim === 'intense' && ui1.intense && !!ui2 && ui2.anim === 'soft' && !!ui3 && ui3.anim === 'lite' && !!uf && uf.anim === 'full', JSON.stringify({ ui1: ui1 && ui1.anim, ui2: ui2 && ui2.anim, ui3: ui3 && ui3.anim }));
+    check('vuelve a lo de siempre (y sin cierres por error con «Tu forma de usarla»)', !!uf && uf.tabs.join(',') === 'inicio,buscar,biblioteca,listas,tu' && uf.lados === 'cambiar' && uf.doble === 'megusta' && uf.arriba === 'abrir' && uf.abajo === 'cerrar' && !uf.big &&
+      uf.info.time && uf.info.qual && uf.info.src && !uf.info.next && crashes() === 0, JSON.stringify({ uf, crash: crashText().slice(0, 800) }));
+  };
+
   const memReal = async () => {
     const REL = 'pruebas-antes/nueva-release.apk';
     log('\n== memoria con la 6.2 compilada como la que se publica');
@@ -1112,6 +1213,7 @@ try {
   await temas();
   await remix();
   await disenos();
+  await uso();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

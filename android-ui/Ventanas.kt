@@ -355,7 +355,7 @@ private fun NpWindow(sk: Skin) {
                 move(available.y); return Offset(0f, available.y)
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
-                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || available.y <= 0.5f || lite) return Offset.Zero
+                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput || available.y <= 0.5f || lite || Uso.abajo != "cerrar") return Offset.Zero
                 move(available.y); return Offset(0f, available.y)
             }
             override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
@@ -383,12 +383,14 @@ private fun NpWindow(sk: Skin) {
             alpha = min(1f, prog.value / 0.08f)
         }) {
             NpBackdrop(sk, t, wDp, hDp, mode == 0)
+            // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas también aquí
+            Ambiente(p.accent, p.accent2)
             // lo de dentro: una columna de 460 como mucho, con 20 de margen, que se desliza
             Box(Modifier.fillMaxSize().nestedScroll(pull).pointerInput(Unit) {
                 // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
                 var dragging = false; var v = 0f; var lastT = 0L
                 detectVerticalDragGestures(
-                    onDragStart = { dragging = scroll.value <= 2; v = 0f; lastT = System.currentTimeMillis() },
+                    onDragStart = { dragging = scroll.value <= 2 && Uso.abajo == "cerrar"; v = 0f; lastT = System.currentTimeMillis() },
                     onDragEnd = {
                         if (!dragging) return@detectVerticalDragGestures
                         dragging = false
@@ -451,7 +453,7 @@ private fun NpWindow(sk: Skin) {
                                 val x = if (pendT) 0f else inT.value
                                 if (x < 1f) { if (paso == "deslizar") { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } else pasoIn((1f - x) * Bar.dir, 0f, paso) }
                             }) {
-                                T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
+                                if (Uso.info("src")) T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
                                 val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
                                 T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
                                 Spacer(Modifier.height(4.dp))
@@ -482,24 +484,34 @@ private fun NpWindow(sk: Skin) {
                         }
                     }
                     if (!(mode == 0 && dsn == "compacto")) Titles(Modifier.fillMaxWidth(), false)
+                    // 6.2 beta 6 · la siguiente canción (si se ha pedido verla); tocarla pasa a ella
+                    val nx = if (t != null && Uso.info("next")) Uso.nextTrack() else null
+                    if (nx != null) Row(Modifier.fillMaxWidth().clip(sk.r(12f)).background(Color.Black.copy(alpha = .22f)).press { Player.next(false) }.spot("np-next")
+                        .semantics { contentDescription = "Siguiente: ${nx.title}" }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        T("DESPUÉS", 10.4f * Nativo.sysFont, p.accent, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+                        T(nx.title + (if (nx.artist.isNotEmpty()) " · " + nx.artist else ""), 13.6f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+                        Ico(I_NEXT, 14f, p.muted, fill = true)
+                    }
                     // 6.2 · el visualizador pequeño (se elige en «⋮» › «Visualizador»; tocarlo abre esa ventana)
                     @Suppress("UNUSED_VARIABLE") val vn = Ver.n
                     NpSeek(sk, MiniVisual.on() && !lite && mode != 1 && mode != 3)
                     // los botones grandes
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, 26f, p.muted, fill = true) }
+                    // (6.2 beta 6 · con «Tamaño de los controles: grande», más grandes)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Uso.sz(16f, 1.4f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                         val pl = Bar.playing
                         // (el icono gira al cambiar, como el de la barra)
                         val turn = remember { Animatable(0f) }
                         var wasPl by remember { mutableStateOf(pl) }
                         LaunchedEffect(pl) { if (wasPl != pl && !lite) { turn.snapTo(1f); turn.animateTo(0f, tween(240)) }; wasPl = pl }
-                        Box(Modifier.size(68.dp).spot("np-toggle").glow(p.glow, 34.dp, 26.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad).press(.9f, feel = true) { Player.toggle() }
+                        val tb = Uso.sz(68f, 1.24f)
+                        Box(Modifier.size(tb.dp).spot("np-toggle").glow(p.glow, (tb / 2f).dp, 26.dp, 0.dp, (-4).dp).clip(CircleShape).background(p.grad).press(.9f, feel = true) { Player.toggle() }
                             .semantics { contentDescription = if (pl) "Pausar" else "Reproducir" }, contentAlignment = Alignment.Center) {
                             Box(Modifier.graphicsLayer { rotationZ = turn.value * (if (pl) -90f else 90f); val s = 1f - 0.6f * turn.value; scaleX = s; scaleY = s; alpha = 1f - turn.value }) {
-                                Ico(if (pl) I_PAUSE else I_PLAY, 22f, p.onAccent, fill = true)
+                                Ico(if (pl) I_PAUSE else I_PLAY, Uso.sz(22f, 1.3f), p.onAccent, fill = true)
                             }
                         }
-                        Box(Modifier.size(40.dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, 26f, p.muted, fill = true) }
+                        Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                     }
                     NpChips(sk, cur)
                     NpBrain(sk, cur)
@@ -680,6 +692,9 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
     if (lights) LaunchedEffect(Unit) {
         while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
     }
+    // 6.2 beta 6 · lo que hacen los gestos («Tu forma de usarla»)
+    val swipeOn = Uso.lados == "cambiar"; val dbl = Uso.doble
+    val boost = if (Uso.intense) 1.45f else 1f
     val frame = when (ds) {
         "sangre" -> Modifier.fadeBottom(0.55f)
         "vinilo" -> Modifier
@@ -691,8 +706,8 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
         .graphicsLayer { alpha = if (hide && Ventanas.npP.value < 0.999f) 0f else 1f }) {
         if (halo != null) androidx.compose.foundation.Canvas(Modifier.matchParentSize().graphicsLayer {
             val l = Luces.l; val k = Luces.k
-            alpha = min(.95f, .22f + .45f * l + .35f * k)
-            val sc = (1f + .03f * l + .07f * k) * shrink.value
+            alpha = min(.95f, .22f + (.45f * l + .35f * k) * boost)
+            val sc = (1f + (.03f * l + .07f * k) * boost) * shrink.value
             scaleX = sc; scaleY = sc
         }) {
             // (como «inset: -4%» con «blur(30px)»: la imagen pequeñita, agrandada, ya sale difuminada)
@@ -709,16 +724,20 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
                 val sc = (if (appear.value < 1f) .96f + .04f * appear.value else 1f) * shrink.value
                 scaleX = sc; scaleY = sc
             }
-            .pointerInput(t?.id) {
+            .pointerInput(t?.id, swipeOn) {
+                if (!swipeOn) return@pointerInput
                 detectHorizontalDragGestures(onDragEnd = {
                     val d = dx.value / dens
                     if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev(); scope.launch { dx.snapTo(0f) } }
                     else scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                 }, onDragCancel = { scope.launch { dx.animateTo(0f, tween(200)) } }) { ch, a -> ch.consume(); scope.launch { dx.snapTo(dx.value + a) } }
             }
-            .pointerInput(t?.id) {
+            .pointerInput(t?.id, dbl) {
+                if (dbl == "nada") return@pointerInput
                 detectTapGestures(onDoubleTap = {
-                    if (t == null || Player.current()?.net == true) return@detectTapGestures
+                    if (t == null) return@detectTapGestures
+                    if (dbl == "pausa") { Toque.tick(); Player.toggle(); return@detectTapGestures }
+                    if (Player.current()?.net == true) return@detectTapGestures
                     Toque.tick()
                     if (!t.liked) Biblio.like(t.id)
                     if (!lite) scope.launch { burst.snapTo(0f); burst.animateTo(1f, tween(900)) }
@@ -760,7 +779,7 @@ private fun NpSeek(sk: Skin, viz: Boolean) {
                     fun at(x: Float): Double = (x / maxOf(1f, size.width.toFloat())).coerceIn(0f, 1f) * dur
                     detectHorizontalDragGestures(onDragStart = { o -> if (dur > 0) drag = at(o.x) }, onDragEnd = { drag?.let { Player.seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
                 })
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (Uso.info("time")) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
@@ -768,8 +787,9 @@ private fun NpSeek(sk: Skin, viz: Boolean) {
         }
         return
     }
+    val times = Uso.info("time")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
+        if (times) T(fmtT(pos), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
         Box(Modifier.weight(1f).height(20.dp).semantics { contentDescription = "Posición" }
             .pointerInput(dur) {
                 fun at(x: Float): Double { val th = 8.dp.toPx(); return ((x - th) / maxOf(1f, size.width - 2 * th)).coerceIn(0f, 1f) * dur }
@@ -779,7 +799,7 @@ private fun NpSeek(sk: Skin, viz: Boolean) {
                 fun at(x: Float): Double { val th = 8.dp.toPx(); return ((x - th) / maxOf(1f, size.width - 2 * th)).coerceIn(0f, 1f) * dur }
                 detectHorizontalDragGestures(onDragStart = { o -> if (dur > 0) drag = at(o.x) }, onDragEnd = { drag?.let { Player.seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ -> if (dur > 0) { drag = at(ch.position.x); ch.consume() } }
             }) { Range(sk, if (dur > 0) (pos / dur).toFloat().coerceIn(0f, 1f) else 0f, drag != null) }
-        T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
+        if (times) T(if (Bar.live) "EN VIVO" else fmtT(dur), 12f * Nativo.sysFont, p.muted, family = Mono, maxLines = 1)
     }
 }
 
@@ -805,7 +825,7 @@ private fun NpChips(sk: Skin, t: Track?) {
         }
         if (t != null && !t.net) Hifi(sk, if (Tubo.clipBusy) "Buscando…" else "Videoclip") { if (!Tubo.clipBusy) Tubo.clip(Player.current()) }
         val q = t?.let { Biblio.quality(it) }
-        Hifi(sk, if (t != null && t.net) (if (t.kind == "radio") "RADIO EN DIRECTO" else if (t.kind == "yt") "YOUTUBE" else "AVANCE 30 S") else (q?.short ?: "DIRECTO"))
+        if (Uso.info("qual")) Hifi(sk, if (t != null && t.net) (if (t.kind == "radio") "RADIO EN DIRECTO" else if (t.kind == "yt") "YOUTUBE" else "AVANCE 30 S") else (q?.short ?: "DIRECTO"))
         if (t != null && t.album.isNotEmpty()) Hifi(sk, t.album)
         // 6.2 · si va más deprisa o más despacio, se ve (y tocándolo se cambia)
         if (MenuCancion.speed != 1f && t != null && !t.net) Hifi(sk, "VELOCIDAD " + MenuCancion.x(MenuCancion.speed), true) { Ventanas.open("speed") }
