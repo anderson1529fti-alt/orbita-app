@@ -471,7 +471,7 @@ private fun NpWindow(sk: Skin) {
                             // de lado a lado y hasta arriba del todo, por detrás de «Cerrar»; el título se pone encima de lo
                             // que se funde
                             "sangre" -> Box(Modifier.fillMaxWidth().zIndex(-1f)
-                                .bleed(20f, { ((maxOf(20f, Nativo.topInset()) + 18f) * dens).roundToInt() + closeH }, 1.08f, under = 0.2f)
+                                .bleed(20f, { ((maxOf(20f, Nativo.topInset()) + 18f) * dens).roundToInt() + closeH }, 1.08f, under = 0.1f)
                                 .onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost, ds = "sangre") }
                             // la portada pequeña, con el título al lado
                             "compacto" -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -540,7 +540,7 @@ private fun NpGhost(sk: Skin, t: UiTrack?, ds: String = "clasico") {
         .then(if (fade) Modifier.drawWithContent {
             drawContent()
             val f = 1f - prog.value
-            drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Black.copy(alpha = f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 1f to Color.Black.copy(alpha = f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         } else Modifier)) { NpArtFace(sk, t) }
 }
 
@@ -681,7 +681,7 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
         while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
     }
     val frame = when (ds) {
-        "sangre" -> Modifier.fadeBottom(0.6f)
+        "sangre" -> Modifier.fadeBottom(0.55f)
         "vinilo" -> Modifier
         "compacto" -> Modifier.glow(Color.Black.copy(alpha = .9f), (rad * sk.round).dp, 40.dp, 18.dp, (-14).dp).clip(shape).border(sk.b, p.line2, shape)
         else -> Modifier.glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp).clip(shape).border(sk.b, p.line2, shape)

@@ -387,7 +387,7 @@ internal fun HeroCover(top: JSONObject, sk: Skin, lite: Boolean) {
                 }
             }
             // (para que se lea lo de encima)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.22f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.22f to Color.Transparent, 0.42f to Color.Transparent, 0.75f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.75f))))
         }
         HeroTopRow(top, sk, lite, Modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 30.dp).graphicsLayer { pasoIn(k(), 16f * dens) },
