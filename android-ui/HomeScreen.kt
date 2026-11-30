@@ -283,6 +283,7 @@ internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f): Modifier {
         .drawBehind {
             val w = sk.b.toPx()
             if (p.glass) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f))
+            if (p.tint) drawRect(cssLinear(135f, size, 0f to p.washA, 0.55f to Color.Transparent, 1f to p.washB))
             drawRoundRect(cssLinear(130f, size, 0f to p.accent, 0.4f to Color.Transparent, 0.6f to Color.Transparent, 1f to p.accent2),
                 Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.toPx() - w / 2), style = Stroke(w))
         }
@@ -294,8 +295,16 @@ internal fun Modifier.panel(sk: Skin): Modifier {
     val p = sk.pal
     // (6.2 · de cristal: más transparente, sin la sombra negra de debajo y con el borde de luz arriba, como un vidrio)
     if (p.glass) return this.clip(RoundedCornerShape(r)).background(p.panelBg)
-        .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f)) }
+        .drawBehind {
+            if (p.tint) drawRect(cssLinear(135f, size, 0f to p.washA, 0.5f to Color.Transparent, 1f to p.washB))
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f))
+        }
         .border(sk.b, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), RoundedCornerShape(r))
+    // (6.2 b4 · en un tema de «Tu Órbita», con un velo de sus dos colores y el borde de sus colores: que no se vea plano)
+    if (p.tint) return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
+        .background(p.panelBg)
+        .drawBehind { drawRect(cssLinear(135f, size, 0f to p.washA, 0.5f to Color.Transparent, 1f to p.washB)) }
+        .border(sk.b, Brush.linearGradient(listOf(p.edgeA, Color.White.copy(alpha = 0.06f), p.edgeB)), RoundedCornerShape(r))
     return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
         .background(p.panelBg).border(sk.b, p.line, RoundedCornerShape(r))
 }
@@ -882,6 +891,8 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
                 Toggle("Voz", dj.on("voice"), sk) { tap("#tVoice") }
                 Toggle("Presenta cada canción", dj.on("intros"), sk) { tap("#tIntros") }
                 Toggle("Conversación", false, sk, icon = H_CHAT) { focus.clearFocus(); tap("#openChat") }
+                // 6.2 b4 · los remix de Nova
+                Box(Modifier.spot("inicio-remix")) { Toggle("Crear remix", Remix.busy, sk, icon = I_REMIX) { focus.clearFocus(); Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) } }
             }
         }
         // lo que dice (tocarlo abre la conversación)

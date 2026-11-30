@@ -282,6 +282,11 @@ object VozPropia {
             }
         }
     }
+    /** 6.2 b4 · una frase dicha con su voz, en un archivo WAV (para los remix); null si no la tiene o tarda demasiado. */
+    fun wavFor(text: String, ms: Long): File? {
+        if (!usable()) return null
+        return try { synth(text, 0).get(ms, TimeUnit.MILLISECONDS).file.takeIf { it.isFile && it.length() > 44 } } catch (t: Throwable) { null }
+    }
     private fun synth(text: String, prio: Int): Future<Item> {
         val k = text + "|" + rate()
         synchronized(queue) {

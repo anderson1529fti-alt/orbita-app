@@ -447,8 +447,16 @@ object Charla {
     private fun offerMix(it: String, extra: Map<String, Any?> = emptyMap()): Map<String, Any?> = linkedMapOf<String, Any?>("req" to (NbDatos.OFFER_REQ[it] ?: ""), "hint" to (NbDatos.INTENTS[it]?.run ?: "")).apply { putAll(extra) }
 
     // ---------------------------------------------------------------- 3.4 · lo que le acabas de pedir, y sus detalles
+    // 6.2 b4 · «hazme un remix», «DJ Nova remix»: la ventana para elegir las canciones (con la que suena ya elegida)
+    private val REMIX_RE = Regex("(^| )(hazme|haz|hacer|hagamos|crea|creame|crear|monta|montame|montar|prepara|preparame|quiero|me haces|puedes hacer|podrias hacer|un) (un |una |otro |el )?(remix|remezcla)( |$)|^(dj )?nova remix$|^remix$")
     fun follow(q: String): Boolean {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
+        if (REMIX_RE.containsMatchIn(q)) {
+            if (Remix.busy) { say(pick(listOf("Ya estoy en ello: el remix va por la mitad. Te aviso al acabar.", "Estoy terminando tu remix. ¡Un momento!"))); Remix.open(); return true }
+            say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a ocho canciones y las mezclo como en una fiesta.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
+            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600)
+            return true
+        }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
             say(pick(listOf("Marchando otra.", "Va, otra en la misma onda.", "Otra, con canciones distintas."))); Ordenes.mixFromChat(Json.s(c["request"]), Json.s(c["hint"])); return true
         }

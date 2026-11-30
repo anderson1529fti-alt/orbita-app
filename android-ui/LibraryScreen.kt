@@ -119,9 +119,10 @@ internal fun hsl(h: Float, s: Float, l: Float, a: Float = 1f): Color = Color.hsl
  * tiñen de ese tono con fuerza [ns] (0: grises sin color); con −1, los violetas de siempre. [glass]: recuadros de cristal.
  */
 internal class Pal(val h: Float, s: Float, glowK: Float, black: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false) {
-    private val tint = nh >= 0f
+    /** 6.2 · un tema de «Tu Órbita» (fondos y textos teñidos): sus recuadros llevan además un velo de sus dos colores. */
+    val tint = nh >= 0f
     val fg = if (tint) hsl(nh, ns, 0.975f) else Color(0xFFF7F2FF)
-    val muted = if (tint) hsl(nh, 0.28f * ns, 0.716f) else Color(0xFFACA2CB)
+    val muted = if (tint) hsl(nh, 0.36f * ns, 0.74f) else Color(0xFFACA2CB)
     val faint = if (tint) hsl(nh, 0.16f * ns, 0.484f) else Color(0xFF71688F)
     val line = Color.White.copy(alpha = 0.08f)
     val line2 = Color.White.copy(alpha = 0.17f)
@@ -146,12 +147,20 @@ internal class Pal(val h: Float, s: Float, glowK: Float, black: Boolean, val d2:
     val accent2 = hsl(h + d2, s * 0.92f, 0.66f + lift)
     val wash = hsl(h, s * 0.96f, 0.60f, 0.18f)
     val glow = hsl(h, s * 0.96f, 0.60f + lift, 0.42f * glowK)
+    /** 6.2 b4 · el velo de color de los recuadros de un tema (de una esquina, el principal; de la otra, el segundo) y su borde. */
+    private val veil = (0.55f + 0.4f * glowK).coerceIn(0.55f, 1.15f)
+    val washA = hsl(h, s * 0.95f, 0.56f, 0.15f * veil)
+    val washB = hsl(h + d2, s * 0.92f, 0.56f, 0.11f * veil)
+    val edgeA = hsl(h, s * 0.95f, 0.66f + lift, 0.34f * veil)
+    val edgeB = hsl(h + d2, s * 0.92f, 0.66f + lift, 0.26f * veil)
     /** El degradado de los botones principales (100 grados, casi horizontal). */
     val grad: Brush get() = Brush.horizontalGradient(listOf(accent, accent2))
 }
 
 /** Los colores de un aspecto (con el tono, la intensidad y el segundo color que se le digan: los que se están animando). */
-internal fun palOf(look: UiLook, h: Float = look.h, s: Float = look.s, d2: Float = look.d2): Pal = Pal(h, s, look.glowK, look.black, d2, look.nh, look.ns, look.glass)
+internal fun palOf(look: UiLook, h: Float = look.h, s: Float = look.s, d2: Float = look.d2): Pal =
+    // (el tinte de los fondos va con el color principal: mientras este cambia poco a poco, el tinte también)
+    Pal(h, s, look.glowK, look.black, d2, if (look.nh >= 0f) ((h % 360f) + 360f) % 360f else look.nh, look.ns, look.glass)
 
 internal class Skin(val pal: Pal, val round: Float, val tk: Float, val titles: String, val b: Dp) {
     // b: el grosor de un borde de «1 px» de la web (el navegador lo dibuja con píxeles enteros del móvil)

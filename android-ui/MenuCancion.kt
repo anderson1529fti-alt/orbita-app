@@ -217,7 +217,7 @@ private const val M_TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
 
 /** (para las pruebas) el nombre de cada renglón del menú, por su icono. */
 private fun spotName(icon: String): String = when (icon) {
-    M_LIST -> "list"; M_SHARE -> "share"; M_VIZ -> "viz"; M_SPEED -> "speed"; M_BELL -> "ring"; M_MOON -> "sleep"; M_HIDE -> "hide"; M_TRASH -> "del"; else -> "x"
+    M_LIST -> "list"; I_REMIX -> "remix"; M_SHARE -> "share"; M_VIZ -> "viz"; M_SPEED -> "speed"; M_BELL -> "ring"; M_MOON -> "sleep"; M_HIDE -> "hide"; M_TRASH -> "del"; else -> "x"
 }
 
 /** Un renglón del menú: su icono, lo que hace y, a la derecha, cómo está (si hace falta). */
@@ -254,6 +254,7 @@ internal fun MoreWindow(sk: Skin) {
             val local = !t.net && !t.demo
             if (!t.net) MenuItem(sk, M_LIST, "Añadir a una lista") { MenuCancion.go("addlist") }
             if (!t.demo) MenuItem(sk, M_SHARE, "Compartir") { Ventanas.gone("more"); MenuCancion.share(t) }
+            if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", if (Remix.picked.isNotEmpty() && !Remix.busy) "${Remix.picked.size} elegidas" else "") { Ventanas.gone("more"); Remix.open(t.id) }
             if (t.kind != "yt") MenuItem(sk, M_VIZ, "Visualizador", if (MiniVisual.on()) (MiniVisual.STYLES.firstOrNull { it.first == MiniVisual.style() }?.second ?: "") else "Apagado") { MenuCancion.go("miniviz") }
             if (cur != null && !cur.net) MenuItem(sk, M_SPEED, "Velocidad", MenuCancion.x(MenuCancion.speed)) { MenuCancion.go("speed") }
             if (local) MenuItem(sk, M_BELL, "Poner de tono de llamada") { Ventanas.gone("more"); MenuCancion.ringtone(t) }
@@ -320,7 +321,7 @@ internal fun SpeedWindow(sk: Skin) {
     }
 }
 
-/** «Visualizador»: el pequeño de debajo del título (encendido o no, y con qué estilo, viéndolos moverse). */
+/** «Visualizador»: el de la barra de reproducción (encendido o no, y con qué estilo, viéndolos moverse). */
 @Composable
 internal fun MiniVizWindow(sk: Skin) {
     val p = sk.pal
@@ -331,7 +332,7 @@ internal fun MiniVizWindow(sk: Skin) {
             H2("Visualizador", sk, Modifier.weight(1f))
             Toggle(if (on) "Encendido" else "Apagado", on, sk) { MiniVisual.set(!on) }
         }
-        Note("Una tira debajo del título que se mueve con lo que suena. Toca el estilo que más te guste:", sk)
+        Note("La barra de reproducción se mueve con lo que suena, y lo que ya ha sonado va con tus colores. Toca el estilo que más te guste (apagado, vuelve la línea de siempre):", sk)
         for (row in MiniVisual.STYLES.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((id, label) in row) {
                 val sel = on && id == cur
@@ -339,7 +340,7 @@ internal fun MiniVizWindow(sk: Skin) {
                 Column(Modifier.weight(1f).clip(shape).background(Color.Black.copy(alpha = .3f)).border(if (sel) sk.b * 2 else sk.b, if (sel) p.accent else p.line2, shape)
                     .press(0.96f, feel = true) { MiniVisual.pick(id) }.spot("miniviz-$id").semantics { contentDescription = "Estilo $label" }.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniVisualStrip(sk, id, Modifier.fillMaxWidth().height(34.dp), demo = true)
+                    VisualSeek(sk, id, 0.42f, false, Modifier.fillMaxWidth().height(38.dp), demo = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (sel) Box(Modifier.size(7.dp).clip(CircleShape).background(p.accent))
                         T(label, 13.6f * sk.tk, if (sel) p.fg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)

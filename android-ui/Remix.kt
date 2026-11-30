@@ -1,0 +1,481 @@
+package __PACKAGE__
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * 6.2 beta 4 · «Crear un remix»: eliges de 3 a 8 canciones y DJ Nova hace con ellas un remix de fiesta (el motor está
+ * en NovaRemix.java): escucha cada canción, coge su mejor trozo, las pone al mismo ritmo sin cambiarles el tono, las
+ * mezcla como una DJ con su voz de fiesta y lo guarda en tu biblioteca como una canción más, con su portada.
+ */
+internal object Remix {
+    const val MIN = 3
+    const val MAX = 8
+    val picked = mutableStateListOf<String>()
+    var query by mutableStateOf("")
+    var busy by mutableStateOf(false)
+    var step by mutableStateOf("")
+    var prog by mutableFloatStateOf(0f)
+    var result by mutableStateOf("")
+    var warn by mutableStateOf<List<String>>(emptyList())
+    var err by mutableStateOf("")
+    // (para las pruebas y el diagnóstico)
+    @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""; @Volatile var coverErr = ""
+    @Volatile private var stop = false
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
+    fun usable(t: Track): Boolean = !t.net && t.kind != "yt" && !t.srcKey.startsWith("remix|") && (t.duration <= 0 || t.duration in 15.0..720.0)
+
+    /** Abrir la ventana (con una canción ya elegida, si se dice). */
+    fun open(withId: String? = null) {
+        if (!busy && result.isNotEmpty()) { result = ""; picked.clear(); warn = emptyList() }
+        err = ""
+        if (!busy && withId != null && withId !in picked && picked.size < MAX) Lib.byId(withId)?.let { if (usable(it)) picked.add(withId) }
+        Toque.tick(); Ventanas.open("remix")
+    }
+    fun toggle(id: String) {
+        if (busy) return
+        if (id in picked) picked.remove(id)
+        else if (picked.size >= MAX) { Nativo.toast("Como mucho $MAX canciones en un remix"); return }
+        else picked.add(id)
+        Nativo.haptic(longArrayOf(0, 6))
+    }
+    fun again() { result = ""; picked.clear(); warn = emptyList(); err = ""; query = "" }
+    fun cancel() { if (busy) { stop = true; step = "Parando…" } }
+
+    private fun set(s: String, p: Float) { main.post { step = s; prog = p } }
+
+    /** Hacer el remix (en su hilo: tarda un rato). */
+    fun start() {
+        if (busy) return
+        val ids = picked.toList()
+        if (ids.size < MIN) { Nativo.toast("Elige al menos $MIN canciones"); return }
+        val act = Nativo.act ?: return
+        busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f
+        Toque.tick()
+        val th = Thread({
+            val t0 = System.currentTimeMillis()
+            var tmp: File? = null
+            try {
+                // 1 · escuchar cada canción
+                val songs = ArrayList<NovaRemix.Song>()
+                for ((i, id) in ids.withIndex()) {
+                    if (stop) throw InterruptedException()
+                    val t = Lib.byId(id) ?: continue
+                    set("Escuchando «${t.title}» (${i + 1} de ${ids.size})", 0.02f + 0.33f * i / ids.size)
+                    val src = Lib.src(t) ?: throw IllegalStateException("No encuentro el archivo de «${t.title}»")
+                    val pcm = Analizador.decode(src, 8.0) ?: throw IllegalStateException("No he podido leer «${t.title}»")
+                    val l = pcm.first; val r = pcm.second
+                    val mono = if (r == null) l else FloatArray(l.size) { (l[it] + r[it]) * 0.5f }
+                    val a = Analizador.get(t)
+                    val hint = if (a != null && a.bpm > 0 && a.conf >= 1.2) a.bpm else 0.0
+                    val down = if (a != null && a.barSure >= 0.25 && a.downIn.isFinite()) a.downIn else Double.NaN
+                    songs.add(NovaRemix.analyze(t.id, src, t.title, mono, Analizador.SR, hint, down, Mezcla.anaKey(a), a?.energy ?: 0.5))
+                }
+                if (songs.size < MIN) throw IllegalStateException("Hacen falta al menos $MIN canciones que se puedan leer")
+                // 2 · el plan
+                set("Buscando lo mejor de cada una", 0.37f)
+                val plan = NovaRemix.plan(songs)
+                // 3 · la voz de DJ
+                set("Preparando la voz de ${Nova.djName()}", 0.4f)
+                val vz = makeVoices(act, 60 / plan.T)
+                // 4 · la mezcla, a un archivo
+                val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, vz)
+                info = plan.info()
+                val out = File(act.cacheDir, "remix-${System.currentTimeMillis()}.m4a"); tmp = out
+                encode(r, out) { f -> set("Mezclando como una DJ · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
+                if (stop) throw InterruptedException()
+                // 5 · a la biblioteca, con su portada
+                set("Guardándolo en tu biblioteca", 0.97f)
+                val title = (Nova.djName() + " Remix · " + plan.order.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(120)
+                val id = addTrack(act, out, title, plan, r.total / NovaRemix.SR.toDouble())
+                tmp = null
+                ms = System.currentTimeMillis() - t0
+                Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s · $info")
+                main.post {
+                    busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f
+                    Nativo.libraryChanged()
+                    Nativo.toast("Tu remix está listo: ya está en tu biblioteca", 4200)
+                    try { Nova.bubble("¡Remix listo! ${plan.order.size} canciones al mismo ritmo. Dale al play y que empiece la fiesta.") } catch (ignored: Throwable) { }
+                    Ver.bump()
+                }
+            } catch (e: InterruptedException) {
+                main.post { busy = false; step = ""; prog = 0f; Nativo.toast("Remix parado") }
+            } catch (e: Throwable) {
+                Nativo.note("remix: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { busy = false; step = ""; prog = 0f; err = e.message ?: "No he podido hacer el remix" }
+            } finally {
+                tmp?.delete()
+            }
+        }, "orbita-remix")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
+
+    // ---------------------------------------------------------------- la voz de DJ
+    /** Cómo se dice «DJ» de fiesta (si no, la voz lo lee «de jota»). */
+    private fun dj(): String = "Diyéi " + Nova.name()
+
+    private fun makeVoices(act: android.app.Activity, beat: Double): NovaRemix.Voices {
+        val v = NovaRemix.Voices()
+        val said = ArrayList<String>()
+        fun clip(text: String, echo: Boolean = true, head: Double = 0.0): NovaRemix.Clip? {
+            if (stop) return null
+            val w = speak(act, text) ?: return null
+            var x = NovaRemix.trim(w.first, w.second)
+            if (head > 0) x = NovaRemix.head(x, head, w.second)
+            said.add(text)
+            return NovaRemix.voiceFx(x, w.second, beat, echo)
+        }
+        v.tag = clip("${dj()} Remix")
+        if (v.tag == null) { voices = "sin voz"; return v }
+        v.presenta = clip("${dj()} presenta")
+        v.dj = clip("Diyéi", false)
+        v.di = clip("Diyéi", false, 0.45)
+        listOf("¡Arriba esas manos!", "¡Que suba eso!", "¡Esto es ${dj()}!").shuffled().take(2).forEach { t -> clip(t)?.let { v.drops.add(it) } }
+        v.end = clip("Esto ha sido ${dj()} Remix. ¡Gracias por bailar!")
+        voices = said.joinToString(" | ")
+        return v
+    }
+
+    /** Una frase dicha (con su voz propia o con la del sistema): las muestras (un canal) y su frecuencia. */
+    private fun speak(act: android.app.Activity, text: String): Pair<FloatArray, Int>? {
+        try { VozPropia.wavFor(text, 30000)?.let { f -> readWav(f)?.let { return it } } } catch (ignored: Throwable) { }
+        val f = File(act.cacheDir, "remix-voz.wav")
+        return try { if (Voz.toFile(text, f, 15000)) readWav(f) else null } catch (e: Throwable) { null } finally { f.delete() }
+    }
+
+    /** Un WAV (16 bits o coma flotante, uno o dos canales) → un canal. */
+    fun readWav(f: File): Pair<FloatArray, Int>? {
+        val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        if (b.limit() < 44 || b.getInt(0) != 0x46464952) return null
+        var pos = 12; var ch = 1; var rate = 22050; var bits = 16; var fmt = 1
+        while (pos + 8 <= b.limit()) {
+            val id = b.getInt(pos); val sz = b.getInt(pos + 4)
+            if (id == 0x20746d66) { fmt = b.getShort(pos + 8).toInt(); ch = b.getShort(pos + 10).toInt(); rate = b.getInt(pos + 12); bits = b.getShort(pos + 22).toInt() }
+            else if (id == 0x61746164) {
+                val start = pos + 8; val len = min(sz.toLong() and 0xFFFFFFFFL, (b.limit() - start).toLong()).toInt()
+                val bps = bits / 8; val n = len / (bps * max(1, ch))
+                val out = FloatArray(n)
+                for (i in 0 until n) {
+                    var s = 0f
+                    for (c in 0 until ch) { val at = start + (i * ch + c) * bps; s += if (fmt == 3 && bits == 32) b.getFloat(at) else if (bits == 16) b.getShort(at) / 32768f else 0f }
+                    out[i] = s / ch
+                }
+                return if (n > rate / 10) out to rate else null
+            }
+            pos += 8 + sz + (sz and 1)
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------- a un archivo (AAC, como las canciones del móvil)
+    private fun encode(r: NovaRemix.Renderer, out: File, onProg: (Float) -> Unit) {
+        val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, NovaRemix.SR, 2)
+        fmt.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+        fmt.setInteger(MediaFormat.KEY_BIT_RATE, 192000)
+        fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 shl 16)
+        val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        val mux = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var track = -1; var started = false
+        try {
+            enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); enc.start()
+            val info = MediaCodec.BufferInfo()
+            val buf = FloatArray(2048 * 2)
+            var frames = 0L; var inDone = false; var outDone = false; var lastP = -1
+            var pend = 0; var pendAt = 0
+            while (!outDone) {
+                if (stop) throw InterruptedException()
+                if (!inDone) {
+                    val ii = enc.dequeueInputBuffer(5000)
+                    if (ii >= 0) {
+                        val ib = enc.getInputBuffer(ii)!!; ib.clear()
+                        val cap = ib.capacity() / 4
+                        var put = 0
+                        val sb = ib.order(ByteOrder.nativeOrder()).asShortBuffer()
+                        while (put < cap) {
+                            if (pend == 0) { val k = r.read(buf, min(2048, cap - put)); if (k < 0) { inDone = true; break }; pend = k; pendAt = 0; if (k == 0) continue }
+                            val k = min(pend, cap - put)
+                            for (i in 0 until k * 2) sb.put((buf[pendAt * 2 + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
+                            pend -= k; pendAt += k; put += k
+                        }
+                        val us = frames * 1_000_000L / NovaRemix.SR
+                        frames += put
+                        enc.queueInputBuffer(ii, 0, put * 4, us, if (inDone) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                        val pr = (r.progress() * 100).toInt(); if (pr != lastP) { lastP = pr; onProg(r.progress().toFloat()) }
+                    }
+                }
+                val oi = enc.dequeueOutputBuffer(info, 5000)
+                if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = mux.addTrack(enc.outputFormat); mux.start(); started = true }
+                else if (oi >= 0) {
+                    val ob = enc.getOutputBuffer(oi)!!
+                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
+                    if (info.size > 0 && started) { ob.position(info.offset); ob.limit(info.offset + info.size); mux.writeSampleData(track, ob, info) }
+                    enc.releaseOutputBuffer(oi, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outDone = true
+                }
+            }
+        } finally {
+            r.close()
+            try { enc.stop() } catch (ignored: Throwable) { }
+            try { enc.release() } catch (ignored: Throwable) { }
+            try { if (started) mux.stop() } catch (ignored: Throwable) { }
+            try { mux.release() } catch (ignored: Throwable) { }
+        }
+    }
+
+    // ---------------------------------------------------------------- a la biblioteca
+    private fun addTrack(act: android.app.Activity, f: File, title: String, plan: NovaRemix.Plan, dur: Double): String {
+        val id = "t" + java.lang.Long.toString(System.currentTimeMillis(), 36) + "rx"
+        val rel = Store.blobPath("audio", id, "")
+        val dst = Store.file(rel); dst.parentFile?.mkdirs()
+        if (!f.renameTo(dst)) { f.copyTo(dst, overwrite = true); f.delete() }
+        val t = Track(id)
+        t.title = title; t.artist = Nova.djName(); t.album = "Remixes de ${Nova.djName()}"; t.genre = "Remix"
+        t.duration = dur; t.addedAt = System.currentTimeMillis().toDouble()
+        t.size = dst.length(); t.codec = "M4A"; t.srcKey = "remix|$id"
+        coverErr = ""
+        try { Biblio.setCover(t, cover(plan)) } catch (e: Throwable) { coverErr = e.toString() + " @ " + e.stackTrace.take(3).joinToString(" < "); Nativo.note("remix: portada $coverErr") }
+        Store.putRec("audio", id, Json.str(mapOf("\$blob" to rel, "type" to "audio/mp4", "size" to t.size, "name" to "$title.m4a", "lastModified" to System.currentTimeMillis())))
+        Lib.save(t)
+        synchronized(Lib) { Lib.add(t) }
+        return id
+    }
+
+    /** La portada: las de las canciones en mosaico, con los colores de DJ Nova y «DJ NOVA REMIX» encima. */
+    private fun cover(plan: NovaRemix.Plan): ByteArray {
+        val S = 720
+        val bmp = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val tracks = plan.order.mapNotNull { Lib.byId(it.id) }
+        val hues = tracks.map { (it.coverHue ?: Momento.hashHue(it.title).toDouble()).toFloat() }.ifEmpty { listOf(290f) }
+        // el fondo, con los colores de las canciones
+        p.shader = LinearGradient(0f, 0f, S.toFloat(), S.toFloat(), intArrayOf(hslInt(hues[0], .85f, .45f), hslInt(hues.getOrElse(1) { hues[0] + 60 }, .85f, .35f), hslInt(hues.last() + 30, .8f, .2f)), null, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, S.toFloat(), S.toFloat(), p); p.shader = null
+        // las portadas, en mosaico (hasta 4)
+        val n = min(4, tracks.size); val cell = S / 2f
+        for (i in 0 until n) {
+            val f = Lib.coverFile(tracks[i]) ?: continue
+            val b = try { BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 }) } catch (e: Throwable) { null } ?: continue
+            val x = (i % 2) * cell; val y = (i / 2) * cell
+            val side = min(b.width, b.height)
+            val srcR = android.graphics.Rect((b.width - side) / 2, (b.height - side) / 2, (b.width + side) / 2, (b.height + side) / 2)
+            p.alpha = 210
+            c.drawBitmap(b, srcR, RectF(x, y, x + cell, y + cell), p)
+            p.alpha = 255
+            b.recycle()
+        }
+        // un velo oscuro abajo y un vinilo
+        p.shader = LinearGradient(0f, S * 0.35f, 0f, S.toFloat(), intArrayOf(0x00000000, 0xE0050310.toInt()), null, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, S.toFloat(), S.toFloat(), p); p.shader = null
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = 0x55FFFFFF
+        for (k in 0 until 5) c.drawCircle(S * 0.78f, S * 0.24f, S * (0.09f + k * 0.025f), p)
+        p.style = Paint.Style.FILL; p.color = hslInt(hues[0], .9f, .62f); c.drawCircle(S * 0.78f, S * 0.24f, S * 0.05f, p)
+        // el nombre
+        p.color = 0xFFFFFFFF.toInt(); p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        p.textSize = S * 0.12f; p.letterSpacing = -0.02f
+        c.drawText(Nova.djName().uppercase(), S * 0.07f, S * 0.80f, p)
+        p.shader = LinearGradient(S * 0.07f, 0f, S * 0.8f, 0f, hslInt(hues[0], .95f, .65f), hslInt(hues[0] - 45, .95f, .7f), Shader.TileMode.CLAMP)
+        p.textSize = S * 0.15f
+        c.drawText("REMIX", S * 0.07f, S * 0.94f, p); p.shader = null
+        val o = java.io.ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 90, o); bmp.recycle()
+        return o.toByteArray()
+    }
+    private fun hslInt(h: Float, s: Float, l: Float): Int {
+        val hh = ((h % 360f) + 360f) % 360f
+        val cc = (1 - kotlin.math.abs(2 * l - 1)) * s; val x = cc * (1 - kotlin.math.abs((hh / 60f) % 2 - 1)); val m = l - cc / 2
+        val (r, g, b) = when ((hh / 60).toInt()) { 0 -> Triple(cc, x, 0f); 1 -> Triple(x, cc, 0f); 2 -> Triple(0f, cc, x); 3 -> Triple(0f, x, cc); 4 -> Triple(x, 0f, cc); else -> Triple(cc, 0f, x) }
+        return android.graphics.Color.rgb(((r + m) * 255).roundToInt(), ((g + m) * 255).roundToInt(), ((b + m) * 255).roundToInt())
+    }
+
+    fun play() { val id = result; if (id.isNotEmpty() && Lib.byId(id) != null) { Ventanas.gone("remix"); Player.playQueue(listOf(id)) } }
+
+    // ---------------------------------------------------------------- (pruebas) lo que se puede tocar y ver
+    fun onUi(type: String, o: org.json.JSONObject): Boolean {
+        when (type) {
+            "remixOpen" -> open(o.optString("id").ifEmpty { null })
+            "remixPick" -> {
+                val a = o.optJSONArray("ids")
+                val ids = if (a != null && a.length() > 0) (0 until a.length()).map { a.getString(it) }.filter { Lib.byId(it) != null }
+                    else Lib.tracks.filter { usable(it) }.take(o.optInt("n", MIN)).map { it.id }
+                picked.clear(); picked.addAll(ids.take(MAX))
+            }
+            "remixStart" -> start()
+            "remixPlay" -> play()
+            "remixClose" -> Ventanas.gone("remix")
+            "remixAgain" -> again()
+            else -> return false
+        }
+        return true
+    }
+    fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("busy", busy).put("step", step).put("prog", prog.toDouble()).put("result", result)
+        .put("picked", org.json.JSONArray(picked.toList())).put("err", err).put("warn", warn.size).put("info", info).put("ms", ms).put("voices", voices)
+        .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
+        .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
+    /** (pruebas) cómo ve la pantalla la portada del remix: si la tiene, si la ha pedido y si la tiene ya cargada. */
+    private fun coverUi(): org.json.JSONObject {
+        val t = Lib.byId(result) ?: return org.json.JSONObject()
+        fun w(f: File?): Int { if (f == null) return -1; val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o); return o.outWidth }
+        return org.json.JSONObject().put("ui", Player.uiTrack(t).cover).put("bar", Bar.track?.let { it.id == t.id && it.cover }).put("cached", UiState.covers.containsKey(t.id)).put("cachedL", UiState.covers.containsKey(t.id + "|L"))
+            .put("asked", UiState.asked.contains(t.id)).put("askedL", UiState.asked.contains(t.id + "|L")).put("w", w(Lib.coverFile(t))).put("wL", w(Lib.bigCoverFile(t)))
+            .put("thumb", t.thumb?.toString() ?: "").put("big", t.cover?.toString() ?: "")
+    }
+}
+
+// ---------------------------------------------------------------- la ventana
+internal const val I_REMIX = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M16 4.5l3.5-2"
+
+@Composable
+internal fun RemixWindow(sk: Skin) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n
+    Modal(sk, "Crear un remix", { if (!Remix.busy) Ventanas.gone("remix") }) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 22f, p.onAccent, sw = 2.2f) }
+            Column(Modifier.weight(1f)) {
+                T("CREAR UN REMIX", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+                T("${Nova.djName()} Remix", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
+            }
+            BetaTag("Nuevo", sk)
+        }
+        when {
+            Remix.busy -> RemixBusy(sk)
+            Remix.result.isNotEmpty() -> RemixDone(sk)
+            else -> RemixPick(sk)
+        }
+    }
+}
+
+@Composable
+private fun RemixBusy(sk: Skin) {
+    val p = sk.pal
+    Column(Modifier.fillMaxWidth().spot("remix-busy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Note("${Nova.djName()} está escuchando tus canciones, buscando lo mejor de cada una y mezclándolas. Tarda un poco: puedes cerrar esto y seguir con la música.", sk)
+        T(Remix.step, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2)
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = .08f))) {
+            Box(Modifier.fillMaxWidth(Remix.prog.coerceIn(0.02f, 1f)).height(10.dp).clip(CircleShape).background(p.grad))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            SmallBtn(sk, "Parar") { Remix.cancel() }
+            SmallBtn(sk, "Seguir con la música", primary = true) { Ventanas.gone("remix") }
+        }
+    }
+}
+
+@Composable
+private fun RemixDone(sk: Skin) {
+    val p = sk.pal
+    val t = Lib.byId(Remix.result) ?: return
+    Column(Modifier.fillMaxWidth().spot("remix-listo"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Cover(Player.uiTrack(t), sk, 64f, 12f)
+            Column(Modifier.weight(1f)) {
+                T("¡Tu remix está listo!", 16.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                T(t.title, 13.2f * sk.tk, p.muted, maxLines = 3, lh = 1.3f)
+                T("${(t.duration / 60).toInt()}:${Momento.pad((t.duration % 60).toInt())} · en tu biblioteca", 12f * sk.tk, p.faint, family = Mono, maxLines = 1)
+            }
+        }
+        for (w in Remix.warn) Note("• $w", sk)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            SmallBtn(sk, "Hacer otro") { Remix.again() }
+            SmallBtn(sk, "Compartir") { MenuCancion.share(t) }
+            SmallBtn(sk, "Escuchar ahora", primary = true) { Remix.play() }
+        }
+    }
+}
+
+@Composable
+private fun RemixPick(sk: Skin) {
+    val p = sk.pal
+    val n = Remix.picked.size
+    Note("Elige de ${Remix.MIN} a ${Remix.MAX} canciones. ${Nova.djName()} coge lo mejor de cada una (el estribillo o el subidón), las pone al mismo ritmo sin cambiarles el tono y las mezcla como en una fiesta, con su voz de DJ. Se guarda en tu biblioteca como una canción más.", sk)
+    if (Remix.err.isNotEmpty()) T(Remix.err, 13.4f * sk.tk, p.bad, weight = FontWeight.SemiBold)
+    // las elegidas, en orden (tocar una la quita)
+    if (n > 0) HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+        for ((i, id) in Remix.picked.withIndex()) {
+            val t = Lib.byId(id) ?: continue
+            val shape = CircleShape
+            Row(Modifier.clip(shape).background(p.wash).border(sk.b, p.accent.copy(alpha = .5f), shape).press { Remix.toggle(id) }
+                .semantics { contentDescription = "Quitar ${t.title}" }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                T("${i + 1}", 11.5f * sk.tk, p.accent, family = Mono, weight = FontWeight.Bold)
+                T(t.title, 12.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(110.dp))
+                T("×", 13f * sk.tk, p.muted, weight = FontWeight.Bold)
+            }
+        }
+    }
+    Field(Remix.query, { Remix.query = it }, sk, Modifier.fillMaxWidth(), placeholder = "Buscar en tu biblioteca", mono = false)
+    val q = Biblio.norm(Remix.query)
+    val all = Biblio.visible().filter { Remix.usable(it) && (q.isEmpty() || Biblio.norm(it.title + " " + it.artist).contains(q)) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (all.isEmpty()) Note(if (q.isEmpty()) "Aún no tienes canciones en tu biblioteca para hacer un remix." else "No encuentro ninguna con «${Remix.query}».", sk)
+        for (t in all.take(60)) {
+            val on = t.id in Remix.picked
+            val shape = sk.r(12f)
+            Row(Modifier.fillMaxWidth().clip(shape).background(if (on) p.wash else Color.Black.copy(alpha = .22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
+                .press(0.98f) { Remix.toggle(t.id) }.spot("remix-c-${t.id}").semantics { contentDescription = (if (on) "Quitar " else "Elegir ") + t.title }
+                .padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Cover(Player.uiTrack(t), sk, 38f, 8f)
+                Column(Modifier.weight(1f)) {
+                    T(t.title, 14.5f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T(t.artist, 12.4f * sk.tk, p.muted, maxLines = 1)
+                }
+                Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(p.grad) else Modifier.border(sk.b * 1.5f, p.line2, CircleShape)), contentAlignment = Alignment.Center) {
+                    if (on) T("${Remix.picked.indexOf(t.id) + 1}", 11.5f * sk.tk, p.onAccent, family = Mono, weight = FontWeight.Bold)
+                }
+            }
+        }
+        if (all.size > 60) Note("Y ${all.size - 60} más: busca por el nombre para encontrarlas.", sk)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        T(if (n < Remix.MIN) "Faltan ${Remix.MIN - n}" else "$n elegidas", 12.5f * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+        SmallBtn(sk, "Cerrar") { Ventanas.gone("remix") }
+        Box(Modifier.spot("remix-crear")) { SmallBtn(sk, "Crear remix", primary = true, enabled = n >= Remix.MIN) { Remix.start() } }
+    }
+}

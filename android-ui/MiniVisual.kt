@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
@@ -28,9 +29,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * 6.2 · El visualizador pequeño de «Ahora suena», debajo del título: una tira que se mueve con lo que suena, con cuatro
- * estilos (barras que rebotan, barras que suben con su marca arriba, ondas que se cruzan y un flujo que corre). Se
- * enciende o se apaga y se elige el estilo en el menú «⋮» › «Visualizador» (con una muestra de cada uno) o en Ajustes.
+ * 6.2 · El visualizador de «Ahora suena»: la barra de reproducción misma se mueve con lo que suena, con cuatro estilos
+ * (barras que rebotan, barras que suben con su marca arriba, ondas que se cruzan y un flujo que corre). Se enciende o se
+ * apaga y se elige el estilo en el menú «⋮» › «Visualizador» (con una muestra de cada uno); apagado, la línea de siempre.
+ * (Hasta la beta 3 era una tira aparte, debajo del título.)
  */
 internal object MiniVisual {
     val STYLES = listOf("barras" to "Barras", "sube" to "Subida", "ondas" to "Ondas", "flujo" to "Flujo")
@@ -47,6 +49,52 @@ private class MvState(n: Int) {
 }
 
 private const val MV_N = 36
+
+/** Los colores con que se pinta un estilo: el degradado de las barras y los tres de las ondas y el flujo. */
+private class MvInk(val brush: Brush, val a: Color, val b: Color, val c: Color)
+
+/** Pinta un estilo con unos colores (los del tema, o los apagados de lo que aún no ha sonado). */
+private fun DrawScope.mvDraw(style: String, st: MvState, ink: MvInk) {
+    when (style) {
+        "sube" -> mvRise(st, ink.brush, ink.c)
+        "ondas" -> mvWaves(st, ink.a, ink.b, ink.c)
+        "flujo" -> mvFlow(st, ink.a, ink.b)
+        else -> mvBars(st, ink.brush)
+    }
+}
+
+/**
+ * 6.2 · La barra de reproducción del reproductor hecha visualizador: se mueve con lo que suena, lo que ya ha sonado va
+ * con los colores del tema y lo que falta, apagado; una raya de luz marca por dónde va (más gruesa al arrastrarla). La
+ * barra se toca o se arrastra para ir a otro punto (eso lo pone quien la usa, con [modifier]). Con [demo], se mueve sola
+ * (las muestras para elegir estilo).
+ */
+@Composable
+internal fun VisualSeek(sk: Skin, style: String, frac: Float, held: Boolean, modifier: Modifier, demo: Boolean = false) {
+    val p = sk.pal
+    val st = remember { MvState(MV_N) }
+    var frame by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(style, demo) {
+        while (true) {
+            val go = withFrameMillis { ms -> val g = mvStep(st, ms, demo); frame = ms; g }
+            if (!go) delay(200)
+        }
+    }
+    Canvas(modifier.graphicsLayer { }) {
+        @Suppress("UNUSED_VARIABLE") val f = frame
+        val w = size.width; val h = size.height
+        val x = (frac.coerceIn(0f, 1f) * w)
+        val lit = MvInk(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, max(1f, x)), p.accent, p.accent2, p.fg)
+        val off = p.fg.copy(alpha = 0.22f)
+        val dim = MvInk(androidx.compose.ui.graphics.SolidColor(off), off, off, off)
+        if (x > 0.5f) clipRect(0f, 0f, x, h) { mvDraw(style, st, lit) }
+        if (x < w - 0.5f) clipRect(x, 0f, w, h) { mvDraw(style, st, dim) }
+        // la raya de por dónde va, con su luz
+        val lw = (if (held) 4f else 2.5f) * density
+        drawRoundRect(p.accent.copy(alpha = 0.35f), Offset(x - lw * 2f, 0f), Size(lw * 4f, h), CornerRadius(lw * 2f, lw * 2f))
+        drawRoundRect(Color.White, Offset(x - lw / 2f, h * 0.06f), Size(lw, h * 0.88f), CornerRadius(lw / 2f, lw / 2f))
+    }
+}
 
 /**
  * Una tira del visualizador pequeño. Con [demo], se mueve sola (las muestras para elegir estilo); si no, con lo que

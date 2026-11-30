@@ -1,0 +1,1068 @@
+package __PACKAGE__;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 6.2 beta 4 · «DJ Nova Remix»: un remix de fiesta hecho con 3 a 8 canciones, como lo haría un DJ.
+ *
+ *  1) De cada canción se sacan sus golpes (uno a uno, siguiendo los cambios), dónde empieza cada compás y la fuerza de
+ *     cada compás. Con eso se elige su mejor trozo: el estribillo o el subidón (fuerte, que entra de golpe y empieza
+ *     donde empiezan las frases de la música).
+ *  2) Se ordenan para que la energía suba, las tonalidades no choquen y los ritmos encajen, y se elige un ritmo común:
+ *     las que están cerca de él se ponen a ese ritmo SIN cambiar el tono, golpe a golpe (así no se descuadran nunca).
+ *  3) Los pasos de una a otra, como un DJ: fundido largo cambiando los graves a mitad (si la tonalidad encaja), bucle
+ *     que se acelera con un filtro que sube y una subida de ruido antes de que entre la siguiente con un golpe, o eco y
+ *     corte limpio si los ritmos no se parecen.
+ *  4) Nova habla con efecto de DJ (más grave, comprimida, con eco al compás y algo de sala, y la música baja mientras):
+ *     «DJ Nova presenta…», «DJ… DJ… DJ Nova Remix» justo antes de que entre el primer estribillo, alguna frase corta
+ *     antes de un subidón y una despedida.
+ *  5) Todo se iguala de volumen y pasa por un compresor suave y el limitador de siempre. Se hace a trozos (poca memoria).
+ *
+ * No usa nada de Android: se prueba en el ordenador (pruebas/mezcla/remix.sh).
+ */
+final class NovaRemix {
+    static final int SR = 44100;
+    static final int BLEND = 0, ROLL = 1, ECO = 2;
+    static final String[] TNAME = { "fundido", "bucle", "eco" };
+
+    // ======================================================================================== 1 · cada canción
+    static final class Song {
+        final String id, src, title;
+        double dur, bpm, energy = 0.5;
+        int key = -1;
+        double[] beats = new double[0];   // cada golpe (s)
+        int down;                          // el primer «uno» de compás (índice en beats)
+        double[] barT = new double[0];     // dónde empieza cada compás (y, al final, dónde acaba el último)
+        float[] barE = new float[0];       // la fuerza de cada compás (dB)
+        double loud = -20;                 // lo fuerte que suena en sus partes fuertes (dB)
+        boolean grid;                      // sus golpes son de fiar
+        int phase8;                        // en qué compás empiezan sus frases de 8
+        double conf;
+        // (para rehacer los compases si se cambia su rejilla)
+        float[] ms; double fps;
+        // el plan
+        double m = 1;                      // la rejilla a la mitad (0,5) o al doble (2) para encajar con el ritmo común
+        boolean fit;                       // va al ritmo común
+        double ratio = 1;                  // ritmo común / su ritmo
+        int body, len, pre;                // su trozo: desde el compás body, len compases; pre compases antes, para entrar
+        double gain = 1;
+        Song(String id, String src, String title) { this.id = id; this.src = src; this.title = title; }
+        int bars() { return Math.max(0, barT.length - 1); }
+        double bodyE() { double s = 0; int n = 0; for (int k = body; k < Math.min(barE.length, body + len); k++) { s += barE[k]; n++; } return n > 0 ? s / n : -60; }
+    }
+
+    /**
+     * Analiza una canción: x = sus muestras (un canal) a sr (11 025, como el análisis de siempre). bpmHint, downHint y
+     * key salen del análisis guardado (o 0, NaN y -1 si no lo hay); energy, de 0 a 1.
+     */
+    static Song analyze(String id, String src, String title, float[] x, int sr, double bpmHint, double downHint, int key, double energy) {
+        Song s = new Song(id, src, title);
+        s.key = key; s.energy = energy;
+        final int hop = 128;
+        int nf = Math.max(4, x.length / hop);
+        double fps = sr / (double) hop;
+        s.dur = x.length / (double) sr; s.fps = fps;
+        float[] ms = new float[nf], lo = new float[nf];
+        double lp = 0; int i = 0;
+        for (int f = 0; f < nf; f++) {
+            double a = 0, b = 0;
+            for (int k = 0; k < hop; k++, i++) { double v = i < x.length ? x[i] : 0; a += v * v; lp += 0.082 * (v - lp); b += lp * lp; }
+            ms[f] = (float) (a / hop); lo[f] = (float) (b / hop);
+        }
+        s.ms = ms;
+        // la fuerza de los golpes: subidas de la energía (en logaritmo), menos la media de alrededor
+        float[] on = new float[nf];
+        double prev = Math.log(ms[0] + 1e-9);
+        for (int f = 1; f < nf; f++) { double l = Math.log(ms[f] + 1e-9); on[f] = (float) Math.max(0, l - prev); prev = l; }
+        {
+            int M = Math.max(2, (int) Math.round(fps * 0.35)); float[] t = on.clone(); double acc = 0;
+            for (int f = 0; f < nf; f++) { acc += t[f]; if (f >= M) acc -= t[f - M]; on[f] = (float) Math.max(0, t[f] - acc / Math.min(f + 1, M)); }
+        }
+        float[] lon = new float[nf];
+        for (int f = 1; f < nf; f++) lon[f] = (float) Math.max(0, Math.sqrt(lo[f]) - Math.sqrt(lo[f - 1]));
+
+        double bpm = bpmHint >= 60 && bpmHint <= 200 ? bpmHint : tempo(on, fps);
+        if (bpm > 0) {
+            double P = 60 * fps / bpm;
+            int[] bf = track(on, P);
+            if (bf.length >= 8) {
+                double[] bt = new double[bf.length];
+                for (int j = 0; j < bf.length; j++) bt[j] = bf[j] / fps;
+                bt = smooth(bt, 60 / bpm);
+                // ¿de fiar? la fuerza de los golpes donde caen frente a la de todo
+                double onB = 0, onAll = 0;
+                for (int j = 0; j < bf.length; j++) onB += Math.max(at(on, bf[j]), Math.max(at(on, bf[j] - 1), at(on, bf[j] + 1)));
+                onB /= bf.length;
+                for (int f = 0; f < nf; f++) onAll += on[f];
+                onAll /= nf;
+                s.conf = onB / (onAll + 1e-9);
+                s.grid = s.conf >= 1.6;
+                s.beats = bt;
+                // el ritmo exacto: la mediana de lo que dura cada golpe
+                double[] iv = new double[bt.length - 1];
+                for (int j = 1; j < bt.length; j++) iv[j - 1] = bt[j] - bt[j - 1];
+                Arrays.sort(iv);
+                double med = iv[iv.length / 2];
+                if (med > 0.2 && med < 1.2) bpm = 60 / med;
+            }
+        }
+        if (s.beats.length < 8) {
+            // sin ritmo claro: una rejilla de 120 por golpe, solo para contar compases
+            bpm = 120; s.grid = false;
+            int n = (int) (s.dur / 0.5) + 1; s.beats = new double[n];
+            for (int j = 0; j < n; j++) s.beats[j] = j * 0.5;
+        }
+        s.bpm = bpm;
+        s.down = downbeat(s, lon, fps, downHint, x, sr);
+        makeBars(s);
+        // lo fuerte que suena (la mitad más fuerte de sus compases)
+        float[] e = s.barE.clone(); Arrays.sort(e);
+        double p = 0; int n = 0;
+        for (int k = e.length / 2; k < e.length; k++) { p += Math.pow(10, e[k] / 10.0); n++; }
+        s.loud = n > 0 ? 10 * Math.log10(p / n + 1e-12) : -30;
+        return s;
+    }
+
+    private static double at(float[] a, int k) { return k >= 0 && k < a.length ? a[k] : 0; }
+
+    /** El ritmo: autocorrelación de los golpes entre 68 y 175 por minuto, tirando hacia ~115 (como el análisis de siempre). */
+    static double tempo(float[] on, double fps) {
+        int nf = on.length;
+        int s0 = Math.min(nf - 1, (int) (4 * fps)), s1 = Math.min(nf, s0 + (int) (150 * fps)), N = s1 - s0;
+        if (N < fps * 8) return 0;
+        int lmin = (int) Math.floor(fps * 60 / 175), lmax = (int) Math.ceil(fps * 60 / 68);
+        double[] sc = new double[2 * lmax + 3];
+        for (int L = lmin - 1; L <= 2 * lmax + 2; L++) { double a = 0; for (int i = s0; i < s1 - L; i++) a += on[i] * on[i + L]; sc[L] = a / Math.max(1, N - L); }
+        double best = -1; int bL = lmin;
+        for (int L = lmin; L <= lmax; L++) {
+            double b = 60 * fps / L, q = Math.log(b / 115) / Math.log(2) / 0.6, w = Math.exp(-0.5 * q * q);
+            double v = (sc[L] + 0.5 * sc[2 * L]) * (0.6 + 0.4 * w);
+            if (v > best) { best = v; bL = L; }
+        }
+        double y0 = sc[bL - 1], y1 = sc[bL], y2 = sc[bL + 1], den = y0 - 2 * y1 + y2;
+        double P = bL + (den != 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / den)) : 0);
+        return 60 * fps / P;
+    }
+
+    /**
+     * Los golpes, uno a uno (programación dinámica, como hacen los programas de DJ): cada golpe vale lo fuerte que suena
+     * más lo mejor que se puede llegar a él desde el anterior, castigando que la distancia se aparte del ritmo.
+     */
+    static int[] track(float[] on, double P) {
+        int nf = on.length;
+        double mean = 0, sd = 0;
+        for (float v : on) mean += v;
+        mean /= nf;
+        for (float v : on) sd += (v - mean) * (v - mean);
+        sd = Math.sqrt(sd / nf) + 1e-9;
+        double[] ls = new double[nf];
+        for (int f = 0; f < nf; f++) ls[f] = (at(on, f - 2) + 4 * at(on, f - 1) + 6 * at(on, f) + 4 * at(on, f + 1) + at(on, f + 2)) / 16 / sd;
+        int dmin = Math.max(1, (int) Math.round(P / 2)), dmax = Math.max(dmin + 1, (int) Math.round(2 * P));
+        double[] pen = new double[dmax + 1];
+        for (int d = dmin; d <= dmax; d++) { double q = Math.log(d / P); pen[d] = -100 * q * q; }
+        double[] cs = new double[nf]; int[] bk = new int[nf];
+        for (int t = 0; t < nf; t++) {
+            double best = Double.NEGATIVE_INFINITY; int bi = -1;
+            for (int d = dmin; d <= dmax && t - d >= 0; d++) { double v = cs[t - d] + pen[d]; if (v > best) { best = v; bi = t - d; } }
+            cs[t] = ls[t] + (bi >= 0 ? best : 0);
+            bk[t] = bi;
+        }
+        int end = -1; double be = Double.NEGATIVE_INFINITY;
+        for (int t = Math.max(0, nf - (int) Math.round(P * 1.5)); t < nf; t++) if (cs[t] > be) { be = cs[t]; end = t; }
+        ArrayList<Integer> out = new ArrayList<>();
+        for (int t = end; t >= 0; t = bk[t]) out.add(t);
+        int[] r = new int[out.size()];
+        for (int j = 0; j < r.length; j++) r[j] = out.get(r.length - 1 - j);
+        return r;
+    }
+
+    /** Afina los golpes: en cada trozo seguido (sin saltos raros), una recta por los 8 golpes de cada lado. */
+    static double[] smooth(double[] bt, double beat) {
+        int n = bt.length;
+        double[] out = bt.clone();
+        int a = 0;
+        while (a < n) {
+            int b = a + 1;
+            while (b < n && Math.abs((bt[b] - bt[b - 1]) / beat - 1) < 0.2) b++;
+            // [a, b) va seguido
+            for (int j = a; j < b; j++) {
+                int lo = Math.max(a, j - 8), hi = Math.min(b - 1, j + 8);
+                if (hi - lo < 3) continue;
+                double sx = 0, sy = 0, sxx = 0, sxy = 0; int m = 0;
+                for (int k = lo; k <= hi; k++) { sx += k; sy += bt[k]; sxx += (double) k * k; sxy += k * bt[k]; m++; }
+                double den = m * sxx - sx * sx;
+                if (den == 0) continue;
+                double sl = (m * sxy - sx * sy) / den, ic = (sy - sl * sx) / m;
+                out[j] = ic + sl * j;
+            }
+            a = b;
+        }
+        return out;
+    }
+
+    /**
+     * El «uno» de cada compás: de cada 4 golpes, el que más a menudo trae acorde nuevo (las notas que suenan cambian), el
+     * de más ataque de graves y donde cambia de golpe la fuerza de compás a compás (las partes de la canción empiezan ahí).
+     */
+    static int downbeat(Song s, float[] lon, double fps, double hint, float[] x, int sr) {
+        double[] low = new double[4], nov = new double[4], chg = new double[4];
+        double[] bt = s.beats;
+        // las notas de cada golpe (lo que suena entre un golpe y el siguiente)
+        double[][] chroma = chromas(x, sr, bt);
+        int[] cn = new int[4];
+        for (int j = 1; j < bt.length; j++) {
+            double[] a = chroma[j - 1], b = chroma[j];
+            if (a == null || b == null) continue;
+            double d = 0; for (int k = 0; k < 12; k++) d += a[k] * b[k];
+            chg[j % 4] += 1 - d; cn[j % 4]++;
+        }
+        for (int k = 0; k < 4; k++) if (cn[k] > 0) chg[k] /= cn[k];
+        for (int ph = 0; ph < 4; ph++) {
+            int n = 0;
+            for (int j = ph; j < bt.length; j += 4) { int f = (int) Math.round(bt[j] * fps); low[ph] += Math.max(at(lon, f), Math.max(at(lon, f - 1), at(lon, f + 1))); n++; }
+            if (n > 0) low[ph] /= n;
+            // (al cuadrado: un cambio entero en un compás pesa más que el mismo partido entre dos)
+            double pe = Double.NaN; int m = 0;
+            for (int j = ph; j + 4 < bt.length; j += 4) {
+                double e = energyDb(s.ms, fps, bt[j], bt[j + 4]);
+                if (!Double.isNaN(pe)) { nov[ph] += (e - pe) * (e - pe); m++; }
+                pe = e;
+            }
+            if (m > 0) nov[ph] /= m;
+        }
+        double ml = 1e-12, mn = 1e-12, mc = 1e-12;
+        for (int k = 0; k < 4; k++) { ml = Math.max(ml, low[k]); mn = Math.max(mn, nov[k]); mc = Math.max(mc, chg[k]); }
+        int hp = -1;
+        if (!Double.isNaN(hint)) { double bd = 1e9; for (int j = 0; j < bt.length; j++) { double d = Math.abs(bt[j] - hint); if (d < bd) { bd = d; hp = j % 4; } } if (bd > 0.12) hp = -1; }
+        int best = 0; double bs = -1;
+        for (int k = 0; k < 4; k++) { double v = 0.7 * low[k] / ml + 0.6 * nov[k] / mn + 1.0 * chg[k] / mc + (k == hp ? 0.25 : 0); if (v > bs) { bs = v; best = k; } }
+        return best;
+    }
+
+    /** Las notas que suenan en cada golpe (12, de Do a Si, normalizadas), con una ventana de 2048 muestras en su mitad. */
+    static double[][] chromas(float[] x, int sr, double[] bt) {
+        final int N = 2048;
+        double[] win = new double[N], re = new double[N], im = new double[N];
+        for (int i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+        int[] pc = new int[N / 2];
+        for (int b = 0; b < N / 2; b++) {
+            double f = b * (double) sr / N;
+            pc[b] = f < 60 || f > 2100 ? -1 : (int) (((Math.round(12 * Math.log(f / 440) / Math.log(2)) + 69) % 12 + 12) % 12);
+        }
+        double[][] out = new double[bt.length][];
+        for (int j = 0; j + 1 < bt.length; j++) {
+            int c = (int) Math.round((bt[j] + bt[j + 1]) / 2 * sr), a = c - N / 2;
+            if (a < 0 || a + N > x.length) continue;
+            for (int i = 0; i < N; i++) { re[i] = x[a + i] * win[i]; im[i] = 0; }
+            fft(re, im);
+            double[] ch = new double[12];
+            for (int b = 1; b < N / 2; b++) if (pc[b] >= 0) ch[pc[b]] += Math.sqrt(re[b] * re[b] + im[b] * im[b]);
+            double nn = 0; for (double v : ch) nn += v * v;
+            nn = Math.sqrt(nn);
+            if (nn < 1e-9) continue;
+            for (int k = 0; k < 12; k++) ch[k] /= nn;
+            out[j] = ch;
+        }
+        return out;
+    }
+
+    static void fft(double[] re, double[] im) {
+        int n = re.length;
+        for (int i = 1, j = 0; i < n; i++) {
+            int bit = n >> 1;
+            for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) { double t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+        }
+        for (int len = 2; len <= n; len <<= 1) {
+            double ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+            for (int i = 0; i < n; i += len) {
+                double cr = 1, ci = 0;
+                for (int k = 0; k < len / 2; k++) {
+                    int u = i + k, v = i + k + len / 2;
+                    double xr = re[v] * cr - im[v] * ci, xi = re[v] * ci + im[v] * cr;
+                    re[v] = re[u] - xr; im[v] = im[u] - xi; re[u] += xr; im[u] += xi;
+                    double t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+                }
+            }
+        }
+    }
+
+    static double energyDb(float[] ms, double fps, double a, double b) {
+        int fa = Math.max(0, (int) Math.floor(a * fps)), fb = Math.min(ms.length, (int) Math.ceil(b * fps));
+        if (fb <= fa) return -90;
+        double e = 0; for (int f = fa; f < fb; f++) e += ms[f];
+        return 10 * Math.log10(e / (fb - fa) + 1e-10);
+    }
+
+    /** Los compases (desde el primer «uno») y la fuerza de cada uno; y dónde empiezan sus frases de 8 compases. */
+    static void makeBars(Song s) {
+        int nb = (s.beats.length - s.down) / 4;
+        double beat = 60 / s.bpm;
+        double[] bt = new double[nb + 1];
+        for (int k = 0; k < nb; k++) bt[k] = s.beats[s.down + 4 * k];
+        int last = s.down + 4 * nb;
+        bt[nb] = last < s.beats.length ? s.beats[last] : (nb > 0 ? bt[nb - 1] + 4 * beat : 0);
+        s.barT = bt;
+        s.barE = new float[nb];
+        for (int k = 0; k < nb; k++) s.barE[k] = (float) energyDb(s.ms, s.fps, bt[k], bt[k + 1]);
+        double[] ph = new double[8];
+        for (int k = 1; k < nb; k++) ph[k % 8] += Math.max(0, s.barE[k] - s.barE[k - 1]);
+        int bp = 0; for (int r = 1; r < 8; r++) if (ph[r] > ph[bp]) bp = r;
+        s.phase8 = bp;
+    }
+
+    /** La rejilla al doble (m = 2: un golpe más entre cada dos) o a la mitad (m = 0,5: uno de cada dos, desde el «uno»). */
+    static void retime(Song s, double m) {
+        if (m == s.m) return;
+        if (m == 2) {
+            double[] b = new double[s.beats.length * 2 - 1];
+            for (int j = 0; j < s.beats.length; j++) { b[2 * j] = s.beats[j]; if (j + 1 < s.beats.length) b[2 * j + 1] = (s.beats[j] + s.beats[j + 1]) / 2; }
+            s.beats = b; s.down = (2 * s.down) % 4;
+        } else if (m == 0.5) {
+            int par = s.down % 2;
+            int n = (s.beats.length - par + 1) / 2;
+            double[] b = new double[n];
+            for (int j = 0; j < n; j++) b[j] = s.beats[par + 2 * j];
+            s.down = ((s.down - par) / 2) % 4;
+            s.beats = b;
+        }
+        s.bpm *= m; s.m = m;
+        makeBars(s);
+    }
+
+    // ======================================================================================== 2 · el plan
+    static final class Plan {
+        final List<Song> order = new ArrayList<>();
+        double T;
+        int[] trans = new int[0], xBars = new int[0];
+        boolean[] phrase = new boolean[0];
+        final List<String> warn = new ArrayList<>();
+        int outro;
+
+        String info() {
+            StringBuilder b = new StringBuilder();
+            b.append("{\"T\":").append(r2(T)).append(",\"songs\":[");
+            for (int i = 0; i < order.size(); i++) {
+                Song s = order.get(i);
+                if (i > 0) b.append(',');
+                b.append("{\"id\":\"").append(esc(s.id)).append("\",\"bpm\":").append(r2(s.bpm)).append(",\"fit\":").append(s.fit)
+                    .append(",\"ratio\":").append(r2(s.ratio)).append(",\"body\":").append(s.body).append(",\"len\":").append(s.len)
+                    .append(",\"pre\":").append(s.pre).append(",\"bodyAt\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
+                    .append(",\"down\":").append(s.down).append(",\"grid\":").append(s.grid).append(",\"conf\":").append(r2(s.conf))
+                    .append(",\"gain\":").append(r2(20 * Math.log10(s.gain))).append('}');
+            }
+            b.append("],\"trans\":[");
+            for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append('}'); }
+            b.append("],\"warn\":").append(warn.size()).append('}');
+            return b.toString();
+        }
+    }
+    static String r2(double v) { return String.format(Locale.US, "%.2f", v); }
+    static String esc(String s) { return s.replace("\\", "\\\\").replace("\"", "\\\""); }
+
+    private static final int[] CAM_MAJ = { 8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1 }, CAM_MIN = { 5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10 };
+    /** 1 la misma · 0,85 vecina o relativa · 0,5 no se sabe · 0,35 a dos pasos · 0 chocan (como en las mezclas). */
+    static double keyCompat(int ka, int kb) {
+        if (ka < 0 || kb < 0) return 0.5;
+        int an = ka < 12 ? CAM_MAJ[ka] : CAM_MIN[ka - 12], bn = kb < 12 ? CAM_MAJ[kb] : CAM_MIN[kb - 12];
+        boolean same = (ka < 12) == (kb < 12);
+        int d0 = Math.abs(an - bn) % 12, d = Math.min(d0, 12 - d0);
+        if (same) return d == 0 ? 1 : d == 1 ? 0.85 : d == 2 ? 0.35 : 0;
+        return d == 0 ? 0.85 : d == 1 ? 0.5 : 0;
+    }
+
+    /** Hasta cuánto se cambia el ritmo de una canción sin que se note (±10 %). */
+    static final double MAX_STRETCH = 1.10;
+
+    static double octave(double bpm, double T) {
+        double best = 1, bd = 1e9;
+        for (double m : new double[] { 0.5, 1, 2 }) { double d = Math.abs(Math.log(T / (bpm * m))); if (d < bd) { bd = d; best = m; } }
+        return best;
+    }
+
+    /** El plan del remix: el orden, el ritmo común, el trozo de cada una y cómo se pasa de una a otra. */
+    static Plan plan(List<Song> songs) {
+        Plan p = new Plan();
+        int n = songs.size();
+        // --- el ritmo común: el que deja más canciones a su ritmo cambiándolas menos
+        double bestT = 120; int bestN = -1; double bestDev = 1e9;
+        ArrayList<Double> cands = new ArrayList<>();
+        for (Song s : songs) if (s.grid) for (double m : new double[] { 0.5, 1, 2 }) { double c = s.bpm * m; if (c >= 75 && c <= 175) cands.add(c); }
+        if (cands.isEmpty()) cands.add(120.0);
+        for (double c : cands) {
+            int cnt = 0; double dev = 0;
+            for (Song s : songs) { if (!s.grid) continue; double d = Math.abs(Math.log(c / (s.bpm * octave(s.bpm, c)))); if (d <= Math.log(MAX_STRETCH)) { cnt++; dev += d; } }
+            if (cnt > bestN || (cnt == bestN && dev < bestDev - 1e-9)) { bestN = cnt; bestDev = dev; bestT = c; }
+        }
+        // (afinado: la media de los que encajan, para cambiar lo menos posible a cada una)
+        for (int it = 0; it < 2; it++) {
+            double sl = 0; int cnt = 0;
+            for (Song s : songs) { if (!s.grid) continue; double e = s.bpm * octave(s.bpm, bestT); if (Math.abs(Math.log(bestT / e)) <= Math.log(MAX_STRETCH)) { sl += Math.log(e); cnt++; } }
+            if (cnt > 0) bestT = Math.exp(sl / cnt);
+        }
+        p.T = Math.round(bestT * 10) / 10.0;
+        for (Song s : songs) {
+            double m = octave(s.bpm, p.T);
+            double r = p.T / (s.bpm * m);
+            s.fit = s.grid && Math.abs(Math.log(r)) <= Math.log(MAX_STRETCH) + 1e-9;
+            if (s.fit && m != 1) retime(s, m);
+            s.ratio = s.fit ? p.T / s.bpm : 1;
+        }
+        // --- el orden: que la energía suba (y acabe arriba), que los ritmos encajen y que las tonalidades no choquen
+        int[] idx = new int[n]; for (int i = 0; i < n; i++) idx[i] = i;
+        int[] best = idx.clone(); double[] bc = { Double.POSITIVE_INFINITY };
+        permute(idx, 0, songs, best, bc);
+        for (int i : best) p.order.add(songs.get(i));
+        // --- el trozo de cada una
+        int want = n <= 3 ? 32 : n == 4 ? 24 : 16;
+        for (int i = 0; i < n; i++) pick(p.order.get(i), want, i == n - 1);
+        // --- los pasos
+        p.trans = new int[n - 1]; p.xBars = new int[n - 1]; p.phrase = new boolean[n - 1];
+        for (int i = 0; i + 1 < n; i++) {
+            Song a = p.order.get(i), b = p.order.get(i + 1);
+            if (!a.fit || !b.fit) { p.trans[i] = ECO; p.xBars[i] = Math.min(2, Math.max(1, a.len / 4)); continue; }
+            boolean keyOk = keyCompat(a.key, b.key) >= 0.5;
+            int x = Math.min(8, Math.min(b.pre, a.len / 2)); x -= x % 2;
+            boolean rises = b.bodyE() > a.bodyE() + 1.5;
+            if (keyOk && x >= 4 && !rises) { p.trans[i] = BLEND; p.xBars[i] = x; }
+            else { p.trans[i] = ROLL; p.xBars[i] = a.len >= 8 ? 2 : 1; }
+        }
+        // (con 3 o más, al menos un bucle con subidón: el paso donde más sube la energía)
+        boolean anyRoll = false; for (int t : p.trans) if (t == ROLL) anyRoll = true;
+        if (!anyRoll && n >= 3) {
+            int bi = -1; double bd = -1e9;
+            for (int i = 0; i + 1 < n; i++) if (p.trans[i] == BLEND) { double d = p.order.get(i + 1).bodyE() - p.order.get(i).bodyE(); if (d > bd) { bd = d; bi = i; } }
+            if (bi >= 0) { p.trans[bi] = ROLL; p.xBars[bi] = p.order.get(bi).len >= 8 ? 2 : 1; }
+        }
+        // (frases de Nova: antes del primer subidón con bucle y, si hay muchos pasos, del último; no en cada cambio)
+        int first = -1, lastR = -1;
+        for (int i = 0; i < p.trans.length; i++) if (p.trans[i] == ROLL) { if (first < 0) first = i; lastR = i; }
+        if (first >= 0) p.phrase[first] = true;
+        if (lastR > first && p.trans.length >= 3) p.phrase[lastR] = true;
+        // --- lo que no encaja
+        for (Song s : p.order) if (!s.fit) p.warn.add("«" + s.title + "» va a un ritmo muy distinto: entra y sale con eco y un corte limpio, sin cambiarle el ritmo");
+        // --- el volumen igualado
+        for (Song s : p.order) s.gain = Math.pow(10, Math.max(-9, Math.min(6, -13 - s.loud)) / 20);
+        Song last = p.order.get(n - 1);
+        p.outro = Math.max(0, Math.min(4, last.bars() - last.body - last.len));
+        return p;
+    }
+
+    private static void permute(int[] a, int k, List<Song> songs, int[] best, double[] bc) {
+        if (k == a.length) { double c = orderCost(a, songs); if (c < bc[0] - 1e-9) { bc[0] = c; System.arraycopy(a, 0, best, 0, a.length); } return; }
+        for (int i = k; i < a.length; i++) { int t = a[k]; a[k] = a[i]; a[i] = t; permute(a, k + 1, songs, best, bc); t = a[k]; a[k] = a[i]; a[i] = t; }
+    }
+
+    static double orderCost(int[] o, List<Song> songs) {
+        double c = 0; int n = o.length;
+        for (int i = 0; i + 1 < n; i++) {
+            Song a = songs.get(o[i]), b = songs.get(o[i + 1]);
+            c += (a.fit && b.fit ? 0 : 1.2) + (1 - keyCompat(a.key, b.key)) * 1.2;
+            c += Math.abs(Math.log(a.bpm / b.bpm)) * 4;
+            c += Math.max(0, a.energy - b.energy) * 3;
+        }
+        c += songs.get(o[0]).energy * 1.5;
+        c -= songs.get(o[n - 1]).energy * 1.5;
+        // (lo que no encaja, mejor al principio o al final que en medio: un corte en vez de dos)
+        for (int i = 1; i + 1 < n; i++) if (!songs.get(o[i]).fit) c += 0.8;
+        return c;
+    }
+
+    /** Su mejor trozo: fuerte, que entra de golpe, que empieza donde empiezan sus frases, y con sitio delante para entrar. */
+    static void pick(Song s, int want, boolean last) {
+        int nb = s.bars(); float[] E = s.barE;
+        int tail = last ? 2 : 1;
+        for (int L = want; L >= 4; L -= 4) {
+            double best = -1e9; int bb = -1;
+            for (int b = 0; b + L + tail <= nb; b++) {
+                double m = 0; for (int k = b; k < b + L; k++) m += E[k];
+                m /= L;
+                double before;
+                if (b >= 4) { before = 0; for (int k = b - 4; k < b; k++) before += E[k]; before /= 4; }
+                else if (b > 0) { before = 0; for (int k = 0; k < b; k++) before += E[k]; before /= b; }
+                else before = m - 3;
+                double after = (E[b] + E[Math.min(nb - 1, b + 1)]) / 2;
+                double jump = Math.max(0, Math.min(10, after - before));
+                int ph = ((b - s.phase8) % 8 + 8) % 8;
+                double phr = ph == 0 ? 2 : ph == 4 ? 0.8 : 0;
+                // (lo que más pesa: que lo primero, el subidón, sea fuerte; luego, que todo el trozo lo sea)
+                int h = Math.min(8, L); double first = 0; for (int k = b; k < b + h; k++) first += E[k];
+                first /= h;
+                double sc = 0.6 * first + 0.4 * m + 0.3 * jump + phr - (b < 8 ? (8 - b) * 0.35 : 0) - (b > nb * 0.75 ? 2 : 0);
+                if (sc > best) { best = sc; bb = b; }
+            }
+            if (bb >= 0) { s.body = bb; s.len = L; s.pre = Math.min(8, bb); return; }
+        }
+        s.body = 0; s.len = Math.max(1, nb - tail); s.pre = 0;
+    }
+
+    // ======================================================================================== 3 · la voz de DJ
+    /** Un trozo de voz ya con su efecto (estéreo a 44,1 kHz) y dónde va la voz sin eco (para bajar la música). */
+    static final class Clip {
+        final float[] st; final int frames, dryEnd;
+        Clip(float[] st, int frames, int dryEnd) { this.st = st; this.frames = frames; this.dryEnd = dryEnd; }
+    }
+
+    /** Recorta el silencio de los lados (deja 10 ms). */
+    static float[] trim(float[] x, int rate) {
+        float pk = 0; for (float v : x) pk = Math.max(pk, Math.abs(v));
+        if (pk <= 0) return x;
+        float th = pk * 0.03f;
+        int a = 0, b = x.length - 1;
+        while (a < b && Math.abs(x[a]) < th) a++;
+        while (b > a && Math.abs(x[b]) < th) b--;
+        int pad = rate / 100;
+        a = Math.max(0, a - pad); b = Math.min(x.length - 1, b + pad);
+        return Arrays.copyOfRange(x, a, b + 1);
+    }
+
+    /** El principio de una palabra (para el «DJ… DJ…»): la parte que se pide, con un final suave. */
+    static float[] head(float[] x, double frac, int rate) {
+        int n = Math.max(rate / 20, (int) (x.length * frac));
+        float[] o = Arrays.copyOf(x, Math.min(n, x.length));
+        int f = Math.min(o.length, rate / 60);
+        for (int i = 0; i < f; i++) o[o.length - 1 - i] *= i / (float) f;
+        return o;
+    }
+
+    /**
+     * El efecto de DJ: más grave (3 semitonos, sin cambiar lo que dura), con cuerpo y presencia, comprimida y algo
+     * saturada, doblada a los lados, con eco al compás (cada 3/4 de golpe, de un lado a otro) y un poco de sala.
+     */
+    static Clip voiceFx(float[] mono, int rate, double beatSec, boolean echoOn) {
+        float[] v = trim(mono, rate);
+        // a estéreo y a 44,1 kHz
+        float[] st = new float[v.length * 2];
+        for (int i = 0; i < v.length; i++) { st[2 * i] = v[i]; st[2 * i + 1] = v[i]; }
+        float[] a = rate == SR ? st : resample(st, v.length, rate, SR);
+        int n = a.length / 2;
+        // más grave: más lento (y grave) y luego a lo que duraba, sin cambiar el tono
+        final double semis = -3, p = Math.pow(2, semis / 12);
+        float[] slow = resample(a, n, SR, (int) Math.round(SR / p));
+        NovaAudioEngine.Stretch str = new NovaAudioEngine.Stretch(SR);
+        str.setTempo(1 / p);
+        int sn = slow.length / 2;
+        float[] g = new float[(int) (sn * p) + SR];
+        int gn = 0;
+        for (int off = 0; off < sn; off += 4096) {
+            int c = Math.min(4096, sn - off);
+            float[] chunk = Arrays.copyOfRange(slow, off * 2, (off + c) * 2);
+            float[] o = str.process(chunk, c); int on = str.outFrames();
+            if (gn + on > g.length / 2) g = Arrays.copyOf(g, (gn + on) * 2 + SR);
+            System.arraycopy(o, 0, g, gn * 2, on * 2); gn += on;
+        }
+        { float[] o = str.flush(); int on = str.outFrames(); if (gn + on > g.length / 2) g = Arrays.copyOf(g, (gn + on) * 2); System.arraycopy(o, 0, g, gn * 2, on * 2); gn += on; }
+        // el color: graves fuera, cuerpo, presencia y brillo
+        NovaAudioEngine.Biquad[] eq = new NovaAudioEngine.Biquad[4];
+        for (int k = 0; k < 4; k++) eq[k] = new NovaAudioEngine.Biquad();
+        eq[0].set(NovaAudioEngine.Biquad.HIGHPASS, 95, 0.707, 0, SR);
+        eq[1].set(NovaAudioEngine.Biquad.LOWSHELF, 210, 0.707, 3.5, SR);
+        eq[2].set(NovaAudioEngine.Biquad.PEAKING, 2900, 0.9, 4.5, SR);
+        eq[3].set(NovaAudioEngine.Biquad.HIGHSHELF, 8000, 0.707, 2.5, SR);
+        float pk = 1e-9f;
+        for (int i = 0; i < gn; i++) {
+            float l = g[2 * i];
+            for (NovaAudioEngine.Biquad b : eq) l = b.l(l);
+            g[2 * i] = l; pk = Math.max(pk, Math.abs(l));
+        }
+        // comprimida (rápida y fuerte) y algo saturada
+        double env = 0, atk = 1 - Math.exp(-1 / (0.002 * SR)), rel = 1 - Math.exp(-1 / (0.09 * SR));
+        final double thr = Math.pow(10, -20 / 20.0), ratio = 5;
+        float pk2 = 1e-9f;
+        for (int i = 0; i < gn; i++) {
+            double x = g[2 * i] / pk;
+            double ax = Math.abs(x);
+            env += (ax > env ? atk : rel) * (ax - env);
+            double gr = env > thr ? Math.pow(env / thr, 1 / ratio - 1) : 1;
+            double y = Math.tanh(1.6 * x * gr * 2.2) / Math.tanh(1.6);
+            g[2 * i] = (float) y; pk2 = Math.max(pk2, (float) Math.abs(y));
+        }
+        for (int i = 0; i < gn; i++) g[2 * i] /= pk2;
+        // el eco y la sala, y doblada a los lados
+        int dly = Math.max(SR / 10, (int) Math.round(0.75 * beatSec * SR));
+        int tail = echoOn ? Math.min((int) (2.6 * SR), dly * 7) : (int) (0.5 * SR);
+        int total = gn + tail;
+        float[] out = new float[total * 2];
+        int d1 = (int) (0.013 * SR), d2 = (int) (0.021 * SR);
+        float[] el = new float[dly], er = new float[dly]; int ep = 0;
+        double lpL = 0, lpR = 0, hpL = 0, hpR = 0;
+        final double fb = 0.42, wet = echoOn ? 0.36 : 0, cLp = 1 - Math.exp(-2 * Math.PI * 3400 / SR), cHp = 1 - Math.exp(-2 * Math.PI * 380 / SR);
+        Room room = new Room();
+        for (int i = 0; i < total; i++) {
+            float dry = i < gn ? g[2 * i] : 0;
+            float dl = (i >= d1 && i - d1 < gn) ? g[2 * (i - d1)] : 0, dr = (i >= d2 && i - d2 < gn) ? g[2 * (i - d2)] : 0;
+            float l = dry + 0.28f * dl, r = dry + 0.28f * dr;
+            // eco de un lado a otro, más fino cada vez
+            float eL = el[ep], eR = er[ep];
+            lpL += cLp * (eR - lpL); lpR += cLp * (eL - lpR);
+            hpL += cHp * (lpL - hpL); hpR += cHp * (lpR - hpR);
+            el[ep] = (float) (dry * 0.9 + (lpL - hpL) * fb);
+            er[ep] = (float) ((lpR - hpR) * fb);
+            ep = (ep + 1) % dly;
+            l += (float) (eL * wet); r += (float) (eR * wet);
+            float rv = room.push((dry + 0.3f * (eL + eR)) * 0.5f);
+            l += 0.16f * rv; r += 0.16f * room.right();
+            out[2 * i] = l; out[2 * i + 1] = r;
+        }
+        // las últimas décimas, apagándose
+        int fade = Math.min(total, SR / 5);
+        for (int i = 0; i < fade; i++) { float k = i / (float) fade; out[2 * (total - 1 - i)] *= k; out[2 * (total - 1 - i) + 1] *= k; }
+        float pk3 = 1e-9f; for (float x : out) pk3 = Math.max(pk3, Math.abs(x));
+        float norm = (float) (Math.pow(10, -1.5 / 20) / pk3);
+        for (int i = 0; i < out.length; i++) out[i] *= norm;
+        return new Clip(out, total, gn);
+    }
+
+    static float[] resample(float[] st, int frames, int from, int to) {
+        NovaAudioEngine.Resampler rs = new NovaAudioEngine.Resampler(from, to);
+        float[] out = new float[(int) ((long) frames * to / from + 64) * 2];
+        int on = 0;
+        for (int off = 0; off < frames; off += 4096) {
+            int c = Math.min(4096, frames - off);
+            float[] o = rs.process(Arrays.copyOfRange(st, off * 2, (off + c) * 2), c); int k = rs.outFrames();
+            if ((on + k) * 2 > out.length) out = Arrays.copyOf(out, (on + k) * 2 + 1024);
+            System.arraycopy(o, 0, out, on * 2, k * 2); on += k;
+        }
+        // (lo que queda dentro del filtro)
+        float[] o = rs.process(new float[64 * 2], 64); int k = Math.min(rs.outFrames(), 16);
+        if ((on + k) * 2 > out.length) out = Arrays.copyOf(out, (on + k) * 2);
+        System.arraycopy(o, 0, out, on * 2, k * 2); on += k;
+        return Arrays.copyOf(out, on * 2);
+    }
+
+    /** Una sala pequeña (cuatro peines y dos pasatodo, como las reverberaciones clásicas). */
+    static final class Room {
+        final float[][] c = new float[8][]; final int[] cp = new int[8]; final float[] cs = new float[8];
+        final float[][] a = new float[4][]; final int[] ap = new int[4];
+        float lastR;
+        Room() {
+            int[] cl = { 1116, 1188, 1277, 1356 };
+            for (int k = 0; k < 4; k++) { c[k] = new float[cl[k]]; c[k + 4] = new float[cl[k] + 23]; }
+            int[] al = { 556, 441 };
+            for (int k = 0; k < 2; k++) { a[k] = new float[al[k]]; a[k + 2] = new float[al[k] + 23]; }
+        }
+        float push(float x) {
+            float l = 0, r = 0;
+            for (int k = 0; k < 8; k++) {
+                float y = c[k][cp[k]];
+                cs[k] = y * 0.7f + cs[k] * 0.3f;
+                c[k][cp[k]] = x + cs[k] * 0.74f;
+                cp[k] = (cp[k] + 1) % c[k].length;
+                if (k < 4) l += y; else r += y;
+            }
+            l = ap(0, l); l = ap(1, l); r = ap(2, r); r = ap(3, r);
+            lastR = r * 0.25f;
+            return l * 0.25f;
+        }
+        float right() { return lastR; }
+        private float ap(int k, float x) { float b = a[k][ap[k]]; float y = -x + b; a[k][ap[k]] = x + b * 0.5f; ap[k] = (ap[k] + 1) % a[k].length; return y; }
+    }
+
+    // ======================================================================================== 4 · la mezcla
+    /** Una curva en el tiempo (segundos): de un punto a otro en línea recta (las frecuencias, en escala de notas). */
+    static final class Lane {
+        double[] t = new double[8], v = new double[8]; int n; final boolean log;
+        Lane(double v0, boolean log) { this.log = log; n = 1; t[0] = -1e9; v[0] = log ? Math.log(v0) : v0; }
+        Lane add(double time, double val) {
+            if (n == t.length) { t = Arrays.copyOf(t, n * 2); v = Arrays.copyOf(v, n * 2); }
+            int i = n; while (i > 0 && t[i - 1] > time) { t[i] = t[i - 1]; v[i] = v[i - 1]; i--; }
+            t[i] = time; v[i] = log ? Math.log(val) : val; n++;
+            return this;
+        }
+        /** De a hasta b, de va a vb (antes de a, lo que hubiera). */
+        Lane ramp(double a, double b, double va, double vb) { add(a, va); add(Math.max(a + 1e-4, b), vb); return this; }
+        double at(double time) {
+            int lo = 0, hi = n - 1;
+            if (time >= t[hi]) return out(v[hi]);
+            while (hi - lo > 1) { int m = (lo + hi) >>> 1; if (t[m] <= time) lo = m; else hi = m; }
+            double u = (time - t[lo]) / Math.max(1e-9, t[hi] - t[lo]);
+            return out(v[lo] + (v[hi] - v[lo]) * u);
+        }
+        private double out(double x) { return log ? Math.exp(x) : x; }
+    }
+
+    /** Una canción sonando en el remix: la lee, la pone al ritmo común golpe a golpe y le aplica sus filtros, eco y bucle. */
+    static final class Deck {
+        final Song s; final double T;
+        double outStart, outEnd, aliveEnd, beatSec;
+        int kStart;
+        double[] ib;              // los golpes de la canción desde donde entra
+        final Lane gain = new Lane(1, false), hp = new Lane(14, true), lp = new Lane(20000, true), echo = new Lane(0, false);
+        double rollA = -1; int rollBars;
+        float[] cap; int capLen;
+        // la lectura
+        NovaAudioEngine.Decoder dec; NovaAudioEngine.Resampler rs; NovaAudioEngine.Stretch st;
+        int ch = 2; float[] dbuf = new float[0], sbuf = new float[0];
+        float[] fifo = new float[SR * 2]; int fh, fl;
+        long produced; double used, inStart; boolean eof, opened, closed;
+        // filtros (dos de cada, más pendiente: como el filtro de una mesa de DJ)
+        final NovaAudioEngine.Biquad h1 = new NovaAudioEngine.Biquad(), h2 = new NovaAudioEngine.Biquad(), l1 = new NovaAudioEngine.Biquad(), l2 = new NovaAudioEngine.Biquad();
+        // eco de un lado a otro
+        float[] el, er; int ep; double eLp, eRp;
+
+        Deck(Song s, double T) { this.s = s; this.T = T; beatSec = s.fit ? 60 / T : 60 / s.bpm; }
+
+        void setStart(int kStart, double outStart) {
+            this.kStart = kStart; this.outStart = outStart;
+            int b0 = s.down + 4 * kStart;
+            int n = Math.max(2, s.beats.length - b0);
+            ib = new double[n];
+            for (int j = 0; j < n; j++) ib[j] = b0 + j < s.beats.length ? s.beats[b0 + j] : s.beats[s.beats.length - 1] + (b0 + j - s.beats.length + 1) * (60 / s.bpm);
+            inStart = Math.max(0, inAt(outStart));
+            int d = Math.max(SR / 20, (int) Math.round(0.75 * beatSec * SR));
+            el = new float[d]; er = new float[d];
+        }
+
+        /** Dónde está la canción (s) cuando el remix va por tOut (s). */
+        double inAt(double tOut) {
+            if (!s.fit) return ib[0] + (tOut - outStart);
+            double j = (tOut - outStart) / beatSec;
+            int n = ib.length;
+            if (j < 0) return ib[0] + j * (ib[1] - ib[0]);
+            int k = (int) Math.floor(j);
+            if (k + 1 < n) return ib[k] + (j - k) * (ib[k + 1] - ib[k]);
+            return ib[n - 1] + (j - (n - 1)) * (ib[n - 1] - ib[n - 2]);
+        }
+        /** Dónde cae en el remix (s) el compás k de la canción. */
+        double outBar(int k) {
+            if (s.fit) return outStart + 4.0 * (k - kStart) * beatSec;
+            double t = k < s.barT.length ? s.barT[k] : s.barT[s.barT.length - 1] + (k - s.barT.length + 1) * 4 * 60 / s.bpm;
+            return outStart + (t - ib[0]);
+        }
+
+        void open(NovaAudioEngine.DecoderFactory fac) throws Exception {
+            opened = true;
+            dec = fac.open(s.src);
+            ch = Math.max(1, dec.channels());
+            rs = new NovaAudioEngine.Resampler(dec.sampleRate(), SR);
+            st = new NovaAudioEngine.Stretch(SR);
+            dec.seekUs((long) (inStart * 1e6));
+            dbuf = new float[2048 * ch]; sbuf = new float[2048 * 2];
+        }
+
+        void close() { closed = true; if (dec != null) try { dec.close(); } catch (Throwable ignored) { } dec = null; fifo = new float[0]; }
+
+        private void push(float[] o, int k) {
+            if (k <= 0) return;
+            if (fh > 0 && (fh + fl + k) * 2 > fifo.length) { System.arraycopy(fifo, fh * 2, fifo, 0, fl * 2); fh = 0; }
+            if ((fh + fl + k) * 2 > fifo.length) fifo = Arrays.copyOf(fifo, Math.max((fh + fl + k) * 2, fifo.length * 2));
+            System.arraycopy(o, 0, fifo, (fh + fl) * 2, k * 2); fl += k;
+        }
+
+        /** Que haya al menos need tramas leídas (al ritmo común). */
+        void fill(int need) throws Exception {
+            int zero = 0;
+            while (fl < need && !eof && dec != null) {
+                if (s.fit) {
+                    final double look = 2048;
+                    double want = (inAt(outStart + (produced + look) / SR) - inStart) * SR;
+                    st.setTempo((want - used) / look);
+                }
+                int got = dec.read(dbuf, 2048);
+                if (got < 0) { float[] o = st.flush(); push(o, st.outFrames()); eof = true; break; }
+                if (got == 0) { if (++zero > 400) { eof = true; break; } continue; }
+                zero = 0;
+                if (ch == 2) System.arraycopy(dbuf, 0, sbuf, 0, got * 2);
+                else for (int i = 0; i < got; i++) { float l = dbuf[i * ch], r = ch >= 2 ? dbuf[i * ch + 1] : l; sbuf[2 * i] = l; sbuf[2 * i + 1] = r; }
+                float[] r = rs.process(sbuf, got); int rn = rs.outFrames();
+                float[] o = st.process(r, rn); int on = st.outFrames();
+                used += on * st.tempo(); produced += on;
+                push(o, on);
+            }
+        }
+
+        private int setF = -1;
+        /** Suma lo suyo de [t0, t0+n) (tramas del remix) a mix. */
+        void render(float[] mix, long t0, int n) throws Exception {
+            final long tA = Math.round(outStart * SR), tB = Math.round(outEnd * SR), tZ = Math.round(aliveEnd * SR);
+            if (t0 + n <= tA || t0 >= tZ || closed) return;
+            final double B = beatSec * SR;
+            final int capN = (int) Math.round(B);
+            final long rA = rollA >= 0 ? Math.round(rollA * SR) : Long.MAX_VALUE / 4;   // (sin bucle: nunca; /4 para que rA + capN no dé la vuelta)
+            // cuántas tramas de la canción hacen falta en este trozo
+            int need = 0;
+            for (long t = Math.max(t0, tA); t < Math.min(t0 + n, tB); t++) if (t < rA + capN) need++;
+            if (need > 0) fill(need);
+            for (int i = 0; i < n; i += 32) {
+                int m = Math.min(32, n - i);
+                long tf = t0 + i;
+                if (tf + m <= tA || tf >= tZ) continue;
+                double ts = tf / (double) SR;
+                double g0 = gain.at(ts) * s.gain, g1 = gain.at((tf + m) / (double) SR) * s.gain;
+                double fh1 = hp.at(ts), fl1 = lp.at(ts);
+                h1.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR); h2.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR);
+                l1.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR); l2.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR);
+                double send = echo.at(ts);
+                final double fb = 0.5, cE = 1 - Math.exp(-2 * Math.PI * 3800 / SR);
+                for (int k = 0; k < m; k++) {
+                    long t = tf + k;
+                    if (t < tA || t >= tZ) continue;
+                    float l = 0, r = 0;
+                    if (t < tB) {
+                        if (t < rA + capN) {
+                            if (fl > 0) { l = fifo[fh * 2]; r = fifo[fh * 2 + 1]; fh++; fl--; }
+                            if (t >= rA) { int c = (int) (t - rA); if (cap == null) cap = new float[capN * 2 + 2]; if (c < capN) { cap[2 * c] = l; cap[2 * c + 1] = r; capLen = c + 1; } }
+                        }
+                        if (t >= rA) { float[] lr = roll(t - rA, B); if (lr != null) { l = lr[0]; r = lr[1]; } }
+                        double g = g0 + (g1 - g0) * k / m;
+                        l = (float) (l * g); r = (float) (r * g);
+                    }
+                    // filtros (siempre puestos: así no chasca nada al moverlos)
+                    l = l1.l(l2.l(h1.l(h2.l(l)))); r = l1.r(l2.r(h1.r(h2.r(r))));
+                    // eco de un lado a otro
+                    float eL = el[ep], eR = er[ep];
+                    eLp += cE * (eR - eLp); eRp += cE * (eL - eRp);
+                    el[ep] = (float) (l * send + eLp * fb);
+                    er[ep] = (float) (r * send + eRp * fb);
+                    ep = (ep + 1) % el.length;
+                    mix[2 * (int) (t - t0)] += l + eL * 0.85f;
+                    mix[2 * (int) (t - t0) + 1] += r + eR * 0.85f;
+                }
+            }
+            if (t0 + n >= tZ) close();
+        }
+
+        private final float[] rl = new float[2];
+        /** El bucle que se acelera: 1 golpe, medio, un cuarto, un octavo y un respiro antes de que entre la siguiente. */
+        private float[] roll(long rel, double B) {
+            double rb = rel / B, R = rollBars * 4.0;
+            double u = rb / R;   // de 0 a 1 en todo el bucle
+            double L;
+            if (u < 0.5) L = 1; else if (u < 0.75) L = 0.5; else if (u < 0.875) L = 0.25; else if (u < 0.96875) L = 0.125; else return zero();
+            double segA = u < 0.5 ? 0 : u < 0.75 ? 0.5 : u < 0.875 ? 0.75 : 0.875;
+            long Lf = Math.max(32, Math.round(L * B));
+            long pos = (rel - Math.round(segA * R * B)) % Lf;
+            if (cap == null || pos >= capLen) return null;
+            float w = (float) Math.min(1, Math.min(pos / 48.0, (Lf - pos) / 48.0));
+            rl[0] = cap[2 * (int) pos] * w; rl[1] = cap[2 * (int) pos + 1] * w;
+            return rl;
+        }
+        private float[] zero() { rl[0] = 0; rl[1] = 0; return rl; }
+    }
+
+    static final class Voice { final long at; final Clip c; final float g; Voice(long at, Clip c, float g) { this.at = at; this.c = c; this.g = g; } }
+    static final class Fx { final int kind; final long a, b; final float level; Fx(int kind, long a, long b, float level) { this.kind = kind; this.a = a; this.b = b; this.level = level; } }
+    static final int RISER = 0, IMPACT = 1;
+
+    /** Las voces que necesita el remix (las pone quien llama, ya con su efecto, con voiceFx). */
+    static final class Voices {
+        Clip presenta, tag, dj, di, end; final List<Clip> drops = new ArrayList<>();
+    }
+
+    /** Hace el remix a trozos: read() da el sonido (estéreo a 44,1 kHz) hasta que devuelve -1. */
+    static final class Renderer {
+        final Plan p; final NovaAudioEngine.DecoderFactory fac;
+        final List<Deck> decks = new ArrayList<>();
+        final List<Voice> voices = new ArrayList<>();
+        final List<Fx> fx = new ArrayList<>();
+        final long total;
+        long pos;
+        final NovaAudioEngine.Limiter lim = new NovaAudioEngine.Limiter(SR, -1f);
+        int limOut;
+        double duck = 1, glue = 0;
+        final double dAtk = 1 - Math.exp(-1 / (0.03 * SR)), dRel = 1 - Math.exp(-1 / (0.35 * SR));
+        final double gAtk = 1 - Math.exp(-1 / (0.012 * SR)), gRel = 1 - Math.exp(-1 / (0.2 * SR));
+        float[] mix = new float[0], music = new float[0];
+        final NovaAudioEngine.Biquad rH = new NovaAudioEngine.Biquad(), rL = new NovaAudioEngine.Biquad(), iH = new NovaAudioEngine.Biquad();
+        long seed = 0x9E3779B97F4A7C15L;
+        final StringBuilder log = new StringBuilder();
+        final double tailSec = 3.2;
+
+        Renderer(Plan p, NovaAudioEngine.DecoderFactory fac, Voices vz) {
+            this.p = p; this.fac = fac;
+            iH.set(NovaAudioEngine.Biquad.HIGHPASS, 3500, 0.707, 0, SR);
+            int n = p.order.size();
+            double T = p.T;
+            Deck prev = null;
+            double drop0 = 0;
+            for (int i = 0; i < n; i++) {
+                Song s = p.order.get(i);
+                Deck d = new Deck(s, T);
+                if (i == 0) {
+                    d.setStart(s.body - s.pre, 0);
+                    drop0 = d.outBar(s.body);
+                    if (s.pre > 0) {
+                        // la entrada: el filtro se va abriendo hasta el estribillo, y una subida los últimos compases
+                        d.lp.ramp(0, drop0, 420, 20000);
+                        d.gain.ramp(0, Math.min(0.08, drop0), 0, 0.9).add(drop0 - 0.01, 0.9).add(drop0, 1);
+                        double rz = d.outBar(s.body - Math.min(2, s.pre));
+                        fx.add(new Fx(RISER, sec(rz), sec(drop0), 0.2f));
+                        fx.add(new Fx(IMPACT, sec(drop0), sec(drop0) + SR * 2, 1f));
+                    } else d.gain.ramp(0, 0.06, 0, 1);
+                } else {
+                    int tr = p.trans[i - 1], x = p.xBars[i - 1];
+                    Song a = prev.s;
+                    double aEnd = prev.outBar(a.body + a.len);
+                    if (tr == BLEND) {
+                        d.setStart(s.body - x, prev.outBar(a.body + a.len - x));
+                        double st = d.outStart, sw = prev.outBar(a.body + a.len - x / 2);
+                        // la que entra: sin graves y subiendo; a mitad, los graves cambian de una a otra
+                        d.gain.add(st, 0); for (int k = 1; k <= 8; k++) { double u = k / 8.0; d.gain.add(st + (sw - st) * u, Math.sin(u * Math.PI / 2)); }
+                        d.hp.add(st, 240).add(sw - 0.02, 240).add(sw + 0.03, 14);
+                        prev.hp.add(sw - 0.02, 14).add(sw + 0.03, 190).add(aEnd, 650);
+                        for (int k = 0; k <= 8; k++) { double u = k / 8.0; prev.gain.add(sw + (aEnd - sw) * u, Math.cos(u * Math.PI / 2)); }
+                        prev.echo.ramp(prev.outBar(a.body + a.len - 1), aEnd, 0, 0.35).add(aEnd + 0.01, 0);
+                        prev.outEnd = aEnd;
+                    } else if (tr == ROLL) {
+                        d.setStart(s.body, aEnd);
+                        double ra = prev.outBar(a.body + a.len - x);
+                        prev.rollA = ra; prev.rollBars = x;
+                        prev.hp.add(ra, 14).add(aEnd, 1500);
+                        prev.gain.add(ra, 1).add(aEnd - 0.005, 1.12).add(aEnd, 0);
+                        prev.echo.ramp(ra, aEnd, 0, 0.22).add(aEnd + 0.01, 0);
+                        prev.outEnd = aEnd;
+                        double rz = prev.outBar(a.body + a.len - Math.min(a.len / 2, 4));
+                        fx.add(new Fx(RISER, sec(rz), sec(aEnd), 0.2f));
+                        fx.add(new Fx(IMPACT, sec(aEnd), sec(aEnd) + SR * 2, 1f));
+                        d.gain.ramp(aEnd, aEnd + 0.004, 0, 1);
+                    } else {
+                        d.setStart(s.body, aEnd);
+                        double ea = prev.outBar(a.body + a.len - Math.max(1, x));
+                        prev.echo.ramp(ea, aEnd, 0, 0.9).add(aEnd + 0.01, 0);
+                        prev.hp.add(ea, 14).add(aEnd, 380);
+                        prev.gain.add(aEnd - 0.01, 1).add(aEnd, 0);
+                        prev.outEnd = aEnd;
+                        // la siguiente entra con el filtro abriéndose en su primer compás
+                        d.gain.ramp(aEnd, aEnd + 0.004, 0, 1);
+                        d.lp.ramp(aEnd, d.outBar(s.body + 1), 1800, 20000);
+                        fx.add(new Fx(IMPACT, sec(aEnd), sec(aEnd) + SR * 2, 0.9f));
+                    }
+                    prev.aliveEnd = prev.outEnd + 3.0;
+                    // la frase de Nova antes de este subidón (con el bucle)
+                    if (p.phrase[i - 1] && !vz.drops.isEmpty()) {
+                        Clip c = vz.drops.get((i - 1) % vz.drops.size());
+                        voices.add(new Voice(sec(aEnd - 0.25 * prev.beatSec) - c.dryEnd, c, 0.95f));
+                    }
+                }
+                decks.add(d);
+                prev = d;
+            }
+            // el final: el filtro se cierra, el eco sube y Nova se despide
+            Song ls = prev.s;
+            double bEnd = prev.outBar(ls.body + ls.len), fin = prev.outBar(ls.body + ls.len + p.outro);
+            if (p.outro > 0) {
+                prev.lp.ramp(bEnd, fin, 20000, 380);
+                prev.echo.ramp(bEnd, fin, 0.05, 0.7);
+                prev.gain.add(fin - 0.3 * prev.beatSec, 1).add(fin, 0);
+            } else {
+                double a0 = prev.outBar(ls.body + ls.len - 1);
+                prev.echo.ramp(a0, bEnd, 0, 0.8);
+                prev.gain.add(bEnd - 0.01, 1).add(bEnd, 0);
+                fin = bEnd;
+            }
+            prev.outEnd = fin; prev.aliveEnd = fin + tailSec;
+            if (vz.end != null) voices.add(new Voice(sec(p.outro > 0 ? bEnd + 0.25 * prev.beatSec * 4 : bEnd - vz.end.dryEnd / (double) SR * 0.6), vz.end, 0.95f));
+            total = sec(fin + tailSec);
+            // la voz de la entrada: «DJ Nova presenta…» y «DJ… DJ… DJ Nova Remix» que acaba justo cuando entra el estribillo
+            Deck d0 = decks.get(0);
+            double beat0 = d0.beatSec;
+            if (vz.tag != null) {
+                long tagAt = sec(drop0 - 0.25 * beat0) - vz.tag.dryEnd;
+                if (tagAt < sec(0.4)) tagAt = sec(drop0 + 0.5 * beat0);   // (no cabe antes: justo después)
+                long st0 = tagAt;
+                if (vz.dj != null && vz.di != null && tagAt - sec(2 * beat0) > sec(0.2)) {
+                    voices.add(new Voice(tagAt - sec(2 * beat0), vz.di, 0.85f));
+                    voices.add(new Voice(tagAt - sec(1.5 * beat0), vz.di, 0.85f));
+                    voices.add(new Voice(tagAt - sec(1 * beat0), vz.dj, 0.9f));
+                    st0 = tagAt - sec(2 * beat0);
+                }
+                voices.add(new Voice(tagAt, vz.tag, 1f));
+                long pAt = Math.max(sec(2 * beat0), sec(0.3));
+                if (vz.presenta != null && pAt + vz.presenta.dryEnd < st0 - sec(beat0)) voices.add(new Voice(pAt, vz.presenta, 0.95f));
+            }
+            for (Deck d : decks) if (d.aliveEnd <= 0) d.aliveEnd = d.outEnd + 3.0;
+            log.append(p.info());
+        }
+
+        static long sec(double s) { return Math.round(s * SR); }
+
+        double progress() { return total > 0 ? Math.min(1, pos / (double) total) : 1; }
+
+        /** Rellena out con hasta max tramas (estéreo); -1 al acabar. */
+        int read(float[] out, int max) throws Exception {
+            if (pos >= total + lim.delay()) return -1;
+            int n = (int) Math.min(max, total + lim.delay() - pos);
+            if (mix.length < n * 2) { mix = new float[n * 2]; music = new float[n * 2]; }
+            Arrays.fill(music, 0, n * 2, 0f); Arrays.fill(mix, 0, n * 2, 0f);
+            for (Deck d : decks) {
+                if (d.closed) continue;
+                if (!d.opened && pos + n + SR * 2 >= Math.round(d.outStart * SR)) d.open(fac);
+                if (d.opened) d.render(music, pos, n);
+            }
+            renderFx(music, mix, pos, n);
+            for (Voice v : voices) addVoice(v, mix, pos, n);
+            final double thr = Math.pow(10, -10 / 20.0), mk = Math.pow(10, 1.5 / 20.0), fadeA = total - SR * 2.0;
+            for (int i = 0; i < n; i++) {
+                long t = pos + i;
+                boolean talk = false;
+                for (Voice v : voices) if (t >= v.at - SR * 0.06 && t < v.at + v.c.dryEnd + SR * 0.08) { talk = true; break; }
+                double tg = talk ? 0.33 : 1;
+                duck += (tg < duck ? dAtk : dRel) * (tg - duck);
+                double l = music[2 * i] * duck + mix[2 * i], r = music[2 * i + 1] * duck + mix[2 * i + 1];
+                // un compresor suave para que todo suene junto
+                double pk = Math.max(Math.abs(l), Math.abs(r));
+                glue += (pk > glue ? gAtk : gRel) * (pk - glue);
+                double g = glue > thr ? Math.pow(glue / thr, 1 / 2.5 - 1) : 1;
+                g *= mk;
+                if (t >= fadeA) g *= Math.max(0, (total - t) / (double) (SR * 2.0));
+                if (t >= total) g = 0;
+                lim.push((float) (l * g), (float) (r * g), true);
+                out[2 * i] = lim.outL; out[2 * i + 1] = lim.outR;
+            }
+            // (el limitador va 5 ms por detrás: lo primero que sale es su retraso; se quita aquí)
+            int skip = (int) Math.max(0, Math.min(n, lim.delay() - pos));
+            if (skip > 0) System.arraycopy(out, skip * 2, out, 0, (n - skip) * 2);
+            pos += n;
+            return n - skip;
+        }
+
+        private void addVoice(Voice v, float[] mix, long t0, int n) {
+            long a = Math.max(t0, v.at), b = Math.min(t0 + n, v.at + v.c.frames);
+            for (long t = a; t < b; t++) {
+                int k = (int) (t - v.at), i = (int) (t - t0);
+                mix[2 * i] += v.c.st[2 * k] * v.g; mix[2 * i + 1] += v.c.st[2 * k + 1] * v.g;
+            }
+        }
+
+        private double noise() { seed ^= seed << 13; seed ^= seed >>> 7; seed ^= seed << 17; return ((seed >>> 11) * (1.0 / (1L << 53))) * 2 - 1; }
+
+        private void renderFx(float[] music, float[] mix, long t0, int n) {
+            for (Fx f : fx) {
+                long a = Math.max(t0, f.a), b = Math.min(t0 + n, f.b);
+                if (a >= b) continue;
+                for (long t = a; t < b; t += 32) {
+                    long e = Math.min(b, t + 32);
+                    double u = (t - f.a) / (double) Math.max(1, f.b - f.a);
+                    if (f.kind == RISER) {
+                        double fc = 260 * Math.pow(28, u);
+                        rH.set(NovaAudioEngine.Biquad.HIGHPASS, fc, 1.4, 0, SR); rL.set(NovaAudioEngine.Biquad.LOWPASS, Math.min(19000, fc * 2.4), 1.4, 0, SR);
+                    }
+                    for (long tt = t; tt < e; tt++) {
+                        int i = (int) (tt - t0);
+                        if (f.kind == RISER) {
+                            double uu = (tt - f.a) / (double) Math.max(1, f.b - f.a);
+                            double env = uu * uu * f.level * Math.min(1, (f.b - tt) / (SR * 0.006));
+                            float nl = (float) noise(), nr = (float) noise();
+                            music[2 * i] += (float) (rL.l(rH.l(nl)) * env); music[2 * i + 1] += (float) (rL.r(rH.r(nr)) * env);
+                        } else {
+                            double tt0 = (tt - f.a) / (double) SR;
+                            // (un golpe grave que cae de 110 a 38 Hz: la fase, sumando la frecuencia de cada instante)
+                            double ph = 2 * Math.PI * (38 * tt0 + 72 * 0.07 * (1 - Math.exp(-tt0 / 0.07)));
+                            double att = Math.min(1, tt0 / 0.003);
+                            double sub = Math.sin(ph) * Math.exp(-tt0 / 0.42) * 0.55 * att;
+                            double cr = iH.l((float) noise()) * Math.exp(-tt0 / 0.3) * 0.09;
+                            double crR = iH.r((float) noise()) * Math.exp(-tt0 / 0.3) * 0.09;
+                            mix[2 * i] += (float) ((sub + cr) * f.level); mix[2 * i + 1] += (float) ((sub + crR) * f.level);
+                        }
+                    }
+                }
+            }
+        }
+
+        void close() { for (Deck d : decks) d.close(); }
+    }
+}
