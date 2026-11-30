@@ -419,6 +419,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("remix", try { Remix.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("diseno", try { Diseno.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         return r
     }
 

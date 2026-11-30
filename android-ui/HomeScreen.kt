@@ -545,16 +545,22 @@ fun HomeScreen() {
     val fy = UiState.hFy
     val mixer = UiState.hMixer
     val lite = top.on("lite")
+    // 6.2 beta 5 · el diseño de Inicio que se haya elegido en «Tu Órbita» (lo de siempre es «Clásico»)
+    val ds = Diseno.home
     Box(Modifier.fillMaxSize()) {
+        if (ds == "portada" && top != null) HomeCoverBg(sk)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val vw = maxWidth.value
             if (top != null) LazyColumn(Modifier.fillMaxSize(), state = UiState.homeList, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 val bans = top.arr("ban")
+                // («Portada» va pegada arriba del todo: los avisos, debajo)
+                if (ds == "portada") item(key = "#hero") { HeroCover(top, sk, lite) }
                 items(bans.size, key = { "#ban$it" }) { i -> Banner(bans[i], sk) }
-                item(key = "#hero") { Hero(top, sk, vw, lite) }
-                if (tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk, lite) }
+                if (ds == "minimal") item(key = "#hero") { HeroMini(top, sk, lite) }
+                else if (ds != "portada") item(key = "#hero") { Hero(top, sk, vw, lite) }
+                if (ds == "clasico" && tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk, lite) }
                 item(key = "#dj") { DjPanel(sk, lite) }
-                if (fy != null && !fy.on("off")) item(key = "#fy") { ForYou(fy, sk) }
+                if (ds != "minimal" && fy != null && !fy.on("off")) item(key = "#fy") { ForYou(fy, sk) }
                 if (mixer != null && !mixer.on("off")) item(key = "#mixer") { Mixer(mixer, sk) }
                 item(key = "#out") { MixOut(UiState.hOut, sk) }
             }
@@ -580,35 +586,42 @@ private fun Banner(o: JSONObject, sk: Skin) {
 }
 
 // ---------------------------------------------------------------- la cabecera
+/** La fila de arriba de Inicio: «ÓRBITA FM» con la hora, la alarma y la rueda de Ajustes (6.2 beta 5: la usan los tres diseños). */
+@Composable
+internal fun HeroTopRow(top: JSONObject, sk: Skin, lite: Boolean, modifier: Modifier = Modifier) {
+    val p = sk.pal
+    val pill = RoundedCornerShape(999.dp)
+    Row(modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        // «ÓRBITA FM» y la hora
+        val blink = if (lite) null else rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "b")
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, fill = false).clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(8.dp).graphicsLayer { alpha = blink?.value ?: 1f }.glow(p.accent, 4.dp, 10.dp, 0.dp, 0.dp).background(p.accent, CircleShape))
+            T("ÓRBITA FM", 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
+            T(top.str("clock"), 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
+        }
+        if (top.str("alarm").isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Row(Modifier.press { tap("#alarmPill") }.clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Ico(H_ALARM, 14f, p.accent, sw = 2.2f)
+                T(top.str("alarm"), 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
+            }
+        }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.size(34.dp).semantics { contentDescription = "Ajustes: tema, voces y animaciones" }.press(0.9f) { tap(".hero-top .gear") }.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, CircleShape),
+            contentAlignment = Alignment.Center) { Ico(H_GEAR, 17f, p.muted, sw = 2f) }
+    }
+}
+
 @Composable
 private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
     val p = sk.pal
     val side = min(140f, vw * 0.34f)
-    val pill = RoundedCornerShape(999.dp)
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-            // «ÓRBITA FM» y la hora
-            val blink = if (lite) null else rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "b")
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f, fill = false).clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).graphicsLayer { alpha = blink?.value ?: 1f }.glow(p.accent, 4.dp, 10.dp, 0.dp, 0.dp).background(p.accent, CircleShape))
-                T("ÓRBITA FM", 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
-                T(top.str("clock"), 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
-            }
-            if (top.str("alarm").isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                Row(Modifier.press { tap("#alarmPill") }.clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Ico(H_ALARM, 14f, p.accent, sw = 2.2f)
-                    T(top.str("alarm"), 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
-                }
-            }
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(34.dp).semantics { contentDescription = "Ajustes: tema, voces y animaciones" }.press(0.9f) { tap(".hero-top .gear") }.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, CircleShape),
-                contentAlignment = Alignment.Center) { Ico(H_GEAR, 17f, p.muted, sw = 2f) }
-        }
+        HeroTopRow(top, sk, lite)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BoxWithConstraints(Modifier.weight(1f)) {

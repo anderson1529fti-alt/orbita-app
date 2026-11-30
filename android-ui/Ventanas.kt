@@ -47,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -333,7 +335,10 @@ private fun NpWindow(sk: Skin) {
     val mode = when { cur?.kind == "yt" -> 1; Ventanas.lyOn -> 2; Ventanas.vizOn -> 3; else -> 0 }
     // la portada vuela si se ve la portada (no la letra, el visualizador ni un vídeo) y la lista está arriba del todo
     val atTop by remember { androidx.compose.runtime.derivedStateOf { scroll.value <= 2 } }
-    val ghost = mode == 0 && !lite && atTop && Bar.coverWin != null && NpMove.artOk
+    // 6.2 beta 5 · el diseño del reproductor que se haya elegido (solo cuando se ve la portada; el disco no vuela)
+    val dsn = if (mode == 0) Diseno.np else "clasico"
+    val paso = Diseno.paso
+    val ghost = mode == 0 && dsn != "vinilo" && !lite && atTop && Bar.coverWin != null && NpMove.artOk
     // 6.2 · cerrarlo bajándolo con el dedo: lo que sube y baja dentro (la lista) se queda con el dedo antes que nadie, así
     // que el reproductor baja con lo que a la lista le sobra (ya arriba del todo, el dedo sigue bajando); mientras baja,
     // todo el movimiento es suyo, y al soltar se cierra o vuelve arriba según dónde y lo rápido que iba
@@ -402,6 +407,7 @@ private fun NpWindow(sk: Skin) {
                 }
             }, contentAlignment = Alignment.TopCenter) {
                 val colRef = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+                var closeH by remember { mutableIntStateOf(0) }
                 fun measure() {
                     val col = colRef[0]; val art = colRef[1]
                     if (col == null || art == null || !col.isAttached || !art.isAttached) return
@@ -417,7 +423,7 @@ private fun NpWindow(sk: Skin) {
                     .padding(start = 20.dp, end = 20.dp, top = maxOf(20f, Nativo.topInset()).dp, bottom = maxOf(20f, Bar.inset.toFloat()).dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     // «Cerrar» y, a la derecha (6.2), el menú «⋮» de la canción
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().onGloballyPositioned { closeH = it.size.height }, verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .4f)).border(sk.b, p.line2, CircleShape)
                             .press { Ventanas.close("np") }.spot("np-close").semantics { contentDescription = "Cerrar" }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -430,29 +436,52 @@ private fun NpWindow(sk: Skin) {
                             Ico(M_MORE, 20f, p.fg, sw = 3.2f)
                         }
                     }
+                    // título, artista y me gusta (al cambiar de canción entran deslizándose, detrás de la portada; o como diga
+                    // «Al cambiar de canción»)
+                    val inT = remember { Animatable(1f) }
+                    var seenT by remember { mutableStateOf(t?.id) }
+                    val pendT = !lite && t != null && seenT != null && seenT != t.id
+                    LaunchedEffect(t?.id) {
+                        if (seenT != null && t != null && seenT != t.id && !lite) { inT.snapTo(0f); seenT = t.id; kotlinx.coroutines.delay(40); inT.animateTo(1f, tween(if (paso == "deslizar") 280 else 380, easing = EASE)) }
+                        seenT = t?.id
+                    }
+                    @Composable fun Titles(m: Modifier, small: Boolean) {
+                        Row(m, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f).graphicsLayer {
+                                val x = if (pendT) 0f else inT.value
+                                if (x < 1f) { if (paso == "deslizar") { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } else pasoIn((1f - x) * Bar.dir, 0f, paso) }
+                            }) {
+                                T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
+                                val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
+                                T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
+                                Spacer(Modifier.height(4.dp))
+                                T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", (if (small) 14.4f else 16.8f) * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = if (small) 2 else Int.MAX_VALUE)
+                            }
+                            if (t != null && cur?.net != true) Box(Modifier.size(34.dp).press(.85f, feel = true) { Biblio.like(t.id) }
+                                .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
+                                HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
+                            }
+                        }
+                    }
                     when (mode) {
                         1 -> NpVideoSlot(sk)
                         2 -> NpLyrics(sk, cur)
                         3 -> NpViz(sk)
-                        else -> Box(Modifier.fillMaxWidth().onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost) }
-                    }
-                    // título, artista y me gusta (al cambiar de canción entran deslizándose, detrás de la portada)
-                    val inT = remember { Animatable(1f) }
-                    var seenT by remember { mutableStateOf(t?.id) }
-                    LaunchedEffect(t?.id) { if (seenT != null && t != null && seenT != t.id && !lite) { inT.snapTo(0f); kotlinx.coroutines.delay(40); inT.animateTo(1f, tween(280, easing = EASE)) }; seenT = t?.id }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f).graphicsLayer { val x = inT.value; if (x < 1f) { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } }) {
-                            T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = 1)
-                            val ts = (min(max(24f, wDp * .06f), 35.2f))
-                            T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f)
-                            Spacer(Modifier.height(4.dp))
-                            T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", 16.8f * sk.tk, p.muted, weight = FontWeight.SemiBold)
-                        }
-                        if (t != null && cur?.net != true) Box(Modifier.size(34.dp).press(.85f, feel = true) { Biblio.like(t.id) }
-                            .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
-                            HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
+                        else -> when (dsn) {
+                            // de lado a lado y hasta arriba del todo, por detrás de «Cerrar»; el título se pone encima de lo
+                            // que se funde
+                            "sangre" -> Box(Modifier.fillMaxWidth().zIndex(-1f)
+                                .bleed(20f, { ((maxOf(20f, Nativo.topInset()) + 18f) * dens).roundToInt() + closeH }, 1.08f, under = 0.2f)
+                                .onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost, ds = "sangre") }
+                            // la portada pequeña, con el título al lado
+                            "compacto" -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Box(Modifier.width(min(170f, (min(wDp, 460f) - 40f) * 0.4f).dp).onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost, ds = "compacto") }
+                                Titles(Modifier.weight(1f), true)
+                            }
+                            else -> Box(Modifier.fillMaxWidth().onGloballyPositioned { colRef[1] = it; measure() }) { NpArt(sk, t, hide = ghost, ds = dsn) }
                         }
                     }
+                    if (!(mode == 0 && dsn == "compacto")) Titles(Modifier.fillMaxWidth(), false)
                     // 6.2 · el visualizador pequeño (se elige en «⋮» › «Visualizador»; tocarlo abre esa ventana)
                     @Suppress("UNUSED_VARIABLE") val vn = Ver.n
                     NpSeek(sk, MiniVisual.on() && !lite && mode != 1 && mode != 3)
@@ -479,30 +508,40 @@ private fun NpWindow(sk: Skin) {
             }
         }
         // la portada que vuela (por encima de todo, fuera de lo que se mueve)
-        if (ghost) NpGhost(sk, t)
+        if (ghost) NpGhost(sk, t, dsn)
     }
 }
 
-/** La portada que vuela entre la de la barra (cerrado) y la grande (abierto), siguiendo a [Ventanas.npP]. */
+/**
+ * La portada que vuela entre la de la barra (cerrado) y la grande (abierto), siguiendo a [Ventanas.npP]. 6.2 beta 5 · con
+ * «Portada a sangre» acaba sin esquinas y fundiéndose abajo, como la de dentro; con «Compacto», con sus esquinas.
+ */
 @Composable
-private fun NpGhost(sk: Skin, t: UiTrack?) {
+private fun NpGhost(sk: Skin, t: UiTrack?, ds: String = "clasico") {
     val a = NpMove.art ?: return
     val c = Bar.coverWin ?: return
     val dens = LocalDensity.current.density
     val prog = Ventanas.npP
-    val x1 = a.left; val y1 = a.top; val w1 = max(1f, a.width())
-    val x0 = c[0] - NpMove.rootX; val y0 = c[1] - NpMove.rootY; val s = c[2] / w1
-    val big = (22f * sk.round); val small = (12f * sk.round)
-    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x1.roundToInt(), y1.roundToInt()) }.size((w1 / dens).dp, (a.height() / dens).dp)
+    val x1 = a.left; val y1 = a.top; val w1 = max(1f, a.width()); val h1 = max(1f, a.height())
+    val x0 = c[0] - NpMove.rootX; val y0 = c[1] - NpMove.rootY; val sx = c[2] / w1; val sy = c[2] / h1
+    val big = when (ds) { "sangre" -> 0f; "compacto" -> 16f * sk.round; else -> 22f * sk.round }; val small = (12f * sk.round)
+    val fade = ds == "sangre"
+    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x1.roundToInt(), y1.roundToInt()) }.size((w1 / dens).dp, (h1 / dens).dp)
         .graphicsLayer {
             val pv = prog.value; val q = 1f - pv
             alpha = if (pv >= 0.999f) 0f else 1f
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
             translationX = (x0 - x1) * q; translationY = (y0 - y1) * q
-            val sc = s + (1f - s) * pv; scaleX = sc; scaleY = sc
+            val scx = sx + (1f - sx) * pv; val scy = sy + (1f - sy) * pv; scaleX = scx; scaleY = scy
             // (las esquinas, de las de la barra a las de la grande, a su tamaño de verdad)
-            shape = RoundedCornerShape(((small + (big - small) * pv) / max(0.05f, sc)).dp); clip = true
-        }) { NpArtFace(sk, t) }
+            shape = RoundedCornerShape(((small + (big - small) * pv) / max(0.05f, scx)).dp); clip = true
+            if (fade) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        }
+        .then(if (fade) Modifier.drawWithContent {
+            drawContent()
+            val f = 1f - prog.value
+            drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Black.copy(alpha = f)), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        } else Modifier)) { NpArtFace(sk, t) }
 }
 
 /** Lo que se ve de la portada grande: la imagen o, sin ella, el degradado con la inicial. */
@@ -586,19 +625,34 @@ private fun npSource(t: Track?): String = when {
  * La portada grande: se arrastra a los lados para cambiar de canción (y vuelve a su sitio con un rebote si no llegas),
  * entra deslizándose al cambiar, aparece con un pequeño zoom cuando llega su imagen, se encoge un poco en pausa, late con
  * su halo («Luces con la música») y con dos toques la marcas como favorita.
+ * 6.2 beta 5 · [ds] es el diseño del reproductor: «sangre» (de lado a lado, sin marco, fundiéndose abajo), «vinilo» (el
+ * disco que gira) o «compacto» (pequeña); y la canción nueva entra como diga «Al cambiar de canción» ([Diseno.paso]):
+ * deslizándose (lo de siempre), fundiéndose con la de antes o con un zoom.
  */
 @Composable
-private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
+private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") {
     val p = sk.pal
     val dens = LocalDensity.current.density
-    val shape = sk.r(22f)
+    val rad = if (ds == "compacto") 16f else 22f
+    val shape = sk.r(rad)
     val scope = rememberCoroutineScope()
     val lite = Nativo.lite()
     val dx = remember { Animatable(0f) }
-    // al cambiar de canción: la portada entra deslizándose desde donde se fue
+    // al cambiar de canción: la portada nueva entra (y, al fundirse o con zoom, la de antes se queda debajo mientras tanto)
+    val paso = Diseno.paso
     val slide = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(t?.id) }
-    LaunchedEffect(t?.id) { if (seen != null && t != null && seen != t.id && !lite) { slide.snapTo(Bar.dir.toFloat()); slide.animateTo(0f, tween(450, easing = EASE)) }; seen = t?.id }
+    var seen by remember { mutableStateOf(t) }
+    var prev by remember { mutableStateOf<UiTrack?>(null) }
+    // (el primer fotograma con la canción nueva, antes de que empiece lo de abajo: ya como al principio del paso)
+    val pending = !lite && t != null && seen != null && seen?.id != t.id
+    LaunchedEffect(t?.id) {
+        val was = seen
+        if (was != null && t != null && was.id != t.id && !lite) {
+            prev = was; slide.snapTo(Bar.dir.toFloat()); seen = t
+            slide.animateTo(0f, tween(Diseno.pasoMs(), easing = EASE)); prev = null
+        } else { seen = t; prev = null }
+    }
+    val kNow: () -> Float = if (pending) { { Bar.dir.toFloat() } } else { { slide.value } }
     // cuando llega la imagen (con el reproductor ya abierto): aparece con un pequeño zoom («artIn» de la web)
     val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] != null else false
     val appear = remember { Animatable(1f) }
@@ -607,14 +661,15 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
         if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npP.value >= 0.999f) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
         hadBig = big to t?.id
     }
-    // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote)
+    // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote). (Ni la de lado a lado ni el disco.)
+    val still = ds == "sangre" || ds == "vinilo"
     val pl = Bar.playing
-    val shrink = remember { Animatable(if (pl || lite) 1f else 0.93f) }
-    LaunchedEffect(pl) { if (lite) shrink.snapTo(1f) else shrink.animateTo(if (pl) 1f else 0.93f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f)) }
+    val shrink = remember { Animatable(if (pl || lite || still) 1f else 0.93f) }
+    LaunchedEffect(pl, still) { if (lite || still) shrink.snapTo(1f) else shrink.animateTo(if (pl) 1f else 0.93f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 300f)) }
     // dos toques: favorita, con un corazón grande que late en el centro
     val burst = remember { Animatable(1f) }
     // el halo con los colores de la portada (si «Luces con la música»)
-    val lights = Luces.on() && t != null
+    val lights = Luces.on() && t != null && !still
     @Suppress("UNUSED_VARIABLE") val pv = VizCtl.ver
     val pal = if (lights && t != null) VizCtl.coverPal(t.id) else null
     val halo = if (lights) remember(pal, UiState.look.h) {
@@ -625,7 +680,14 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
     if (lights) LaunchedEffect(Unit) {
         while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f)
+    val frame = when (ds) {
+        "sangre" -> Modifier.fadeBottom(0.6f)
+        "vinilo" -> Modifier
+        "compacto" -> Modifier.glow(Color.Black.copy(alpha = .9f), (rad * sk.round).dp, 40.dp, 18.dp, (-14).dp).clip(shape).border(sk.b, p.line2, shape)
+        else -> Modifier.glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp).clip(shape).border(sk.b, p.line2, shape)
+    }
+    @Composable fun Face(x: UiTrack?) { if (ds == "vinilo") VinylDisc(sk, x, Modifier.fillMaxSize()) else NpArtFace(sk, x) }
+    Box((if (ds == "sangre") Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(1f))
         .graphicsLayer { alpha = if (hide && Ventanas.npP.value < 0.999f) 0f else 1f }) {
         if (halo != null) androidx.compose.foundation.Canvas(Modifier.matchParentSize().graphicsLayer {
             val l = Luces.l; val k = Luces.k
@@ -641,8 +703,9 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
         }
         Box(Modifier.fillMaxSize()
             .graphicsLayer {
-                translationX = dx.value * .35f + slide.value * 48f * dens; rotationZ = dx.value / dens * .02f
-                alpha = (1f - abs(slide.value)) * (if (appear.value < 1f) appear.value else 1f)
+                val s = if (paso == "deslizar") kNow() else 0f
+                translationX = dx.value * .35f + s * 48f * dens; rotationZ = dx.value / dens * .02f
+                alpha = (1f - abs(s)) * (if (appear.value < 1f) appear.value else 1f)
                 val sc = (if (appear.value < 1f) .96f + .04f * appear.value else 1f) * shrink.value
                 scaleX = sc; scaleY = sc
             }
@@ -661,9 +724,15 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean) {
                     if (!lite) scope.launch { burst.snapTo(0f); burst.animateTo(1f, tween(900)) }
                 })
             }
-            .glow(Color.Black.copy(alpha = .9f), (22f * sk.round).dp, 80.dp, 40.dp, (-30).dp)
-            .clip(shape).border(sk.b, p.line2, shape)) {
-            NpArtFace(sk, t)
+            .then(frame)) {
+            // «Fundido» y «Zoom»: la de antes, debajo (con zoom, además, crece un poco mientras se va)
+            val under = if (pending) seen else prev
+            if (paso != "deslizar" && under != null) Box(Modifier.fillMaxSize().graphicsLayer {
+                val a = abs(kNow()).coerceIn(0f, 1f)
+                if (paso == "zoom") { alpha = a; val s = 1f + 0.08f * (1f - a); scaleX = s; scaleY = s }
+                else alpha = if (a > 0.001f) 1f else 0f
+            }) { Face(under) }
+            Box(Modifier.fillMaxSize().graphicsLayer { if (paso != "deslizar") pasoIn(kNow(), 0f, paso) }) { Face(t) }
             // el corazón grande de los dos toques: crece con un rebote y se va
             if (burst.value < 1f) Box(Modifier.align(Alignment.Center).graphicsLayer {
                 val x = burst.value

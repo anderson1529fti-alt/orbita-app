@@ -892,6 +892,7 @@ try {
   };
 
   // ================= 6.2 beta 4 · «Crear un remix» (DJ Nova Remix) =================
+  let rxId = null;
   const remix = async () => {
     log('\n== DJ Nova Remix');
     const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
@@ -925,6 +926,7 @@ try {
     log('  remix: ' + JSON.stringify(r2 && { step: r2.step, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, warn: r2.warn, ms: r2.ms, voces: r2.voices, portada: r2.cover, portadaErr: r2.coverErr, pantalla: r2.coverUi, s: secs }));
     log('  plan: ' + (r2 && r2.info || '').slice(0, 1500));
     meter.remix = { s: secs, ms: r2 && r2.ms, dur: r2 && r2.dur };
+    rxId = r2 && r2.result || null;
     mid = !!r1 && r1.busy;
     check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música, con su portada',
       done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || '') && r2.cover > 1000,
@@ -953,6 +955,97 @@ try {
     await U('tab', { view: 'inicio' }); await sleep(1500);
     log('  botón «Crear remix» de Inicio a la vista: ' + !!at(await js(NI), 'inicio-remix'));
     check('sin cierres por error con el remix', crashes() === 0, crashText().slice(0, 1500));
+  };
+
+  // ================= 6.2 beta 5 · «Tu Órbita» › Diseño: Inicio, el reproductor y el paso entre canciones (con fotos) =================
+  const disenos = async () => {
+    log('\n== Tu Órbita: los diseños');
+    const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    const D = async () => { const s = await js(NI).catch(() => null); return s && s.diseno; };
+    const AJ = y => js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, Math.round(y))} });`).catch(e => ({ err: String(e) }));
+    const pos = async n => { const s = await js(NI).catch(() => null); return s && s.ajPos ? s.ajPos[n] : undefined; };
+    // (con algo que tenga portada delante, el remix si se hizo, y otras detrás para pasar de una a otra)
+    const ids = ((before && before.ids) || []).slice(0, 4);
+    const q = rxId ? [rxId, ...ids] : ids;
+    if (q.length) await U('playIds', { ids: q }); else await U('playAny');
+    await sleep(2500);
+    const d0 = await D();
+    check('lo que viene puesto es el diseño de siempre (Inicio y reproductor «Clásico», la canción entra deslizándose)', !!d0 && d0.home === 'clasico' && d0.np === 'clasico' && d0.paso === 'deslizar', JSON.stringify(d0));
+    // en Ajustes › «Tu Órbita»: las tarjetas con su muestra
+    await U('tab', { view: 'ajustes' }); await sleep(1800);
+    const pI = await pos('diseno-inicio');
+    if (pI !== undefined) { await AJ(pI - 12); await sleep(1300); shot('diseno-ajustes-inicio'); }
+    const pN = await pos('diseno-np');
+    if (pN !== undefined) { await AJ(pN - 12); await sleep(1300); shot('diseno-ajustes-reproductor'); }
+    check('Ajustes › «Tu Órbita» tiene «Diseño de Inicio», «Diseño del reproductor» y «Al cambiar de canción»', pI !== undefined && pN !== undefined && (await pos('diseno-paso')) !== undefined, JSON.stringify({ pI, pN }));
+    // Inicio: los tres diseños
+    const home = {};
+    for (const v of ['clasico', 'minimal', 'portada']) {
+      await U('disenoInicio', { v }); await U('tab', { view: 'inicio' }); await sleep(2400);
+      shot(`diseno-inicio-${v}`);
+      const s = await js(NI).catch(() => null);
+      home[v] = { d: s && s.diseno && s.diseno.home, ahora: rect(s, 'inicio-ahora'), portada: rect(s, 'inicio-portada'), play: rect(s, 'inicio-play') };
+      if (v === 'minimal') {
+        // el botón grande pausa y vuelve a poner
+        const p0 = s && s.playing; const xy = at(s, 'inicio-play'); if (xy) tap(...xy); await sleep(1200);
+        const p1 = (await js(NI).catch(() => ({}))).playing; if (xy) tap(...xy); await sleep(1200);
+        const p2 = (await js(NI).catch(() => ({}))).playing;
+        home[v].toggle = [p0, p1, p2];
+      }
+      if (v === 'portada') {
+        // (la portada va de lado a lado y desde arriba del todo) y tocarla abre el reproductor
+        const xy = at(s, 'inicio-portada'); if (xy) tap(xy[0], xy[1] + 40);
+        home[v].abre = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np');`, 5000);
+        await sleep(1200); await U('np-close'); await sleep(1200);
+      }
+    }
+    log('  inicio: ' + JSON.stringify(home));
+    const W = (home.portada.portada || [0, 0, 0])[2];
+    const scrW = +((sh('wm size').match(/(\d+)x(\d+)/) || [])[1] || 1080);
+    check('Inicio «Minimal»: lo que suena en su recuadro, y su botón pausa y vuelve a poner', home.minimal.d === 'minimal' && !!home.minimal.ahora && !!home.minimal.play && home.minimal.toggle && home.minimal.toggle[0] === true && home.minimal.toggle[1] === false && home.minimal.toggle[2] === true, JSON.stringify(home.minimal));
+    check('Inicio «Portada»: la portada de lado a lado desde arriba, y tocarla abre el reproductor', home.portada.d === 'portada' && !!home.portada.portada && home.portada.portada[1] < 200 && W >= scrW - 4 && home.portada.abre === true, JSON.stringify({ ...home.portada, scrW }));
+    await U('disenoInicio', { v: 'clasico' }); await sleep(600);
+    // el reproductor: los cuatro diseños (con la canción sonando)
+    const np = {};
+    for (const v of ['clasico', 'sangre', 'vinilo', 'compacto']) {
+      await U('disenoNp', { v }); await sleep(400);
+      await U('np-open'); await sleep(2600);
+      shot(`diseno-reproductor-${v}`);
+      const s = await js(NI).catch(() => null);
+      np[v] = { d: s && s.diseno && s.diseno.np, toggle: rect(s, 'np-toggle'), close: rect(s, 'np-close'), npP: s && s.npP };
+      await U('np-close'); await sleep(1300);
+    }
+    log('  reproductor: ' + JSON.stringify(np));
+    const ty = v => (np[v].toggle || [0, 0])[1];
+    check('el reproductor «Portada a sangre», «Vinilo» y «Compacto» se ponen (y con «Compacto» los botones quedan más arriba)',
+      ['sangre', 'vinilo', 'compacto'].every(v => np[v].d === v && !!np[v].toggle && np[v].npP > 0.99) && ty('compacto') > 0 && ty('compacto') < ty('clasico') - 200, JSON.stringify(np));
+    // lo que se mueve, a cámara lenta (las animaciones de Android, 8 veces más lentas) para verlo a mitad
+    sh('settings put global animator_duration_scale 8'); await sleep(800);
+    await U('disenoNp', { v: 'sangre' }); await sleep(300);
+    await U('np-open'); await sleep(1300); shot('diseno-sangre-abriendose'); await sleep(3500);
+    await U('disenoNp', { v: 'clasico' }); await sleep(800);
+    const pasos = {};
+    for (const v of ['deslizar', 'fundido', 'zoom']) {
+      await U('disenoPaso', { v }); await sleep(500);
+      const a = (await js(NI).catch(() => ({}))).now;
+      await U('next'); await sleep(v === 'fundido' ? 1500 : 1200); shot(`paso-${v}`);
+      await sleep(5000);
+      const b = (await js(NI).catch(() => ({}))).now;
+      pasos[v] = { d: (await D() || {}).paso, cambia: !!a && !!b && a !== b };
+    }
+    await U('np-close'); await sleep(3500);
+    sh('settings put global animator_duration_scale 1'); await sleep(800);
+    log('  pasos: ' + JSON.stringify(pasos));
+    check('«Al cambiar de canción»: deslizar, fundido y zoom se ponen y la canción cambia', ['deslizar', 'fundido', 'zoom'].every(v => pasos[v].d === v && pasos[v].cambia), JSON.stringify(pasos));
+    // el vinilo y el Inicio «Portada» juntos, con el paso de zoom (para ver que conviven), y de vuelta a lo de siempre
+    await U('disenoInicio', { v: 'portada' }); await U('disenoNp', { v: 'vinilo' }); await sleep(500);
+    await U('tab', { view: 'inicio' }); await sleep(1500); await U('next'); await sleep(2500); shot('diseno-portada-tras-cambiar');
+    await U('np-open'); await sleep(2200); await U('next'); await sleep(2500); shot('diseno-vinilo-tras-cambiar'); await U('np-close'); await sleep(1200);
+    await U('disenoInicio', { v: 'clasico' }); await U('disenoNp', { v: 'clasico' }); await U('disenoPaso', { v: 'deslizar' }); await sleep(800);
+    const df = await D();
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    check('vuelve a lo de siempre (y sin cierres por error con los diseños)', !!df && df.home === 'clasico' && df.np === 'clasico' && df.paso === 'deslizar' && crashes() === 0, JSON.stringify({ df, crash: crashText().slice(0, 800) }));
   };
 
   const memReal = async () => {
@@ -1018,6 +1111,7 @@ try {
   await ajustes();
   await temas();
   await remix();
+  await disenos();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

@@ -7,6 +7,7 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "6.2" to listOf(
+            "**Tu Órbita › Diseño.** Elige cómo se ve Inicio (Clásico, Minimal o Portada, con la portada de lo que suena de fondo) y el reproductor (Clásico, Portada a sangre, Vinilo con un disco que gira, o Compacto), y cómo entra la canción nueva: deslizándose, fundiéndose o con un zoom.",
             "**Remix de DJ Nova.** Elige de 3 a 8 canciones (en «Ahora», junto a DJ Nova, o en el menú ⋮ de una canción) y Nova coge lo mejor de cada una, las pone al mismo ritmo sin cambiarles el tono y las mezcla como en una fiesta, con bucles, subidas y su voz de DJ: «DJ Nova presenta…». Se guarda en tu biblioteca como una canción más, con su portada, y se puede compartir.",
             "**La barra de reproducción es el visualizador:** se mueve con lo que suena y lo que ya ha sonado va con tus colores (se elige en el menú ⋮ › Visualizador). Y el reproductor ya se cierra bajándolo con el dedo, también desde la mitad.",
             "**Arreglo:** si Android volvía a abrir la pantalla de Órbita (tras un rato en segundo plano), algunos toques no hacían nada (poner una canción desde «Mi música», escribirle a Nova) y las portadas nuevas no salían.",
