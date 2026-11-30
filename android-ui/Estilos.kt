@@ -310,7 +310,7 @@ private fun EstiloCard(lk: Estilos.Look, name: String, desc: String, on: Boolean
 
 /** Tarjetas en filas, tantas por fila como quepan (al menos dos en un móvil). */
 @Composable
-private fun <X> CardGrid(items: List<X>, mark: String, card: @Composable (X, Modifier) -> Unit) {
+internal fun <X> CardGrid(items: List<X>, mark: String, card: @Composable (X, Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = max(2, ((maxWidth.value + 10f) / 150f).toInt())
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -356,6 +356,8 @@ internal fun TuOrbitaPanel(sk: Skin) {
             Note("Parte del aspecto de ahora y cambia lo que quieras: lo ves en toda la app mientras lo mueves.", sk)
             HBtn("Crear o cambiar mi tema", sk, kind = 1) { Estilos.editing = true }
         } else EstiloEditor(sk)
+        // 6.2 beta 5 · cómo se ven Inicio y el reproductor, y cómo entra la canción nueva
+        DisenoSection(sk)
     }
 }
 
