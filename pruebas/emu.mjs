@@ -304,7 +304,11 @@ try {
     for (const k of Object.keys(N.kv)) if (!(k in W.kv)) extra.push(k);
     for (const s of Object.keys(W.stores)) {
       const wm = new Map(W.stores[s].map(([k, v]) => [typeof k === 'string' ? k : '#' + JSON.stringify(k), v])), nm = new Map(N.stores[s].map(([k, v]) => [k, v]));
-      for (const [k, v] of wm) { if (!nm.has(k)) bad.push(s + ': falta ' + k); else if (nm.get(k) !== v) (s === 'analysis' ? moved : bad).push(s + ': distinto ' + k + (s === 'analysis' ? '' : ' · antes ' + v.slice(0, 160) + ' · android ' + nm.get(k).slice(0, 160))); }
+      // (6.2 · una canción que el motor de antes oyó con la app dormida justo antes de actualizar: Android le suma esa
+      //  escucha al abrir y la vuelve a guardar; eso es lo correcto. Solo se aceptan esos contadores y las claves vacías)
+      const COUNT = new Set(['plays', 'lastPlayed', 'prevPlayed', 'listenSec', 'hours', 'skips']);
+      const sameBut = (a, b) => { try { const f = x => { const o = JSON.parse(x); for (const q of Object.keys(o)) if (o[q] === null || COUNT.has(q)) delete o[q]; return JSON.stringify(o); }; return f(a) === f(b); } catch (e) { return false; } };
+      for (const [k, v] of wm) { if (!nm.has(k)) bad.push(s + ': falta ' + k); else if (nm.get(k) !== v) (s === 'analysis' || (s === 'tracks' && sameBut(v, nm.get(k))) ? moved : bad).push(s + ': distinto ' + k + (s === 'analysis' ? '' : s === 'tracks' && sameBut(v, nm.get(k)) ? ' (una escucha más)' : ' · antes ' + v.slice(0, 160) + ' · android ' + nm.get(k).slice(0, 160))); }
       if (nm.size > wm.size) extra.push(s + ' +' + (nm.size - wm.size));
     }
     if (N.events.length < W.events.length) bad.push('escuchas: ' + W.events.length + ' antes, ' + N.events.length + ' en Android');
