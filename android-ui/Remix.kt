@@ -73,9 +73,9 @@ internal object Remix {
         style = Prefs.str("rxStyle", "fiesta").takeIf { d -> STYLES.any { it.first == d } } ?: "fiesta"
         names = Prefs.bool("rxNames", true)
     }
-    fun setDur(d: String) { dur = d; Prefs.set("rxDur", d) }
-    fun setStyle(d: String) { style = d; Prefs.set("rxStyle", d) }
-    fun setNames(on: Boolean) { names = on; Prefs.set("rxNames", on) }
+    fun pickDur(d: String) { dur = d; Prefs.set("rxDur", d) }
+    fun pickStyle(d: String) { style = d; Prefs.set("rxStyle", d) }
+    fun pickNames(on: Boolean) { names = on; Prefs.set("rxNames", on) }
     /** Lo que durará, más o menos (minutos), con n canciones. */
     fun estMin(n: Int): Int = max(1, (max(n, MIN) * perSong() * 0.95 / 60).roundToInt())
     // lo ya escuchado (para «otra versión» y para no volver a escuchar las mismas): el análisis tal cual salió
@@ -421,9 +421,9 @@ internal object Remix {
             "remixOther" -> other()
             "remixOpts" -> {
                 if (!busy) loadOpts()
-                o.optString("dur").takeIf { d -> DURS.any { it.first == d } }?.let { setDur(it) }
-                o.optString("style").takeIf { d -> STYLES.any { it.first == d } }?.let { setStyle(it) }
-                if (o.has("names")) setNames(o.optBoolean("names"))
+                o.optString("dur").takeIf { d -> DURS.any { it.first == d } }?.let { pickDur(it) }
+                o.optString("style").takeIf { d -> STYLES.any { it.first == d } }?.let { pickStyle(it) }
+                if (o.has("names")) pickNames(o.optBoolean("names"))
             }
             "remixPlay" -> play()
             "remixClose" -> Ventanas.gone("remix")
@@ -521,9 +521,9 @@ private fun RemixOpts(sk: Skin, n: Int) {
             Lbl("Duración", sk, Modifier.weight(1f))
             T("unos ${Remix.estMin(n)} min", 12.4f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
         }
-        Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.setDur(it) }
+        Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it) }
         Lbl("Estilo", sk)
-        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.setStyle(it) }
+        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it) }
         Note(when (Remix.style) {
             "chill" -> "Pasos largos y suaves, sin golpes ni gritos: para relajarse."
             "regueton" -> "Cortes a golpe con frenazo de disco, pasos cortos y más voz de ${Nova.djName()}."
@@ -532,7 +532,7 @@ private fun RemixOpts(sk: Skin, n: Int) {
         }, sk)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lbl("Dice el nombre de cada canción", sk, Modifier.weight(1f))
-            Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.names) "si" else "no", sk, padH = 12.dp) { Remix.setNames(it == "si") }
+            Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.names) "si" else "no", sk, padH = 12.dp) { Remix.pickNames(it == "si") }
         }
     }
 }

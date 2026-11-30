@@ -463,7 +463,7 @@ object Charla {
             }
             val styName = when (sty) { "regueton" -> " de reguetón"; "chill" -> " chill"; "electro" -> " de electrónica"; "fiesta" -> " de fiesta"; else -> "" }
             say(pick(listOf("¡Vamos a montar un remix$styName! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix$styName: al menos tres.")))
-            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (sty != null) Remix.setStyle(sty) }, 600)
+            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (sty != null) Remix.pickStyle(sty) }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
