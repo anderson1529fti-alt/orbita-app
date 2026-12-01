@@ -326,8 +326,10 @@ object Paginas {
             val ma = JSONArray(); for (m in mm) ma.put(JSONObject().put("t", m.text).put("note", 0))
             prefs.add(JSONObject().put("e", "facts").put("items", ma))
         }
-        prefs.add(JSONObject().put("e", "note").put("t", "Enséñale a $name: «no me pongas reguetón por la mañana», «me encanta el rap», «cada noche ponme algo tranquilo», «tal artista es trap».")
+        prefs.add(JSONObject().put("e", "note").put("t", "Enséñale a $name: «me llamo…», «recuerda que…», «no me pongas reguetón por la mañana», «me encanta el rap», «cada noche ponme algo tranquilo», «tal artista es trap».")
             .put("link", JSONObject().put("t", "Abrir la conversación").put("k", k { Nativo.go("chat") })))
+        // 7.0 beta 4 · todo junto, para verlo, cambiarlo o borrarlo
+        prefs.add(JSONObject().put("e", "btns").put("b", JSONArray().put(btn("Ver y cambiar todo lo que sé de ti", primary = true, small = true) { Saber.open() })))
         items.add(JSONObject().put("e", "stack").put("items", arr(prefs)))
         items.add(note("Se guarda solo en este dispositivo: qué canciones escuchas, cuánto rato, a qué hora y cuáles te saltas. Con eso se hacen tu mezcla del día, la radio y las presentaciones."))
         val fk = "memForget"

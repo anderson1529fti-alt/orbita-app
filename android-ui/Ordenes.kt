@@ -1,5 +1,7 @@
 package __PACKAGE__
 
+import android.os.Handler
+import android.os.Looper
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
@@ -30,10 +32,31 @@ object Ordenes {
     /** «novaCommand»: lo que se escribió o se dijo. */
     fun run(raw: String) {
         chatAdd("me", raw)
+        try { Saber.note(raw) } catch (ignored: Throwable) { }
         draft = ""
-        go(raw, false)
+        // 7.0 beta 4 · dos cosas a la vez («sube el volumen y pasa a la siguiente»): una y, cuando acaba, la otra
+        val two = split(raw)
+        if (two != null) { go(two.first, false); afterIdle(two.second, 0) } else go(raw, false)
         Inicio.mark()
     }
+
+    private val main = Handler(Looper.getMainLooper())
+    private fun afterIdle(text: String, tries: Int) {
+        main.postDelayed({ if (Charla.idle() || tries >= 20) go(text, false) else afterIdle(text, tries + 1) }, if (tries == 0) 1400L else 500L)
+    }
+    /** Lo que empieza como una orden («pon», «sube», «salta»…). */
+    private val VERB = Regex("^(pon|ponme|ponnos|pones|sube|subele|subelo|baja|bajale|bajalo|salta|saltate|saltala|pasa|pasala|pasale|para|parala|pausa|pausala|quita|quitala|apaga|apagate|duermete|dime|cuentame|hazme|haz|abre|guarda|guardala|repite|repitela|vuelve|recuerda|recuerdame|avisame|despiertame|cambia|cambiala|siguiente|anterior|dale|reproduce|activa|ensename|muestrame|enseña|busca|añade|anade|olvida|no me pongas)( |$)")
+    /** «Haz esto y luego aquello»: las dos partes, si las dos son órdenes (si no, es una sola cosa: «pon rock y pop»). */
+    fun split(raw: String): Pair<String, String>? {
+        for (sep in SEP.findAll(raw)) {
+            val a = raw.substring(0, sep.range.first).trim(); val b = raw.substring(sep.range.last + 1).trim()
+            if (a.isEmpty() || b.isEmpty()) continue
+            val qa = Biblio.norm(a).replace(Regex("^((oye|hey|venga|porfa|por favor) )?((nova|dj) )?"), ""); val qb = Biblio.norm(b)
+            if (VERB.containsMatchIn(qa) && VERB.containsMatchIn(qb)) return a to b
+        }
+        return null
+    }
+    private val SEP = Regex("\\s*[,;.]\\s*(?:y\\s+)?(?:(?:luego|después|despues|también|tambien|además|ademas)\\s+)?|\\s+y\\s+(?:(?:luego|después|despues|también|tambien|además|ademas)\\s+)?|\\s+(?:luego|después|despues)\\s+", RegexOption.IGNORE_CASE)
 
     /** Lo que llega del micrófono (lo entendido y sus otras formas). */
     fun fromVoice(text: String, alts: List<String>, code: String) {
@@ -51,6 +74,8 @@ object Ordenes {
         if (q.isEmpty()) { if (Regex("^[\\s¡!,.]*(hola|buenas|buenos)", RegexOption.IGNORE_CASE).containsMatchIn(raw)) Charla.chat("c_saludo") else say("Dime, te escucho."); return }
         fun iss(re: String) = Regex(re).containsMatchIn(q)
         if (Alarma.command(q)) return
+        // 7.0 beta 4 · tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «vivo en…»): «Lo que sé de ti»
+        if (Saber.command(q, raw)) return
         if (iss("^(ayuda|que puedes hacer|que sabes hacer|que te puedo pedir)$")) { say("Puedes pedirme cosas como: más movida, más tranquila, sáltate esta, ¿por qué esta?, más como esta, ¿quién canta?, háblame del artista, apágate en treinta minutos, o una mezcla: algo para entrenar. Y enseñarme lo que te gusta: no me pongas reguetón por la mañana, me encanta el rap, cada noche ponme algo tranquilo, ¿qué recuerdas de mí?" + if (Charla.usable()) " Y con mi cerebro nuevo entiendo también lo que me digas con tus palabras." else ""); return }
         if (iss("(resumen|como ha ido|que tal ha ido) (de )?(mi|la|esta) semana")) { say(Recuerdos.weekSummary().ifEmpty { "Esta semana aún has escuchado poco para hacer un resumen." }); return }
         if (iss("^(que hora es|dime la hora)$")) { val c = Calendar.getInstance(); say("Son las ${c.get(Calendar.HOUR_OF_DAY)} y ${Momento.pad(c.get(Calendar.MINUTE))}."); return }

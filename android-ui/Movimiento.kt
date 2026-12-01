@@ -2,6 +2,7 @@ package __PACKAGE__
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.keyframes
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -130,18 +132,90 @@ internal fun HeartIco(path: String, liked: Boolean, id: String?, size: Float, on
     }
 }
 
-/** Cuándo se ha entrado en la pantalla de ahora (las filas que se ven al entrar llegan en cascada). */
+/**
+ * 7.0 · Cuánto se mueve todo, según «Tu forma de usarla» (y «quitar animaciones» de Android): 0 nada, 1 suaves (las
+ * cosas aparecen y desaparecen sin desplazarse), 2 normales (lo de siempre) y 3 intensas (algo más de recorrido y un
+ * pequeño rebote). Todo lo que se mueve al entrar o al tocar lo mira: pantallas, ventanas, listas y botones.
+ */
+internal object Mov {
+    fun nivel(): Int = if (Nativo.lite()) 0 else when (Uso.anim()) { "soft" -> 1; "intense" -> 3; else -> 2 }
+    /** El recorrido (en dp) de algo que entra: nada en «suaves», más en «intensas». */
+    fun dist(n: Int, base: Float): Float = when (n) { 0, 1 -> 0f; 3 -> base * 1.7f; else -> base }
+    /** Lo que dura (ms): algo menos en «suaves», algo más en «intensas». */
+    fun ms(n: Int, base: Int): Int = when (n) { 0 -> 0; 1 -> base * 4 / 5; 3 -> base * 13 / 10; else -> base }
+}
+
+/** Cuándo se ha entrado en la pantalla (o abierto la ventana) de ahora: lo que se ve al entrar llega en cascada. */
 internal object Cascada {
     @Volatile var at = 0L
-    fun enter() { at = SystemClock.uptimeMillis() }
+    private var n = 0
+    fun enter() { at = SystemClock.uptimeMillis(); n = 0 }
+    /** El turno de lo siguiente que aparece (los recuadros no saben cuántos hay antes que ellos). */
+    fun next(): Int = n++
 }
 
 /** Una fila que entra en cascada: un poco más abajo y transparente, y sube a su sitio (cada una un poco después). */
 internal fun Modifier.cascade(index: Int): Modifier = composed {
-    val fresh = remember { !Nativo.lite() && index < 14 && SystemClock.uptimeMillis() - Cascada.at < 700 }
+    val lv = remember { Mov.nivel() }
+    val fresh = remember { lv > 0 && index < 14 && SystemClock.uptimeMillis() - Cascada.at < 700 }
     val v = remember { Animatable(if (fresh) 0f else 1f) }
-    if (fresh) LaunchedEffect(Unit) { delay(28L * index); v.animateTo(1f, tween(320, easing = CURVA)) }
-    this.graphicsLayer { val x = v.value; if (x < 1f) { alpha = x; translationY = (1f - x) * 14.dp.toPx() } }
+    if (fresh) LaunchedEffect(Unit) { delay((if (lv == 3) 34L else 28L) * index); v.animateTo(1f, tween(Mov.ms(lv, 320), easing = CURVA)) }
+    val dy = Mov.dist(lv, 14f)
+    this.graphicsLayer {
+        val x = v.value
+        if (x < 1f) {
+            // (la transparencia, a cada cosa que se dibuja: así el brillo de los recuadros, que sale por fuera, no se corta)
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+            alpha = x; translationY = (1f - x) * dy.dp.toPx()
+            if (lv == 3) { val k = 0.97f + 0.03f * x; scaleX = k; scaleY = k }
+        }
+    }
+}
+
+/** 7.0 · Lo mismo para algo que no sabe su turno (los recuadros de Ajustes, de las páginas y de las ventanas). */
+internal fun Modifier.cascadeNext(): Modifier = composed { val i = remember { Cascada.next() }; this.cascade(i) }
+
+/**
+ * 7.0 · La entrada de una pantalla: aparece y sube un poco a su sitio; si se llega desde una pestaña de la barra, entra
+ * del lado de esa pestaña (de la derecha si está más a la derecha). Con «suaves», solo aparece; sin animaciones, nada.
+ */
+internal fun Modifier.screenIn(at: () -> Float, lv: Int, dir: Float): Modifier = this.graphicsLayer {
+    val v = at()   // (se lee al dibujar: la pantalla no se rehace en cada imagen de la animación)
+    if (v >= 1f || lv == 0) return@graphicsLayer
+    when (lv) {
+        1 -> alpha = 0.3f + 0.7f * v
+        else -> {
+            alpha = 0.3f + 0.7f * v
+            val d = (1f - v)
+            if (dir != 0f) translationX = dir * d * Mov.dist(lv, 18f).dp.toPx() else translationY = d * Mov.dist(lv, 8f).dp.toPx()
+            if (lv == 3) { val k = 0.985f + 0.015f * v; scaleX = k; scaleY = k }
+        }
+    }
+}
+
+/**
+ * 7.0 · Mientras Nova trabaja (el remix): unas barras que suben y bajan como un ecualizador, con los colores del tema.
+ * Sin animaciones se quedan quietas; con «suaves», más despacio y más bajas; con «intensas», más altas.
+ */
+@Composable
+internal fun Trabajando(a: Color, b: Color, modifier: Modifier = Modifier, bars: Int = 24) {
+    val lv = remember { Mov.nivel() }
+    // (sin animaciones, ni se pone en marcha: no gasta)
+    val ts = if (lv == 0) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "trab")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(if (lv == 1) 3200 else 2000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    androidx.compose.foundation.Canvas(modifier) {
+        val t = ts?.value ?: 0f
+        val w = size.width / bars; val gap = w * 0.32f; val hMax = size.height
+        val amp = when (lv) { 0 -> 0f; 1 -> 0.45f; 3 -> 1f; else -> 0.8f }
+        for (i in 0 until bars) {
+            val ph = (t + i * 0.073f) * 6.2832f
+            val wave = 0.5f + 0.5f * (kotlin.math.sin(ph) * 0.6f + kotlin.math.sin(ph * 2.3f + i) * 0.4f)
+            val h = hMax * (0.18f + if (lv == 0) 0.25f + 0.2f * ((i * 7) % 5) / 4f else amp * 0.82f * wave)
+            val f = i / (bars - 1f)
+            val c = androidx.compose.ui.graphics.lerp(a, b, f)
+            drawRoundRect(c, androidx.compose.ui.geometry.Offset(i * w + gap / 2, (hMax - h) / 2), androidx.compose.ui.geometry.Size(w - gap, h), androidx.compose.ui.geometry.CornerRadius((w - gap) / 2))
+        }
+    }
 }
 
 /**

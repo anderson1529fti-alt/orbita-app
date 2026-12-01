@@ -21,10 +21,32 @@ import java.util.concurrent.TimeUnit
  * un modelo de lenguaje de verdad (Qwen3 1.7B, formato GGUF, unos 1,1 GB descargados una vez) que corre en el móvil con
  * llama.cpp. Charla con sus propias palabras y entiende peticiones raras; nunca elige canciones ni da datos.
  * Solo en las compilaciones que traen su motor (y en móviles ARM de 64 bits de los últimos años).
+ *
+ * 7.0 beta 4 · Tres tamaños, según la memoria (RAM) del móvil: el ligero de siempre (Qwen3 1.7B, 1,1 GB), el grande
+ * (Qwen3 4B Instruct 2507, 2,5 GB) para móviles de 8 GB y el muy grande (Qwen3 8B, 5 GB) solo para los de 12 GB. Antes de
+ * contestar lee lo que Nova sabe de ti ([Saber.context]) y puede pedirle cosas a Órbita: una canción o un artista de tu
+ * música, un remix, recordar algo o enseñarte lo que sabe de ti.
  */
 object CerebroGrande {
     const val FILE = "cerebro-grande.gguf"
-    private val REPOS = listOf("unsloth/Qwen3-1.7B-GGUF", "bartowski/Qwen_Qwen3-1.7B-GGUF", "Qwen/Qwen3-1.7B-GGUF", "ggml-org/Qwen3-1.7B-GGUF")
+    /** Un tamaño de cerebro: de dónde se descarga, cuánto ocupa, cuánta memoria pide el móvil y si es de los que «piensan». */
+    class Mdl(val id: String, val label: String, val name: String, val gb: String, val repos: List<String>, val fallback: String, val minRam: Long, val think: Boolean, val desc: String)
+    val MODELS = listOf(
+        Mdl("ligero", "Ligero", "Qwen3 1.7B", "1,1 GB", listOf("unsloth/Qwen3-1.7B-GGUF", "bartowski/Qwen_Qwen3-1.7B-GGUF", "Qwen/Qwen3-1.7B-GGUF", "ggml-org/Qwen3-1.7B-GGUF"),
+            "Qwen3-1.7B-Q4_K_M.gguf", 0, true, "El más rápido y el que menos ocupa."),
+        Mdl("grande", "Grande", "Qwen3 4B Instruct 2507", "2,5 GB", listOf("unsloth/Qwen3-4B-Instruct-2507-GGUF", "bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF", "lmstudio-community/Qwen3-4B-Instruct-2507-GGUF"),
+            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 7000, false, "Mucho más listo: entiende mejor lo que le pides y charla mejor. Para móviles de 8 GB o más."),
+        Mdl("enorme", "Muy grande", "Qwen3 8B", "5 GB", listOf("unsloth/Qwen3-8B-GGUF", "bartowski/Qwen_Qwen3-8B-GGUF", "Qwen/Qwen3-8B-GGUF", "ggml-org/Qwen3-8B-GGUF"),
+            "Qwen3-8B-Q4_K_M.gguf", 10500, true, "El más listo, pero más lento y ocupa mucho. Solo para móviles de 12 GB: si tarda en contestar, vuelve al grande.")
+    )
+    /** Los que caben en este móvil (por su memoria). */
+    fun fits(): List<Mdl> { val r = ramMb(); return if (r <= 0) MODELS.take(1) else MODELS.filter { r >= it.minRam } }
+    /** El que le va mejor a este móvil (el muy grande no: ese, si lo eliges tú). */
+    fun recommended(): Mdl = fits().lastOrNull { it.id != "enorme" } ?: MODELS[0]
+    /** El que hay descargado (los de antes de la 7.0 beta 4, el ligero). */
+    fun current(): Mdl? { val s = st() ?: return null; val id = Json.s(s["model"]); val repo = Json.s(s["repo"])
+        return MODELS.firstOrNull { it.id == id } ?: MODELS.firstOrNull { m -> repo in m.repos } ?: MODELS[0] }
+    fun byId(id: String?): Mdl = MODELS.firstOrNull { it.id == id } ?: recommended()
     /** Lo que no hace: los chistes y quién es Nova son suyos, los de siempre. */
     val SKIP = setOf("c_chiste", "c_quien_eres", "c_ia", "c_si", "c_no", "c_saludo", "c_gracias", "c_despedida", "c_buenas_noches", "c_piropo")
 
@@ -63,7 +85,7 @@ object CerebroGrande {
     }
     fun ramMb(): Long = try { val am = Nativo.act?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager; val mi = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mi); mi.totalMem / 1048576 } catch (t: Throwable) { 0 }
     fun freeMb(): Long = try { dir().usableSpace / 1048576 } catch (t: Throwable) { 0 }
-    fun partMb(): Long { val p = File(dir(), "$FILE.part"); return if (p.isFile) p.length() / 1048576 else 0 }
+    fun partMb(id: String? = null): Long { if (id != null && Prefs.str("bbPart", "ligero") != id) return 0; val p = File(dir(), "$FILE.part"); return if (p.isFile) p.length() / 1048576 else 0 }
 
     // ---------------------------------------------------------------- el motor (llama.cpp), si está
     internal object Jni {
@@ -109,7 +131,8 @@ object CerebroGrande {
                 val f = File(dir(), FILE); if (!f.exists()) throw IllegalStateException("falta el modelo")
                 if (handle == 0L) {
                     val cores = Runtime.getRuntime().availableProcessors()
-                    val h = Jni.load(f.absolutePath, 1536, maxOf(2, minOf(4, cores / 2)))
+                    // (7.0 beta 4 · más sitio: ahora también lee lo que sabe de ti)
+                    val h = Jni.load(f.absolutePath, if (ramMb() >= 7000) 2560 else 2048, maxOf(2, minOf(4, cores / 2)))
                     if (h == 0L) throw IllegalStateException(Jni.lastError())
                     handle = h
                 }
@@ -173,11 +196,15 @@ object CerebroGrande {
         val sys = NbDatos.BB_SYSTEM.replaceFirst("{NAME}", name).replaceFirst("{PERSONA}", Nova.personaPrompt())
         val t = Player.current(); val c = Calendar.getInstance()
         val wl = try { Online.weatherLine().trim() } catch (e: Throwable) { "" }
-        val recent = Ordenes.log().dropLast(1).takeLast(6).joinToString("\n") { m -> "${if (Json.s(m["who"]) == "me") "Usuario" else name}: ${clean(Json.s(m["text"])).take(200)}" }
+        val recent = Ordenes.log().dropLast(1).takeLast(6).joinToString("\n") { m -> "${if (Json.s(m["who"]) == "me") "Usuario" else name}: ${clean(Json.s(m["text"])).take(160)}" }
+        val known = try { clean(Saber.context()) } catch (e: Throwable) { "" }
         val user = "Contexto: ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]}, ${c.get(Calendar.HOUR_OF_DAY)}:${Momento.pad(c.get(Calendar.MINUTE))}. " +
             (if (t != null) "Suena «${clean(t.title)}» de ${clean(t.artist)}." else "No suena nada.") + (if (wl.isNotEmpty()) " $wl" else "") + "\n" +
+            (if (known.isNotEmpty()) "Lo que sabes del usuario: $known\n" else "") +
             (if (recent.isNotEmpty()) "Lo último que habéis hablado:\n$recent\n" else "") + "Ahora el usuario dice: «${clean(raw).take(300)}»"
-        return "<|im_start|>system\n$sys<|im_end|>\n<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        // (los Qwen3 «híbridos» piensan si no se les dice que no; el 4B Instruct 2507 nunca piensa)
+        val noThink = if (current()?.think != false) "<think>\n\n</think>\n\n" else ""
+        return "<|im_start|>system\n$sys<|im_end|>\n<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n$noThink"
     }
     fun parse(txt: String?): Map<String, String> {
         val o = LinkedHashMap<String, String>()
@@ -195,7 +222,12 @@ object CerebroGrande {
         return if (s.length >= 2) s else ""
     }
     /** Lo que cambia lo que suena necesita una palabra que lo respalde (el modelo se puede equivocar). */
-    private val EVIDENCE = mapOf("saltar" to Regex("(otra|siguiente|pasa|salta|quita|cambia|next|no me gusta|aburr)"), "pausa" to Regex("(para |^para$|pausa|deten|silencio|calla|espera|momento)"))
+    private val EVIDENCE = mapOf("saltar" to Regex("(otra|siguiente|pasa|salta|quita|cambia|next|no me gusta|aburr)"), "pausa" to Regex("(para |^para$|pausa|deten|silencio|calla|espera|momento)"),
+        "remix" to Regex("(remix|remezcla|mashup|dj|pincha|mezcla(s|r)? (mis|las|varias|como)|cabina)"),
+        "recordar" to Regex("(recuerd|acuerd|apunt|memoriz|olvid|sepas|ten en cuenta|me llamo|mi nombre|vivo|trabajo|estudio|cumple|tengo)"),
+        "recuerdos" to Regex("(de mi|sobre mi|recuerdas|te acuerdas|sabes de|conoces)"),
+        // 7.0 beta 5 · (en la prueba del ordenador, el ligero marcaba como favorita «¿me deseas suerte para mañana?»)
+        "me_gusta" to Regex("(gust|favorit|encant|guarda|flip|mola|chifla|temaz|temon|joya|buen[ao]|bonit|pasada|brutal|chever|bacan|mejor|like|corazon)"))
 
     /** «bbThink»: lo que no entendió nada más (o una charla, si en este móvil va rápido). */
     fun think(raw: String, cleanText: String, done: (Boolean) -> Unit) {
@@ -205,7 +237,8 @@ object CerebroGrande {
         wait.execute {
             val res: Map<String, Any?>? = try {
                 val o = parse(complete(prompt(raw), NbDatos.BB_GRAMMAR, timeout = maxOf(6000L, minOf(20000L, (expectMs() * 1.7).toLong()))))
-                val a = (o["accion"] ?: "").trim(); val q = " " + Biblio.norm(raw) + " "
+                var a = (o["accion"] ?: "").trim(); val q = " " + Biblio.norm(raw) + " "
+                if (a == "recordar" && Charla.askOnly(raw)) a = "charla"   // (7.0 beta 5 · ver Charla.askOnly)
                 if (EVIDENCE[a]?.containsMatchIn(q) == false) null
                 else mapOf("accion" to a, "detalle" to (o["detalle"] ?: ""), "respuesta" to safe(o["respuesta"], raw), "oferta" to safe(o["oferta"], raw))
             } catch (t: Throwable) { null }
@@ -260,8 +293,8 @@ object CerebroGrande {
     fun ready(): Boolean = state != 0
 
     // ---------------------------------------------------------------- descargarlo (sigue donde se quedó) y borrarlo
-    private fun find(): Map<String, Any?> {
-        for (repo in REPOS) {
+    private fun find(md: Mdl): Map<String, Any?> {
+        for (repo in md.repos) {
             try {
                 val list = Json.list(Online.getJson("https://huggingface.co/api/models/$repo/tree/main", timeout = 12000)) ?: continue
                 val f = list.mapNotNull { Json.obj(it) }.firstOrNull { Regex("(^|/)[^/]*q4_k_m\\.gguf$", RegexOption.IGNORE_CASE).containsMatchIn(Json.s(it["path"])) } ?: continue
@@ -269,25 +302,34 @@ object CerebroGrande {
                 return mapOf("repo" to repo, "file" to Json.s(f["path"]), "size" to Json.d(lfs?.get("size") ?: f["size"]).toLong(), "sha" to Json.s(lfs?.get("oid")))
             } catch (ignored: Throwable) { }
         }
-        return mapOf("repo" to REPOS[0], "file" to "Qwen3-1.7B-Q4_K_M.gguf", "size" to 0L, "sha" to "")
+        return mapOf("repo" to md.repos[0], "file" to md.fallback, "size" to 0L, "sha" to "")
     }
-    fun install() {
+    /** El que se está descargando (o el último que se eligió). */
+    @Volatile var getting: Mdl? = null; private set
+    fun install(id: String? = null) {
         if (dl != null) return
         if (!included()) { Nativo.toast("Esta versión de la app no trae el motor del cerebro grande"); return }
         if (!cpuOk()) { Nativo.toast("El procesador de este móvil no es compatible con el cerebro grande"); return }
+        val md = byId(id); getting = md
+        if (md !in fits()) { Nativo.toast("Este móvil no tiene memoria suficiente para el cerebro ${md.label.lowercase()}"); return }
+        // (lo que quedó a medias de otro tamaño no sirve)
+        if (Prefs.str("bbPart", "ligero") != md.id) File(dir(), "$FILE.part").delete()
+        Prefs.set("bbPart", md.id)
         dlStop = false
         dl = Dl("Buscando el modelo…", 0, 0)
         net.execute {
-            val m = find(); val size = Json.d(m["size"]).toLong()
+            val m = find(md); val size = Json.d(m["size"]).toLong()
             val free = freeMb()
-            if (free > 0 && size > 0 && free * 1048576.0 < size * 1.05 + 150e6) { main.post { dl = null; Nativo.toast("No hay espacio suficiente: hacen falta unos 1,3 GB libres", 4200) }; return@execute }
-            main.post { dl = Dl("Descargando el cerebro grande", 0, size) }
+            // (si ya hay otro, se borra al acabar: mientras, hacen falta los dos)
+            if (free > 0 && size > 0 && free * 1048576.0 < size * 1.05 + 150e6) { main.post { dl = null; Nativo.toast("No hay espacio suficiente: hacen falta unos ${Json.fixed((size * 1.05 + 150e6) / 1073741824.0, 1).toString().replace('.', ',')} GB libres", 4200) }; return@execute }
+            val label = "Descargando el cerebro ${md.label.lowercase()} (${md.gb})"
+            main.post { dl = Dl(label, 0, size) }
             try {
                 val part = File(dir(), "$FILE.part"); val fin = File(dir(), FILE)
                 var done = 0L; var last = 0L
                 val got = Bajar.file("https://huggingface.co/${m["repo"]}/resolve/main/${m["file"]}", part, true, { dlStop }, { n ->
                     done += n; val now = System.currentTimeMillis()
-                    if (now - last > 500) { last = now; val dd = done; main.post { dl = Dl("Descargando el cerebro grande", dd, if (size > 0) size else dd) } }
+                    if (now - last > 500) { last = now; val dd = done; main.post { dl = Dl(label, dd, if (size > 0) size else dd) } }
                 }, size)
                 if (size > 0 && got != size) throw IllegalStateException("la descarga se ha cortado")
                 val sha = Json.s(m["sha"])
@@ -299,12 +341,12 @@ object CerebroGrande {
                 exec.execute { freeModel() }
                 if (fin.exists()) fin.delete()
                 if (!part.renameTo(fin)) throw IllegalStateException("no se pudo guardar")
-                Prefs.set("bb", linkedMapOf("repo" to Json.s(m["repo"]), "file" to Json.s(m["file"]), "size" to fin.length(), "ts" to System.currentTimeMillis()))
-                Prefs.set("bbOn", true); fails = 0; synchronized(lock) { state = 0 }
+                Prefs.set("bb", linkedMapOf("model" to md.id, "repo" to Json.s(m["repo"]), "file" to Json.s(m["file"]), "size" to fin.length(), "ts" to System.currentTimeMillis()))
+                Prefs.set("bbOn", true); Prefs.set("bbSpeed", null); Prefs.set("bbCheck", null); mem = null; fails = 0; synchronized(lock) { state = 0 }
                 main.post { dl = null; ver++ }
                 // arranca, mide lo rápido que va y se comprueba
                 try { complete(prompt("Di hola en una frase."), NbDatos.BB_GRAMMAR, max = 40); mem?.let { Prefs.set("bbSpeed", it) } } catch (ignored: Throwable) { }
-                runCheck(true) { main.post { ver++; Nativo.toast("Cerebro grande instalado"); Nativo.haptic(longArrayOf(0, 12)); Ordenes.say("Ya tengo el cerebro grande. Ahora puedo charlar contigo con mis propias palabras.") } }
+                runCheck(true) { main.post { ver++; Nativo.toast("Cerebro ${md.label.lowercase()} instalado"); Nativo.haptic(longArrayOf(0, 12)); Ordenes.say("Ya tengo mi cerebro ${md.label.lowercase()}. Ahora puedo charlar contigo con mis propias palabras.") } }
             } catch (e: InterruptedException) {
                 main.post { dl = null; ver++ }
             } catch (t: Throwable) {

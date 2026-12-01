@@ -489,6 +489,12 @@ private fun DjPanel(sk: Skin) {
         ComprensionCard(sk)
         Eyebrow("Cerebro grande", sk)
         CerebroGrandeCard(sk)
+        // 7.0 beta 4 · lo que Nova sabe de ti
+        Eyebrow("Lo que sé de ti", sk)
+        RowWrap {
+            HBtn("Ver lo que $name sabe de ti", sk, Modifier.spot("aj-saber"), kind = 1) { Saber.open() }
+            Note("Tu nombre, lo que le cuentas, tus gustos y de qué habéis hablado. Puedes cambiarlo o borrarlo.", sk)
+        }
         RowWrap {
             Toggle("Entenderte sin internet", Prefs.bool("sttOffline", false), sk) { val v = !Prefs.bool("sttOffline", false); Ajustes.set("sttOffline", v); Nativo.toast(if (v) "Te escucharé sin internet (con el reconocedor del móvil)" else "Te escucharé como siempre (y sin internet, sin conexión)") }
             Note("El micrófono usa el reconocimiento de voz del propio móvil, sin conexión: más privado y funciona sin cobertura. Sin internet lo hace siempre. Si no te entiende, descarga el español en la app de Google › Ajustes › Voz › Reconocimiento de voz sin conexión.", sk)

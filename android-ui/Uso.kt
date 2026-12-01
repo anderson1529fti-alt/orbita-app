@@ -217,9 +217,9 @@ internal fun UsoPanel(sk: Skin) {
         }
         Note(when (Uso.anim()) {
             "lite" -> "«Ninguna»: todo quieto (los botones no rebotan, las canciones cambian sin moverse, sin luces). Va más suave en móviles lentos y gasta menos batería."
-            "soft" -> "«Suaves»: se mueve lo que tocas y la canción al cambiar, pero nada late con la música y el fondo está quieto."
-            "intense" -> "«Intensas»: lo de siempre y, además, partículas que flotan y ondas suaves en el fondo, que se mueven con la música. Gasta algo más de batería."
-            else -> "«Normales»: las de siempre."
+            "soft" -> "«Suaves»: se mueve lo que tocas y la canción al cambiar; las pantallas, las ventanas y las listas aparecen sin desplazarse, nada late con la música y el fondo está quieto."
+            "intense" -> "«Intensas»: lo de siempre, con algo más de recorrido y rebote al entrar en las pantallas, abrir ventanas y tocar botones, y además partículas que flotan y ondas suaves en el fondo, que se mueven con la música. Gasta algo más de batería."
+            else -> "«Normales»: las de siempre: las pantallas entran del lado de su pestaña, las ventanas suben un poco y las listas llegan en cascada."
         }, sk)
     }
 }

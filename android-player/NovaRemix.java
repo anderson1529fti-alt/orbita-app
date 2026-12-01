@@ -32,10 +32,23 @@ import java.util.Locale;
  */
 final class NovaRemix {
     static final int SR = 44100;
-    static final int BLEND = 0, ROLL = 1, ECO = 2, FILTRO = 3, CORTE = 4;
-    static final String[] TNAME = { "fundido", "bucle", "eco", "filtro", "corte" };
+    static final int BLEND = 0, ROLL = 1, ECO = 2, FILTRO = 3, CORTE = 4, PERSONAL = 5, MASHUP = 6;
+    static final String[] TNAME = { "fundido", "bucle", "eco", "filtro", "corte", "personal", "mashup" };
+    /**
+     * 7.0 beta 2 · las curvas de un paso (las de la Cabina): 6 curvas de NPT puntos, de 0 a 1, repartidos a lo largo del
+     * paso: [0] volumen, [1] graves y [2] filtro de la que se va; [3] volumen, [4] graves y [5] filtro de la que entra.
+     * 7.0 beta 3 · y dos más, la voz: [6] de la que se va y [7] de la que entra. Con voces separadas, «volumen» es el de
+     * la música y «voz» el de quien canta; sin ellas (o en las curvas de la beta 2, de 6), la voz va con el volumen.
+     */
+    static final int NPT = 5, NCURVE = 8, NCURVE0 = 6;
     static final int FIESTA = 0, CHILL = 1, REGUETON = 2, ELECTRO = 3;
     static final String[] SNAME = { "fiesta", "chill", "regueton", "electro" };
+
+    /**
+     * 7.0 beta 3 · Lo que separa la voz de un trozo (NovaVoces, con su modelo): de block() + 2·ctx() tramas estéreo
+     * intercaladas (a 44,1 kHz) da la voz de las block() del centro.
+     */
+    interface Separator { int ctx(); int block(); float[] vocals(float[] in) throws Exception; }
 
     /** Cómo se quiere el remix. */
     static final class Opts {
@@ -43,6 +56,15 @@ final class NovaRemix {
         int style = FIESTA;
         long seed = 0;            // 0: el mejor plan; otro número: «otra versión» (otro orden y otros pasos)
         boolean keyShift = true;  // medio tono arriba o abajo si dos tonos chocan
+        // 7.0 beta 2 · la Cabina de DJ: lo que eliges tú (null, o -1 en un paso: lo que elija Nova)
+        int[] order;              // el orden: índices en la lista de canciones
+        double[][] segT;          // el trozo de cada una (por su índice en la lista): {desde, hasta}, en segundos de la canción
+        int[] tType, tBars;       // el paso de cada cambio (en el orden del remix) y cuántos compases dura
+        float[][] curves;         // las curvas de cada paso «personal» (NCURVE × NPT)
+        // 7.0 beta 3 · voces separadas (solo si se puede: el modelo está en el móvil)
+        boolean stems;            // Nova puede separar voces: quitar la de la que se va, mashups…
+        int[] tVoz;               // en cada paso (fundido o filtro): -1 lo que elija Nova, 0 las dos voces, 1 sin la de la que se va
+        boolean[] noVoz;          // cada canción (por su índice en la lista): sin su voz, solo la música
     }
 
     // ======================================================================================== 1 · cada canción
@@ -67,6 +89,7 @@ final class NovaRemix {
         int body, len, pre;                // su trozo: desde el compás body, len compases; pre compases antes, para entrar
         double gain = 1;
         int shift, keyOut = -1;            // medio tono arriba (1) o abajo (-1) para que case con las de al lado, y su tono así
+        boolean inst;                      // (7.0 beta 3) sin su voz: solo la música
         Song(String id, String src, String title) { this.id = id; this.src = src; this.title = title; }
         /** Una copia tal como salió del análisis (el plan la cambia: así se puede volver a planear sin escucharla otra vez). */
         Song copy() {
@@ -76,7 +99,17 @@ final class NovaRemix {
             c.ms = ms; c.fps = fps; c.keyOut = key;
             return c;
         }
+        /** 7.0 beta 2 · Una copia tal como está en el plan (para escuchar un paso suelto con otro trozo). */
+        Song planned() {
+            Song c = new Song(id, src, title);
+            c.dur = dur; c.bpm = bpm; c.energy = energy; c.key = key; c.beats = beats; c.down = down; c.barT = barT; c.barE = barE;
+            c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf; c.ms = ms; c.fps = fps; c.m = m; c.fit = fit; c.ratio = ratio;
+            c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst;
+            return c;
+        }
         int bars() { return Math.max(0, barT.length - 1); }
+        /** El compás que empieza más cerca de t (s). */
+        int barAt(double t) { int b = 0; double bd = 1e18; for (int k = 0; k < barT.length; k++) { double d = Math.abs(barT[k] - t); if (d < bd) { bd = d; b = k; } } return b; }
         double bodyE() { double s = 0; int n = 0; for (int k = body; k < Math.min(barE.length, body + len); k++) { s += barE[k]; n++; } return n > 0 ? s / n : -60; }
     }
 
@@ -366,6 +399,9 @@ final class NovaRemix {
         double T;
         int[] trans = new int[0], xBars = new int[0];
         boolean[] phrase = new boolean[0];
+        float[][] curves = new float[0][];   // (7.0 beta 2) las curvas de los pasos «personal»
+        int[] vz = new int[0];               // (7.0 beta 3) 1: en ese paso se quita la voz de la que se va
+        boolean stems;                       // (7.0 beta 3) se pueden separar voces
         final List<String> warn = new ArrayList<>();
         int outro, style = FIESTA;
         double perSong = 60;
@@ -383,11 +419,11 @@ final class NovaRemix {
                     .append(",\"pre\":").append(s.pre).append(",\"bodyAt\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
                     .append(",\"down\":").append(s.down).append(",\"grid\":").append(s.grid).append(",\"conf\":").append(r2(s.conf))
                     .append(",\"gain\":").append(r2(20 * Math.log10(s.gain))).append(",\"key\":\"").append(keyCode(s.key)).append("\",\"shift\":").append(s.shift)
-                    .append(",\"keyOut\":\"").append(keyCode(s.keyOut)).append("\",\"secs\":").append(r2(s.len * 4 * 60 / (s.fit ? T : s.bpm))).append('}');
+                    .append(",\"keyOut\":\"").append(keyCode(s.keyOut)).append("\",\"secs\":").append(r2(s.len * 4 * 60 / (s.fit ? T : s.bpm))).append(",\"inst\":").append(s.inst).append('}');
             }
             b.append("],\"trans\":[");
-            for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append('}'); }
-            b.append("],\"warn\":").append(warn.size()).append('}');
+            for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append(",\"curvas\":").append(i < curves.length && curves[i] != null).append(",\"quita\":").append(i < vz.length && vz[i] == 1).append(",\"sep\":").append(sepStep(this, i)).append('}'); }
+            b.append("],\"stems\":").append(stems).append(",\"warn\":").append(warn.size()).append('}');
             return b.toString();
         }
     }
@@ -424,9 +460,9 @@ final class NovaRemix {
 
     static Plan plan(List<Song> songs, Opts op) {
         Plan p = new Plan();
-        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed;
+        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems;
         int n = songs.size();
-        for (Song s : songs) { s.shift = 0; s.keyOut = s.key; }
+        for (Song s : songs) { s.shift = 0; s.keyOut = s.key; s.inst = false; }
         // --- el ritmo común: el que deja más canciones a su ritmo cambiándolas menos
         double bestT = 120; int bestN = -1; double bestDev = 1e9;
         ArrayList<Double> cands = new ArrayList<>();
@@ -454,7 +490,8 @@ final class NovaRemix {
         // --- el orden: el viaje de energía del estilo, que los ritmos encajen y que los tonos no choquen
         Cost cost = new Cost(songs, op);
         int[] best;
-        if (n <= 8) {
+        if (perm(op.order, n)) best = op.order.clone();   // (la Cabina: el orden que has puesto tú)
+        else if (n <= 8) {
             int[] idx = new int[n]; for (int i = 0; i < n; i++) idx[i] = i;
             best = idx.clone(); double[] bc = { Double.POSITIVE_INFINITY };
             permute(idx, 0, cost, best, bc);
@@ -469,6 +506,12 @@ final class NovaRemix {
             double barSec = 4 * 60 / (s.fit ? p.T : s.bpm);
             int target = Math.max(8, (int) Math.round(op.perSong / barSec));
             pick(s, target, i == n - 1, i == 0 ? 8 : maxPre);
+            // (la Cabina: el trozo que has elegido tú)
+            int si = songs.indexOf(s);
+            double[] sg = op.segT != null && si >= 0 && si < op.segT.length ? op.segT[si] : null;
+            if (sg != null && sg.length >= 2) seg(s, sg[0], sg[1], i == n - 1, i == 0 ? 8 : maxPre);
+            // (7.0 beta 3 · y si la quieres sin su voz)
+            s.inst = op.stems && op.noVoz != null && si >= 0 && si < op.noVoz.length && op.noVoz[si];
         }
         // --- los pasos
         transitions(p, op);
@@ -488,10 +531,37 @@ final class NovaRemix {
         return p;
     }
 
+    /** Si o es un orden de las n (cada una, una vez). */
+    static boolean perm(int[] o, int n) {
+        if (o == null || o.length != n) return false;
+        boolean[] seen = new boolean[n];
+        for (int v : o) { if (v < 0 || v >= n || seen[v]) return false; seen[v] = true; }
+        return true;
+    }
+
+    /** 7.0 beta 2 · El trozo elegido en la Cabina (de t0 a t1 s de la canción), en compases y dentro de lo que cabe. */
+    static void seg(Song s, double t0, double t1, boolean last, int maxPre) {
+        int nb = s.bars(), tail = last ? 2 : 1;
+        if (nb < 4 + tail) return;
+        int b = Math.max(0, Math.min(nb - tail - 4, s.barAt(t0)));
+        int e = Math.max(b + 4, Math.min(nb - tail, s.barAt(t1)));
+        s.body = b; s.len = e - b; s.pre = Math.min(maxPre, b);
+    }
+
+    /** 7.0 beta 2 · Lo que puede durar un paso (compases) entre a y b: lo que pides, hasta donde se pueda. */
+    static int fitX(int t, int x, Song a, Song b) {
+        switch (t) {
+            case BLEND: case FILTRO: case PERSONAL: case MASHUP: return Math.max(0, Math.min(Math.min(32, x), Math.min(b.body, a.len)));
+            case ROLL: return Math.max(1, Math.min(Math.min(4, x), Math.max(1, a.len / 2)));
+            case ECO: return Math.max(1, Math.min(Math.min(4, x), Math.max(1, a.len / 2)));
+            default: return 1;
+        }
+    }
+
     /** Cómo se pasa de una a otra, según el estilo (y, en «otra versión», con algo de azar). */
     static void transitions(Plan p, Opts op) {
         int n = p.order.size();
-        p.trans = new int[n - 1]; p.xBars = new int[n - 1]; p.phrase = new boolean[n - 1];
+        p.trans = new int[n - 1]; p.xBars = new int[n - 1]; p.phrase = new boolean[n - 1]; p.curves = new float[n - 1][]; p.vz = new int[n - 1];
         java.util.Random rnd = new java.util.Random(op.seed * 7919 + 17);
         boolean alt = op.seed != 0;
         int maxX = op.style == REGUETON ? 4 : op.style == ELECTRO || op.style == CHILL || op.perSong >= 85 ? 16 : 8;
@@ -533,6 +603,144 @@ final class NovaRemix {
             for (int i = 0; i + 1 < n; i++) if (p.trans[i] == BLEND || p.trans[i] == FILTRO || p.trans[i] == CORTE) { double d = p.order.get(i + 1).bodyE() - p.order.get(i).bodyE(); if (d > bd) { bd = d; bi = i; } }
             if (bi >= 0) { p.trans[bi] = ROLL; p.xBars[bi] = p.order.get(bi).len >= 8 ? 2 : 1; }
         }
+        // 7.0 beta 3 · con voces separadas (y como mucho en 4 pasos: separar cuesta unos segundos en el móvil)
+        if (op.stems) {
+            int budget = 4;
+            // mashups (no en chill): la voz de la nueva sobre la música de la que se va, y su música entra de golpe.
+            // Entre dos que casan de tono y de ritmo (las mejores primero; en «otra versión», al azar); uno por cada 4
+            // pasos (al menos uno), separados, y sin quitar el único bucle con subidón
+            if (op.style != CHILL) {
+                int rolls2 = 0; for (int t : p.trans) if (t == ROLL) rolls2++;
+                ArrayList<int[]> cand = new ArrayList<>();
+                for (int i = 0; i + 1 < n; i++) {
+                    Song a = p.order.get(i), b = p.order.get(i + 1);
+                    if (!a.fit || !b.fit || keyCompat(a.keyOut, b.keyOut) < 0.85) continue;
+                    int x = Math.min(8, fitX(MASHUP, 8, a, b)); x -= x % 4;
+                    if (x < 4 || b.bodyE() < a.bodyE() - 3) continue;
+                    int sc = (int) Math.round(keyCompat(a.keyOut, b.keyOut) * 100 + Math.max(-20, Math.min(20, (b.bodyE() - a.bodyE()) * 4)) + (alt ? rnd.nextInt(60) : 0));
+                    cand.add(new int[] { i, x, sc });
+                }
+                cand.sort((u, v) -> v[2] - u[2]);
+                int want = Math.max(1, (n - 1) / 4);
+                ArrayList<Integer> used = new ArrayList<>();
+                for (int[] c : cand) {
+                    if (used.size() >= want || budget <= 0) break;
+                    int i = c[0];
+                    boolean near = false; for (int u : used) if (Math.abs(u - i) < 3) near = true;
+                    if (near || (p.trans[i] == ROLL && rolls2 <= 1)) continue;
+                    if (p.trans[i] == ROLL) rolls2--;
+                    p.trans[i] = MASHUP; p.xBars[i] = c[1]; used.add(i); budget--;
+                }
+            }
+            // en los fundidos y los filtros, sin la voz de la que se va (así no se pisan dos voces)
+            for (int i = 0; i + 1 < n && budget > 0; i++) if ((p.trans[i] == BLEND || p.trans[i] == FILTRO) && p.xBars[i] >= 4) { p.vz[i] = 1; budget--; }
+        }
+        // (la Cabina: los pasos que has elegido tú, hasta donde se pueda)
+        for (int i = 0; i + 1 < n; i++) {
+            int t = op.tType != null && i < op.tType.length ? op.tType[i] : -1;
+            Song a = p.order.get(i), b = p.order.get(i + 1);
+            if (t >= 0 && t <= MASHUP) {
+                int x = op.tBars != null && i < op.tBars.length && op.tBars[i] > 0 ? op.tBars[i] : p.xBars[i];
+                if (t == MASHUP && !op.stems) t = BLEND;   // (sin voces separadas, un fundido)
+                boolean over = t == BLEND || t == FILTRO || t == PERSONAL || t == MASHUP;
+                // (a ritmos que no encajan no se les puede fundir: eco; y sin compases antes de su trozo, tampoco)
+                if (over && (!a.fit || !b.fit || fitX(t, x, a, b) < 1)) { t = ECO; x = 1; }
+                p.trans[i] = t; p.xBars[i] = fitX(t, x, a, b);
+                if (t == PERSONAL) {
+                    float[] c = op.curves != null && i < op.curves.length ? full(op.curves[i]) : null;
+                    p.curves[i] = c != null ? c : shape(BLEND);
+                }
+            }
+            // la voz de la que se va: lo que hayas elegido (solo en fundidos y filtros, y con voces separadas)
+            int v = op.tVoz != null && i < op.tVoz.length ? op.tVoz[i] : -1;
+            if (v >= 0) p.vz[i] = v == 1 ? 1 : 0;
+            if (!op.stems || !(p.trans[i] == BLEND || p.trans[i] == FILTRO)) p.vz[i] = 0;
+        }
+    }
+
+    /** 7.0 beta 3 · Unas curvas de la Cabina con las de la voz (las de la beta 2, de 6, se completan: la voz va con el volumen). */
+    static float[] full(float[] c) {
+        if (c == null) return null;
+        if (c.length == NCURVE * NPT) return c.clone();
+        if (c.length != NCURVE0 * NPT) return null;
+        float[] o = java.util.Arrays.copyOf(c, NCURVE * NPT);
+        System.arraycopy(c, 0, o, 6 * NPT, NPT);
+        System.arraycopy(c, 3 * NPT, o, 7 * NPT, NPT);
+        return o;
+    }
+    /** Si en unas curvas la voz de una (0 la que se va, 1 la que entra) no va con su volumen (y hay que separarla). */
+    static boolean ownVoice(float[] c, int who) {
+        if (c == null || c.length < NCURVE * NPT) return false;
+        int v = (6 + who) * NPT, g = (who * 3) * NPT;
+        for (int k = 0; k < NPT; k++) if (Math.abs(c[v + k] - c[g + k]) > 0.01f) return true;
+        return false;
+    }
+    /** 7.0 beta 3 · Si el paso i separa voces (mashup, sin la voz de la que se va, o curvas de voz propias). */
+    static boolean sepStep(Plan p, int i) {
+        if (!p.stems || i < 0 || i >= p.trans.length) return false;
+        if (p.trans[i] == MASHUP || (i < p.vz.length && p.vz[i] == 1)) return true;
+        float[] c = p.trans[i] == PERSONAL && i < p.curves.length ? p.curves[i] : null;
+        return ownVoice(c, 0) || ownVoice(c, 1);
+    }
+
+    /**
+     * 7.0 beta 2 · Las curvas de cada paso (más o menos lo que hace el mezclador, para verlo en la Cabina y para empezar un
+     * paso «personal»): volumen, graves y filtro de la que se va y de la que entra, en NPT puntos a lo largo del paso.
+     */
+    static float[] shape(int t) { return shape(t, 0); }
+    /** (7.0 beta 3) vz = 1: sin la voz de la que se va (la de la nueva entra cuando cambian los graves). */
+    static float[] shape(int t, int vz) {
+        float[][] c;
+        switch (t) {
+            case BLEND: c = new float[][] { { 1, 1, 1, .71f, 0 }, { 1, 1, 1, .05f, 0 }, { 1, 1, 1, 1, 1 }, { 0, .71f, 1, 1, 1 }, { .07f, .07f, .07f, 1, 1 }, { 1, 1, 1, 1, 1 }, null, null }; break;
+            case FILTRO: c = new float[][] { { 1, 1, 1, 1, 0 }, { 1, 1, 1, 1, .3f }, { 1, .69f, .38f, .06f, .06f }, { 0, .77f, 1, 1, 1 }, { 0, 0, .03f, .23f, 1 }, { 1, 1, 1, 1, 1 }, null, null }; break;
+            case ROLL: c = new float[][] { { 1, 1, 1, 1, 1 }, { 1, .62f, .24f, 0, 0 }, { 1, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1 }, { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1 }, null, null }; break;
+            case ECO: c = new float[][] { { 1, 1, 1, 1, 1 }, { 1, .73f, .46f, .19f, 0 }, { 1, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1 }, { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, .45f }, null, null }; break;
+            case CORTE: c = new float[][] { { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1 }, { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1 }, null, null }; break;
+            // (mashup: la música de la que se va sigue; su voz se va y entra la de la nueva; al final, su música de golpe)
+            case MASHUP: c = new float[][] { { 1, 1, 1, 1, 0 }, { 1, 1, 1, .7f, 0 }, { 1, 1, 1, 1, 1 }, { 0, 0, 0, 0, 1 }, { 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1 }, { 1, 0, 0, 0, 0 }, { 1, 1, 1, 1, 1 } }; break;
+            default: return shape(BLEND, vz);
+        }
+        if (c[6] == null) c[6] = c[0].clone();
+        if (c[7] == null) c[7] = c[3].clone();
+        if (vz == 1 && t == BLEND) { c[6] = new float[] { 1, 0, 0, 0, 0 }; c[7] = new float[] { 0, 0, 1, 1, 1 }; }
+        if (vz == 1 && t == FILTRO) { c[6] = new float[] { 1, 0, 0, 0, 0 }; c[7] = new float[] { 0, 0, 0, 1, 1 }; }
+        float[] o = new float[NCURVE * NPT];
+        for (int k = 0; k < NCURVE; k++) System.arraycopy(c[k], 0, o, k * NPT, NPT);
+        return o;
+    }
+    /** Los graves (1 enteros, 0 sin graves) como el filtro que los quita (Hz). */
+    static double bassHz(double g) { return 14 * Math.pow(300 / 14.0, 1 - Math.max(0, Math.min(1, g))); }
+    /** El filtro (1 abierto, 0 muy sordo) en Hz. */
+    static double lpHz(double f) { return 250 * Math.pow(80, Math.max(0, Math.min(1, f))); }
+
+    /** 7.0 beta 2 · Si a y b casan, como en la Cabina: 0 verde (casan), 1 amarillo (con un ajuste), 2 rojo (sería forzado). */
+    static int match(Song a, Song b) {
+        if (!a.fit || !b.fit) return 2;
+        double kc = keyCompat(a.keyOut, b.keyOut);
+        if (kc >= 0.85 && a.shift == 0 && b.shift == 0) return 0;
+        return kc >= 0.35 ? 1 : 2;
+    }
+
+    /**
+     * 7.0 beta 2 · Para escuchar solo el paso i del plan: lo último de la que se va (el paso y unos compases antes) y lo
+     * primero de la que entra, sin voces. Las canciones van como en el plan (mismo ritmo, tono y volumen).
+     */
+    static Plan preview(Plan full, int i) {
+        Plan p = new Plan();
+        p.T = full.T; p.style = full.style; p.perSong = full.perSong; p.seed = full.seed;
+        Song a = full.order.get(i).planned(), b = full.order.get(i + 1).planned();
+        int t = full.trans[i], x = full.xBars[i];
+        boolean over = t == BLEND || t == FILTRO || t == PERSONAL || t == MASHUP;
+        int lead = Math.min(a.len, (over ? x : Math.max(1, x)) + (x >= 8 ? 2 : 4));
+        a.body = a.body + a.len - lead; a.len = lead; a.pre = 0;
+        b.len = Math.min(b.len, 6);
+        p.order.add(a); p.order.add(b);
+        p.trans = new int[] { t }; p.xBars = new int[] { x }; p.phrase = new boolean[1];
+        p.curves = new float[][] { i < full.curves.length ? full.curves[i] : null };
+        p.vz = new int[] { i < full.vz.length ? full.vz[i] : 0 }; p.stems = full.stems;
+        p.outro = 0;
+        return p;
     }
 
     /** Lo que cuesta un orden: el viaje de energía del estilo y lo bien que casa cada canción con la siguiente. */
@@ -878,6 +1086,14 @@ final class NovaRemix {
         int kStart;
         double[] ib;              // los golpes de la canción desde donde entra
         final Lane gain = new Lane(1, false), hp = new Lane(14, true), lp = new Lane(20000, true), echo = new Lane(0, false);
+        // 7.0 beta 3 · voces separadas: el volumen de su música (ins) y el de su voz (vox), de 0 a 1. Donde son distintos
+        // (los tramos «sep») se separa la voz; donde son iguales, la canción tal cual, a ese volumen.
+        final Lane ins = new Lane(1, false), vox = new Lane(1, false);
+        boolean noVox;                         // la canción sin voz (de la Cabina)
+        Separator sp;                          // (lo pone el Renderer; null: sin separar)
+        long[] sepA = new long[0], sepB = new long[0];
+        float[] voc, sepIn, hist; long vocA = -1, vocB = -1;
+        int sepRuns; long sepMs; boolean sepFail;
         double rollA = -1; int rollBars; boolean brake;   // (brake: en vez del bucle, un frenazo de disco en un golpe)
         float[] cap; int capLen;
         final double pf;          // el tono: 2^(medio tono/12) (1 si no se cambia)
@@ -932,7 +1148,40 @@ final class NovaRemix {
             dbuf = new float[2048 * ch]; sbuf = new float[2048 * 2];
         }
 
-        void close() { closed = true; if (dec != null) try { dec.close(); } catch (Throwable ignored) { } dec = null; fifo = new float[0]; }
+        void close() { closed = true; if (dec != null) try { dec.close(); } catch (Throwable ignored) { } dec = null; fifo = new float[0]; voc = null; sepIn = null; hist = null; }
+
+        /** 7.0 beta 3 · Que de a a b (s del remix) su voz vaya aparte (se juntan los tramos que se tocan). */
+        void sep(double a, double b) {
+            long A = Math.round(a * SR), B = Math.round(b * SR);
+            if (B <= A) return;
+            int n = sepA.length;
+            for (int k = 0; k < n; k++) if (A <= sepB[k] && sepA[k] <= B) { sepA[k] = Math.min(sepA[k], A); sepB[k] = Math.max(sepB[k], B); return; }
+            sepA = Arrays.copyOf(sepA, n + 1); sepB = Arrays.copyOf(sepB, n + 1); sepA[n] = A; sepB[n] = B;
+        }
+        boolean inSep(long t) { for (int k = 0; k < sepA.length; k++) if (t >= sepA[k] && t < sepB[k]) return true; return false; }
+        /** Los segundos de su sonido que hay que separar. */
+        double sepSecs() { double s = 0; for (int k = 0; k < sepA.length; k++) s += (sepB[k] - sepA[k]) / (double) SR; return s; }
+
+        /** Separa la voz de [t, t + block) (tramas del remix): con lo ya leído (a la izquierda) y lo que viene (a la derecha). */
+        private void sepBlock(long t) throws Exception {
+            final int C = sp.ctx(), G = sp.block();
+            if (sepIn == null) sepIn = new float[(G + 2 * C) * 2];
+            Arrays.fill(sepIn, 0f);
+            final long tA = Math.round(outStart * SR);
+            if (hist != null) for (int k = 0; k < C; k++) {
+                long tt = t - C + k;
+                if (tt < tA || tt < 0) continue;
+                int h = (int) (tt % C);
+                sepIn[2 * k] = hist[2 * h]; sepIn[2 * k + 1] = hist[2 * h + 1];
+            }
+            fill(G + C);
+            int m = Math.min(G + C, fl);
+            System.arraycopy(fifo, fh * 2, sepIn, C * 2, m * 2);
+            long t0 = System.nanoTime();
+            voc = sp.vocals(sepIn);
+            sepMs += (System.nanoTime() - t0) / 1_000_000; sepRuns++;
+            vocA = t; vocB = t + G;
+        }
 
         private void push(float[] o, int k) {
             if (k <= 0) return;
@@ -981,6 +1230,8 @@ final class NovaRemix {
                 if (tf + m <= tA || tf >= tZ) continue;
                 double ts = tf / (double) SR;
                 double g0 = gain.at(ts) * s.gain, g1 = gain.at((tf + m) / (double) SR) * s.gain;
+                double i0 = ins.at(ts), i1 = ins.at((tf + m) / (double) SR);
+                double v0 = noVox ? 0 : vox.at(ts), v1 = noVox ? 0 : vox.at((tf + m) / (double) SR);
                 double fh1 = hp.at(ts), fl1 = lp.at(ts);
                 h1.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR); h2.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR);
                 l1.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR); l2.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR);
@@ -992,7 +1243,22 @@ final class NovaRemix {
                     float l = 0, r = 0;
                     if (t < tB) {
                         if (t < rA + capN) {
+                            // (7.0 beta 3 · donde la voz va aparte, se separa antes de leer: hace falta lo que viene)
+                            boolean sepHere = sp != null && !sepFail && sepA.length > 0 && inSep(t);
+                            if (sepHere && (t < vocA || t >= vocB)) {
+                                try { sepBlock(t); } catch (Throwable e) { sepFail = true; voc = null; vocA = vocB = -1; }
+                            }
                             if (fl > 0) { l = fifo[fh * 2]; r = fifo[fh * 2 + 1]; fh++; fl--; }
+                            if (sp != null && sepA.length > 0) {
+                                final int C = sp.ctx();
+                                if (hist == null) hist = new float[C * 2];
+                                int h = (int) (t % C); hist[2 * h] = l; hist[2 * h + 1] = r;
+                            }
+                            double u = k / (double) m, iv = i0 + (i1 - i0) * u, vv = v0 + (v1 - v0) * u;
+                            if (sepHere && voc != null && t >= vocA && t < vocB) {
+                                int j = (int) (t - vocA);
+                                l = (float) (iv * l + (vv - iv) * voc[2 * j]); r = (float) (iv * r + (vv - iv) * voc[2 * j + 1]);
+                            } else if (iv != 1) { l = (float) (l * iv); r = (float) (r * iv); }
                             if (t >= rA) { int c = (int) (t - rA); if (cap == null) cap = new float[capN * 2 + 2]; if (c < capN) { cap[2 * c] = l; cap[2 * c + 1] = r; capLen = c + 1; } }
                         }
                         if (t >= rA) { float[] lr = brake ? brake(t - rA, B) : roll(t - rA, B); if (lr != null) { l = lr[0]; r = lr[1]; } }
@@ -1110,6 +1376,28 @@ final class NovaRemix {
                         prev.echo.ramp(prev.outBar(a.body + a.len - 1), aEnd, 0, 0.35).add(aEnd + 0.01, 0);
                         prev.outEnd = aEnd;
                         anchor[i] = sw;
+                        // (7.0 beta 3 · sin la voz de la que se va: se apaga en su primer compás; la de la nueva entra con sus graves)
+                        if (p.stems && i - 1 < p.vz.length && p.vz[i - 1] == 1) {
+                            double off = Math.min(prev.outBar(a.body + a.len - x + 1), sw);
+                            prev.vox.add(st, 1).add(off, 0);
+                            d.vox.add(st, 0).add(Math.max(st, sw - d.beatSec), 0).add(sw, 1);
+                            prev.sep(st, aEnd); d.sep(st, sw);
+                        }
+                    } else if (tr == MASHUP) {
+                        // 7.0 beta 3 · mashup: la música de la que se va sigue y su voz se va; encima, la voz de la nueva
+                        // (los compases de antes de su trozo); al acabar, la música de la nueva entra de golpe
+                        d.setStart(s.body - x, prev.outBar(a.body + a.len - x));
+                        double st = d.outStart, bt = prev.beatSec;
+                        prev.vox.add(st, 1).add(st + bt, 0);
+                        prev.hp.add(aEnd - 4 * bt, 14).add(aEnd, 170);
+                        prev.gain.add(aEnd - 0.01, 1).add(aEnd, 0);
+                        prev.outEnd = aEnd;
+                        d.gain.add(st, 0).add(st + bt, 1);
+                        d.ins.add(st, 0).add(aEnd - 0.01, 0).add(aEnd, 1);
+                        d.vox.add(st, 1);
+                        prev.sep(st, aEnd); d.sep(st, aEnd);
+                        if (fxL > 0) fx.add(new Fx(IMPACT, sec(aEnd), sec(aEnd) + SR * 2, 0.9f));
+                        anchor[i] = st;
                     } else if (tr == FILTRO) {
                         // la que se va se apaga por arriba (cada vez más sorda); la nueva entra por los agudos y sus
                         // graves llegan al final, cuando la otra ya se está yendo
@@ -1122,6 +1410,37 @@ final class NovaRemix {
                         for (int k = 0; k <= 8; k++) { double u = k / 8.0; prev.gain.add(q3 + (aEnd - q3) * u, Math.cos(u * Math.PI / 2)); }
                         prev.outEnd = aEnd;
                         anchor[i] = q3;
+                        if (p.stems && i - 1 < p.vz.length && p.vz[i - 1] == 1) {
+                            double off = Math.min(prev.outBar(a.body + a.len - x + 1), q3);
+                            prev.vox.add(st, 1).add(off, 0);
+                            d.vox.add(st, 0).add(Math.max(st, q3 - d.beatSec), 0).add(q3, 1);
+                            prev.sep(st, aEnd); d.sep(st, q3);
+                        }
+                    } else if (tr == PERSONAL) {
+                        // 7.0 beta 2 · el paso con tus curvas (de la Cabina): volumen, graves y filtro de cada una
+                        d.setStart(s.body - x, prev.outBar(a.body + a.len - x));
+                        double st = d.outStart;
+                        float[] c = full(p.curves != null && i - 1 < p.curves.length ? p.curves[i - 1] : null);
+                        if (c == null) c = shape(BLEND);
+                        // (7.0 beta 3 · con voces separadas, «volumen» es el de la música y «voz», el de quien canta)
+                        boolean va = p.stems && ownVoice(c, 0), vb = p.stems && ownVoice(c, 1);
+                        prev.gain.add(st - 0.02, 1); prev.ins.add(st - 0.02, 1); prev.vox.add(st - 0.02, 1); prev.hp.add(st - 0.02, 14); prev.lp.add(st - 0.02, 20000);
+                        double an = aEnd;
+                        for (int k = 0; k < NPT; k++) {
+                            double tk = st + (aEnd - st) * k / (NPT - 1.0);
+                            prev.ins.add(tk, c[k]); prev.vox.add(tk, va ? c[6 * NPT + k] : c[k]); prev.hp.add(tk, bassHz(c[NPT + k])); prev.lp.add(tk, lpHz(c[2 * NPT + k]));
+                            d.ins.add(tk, c[3 * NPT + k]); d.vox.add(tk, vb ? c[7 * NPT + k] : c[3 * NPT + k]); d.hp.add(tk, bassHz(c[4 * NPT + k])); d.lp.add(tk, lpHz(c[5 * NPT + k]));
+                            double ga = Math.max(c[k], va ? c[6 * NPT + k] : 0), gb = Math.max(c[3 * NPT + k], vb ? c[7 * NPT + k] : 0);
+                            if (an == aEnd && k > 0 && gb >= ga) an = tk;   // (desde aquí manda la que entra)
+                        }
+                        prev.gain.add(aEnd + 0.012, 0);
+                        prev.outEnd = aEnd + 0.015;
+                        // (y la que entra vuelve a sonar entera en un golpe, si se quedó a medias)
+                        double bk = aEnd + d.beatSec;
+                        d.ins.add(bk, 1); d.vox.add(bk, 1); d.hp.add(bk, 14); d.lp.add(bk, 20000);
+                        if (va) prev.sep(st, aEnd + 0.015);
+                        if (vb) d.sep(st, bk);
+                        anchor[i] = an;
                     } else if (tr == CORTE) {
                         // frenazo de disco en el último golpe y la nueva entra de golpe en su estribillo
                         d.setStart(s.body, aEnd);
@@ -1212,8 +1531,19 @@ final class NovaRemix {
                 if (!clash) voices.add(new Voice(at, c, 0.95f));
             }
             for (Deck d : decks) if (d.aliveEnd <= 0) d.aliveEnd = d.outEnd + 3.0;
+            // (7.0 beta 3 · las que van sin su voz: toda la canción)
+            if (p.stems) for (Deck d : decks) if (d.s.inst) { d.noVox = true; d.sep(d.outStart, d.outEnd); }
             log.append(p.info());
         }
+
+        /** 7.0 beta 3 · Con qué se separan las voces (null: sin separar; la voz va con la música). Antes de read(). */
+        Renderer sep(Separator s) { sepr = s; for (Deck d : decks) d.sp = d.sepA.length > 0 ? s : null; return this; }
+        Separator sepr;
+        /** Los segundos de sonido que hay que separar (para saber lo que tardará). */
+        double sepSecs() { double t = 0; for (Deck d : decks) t += d.sepSecs(); return t; }
+        int sepRuns() { int k = 0; for (Deck d : decks) k += d.sepRuns; return k; }
+        long sepMs() { long k = 0; for (Deck d : decks) k += d.sepMs; return k; }
+        boolean sepFailed() { for (Deck d : decks) if (d.sepFail) return true; return false; }
 
         static long sec(double s) { return Math.round(s * SR); }
 

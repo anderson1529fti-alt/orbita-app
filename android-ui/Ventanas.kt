@@ -259,6 +259,10 @@ fun NatWindows() {
                 "miniviz" -> MiniVizWindow(sk)
                 // 6.2 b4 · los remix de Nova
                 "remix" -> RemixWindow(sk)
+                // 7.0 b2 · la Cabina de DJ
+                "cabina" -> CabinaWindow(sk)
+                // 7.0 b4 · lo que Nova sabe de ti
+                "saber" -> SaberWindow(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
@@ -914,12 +918,20 @@ private fun NpQueue(sk: Skin) {
 @Composable
 internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
     val p = sk.pal
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(200)) }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = a.value }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }.padding(16.dp),
+    // 7.0 · el fondo aparece y la ventana llega desde un poco más abajo y algo más pequeña (según «Tu forma de usarla»:
+    // con «suaves» solo aparece; sin animaciones, ya está); lo de dentro entra en cascada
+    val lv = remember { Mov.nivel() }
+    val a = remember { Animatable(if (lv == 0) 1f else 0f) }
+    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(Mov.ms(lv, 260), easing = CURVA)) }
+    remember { Cascada.enter(); 0 }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }.padding(16.dp),
         contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape((20f * sk.round).dp)
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().semantics { contentDescription = label }
+            .graphicsLayer {
+                val v = a.value
+                if (v < 1f && lv >= 2) { translationY = (1f - v) * Mov.dist(lv, 18f).dp.toPx(); val k = (if (lv == 3) 0.9f else 0.95f) + (if (lv == 3) 0.1f else 0.05f) * v; scaleX = k; scaleY = k }
+            }
             .glow(p.glow, (20f * sk.round).dp, 50.dp, 0.dp, (-18).dp)
             .clip(shape).background(p.panelSolid)
             .border(sk.b, Brush.linearGradient(0f to p.accent, .4f to Color.Transparent, .6f to Color.Transparent, 1f to p.accent2), shape)
@@ -1058,7 +1070,7 @@ private fun ImportPill(sk: Skin, modifier: Modifier) {
         .glow(p.glow, (14f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape)
         .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(if (j.cancel) "Parando…" else "Importando ${j.done} de ${j.total}" + if (j.skipped > 0) " · ${j.skipped} ya estaban" else "", 13.44f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+            T(if (j.cancel) "Parando…" else "Importando ${j.done} de ${j.total}" + if (j.skipped > 0) " · ${j.skipped} ya estaban" else "", 13.44f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1, num = true)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ink(.12f))) {
                 Box(Modifier.fillMaxWidth(if (j.total > 0) j.done.toFloat() / j.total else 0f).height(6.dp).background(p.grad))
             }
