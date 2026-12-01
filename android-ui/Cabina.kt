@@ -1,0 +1,964 @@
+package __PACKAGE__
+
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * 7.0 beta 2 · La Cabina de DJ: el remix a tu manera, con la ayuda de Nova. Se abre desde «Crear un remix» (con las
+ * canciones elegidas), desde un remix hecho («Retocar en la Cabina») o desde un proyecto guardado.
+ *
+ * - Las canciones, en el orden del remix, con su ritmo (BPM), su tono (8A, 9B…) y una marca entre cada dos: verde si
+ *   casan, amarilla si casan con un ajuste (medio tono) y roja si sería forzado. Se suben y bajan con las flechas.
+ * - «La órbita de los tonos»: la rueda de los tonos dibujada como dos órbitas (fuera las mayores, dentro las menores), con
+ *   cada canción como un planeta y el camino del remix de una a otra.
+ * - Tocar una canción: su trozo, sobre la fuerza de cada compás; se arrastran el principio y el final.
+ * - Tocar el paso entre dos: el tipo (Auto, Fundido, Filtro, Bucle, Eco, Corte o Personalizado), cuántos compases dura y
+ *   las curvas de volumen, graves y filtro de las dos (en «Personalizado», se arrastran sus puntos); «Escuchar el paso»
+ *   hace solo ese trozo y lo pone.
+ * - «Guardar proyecto» (y al hacer el remix, se guarda solo): sale en «Crear un remix» para volver otro día.
+ *
+ * Lo que no se toca lo decide Nova (como en el remix de siempre). El motor está en NovaRemix (Opts.order, segT, tType,
+ * tBars y curves; preview para escuchar un paso).
+ */
+internal object Cabina {
+    /** El paso elegido entre dos canciones (t: NovaRemix.BLEND…PERSONAL; x: compases; c: sus curvas si es «personal»). */
+    class Paso(val t: Int, val x: Int, val c: FloatArray?)
+
+    val ids = mutableStateListOf<String>()
+    private val songs = HashMap<String, NovaRemix.Song>()          // lo escuchado, tal cual
+    /** El trozo elegido de cada canción: {desde, hasta} en segundos de la canción. */
+    val seg = mutableStateMapOf<String, DoubleArray>()
+    /** Los pasos elegidos, por las dos canciones («a>b»: si cambias el orden, los de otras parejas vuelven a «Auto»). */
+    val pasos = mutableStateMapOf<String, Paso>()
+    var plan by mutableStateOf<NovaRemix.Plan?>(null); private set
+    var ver by mutableIntStateOf(0); private set
+    var total by mutableDoubleStateOf(0.0); private set
+    var sel by mutableStateOf("")
+    var busy by mutableStateOf(false); private set
+    var step by mutableStateOf(""); private set
+    var prog by mutableFloatStateOf(0f); private set
+    var err by mutableStateOf(""); private set
+    var projId by mutableStateOf(""); private set
+    var name by mutableStateOf(""); private set
+    var projVer by mutableIntStateOf(0); private set
+    /** La curva que se mueve con el dedo en un paso «personal»: 0 volumen, 1 graves, 2 filtro. */
+    var curveKind by mutableIntStateOf(0)
+    // escuchar un paso
+    var pvState by mutableStateOf(""); private set     // "" · "haciendo" · "sonando"
+    var pvIdx by mutableIntStateOf(-1); private set
+    var pvDur = 0.0; private set
+    private var mp: MediaPlayer? = null
+    private var pvGen = 0
+    @Volatile private var stopListen = false
+    private val main = Handler(Looper.getMainLooper())
+
+    fun key(i: Int): String = if (i >= 0 && i + 1 < ids.size) ids[i] + ">" + ids[i + 1] else ""
+    fun raw(id: String): NovaRemix.Song? = songs[id]
+
+    // ---------------------------------------------------------------- abrir
+    /** Con estas canciones: Nova las escucha y las ordena (o en este orden, con keep). */
+    fun open(list: List<String>, keep: Boolean = false, project: Map<String, Any?>? = null, from: NovaRemix.Plan? = null) {
+        if (busy) { Ventanas.open("cabina"); return }
+        stopPv()
+        val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
+        if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
+        ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
+        if (project != null) {
+            projId = Json.s(project["id"]); name = Json.s(project["name"])
+            Json.obj(project["seg"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 2) seg[id] = doubleArrayOf(Json.d(a[0]), Json.d(a[1])) }
+            Json.obj(project["pasos"])?.forEach { (k, v) ->
+                val m = Json.obj(v) ?: return@forEach
+                val c = Json.list(m["c"])?.map { Json.d(it).toFloat() }?.toFloatArray()?.takeIf { it.size == NovaRemix.NCURVE * NovaRemix.NPT }
+                pasos[k] = Paso(Json.d(m["t"]).toInt(), Json.d(m["x"]).toInt(), c)
+            }
+        }
+        if (from != null) {
+            for (s in from.order) if (s.barT.isNotEmpty()) seg[s.id] = doubleArrayOf(s.barT[min(s.body, s.barT.size - 1)], s.barT[min(s.body + s.len, s.barT.size - 1)])
+            for (i in 0 until from.order.size - 1) pasos[from.order[i].id + ">" + from.order[i + 1].id] = Paso(from.trans[i], from.xBars[i], from.curves.getOrNull(i)?.clone())
+        }
+        Toque.tick(); Ventanas.open("cabina")
+        listen(!keep)
+    }
+
+    /** «Retocar en la Cabina»: el remix que acaba de hacer Nova, tal cual, para cambiarlo. */
+    fun fromPlan(p: NovaRemix.Plan) = open(p.order.map { it.id }, keep = true, from = p)
+
+    fun close() { if (busy) stopListen = true; stopPv(); Ventanas.gone("cabina") }
+
+    private fun listen(auto: Boolean) {
+        busy = true; step = "Empezando…"; prog = 0f; stopListen = false
+        val want = ids.toList()
+        val th = Thread({
+            try {
+                val got = ArrayList<NovaRemix.Song>()
+                for ((i, id) in want.withIndex()) {
+                    if (stopListen) throw InterruptedException()
+                    main.post { prog = i / want.size.toFloat() }
+                    val s = Remix.hear(id) { t -> main.post { step = "Escuchando «$t» (${i + 1} de ${want.size})" } } ?: continue
+                    got.add(s)
+                }
+                var order = want.filter { id -> got.any { it.id == id } }
+                // (Nova las ordena: el orden de su mejor plan)
+                if (auto && got.size >= 2) {
+                    val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+                    order = NovaRemix.plan(got.map { it.copy() }, op).order.map { it.id }
+                }
+                main.post {
+                    for (s in got) songs[s.id] = s
+                    while (songs.size > 40) songs.remove(songs.keys.first { it !in order })
+                    ids.clear(); ids.addAll(order)
+                    busy = false; step = ""; prog = 1f
+                    if (ids.size < Remix.MIN) err = "No he podido escuchar bastantes canciones (hacen falta ${Remix.MIN})."
+                    replan()
+                }
+            } catch (e: InterruptedException) {
+                main.post { busy = false; step = ""; Ventanas.gone("cabina") }
+            } catch (e: Throwable) {
+                Nativo.note("cabina: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { busy = false; step = ""; err = e.message ?: "No he podido escuchar las canciones" }
+            }
+        }, "orbita-cabina")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
+
+    // ---------------------------------------------------------------- el plan
+    /** Lo elegido, para el motor (lo que no está elegido lo decide Nova). */
+    fun opts(): NovaRemix.Opts {
+        val n = ids.size
+        val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+        op.order = IntArray(n) { it }
+        val sg = arrayOfNulls<DoubleArray>(n); for (i in 0 until n) sg[i] = seg[ids[i]]
+        op.segT = sg
+        if (n >= 2) {
+            op.tType = IntArray(n - 1) { i -> pasos[key(i)]?.t ?: -1 }
+            op.tBars = IntArray(n - 1) { i -> pasos[key(i)]?.x ?: 0 }
+            val cv = arrayOfNulls<FloatArray>(n - 1); for (i in 0 until n - 1) cv[i] = pasos[key(i)]?.c
+            op.curves = cv
+        }
+        return op
+    }
+
+    /** Vuelve a hacer el plan con lo elegido (es rápido: no escucha nada). */
+    fun replan() {
+        val list = ids.mapNotNull { id -> songs[id]?.copy() }
+        if (list.size < 2 || list.size != ids.size) { plan = null; ver++; return }
+        try {
+            val pl = NovaRemix.plan(list, opts())
+            plan = pl
+            total = try { NovaRemix.Renderer(pl, NovaAudioEngine.DecoderFactory { _ -> throw IllegalStateException("(solo para medir)") }, NovaRemix.Voices()).total / NovaRemix.SR.toDouble() } catch (e: Throwable) { 0.0 }
+        } catch (e: Throwable) {
+            Nativo.note("cabina: plan: ${e.javaClass.simpleName}: ${e.message}")
+            err = "No he podido montar el remix con esto: ${e.message}"
+        }
+        ver++
+    }
+
+    fun select(what: String) { sel = if (sel == what) "" else what; Toque.tick() }
+
+    fun move(i: Int, d: Int) {
+        val j = i + d
+        if (busy || i !in ids.indices || j !in ids.indices) return
+        val a = ids[i]; ids[i] = ids[j]; ids[j] = a
+        Nativo.haptic(longArrayOf(0, 6)); replan()
+    }
+
+    fun remove(i: Int) {
+        if (busy || i !in ids.indices) return
+        if (ids.size <= Remix.MIN) { Nativo.toast("En un remix van al menos ${Remix.MIN} canciones"); return }
+        val id = ids.removeAt(i); seg.remove(id); sel = ""
+        replan()
+    }
+
+    /** «Nova lo ordena»: el orden de su mejor plan (los pasos de las parejas que siguen juntas se quedan). */
+    fun autoOrder() {
+        val list = ids.mapNotNull { id -> songs[id]?.copy() }
+        if (busy || list.size < 2) return
+        val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+        val order = NovaRemix.plan(list, op).order.map { it.id }
+        ids.clear(); ids.addAll(order); sel = ""
+        Toque.tick(); replan()
+    }
+
+    /** El paso i: t = -1 vuelve a «Auto» (lo decide Nova); x = 0, los compases de ahora. */
+    fun setTrans(i: Int, t: Int, x: Int = 0) {
+        val pl = plan ?: return
+        if (i !in pl.trans.indices) return
+        val k = key(i)
+        if (t < 0) { pasos.remove(k); replan(); return }
+        val xx = if (x > 0) x else pl.xBars[i].takeIf { pl.trans[i] == t || over(t) == over(pl.trans[i]) } ?: if (over(t)) 8 else if (t == NovaRemix.CORTE) 1 else 2
+        val c = if (t == NovaRemix.PERSONAL) pasos[k]?.c ?: pl.curves.getOrNull(i)?.clone() ?: NovaRemix.shape(if (over(pl.trans[i])) pl.trans[i] else NovaRemix.BLEND) else null
+        pasos[k] = Paso(t, xx, c)
+        Toque.tick(); replan()
+    }
+    /** Lo que dura el paso i (compases), con el tipo de ahora. */
+    fun setX(i: Int, x: Int) {
+        val pl = plan ?: return
+        if (i !in pl.trans.indices) return
+        val k = key(i); val o = pasos[k]
+        pasos[k] = Paso(o?.t ?: pl.trans[i], x, o?.c)
+        Toque.tick(); replan()
+    }
+    /** Un punto de una curva del paso i (c: 0–5, k: 0–4, v: 0–1); el paso pasa a «personal». Sin replan (al soltar). */
+    fun setCurve(i: Int, c: Int, k: Int, v: Float) {
+        val pl = plan ?: return
+        if (i !in pl.trans.indices || c !in 0 until NovaRemix.NCURVE || k !in 0 until NovaRemix.NPT) return
+        val kk = key(i); val o = pasos[kk]
+        val mine = o?.takeIf { it.t == NovaRemix.PERSONAL }
+        val cur = mine?.c ?: pl.curves.getOrNull(i) ?: NovaRemix.shape(if (over(pl.trans[i])) pl.trans[i] else NovaRemix.BLEND)
+        val nc = cur.clone(); nc[c * NovaRemix.NPT + k] = v.coerceIn(0f, 1f)
+        pasos[kk] = Paso(NovaRemix.PERSONAL, mine?.x ?: if (over(pl.trans[i])) pl.xBars[i] else 8, nc)
+    }
+    /** Las curvas que se ven del paso i: las tuyas si es «personal»; si no, más o menos lo que hace ese paso. */
+    fun curvesOf(i: Int): FloatArray {
+        val pl = plan ?: return NovaRemix.shape(NovaRemix.BLEND)
+        val oc = pasos[key(i)]?.takeIf { it.t == NovaRemix.PERSONAL }?.c
+        if (oc != null && pl.trans.getOrNull(i) == NovaRemix.PERSONAL) return oc
+        val t = pl.trans.getOrNull(i) ?: NovaRemix.BLEND
+        return if (t == NovaRemix.PERSONAL) pl.curves.getOrNull(i) ?: NovaRemix.shape(NovaRemix.BLEND) else NovaRemix.shape(t)
+    }
+    fun over(t: Int): Boolean = t == NovaRemix.BLEND || t == NovaRemix.FILTRO || t == NovaRemix.PERSONAL
+
+    /** El trozo de la canción i: desde el compás body, len compases. */
+    fun setSegBars(i: Int, body: Int, len: Int) {
+        val s = plan?.order?.getOrNull(i) ?: return
+        if (s.barT.size < 2) return
+        val b = body.coerceIn(0, s.barT.size - 2); val e = (b + len).coerceIn(b + 1, s.barT.size - 1)
+        seg[s.id] = doubleArrayOf(s.barT[b], s.barT[e])
+        replan()
+    }
+    fun resetSeg(id: String) { seg.remove(id); Toque.tick(); replan() }
+
+    // ---------------------------------------------------------------- hacer el remix
+    fun make() {
+        if (Remix.busy) { Nativo.toast("Ya estoy haciendo un remix: espera a que acabe"); return }
+        if (plan == null || ids.size < Remix.MIN) return
+        save(auto = true)
+        stopPv()
+        Remix.picked.clear(); Remix.picked.addAll(ids)
+        Ventanas.gone("cabina"); Ventanas.open("remix")
+        Remix.start(0L, cab = true)
+    }
+
+    // ---------------------------------------------------------------- los proyectos
+    fun projects(): List<Map<String, Any?>> = (Json.list(Prefs.get("cabProjects")) ?: emptyList()).mapNotNull { Json.obj(it) }
+
+    private fun defaultName(): String {
+        val t = ids.mapNotNull { Lib.byId(it)?.title?.trim() }
+        val s = t.take(2).joinToString(" × ") + if (t.size > 2) " y ${t.size - 2} más" else ""
+        return if (s.length > 48) s.take(47).trimEnd() + "…" else s
+    }
+
+    fun save(auto: Boolean = false) {
+        if (ids.size < Remix.MIN) return
+        val id = projId.ifEmpty { "p" + java.lang.Long.toString(System.currentTimeMillis(), 36) }
+        val nm = name.ifEmpty { defaultName() }
+        val m = linkedMapOf<String, Any?>(
+            "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.dur, "names" to Remix.names,
+            "ids" to ids.toList(), "seg" to seg.mapValues { it.value.toList() },
+            "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList()) })
+        val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
+        list.add(0, m)
+        Prefs.set("cabProjects", list.take(20))
+        projId = id; name = nm; projVer++
+        if (!auto) { Toque.tick(); Nativo.toast("Proyecto guardado: lo tienes en «Crear un remix»") }
+    }
+
+    fun load(pid: String) {
+        val m = projects().firstOrNull { Json.s(it["id"]) == pid } ?: return
+        Json.s(m["style"]).takeIf { d -> Remix.STYLES.any { it.first == d } }?.let { Remix.pickStyle(it) }
+        Json.s(m["dur"]).takeIf { d -> Remix.DURS.any { it.first == d } }?.let { Remix.pickDur(it) }
+        (m["names"] as? Boolean)?.let { Remix.pickNames(it) }
+        val list = Json.list(m["ids"])?.map { Json.s(it) } ?: return
+        open(list, keep = true, project = m)
+    }
+
+    fun delete(pid: String) {
+        Prefs.set("cabProjects", projects().filter { Json.s(it["id"]) != pid })
+        if (projId == pid) projId = ""
+        projVer++
+    }
+
+    // ---------------------------------------------------------------- escuchar un paso
+    /** Hace solo el paso i (unos 30 s: el final de la que se va y el principio de la que entra) y lo pone. */
+    fun listenPaso(i: Int) {
+        val pl = plan ?: return
+        if (i !in pl.trans.indices) return
+        val act = Nativo.act ?: return
+        stopPv()
+        val my = ++pvGen
+        pvIdx = i; pvState = "haciendo"; pvDur = 0.0
+        if (Player.playing) Player.toggle()
+        Toque.tick()
+        val th = Thread({
+            try {
+                val pv = NovaRemix.preview(pl, i)
+                val r = NovaRemix.Renderer(pv, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices())
+                val f = File(act.cacheDir, "cabina-paso.wav")
+                val dur = wav(r, f) { my != pvGen }
+                main.post {
+                    if (my != pvGen) return@post
+                    val m = MediaPlayer()
+                    try {
+                        m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        m.setDataSource(f.absolutePath)
+                        m.prepare()
+                        m.setOnCompletionListener { if (my == pvGen) stopPv() }
+                        m.start()
+                        mp = m; pvDur = dur; pvState = "sonando"
+                    } catch (e: Throwable) {
+                        try { m.release() } catch (ignored: Throwable) { }
+                        pvState = ""; pvIdx = -1
+                        Nativo.toast("No he podido poner el paso")
+                    }
+                }
+            } catch (e: InterruptedException) {
+            } catch (e: Throwable) {
+                Nativo.note("cabina: paso: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { if (my == pvGen) { pvState = ""; pvIdx = -1; Nativo.toast("No he podido preparar el paso") } }
+            }
+        }, "orbita-cabina-paso")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
+
+    fun stopPv() {
+        pvGen++
+        val m = mp; mp = null
+        if (m != null) { try { m.stop() } catch (ignored: Throwable) { }; try { m.release() } catch (ignored: Throwable) { } }
+        pvState = ""; pvIdx = -1
+    }
+    fun pvPos(): Double = try { (mp?.currentPosition ?: 0) / 1000.0 } catch (e: Throwable) { 0.0 }
+
+    /** El paso, a un WAV (16 bits, estéreo, 44,1 kHz): lo que dura (s). */
+    private fun wav(r: NovaRemix.Renderer, f: File, cancel: () -> Boolean): Double {
+        val buf = FloatArray(4096 * 2)
+        val bb = ByteBuffer.allocate(4096 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        var frames = 0L
+        java.io.BufferedOutputStream(java.io.FileOutputStream(f), 1 shl 16).use { out ->
+            try {
+                out.write(ByteArray(44))
+                while (true) {
+                    if (cancel()) throw InterruptedException()
+                    val k = r.read(buf, 4096)
+                    if (k < 0) break
+                    bb.clear()
+                    for (i in 0 until k * 2) bb.putShort((buf[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
+                    out.write(bb.array(), 0, k * 4)
+                    frames += k
+                }
+            } finally { r.close() }
+        }
+        val data = frames * 4
+        val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        h.putInt(0x46464952); h.putInt((36 + data).toInt()); h.putInt(0x45564157); h.putInt(0x20746d66); h.putInt(16)
+        h.putShort(1); h.putShort(2); h.putInt(NovaRemix.SR); h.putInt(NovaRemix.SR * 4); h.putShort(4); h.putShort(16)
+        h.putInt(0x61746164); h.putInt(data.toInt())
+        java.io.RandomAccessFile(f, "rw").use { it.seek(0); it.write(h.array()) }
+        return frames / NovaRemix.SR.toDouble()
+    }
+
+    // ---------------------------------------------------------------- lo que se dice
+    fun pasoName(t: Int): String = when (t) {
+        NovaRemix.BLEND -> "Fundido"; NovaRemix.FILTRO -> "Filtro"; NovaRemix.ROLL -> "Bucle"; NovaRemix.ECO -> "Eco"
+        NovaRemix.CORTE -> "Corte"; NovaRemix.PERSONAL -> "Personalizado"; else -> "Auto"
+    }
+    fun pasoDesc(t: Int): String = when (t) {
+        NovaRemix.BLEND -> "Las dos suenan a la vez: la nueva entra sin graves, a mitad del paso los graves cambian de una a otra y la de antes se va."
+        NovaRemix.FILTRO -> "La que se va se apaga por arriba (cada vez más sorda) mientras la nueva entra por los agudos; sus graves llegan al final."
+        NovaRemix.ROLL -> "Un trozo de la que se va se repite cada vez más rápido, con una subida, y la nueva entra de golpe."
+        NovaRemix.ECO -> "La que se va se queda en un eco que se aleja y la nueva entra limpia. Sirve aunque los ritmos no se parezcan."
+        NovaRemix.CORTE -> "Frenazo de disco en el último golpe y la nueva entra de golpe."
+        else -> "Tú mueves las curvas: el volumen, los graves y el filtro de cada una, a lo largo del paso."
+    }
+    fun bars(t: Int, x: Int): String = if (t == NovaRemix.CORTE) "de golpe" else if (x == 1) "1 compás" else "$x compases"
+    fun markWord(m: Int): String = when (m) { 0 -> "casan"; 1 -> "con ajuste"; else -> "forzado" }
+    fun bpmOf(s: NovaRemix.Song): Int = (songs[s.id]?.bpm ?: (s.bpm / s.m)).roundToInt()
+    fun keyText(s: NovaRemix.Song): String = NovaRemix.keyCode(s.key) + if (s.shift != 0) " → " + NovaRemix.keyCode(s.keyOut) + (if (s.shift > 0) " (+½)" else " (−½)") else ""
+    /** Por qué casan (o no) a y b, para la Cabina. */
+    fun why(a: NovaRemix.Song, b: NovaRemix.Song): String {
+        if (!a.fit || !b.fit) return "Van a ritmos muy distintos (${bpmOf(a)} y ${bpmOf(b)} BPM): solo se pueden unir con eco o con corte."
+        val ka = NovaRemix.keyCode(a.keyOut); val kb = NovaRemix.keyCode(b.keyOut)
+        if (a.keyOut < 0 || b.keyOut < 0) return "No sé el tono de alguna de las dos: escúchalo antes por si acaso."
+        val sh = if (b.shift != 0) b else if (a.shift != 0) a else null
+        return when (NovaRemix.match(a, b)) {
+            0 -> if (ka == kb) "Casan: las dos en $ka y al mismo ritmo." else "Casan: $ka y $kb son vecinas en la rueda, y van al mismo ritmo."
+            1 -> if (sh != null) "Casan con un ajuste: «${sh.title}» ${if (sh.shift > 0) "sube" else "baja"} medio tono (${NovaRemix.keyCode(sh.key)} → ${NovaRemix.keyCode(sh.keyOut)}), sin cambiar su ritmo."
+                 else "Casan a medias ($ka y $kb): un paso corto o un filtro lo disimula."
+            else -> "Chocan: $ka y $kb están lejos en la rueda. Prueba otro orden, o un paso corto (corte o eco)."
+        }
+    }
+
+    // ---------------------------------------------------------------- (pruebas) lo que se puede tocar y ver
+    fun onUi(type: String, o: JSONObject): Boolean {
+        when (type) {
+            "cabOpen" -> { val a = o.optJSONArray("ids"); open(if (a != null) (0 until a.length()).map { a.getString(it) } else Remix.picked.toList()) }
+            "cabRetocar" -> Remix.lastPlan?.let { fromPlan(it) }
+            "cabMove" -> move(o.optInt("i"), o.optInt("d", 1))
+            "cabAuto" -> autoOrder()
+            "cabSel" -> sel = o.optString("sel")
+            "cabTrans" -> setTrans(o.optInt("i"), NovaRemix.TNAME.indexOf(o.optString("t")), o.optInt("x", 0))
+            "cabX" -> setX(o.optInt("i"), o.optInt("x", 8))
+            "cabCurve" -> { setCurve(o.optInt("i"), o.optInt("c"), o.optInt("k"), o.optDouble("v", 0.5).toFloat()); replan() }
+            "cabSeg" -> setSegBars(o.optInt("i"), o.optInt("body"), o.optInt("len", 8))
+            "cabSegReset" -> plan?.order?.getOrNull(o.optInt("i"))?.let { resetSeg(it.id) }
+            "cabRemove" -> remove(o.optInt("i"))
+            "cabListen" -> listenPaso(o.optInt("i"))
+            "cabStop" -> stopPv()
+            "cabSave" -> save()
+            "cabLoad" -> load(o.optString("id").ifEmpty { projects().firstOrNull()?.let { Json.s(it["id"]) } ?: "" })
+            "cabDel" -> delete(o.optString("id"))
+            "cabMake" -> make()
+            "cabClose" -> close()
+            else -> return false
+        }
+        return true
+    }
+
+    fun natInfo(): JSONObject {
+        val pl = plan
+        val o = JSONObject().put("open", "cabina" in Ventanas.stack).put("busy", busy).put("step", step).put("err", err)
+            .put("ids", JSONArray(ids.toList())).put("sel", sel).put("proj", projId).put("name", name).put("total", total)
+            .put("projects", JSONArray(projects().map { JSONObject().put("id", Json.s(it["id"])).put("name", Json.s(it["name"])).put("n", Json.list(it["ids"])?.size ?: 0) }))
+            .put("pv", JSONObject().put("state", pvState).put("i", pvIdx).put("dur", pvDur).put("pos", pvPos()))
+            .put("own", JSONArray(pasos.keys.toList())).put("segs", JSONArray(seg.keys.toList()))
+        if (pl != null) {
+            o.put("plan", JSONObject(pl.info()))
+            o.put("marks", JSONArray((0 until pl.order.size - 1).map { NovaRemix.match(pl.order[it], pl.order[it + 1]) }))
+            o.put("trozos", JSONArray(pl.order.map { s -> JSONArray().put(s.body).put(s.len).put(s.bars()) }))
+            o.put("curvas", JSONArray((0 until pl.trans.size).map { i -> JSONArray(curvesOf(i).map { it.toDouble() }) }))
+        }
+        return o
+    }
+}
+
+// ---------------------------------------------------------------- la ventana
+private const val I_BACK = "M15 5l-7 7 7 7"
+private const val I_UPA = "M12 19V5M5 12l7-7 7 7"
+private const val I_DOWNA = "M12 5v14M5 12l7 7 7-7"
+private const val I_ARROW = "M5 12h14M13 6l6 6-6 6"
+private const val I_PLAYP = "M7 4.5v15l13-7.5z"
+private const val I_STOPP = "M6 6h12v12H6z"
+internal const val I_CABINA = "M4 7h16v10H4zM8 12a1.6 1.6 0 1 0 0.01 0M16 12a1.6 1.6 0 1 0 0.01 0M12 9v6"
+
+private fun mmss(s: Double): String { val r = max(0, s.roundToInt()); return "${r / 60}:${Momento.pad(r % 60)}" }
+internal fun markColor(p: Pal, m: Int): Color = when (m) { 0 -> p.good; 1 -> if (p.light) Color(0xFFB7791F) else Color(0xFFFFC857); else -> p.bad }
+/** Los colores de las curvas: volumen, graves y filtro. */
+private fun curveColor(p: Pal, k: Int): Color = when (k) { 0 -> p.fg; 1 -> if (p.light) Color(0xFF1673B8) else Color(0xFF5EC8FF); else -> if (p.light) Color(0xFFC4601C) else Color(0xFFFF9F5A) }
+private fun songHue(id: String): Float { val t = Lib.byId(id); return ((t?.coverHue ?: Momento.hashHue(t?.title ?: id).toDouble()).toFloat()) }
+
+@Composable
+internal fun CabinaWindow(sk: Skin) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val v = Cabina.ver
+    DisposableEffect(Unit) { onDispose { Cabina.stopPv() } }
+    Box(Modifier.fillMaxSize().background(p.bg).pointerBlock().semantics { contentDescription = "Cabina de DJ" }, contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = (max(16f, Nativo.topInset()) + 6f).dp, bottom = (28f + Bar.inset.toFloat()).dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(hole(.3f)).border(sk.b, p.line2, CircleShape).press { Cabina.close() }
+                    .spot("cab-cerrar").semantics { contentDescription = "Cerrar la Cabina" }, contentAlignment = Alignment.Center) { Ico(I_BACK, 20f, p.fg, sw = 2.4f) }
+                Column(Modifier.weight(1f)) {
+                    T("CABINA DE DJ", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+                    T(Cabina.name.ifEmpty { "Tu remix, a tu manera" }, 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
+                }
+                BetaTag("Nuevo", sk)
+            }
+            val pl = Cabina.plan
+            when {
+                Cabina.busy -> CabBusy(sk)
+                pl == null -> {
+                    Note(Cabina.err.ifEmpty { "No hay canciones en la Cabina." }, sk, color = if (Cabina.err.isNotEmpty()) p.bad else null)
+                    SmallBtn(sk, "Cerrar") { Cabina.close() }
+                }
+                else -> CabMain(sk, pl)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CabBusy(sk: Skin) {
+    val p = sk.pal
+    Column(Modifier.fillMaxWidth().spot("cab-escuchando"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Note("${Nova.djName()} está escuchando tus canciones: su ritmo, su tono y la fuerza de cada compás. Las que ya escuchó van al momento.", sk)
+        T(Cabina.step, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2)
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(ink(.08f))) {
+            Box(Modifier.fillMaxWidth(Cabina.prog.coerceIn(0.03f, 1f)).height(10.dp).clip(CircleShape).background(p.grad))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SmallBtn(sk, "Parar") { Cabina.close() } }
+    }
+}
+
+@Composable
+private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
+    val p = sk.pal
+    val n = pl.order.size
+    Note("Toca una canción para elegir su trozo, o el paso entre dos para cambiarlo y escucharlo. Lo que no toques lo decide ${Nova.djName()}.", sk)
+    if (Cabina.err.isNotEmpty()) T(Cabina.err, 13.4f * sk.tk, p.bad, weight = FontWeight.SemiBold)
+    // el resumen
+    Row(Modifier.fillMaxWidth().spot("cab-resumen"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable fun stat(big: String, small: String, m: Modifier) {
+            val shape = sk.r(14f)
+            Column(m.clip(shape).background(hole(.2f)).border(sk.b, p.line, shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                T(big, 19f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                T(small, 11.5f * sk.tk, p.muted, maxLines = 1)
+            }
+        }
+        stat("$n", "canciones", Modifier.weight(1f))
+        stat(mmss(Cabina.total), "lo que dura", Modifier.weight(1f))
+        stat("${pl.T.roundToInt()}", "BPM, todas", Modifier.weight(1f))
+    }
+    // el estilo y lo que dura cada una (lo que no eliges tú)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Lbl("Estilo", sk)
+        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it); Cabina.replan() }
+        Lbl("Duración de cada canción (si no eliges su trozo)", sk)
+        Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it); Cabina.replan() }
+    }
+    CabWheel(sk, pl)
+    // las canciones y los pasos
+    Column(Modifier.fillMaxWidth().spot("cab-lista"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (i in 0 until n) {
+            val s = pl.order[i]
+            key(s.id) {
+                CabSong(sk, pl, i)
+                if (Cabina.sel == "s:${s.id}") CabTrozo(sk, pl, i)
+            }
+            if (i < n - 1) key("t" + i) {
+                CabJoin(sk, pl, i)
+                if (Cabina.sel == "t:$i") CabPaso(sk, pl, i)
+            }
+        }
+    }
+    HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
+        Box(Modifier.spot("cab-ordena")) { SmallBtn(sk, "${Nova.djName()} lo ordena") { Cabina.autoOrder() } }
+        Box(Modifier.spot("cab-guardar")) { SmallBtn(sk, "Guardar proyecto") { Cabina.save() } }
+        Box(Modifier.spot("cab-hacer")) { SmallBtn(sk, "Hacer el remix", primary = true, enabled = !Remix.busy) { Cabina.make() } }
+    }
+    Note("El proyecto se guarda también al hacer el remix. Lo tienes en «Crear un remix» para volver otro día.", sk)
+}
+
+/** Una canción: su puesto, su ritmo, su tono, su trozo y las flechas para moverla. */
+@Composable
+private fun CabSong(sk: Skin, pl: NovaRemix.Plan, i: Int) {
+    val p = sk.pal
+    val s = pl.order[i]; val n = pl.order.size
+    val t = Lib.byId(s.id)
+    val on = Cabina.sel == "s:${s.id}"
+    val shape = sk.r(13f)
+    val t0 = s.barT.getOrElse(s.body) { 0.0 }; val t1 = s.barT.getOrElse(min(s.body + s.len, s.barT.size - 1)) { 0.0 }
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (on) p.wash else hole(.22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
+        .press(0.98f) { Cabina.select("s:${s.id}") }.spot("cab-c-$i").semantics { contentDescription = "${i + 1}. ${s.title}" }
+        .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(hsl(songHue(s.id), .75f, if (p.light) .5f else .62f)), contentAlignment = Alignment.Center) {
+            T("${i + 1}", 11.5f * sk.tk, Color.White, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+        }
+        if (t != null) Cover(Player.uiTrack(t), sk, 40f, 9f)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            T(s.title, 14.5f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ks = CircleShape
+                Box(Modifier.clip(ks).background(p.wash).border(sk.b, p.accent.copy(alpha = .45f), ks).padding(horizontal = 7.dp, vertical = 1.dp)) {
+                    T(Cabina.keyText(s), 11.5f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                }
+                T("${Cabina.bpmOf(s)} BPM", 11.8f * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
+            }
+            T("${mmss(t0)}–${mmss(t1)} · ${Cabina.bars(-1, s.len)}" + if (s.id in Cabina.seg) " · tuyo" else "", 11.2f * sk.tk, p.faint, family = Mono, maxLines = 1)
+        }
+        Column {
+            Box(Modifier.size(34.dp).press(enabled = i > 0) { Cabina.move(i, -1) }.spot("cab-sube-$i").semantics { contentDescription = "Subir ${s.title}" }, contentAlignment = Alignment.Center) {
+                Ico(I_UPA, 16f, if (i > 0) p.muted else p.faint.copy(alpha = .4f), sw = 2.2f)
+            }
+            Box(Modifier.size(34.dp).press(enabled = i < n - 1) { Cabina.move(i, 1) }.spot("cab-baja-$i").semantics { contentDescription = "Bajar ${s.title}" }, contentAlignment = Alignment.Center) {
+                Ico(I_DOWNA, 16f, if (i < n - 1) p.muted else p.faint.copy(alpha = .4f), sw = 2.2f)
+            }
+        }
+    }
+}
+
+/** Entre dos canciones: el paso y si casan (verde, amarillo o rojo). */
+@Composable
+private fun CabJoin(sk: Skin, pl: NovaRemix.Plan, i: Int) {
+    val p = sk.pal
+    val a = pl.order[i]; val b = pl.order[i + 1]
+    val m = NovaRemix.match(a, b); val col = markColor(p, m)
+    val own = Cabina.pasos.containsKey(Cabina.key(i))
+    val on = Cabina.sel == "t:$i"
+    val t = pl.trans[i]
+    Row(Modifier.fillMaxWidth().press(0.98f) { Cabina.select("t:$i") }.spot("cab-t-$i")
+        .semantics { contentDescription = "Paso de ${a.title} a ${b.title}: ${Cabina.pasoName(t)}" }.padding(start = 21.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(3.dp).height(34.dp).clip(CircleShape).background(col.copy(alpha = .55f)))
+        Box(Modifier.size(10.dp).clip(CircleShape).background(col))
+        T(Cabina.pasoName(t) + " · " + Cabina.bars(t, pl.xBars[i]) + if (own) "" else " · elige ${Nova.djName()}", 12.8f * sk.tk, if (on) p.fg else p.muted,
+            Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+        T(Cabina.markWord(m), 11.5f * sk.tk, col, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** El paso entre dos: su tipo, lo que dura, sus curvas y escucharlo. */
+@Composable
+private fun CabPaso(sk: Skin, pl: NovaRemix.Plan, i: Int) {
+    val p = sk.pal
+    val a = pl.order[i]; val b = pl.order[i + 1]
+    val own = Cabina.pasos[Cabina.key(i)]
+    val t = pl.trans[i]; val x = pl.xBars[i]
+    val shape = sk.r(16f)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(p.panelBg).border(sk.b, p.accent.copy(alpha = .45f), shape).padding(14.dp).spot("cab-paso"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable fun side(label: String, s: NovaRemix.Song, m: Modifier) = Column(m) {
+                T(label, 10.5f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .12f, maxLines = 1)
+                T(s.title, 13.6f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                T("${Cabina.bpmOf(s)} BPM · ${NovaRemix.keyCode(s.keyOut)}", 11.5f * sk.tk, p.muted, family = Mono, maxLines = 1)
+            }
+            side("SE VA", a, Modifier.weight(1f))
+            Ico(I_ARROW, 18f, p.accent, sw = 2.2f)
+            side("ENTRA", b, Modifier.weight(1f))
+        }
+        T(Cabina.why(a, b), 12.8f * sk.tk, markColor(p, NovaRemix.match(a, b)), weight = FontWeight.SemiBold)
+        Lbl("El paso", sk)
+        val kinds = listOf(-1, NovaRemix.BLEND, NovaRemix.FILTRO, NovaRemix.ROLL, NovaRemix.ECO, NovaRemix.CORTE, NovaRemix.PERSONAL)
+        HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+            for (k in kinds) {
+                val name = if (k < 0) "auto" else NovaRemix.TNAME[k]
+                Chip(Cabina.pasoName(k), (own?.t ?: -1) == k, sk, Modifier.spot("cab-tipo-$name"), padV = 7.dp, padH = 12.dp) { Cabina.setTrans(i, k) }
+            }
+        }
+        Note((if (own == null) "${Nova.djName()} ha elegido «${Cabina.pasoName(t)}». " else "") + Cabina.pasoDesc(t) +
+            if (own != null && own.t != t) " (Aquí no se puede «${Cabina.pasoName(own.t)}»: los ritmos no casan o la que entra no tiene compases antes de su trozo.)" else "", sk)
+        if (t != NovaRemix.CORTE) {
+            Lbl("Cuánto dura", sk)
+            val opts = (if (Cabina.over(t)) listOf(2, 4, 8, 16, 32) else listOf(1, 2, 4)).filter { NovaRemix.fitX(t, it, a, b) == it }
+            HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+                for (o in opts) Chip(Cabina.bars(t, o), x == o, sk, Modifier.spot("cab-x-$o"), padV = 7.dp, padH = 12.dp) { Cabina.setX(i, o) }
+            }
+        }
+        CabCurves(sk, pl, i)
+        // escucharlo
+        val st = Cabina.pvState; val mine = Cabina.pvIdx == i
+        var pos by remember { mutableDoubleStateOf(0.0) }
+        LaunchedEffect(st, mine) { while (mine && st == "sonando") { pos = Cabina.pvPos(); delay(250) } }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val label = when { mine && st == "haciendo" -> "Preparando…"; mine && st == "sonando" -> "Parar"; else -> "Escuchar el paso" }
+            val bs = CircleShape
+            Row(Modifier.clip(bs).background(p.grad).press { if (mine && st.isNotEmpty()) Cabina.stopPv() else Cabina.listenPaso(i) }.spot("cab-escuchar")
+                .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Ico(if (mine && st == "sonando") I_STOPP else I_PLAYP, 15f, p.onAccent, fill = true, sw = 0f)
+                T(label, 13.6f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
+            }
+            T(if (mine && st == "sonando") "${mmss(pos)} / ${mmss(Cabina.pvDur)}" else "unos 30 s: el final de una y el principio de la otra", 11.8f * sk.tk, p.muted,
+                Modifier.weight(1f), family = if (mine && st == "sonando") Mono else Body, maxLines = 2)
+        }
+    }
+}
+
+/** Las curvas de volumen, graves y filtro de las dos (en «Personalizado», se arrastran los puntos). */
+@Composable
+private fun CabCurves(sk: Skin, pl: NovaRemix.Plan, i: Int) {
+    val p = sk.pal
+    val t = pl.trans[i]; val x = max(1, pl.xBars[i])
+    val edit = t == NovaRemix.PERSONAL
+    val npt = NovaRemix.NPT
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((k, nm) in listOf("Volumen", "Graves", "Filtro").withIndex()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(curveColor(p, k)))
+                T(nm, 11.5f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        for (lane in 0..1) {
+            val s = if (lane == 0) pl.order[i] else pl.order[i + 1]
+            T((if (lane == 0) "La que se va · " else "La que entra · ") + s.title, 11.5f * sk.tk, p.muted, maxLines = 1)
+            val cs = sk.r(10f)
+            var grab by remember(i, lane) { mutableIntStateOf(-1) }
+            val drag = if (!edit) Modifier else Modifier
+                .pointerInput(i, lane) {
+                    val pad = 10.dp.toPx()
+                    fun kAt(px: Float): Int = (((px - pad) / max(1f, size.width - 2 * pad)) * (npt - 1)).roundToInt().coerceIn(0, npt - 1)
+                    fun vAt(py: Float): Float = (1f - (py - pad) / max(1f, size.height - 2 * pad)).coerceIn(0f, 1f)
+                    detectDragGestures(
+                        onDragStart = { o -> grab = kAt(o.x); Cabina.setCurve(i, lane * 3 + Cabina.curveKind, grab, vAt(o.y)) },
+                        onDragEnd = { grab = -1; Cabina.replan() },
+                        onDragCancel = { grab = -1; Cabina.replan() },
+                        onDrag = { ch, _ -> if (grab >= 0) Cabina.setCurve(i, lane * 3 + Cabina.curveKind, grab, vAt(ch.position.y)) })
+                }
+                .pointerInput(i, lane, 1) {
+                    val pad = 10.dp.toPx()
+                    detectTapGestures { o ->
+                        val k = (((o.x - pad) / max(1f, size.width - 2 * pad)) * (npt - 1)).roundToInt().coerceIn(0, npt - 1)
+                        Cabina.setCurve(i, lane * 3 + Cabina.curveKind, k, (1f - (o.y - pad) / max(1f, size.height - 2 * pad)).coerceIn(0f, 1f)); Cabina.replan()
+                    }
+                }
+            @Suppress("UNUSED_VARIABLE") val vv = Cabina.pasos[Cabina.key(i)]
+            val c = Cabina.curvesOf(i)
+            Canvas(Modifier.fillMaxWidth().height(96.dp).clip(cs).background(hole(.25f)).border(sk.b, p.line, cs).then(drag).spot("cab-curvas-$lane")) {
+                val pad = 10.dp.toPx()
+                val w = size.width - 2 * pad; val h = size.height - 2 * pad
+                // los compases del paso
+                for (bb in 0..x) { val xx = pad + w * bb / x; drawLine(p.line2, Offset(xx, 0f), Offset(xx, size.height), if (bb == 0 || bb == x) 1.5f else 1f) }
+                drawLine(p.line, Offset(0f, pad), Offset(size.width, pad), 1f); drawLine(p.line, Offset(0f, pad + h), Offset(size.width, pad + h), 1f)
+                for (k in 0..2) {
+                    val base = (lane * 3 + k) * npt
+                    val col = curveColor(p, k)
+                    val path = Path()
+                    for (j in 0 until npt) {
+                        val px = pad + w * j / (npt - 1); val py = pad + h * (1f - c[base + j])
+                        if (j == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    val sel = edit && k == Cabina.curveKind
+                    drawPath(path, col.copy(alpha = if (!edit || sel) 1f else .45f), style = Stroke(if (sel) 3.dp.toPx() else 2.2.dp.toPx()))
+                    if (sel) for (j in 0 until npt) {
+                        val px = pad + w * j / (npt - 1); val py = pad + h * (1f - c[base + j])
+                        drawCircle(col, if (grab == j) 8.dp.toPx() else 6.dp.toPx(), Offset(px, py))
+                        drawCircle(p.bg, 2.5.dp.toPx(), Offset(px, py))
+                    }
+                }
+            }
+        }
+        if (edit) {
+            Note("Arrastra los puntos arriba o abajo (o toca donde quieras). Eliges qué curva mueves:", sk)
+            Seg(listOf("0" to "Volumen", "1" to "Graves", "2" to "Filtro"), "${Cabina.curveKind}", sk, stretch = true) { Cabina.curveKind = it.toInt() }
+        } else Note("Así va más o menos el paso. Para moverlo tú, elige «Personalizado».", sk)
+    }
+}
+
+/** El trozo de una canción: la fuerza de cada compás y lo que entra en el remix (se arrastran el principio y el final). */
+@Composable
+private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
+    val p = sk.pal
+    val s = pl.order[i]
+    val nb = s.bars()
+    val shape = sk.r(16f)
+    var dA by remember(s.id) { mutableIntStateOf(-1) }
+    var dB by remember(s.id) { mutableIntStateOf(-1) }
+    val a = if (dA >= 0) dA else s.body
+    val b = if (dB >= 0) dB else s.body + s.len
+    val t0 = s.barT.getOrElse(a) { 0.0 }; val t1 = s.barT.getOrElse(min(b, s.barT.size - 1)) { 0.0 }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(p.panelBg).border(sk.b, p.accent.copy(alpha = .45f), shape).padding(14.dp).spot("cab-trozo"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T("El trozo de «${s.title}»", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+        T("Desde ${mmss(t0)} hasta ${mmss(t1)} · ${Cabina.bars(-1, b - a)} (${mmss(t1 - t0)})", 12.4f * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
+        if (nb >= 6) {
+            var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
+            for (e in s.barE) { if (e > -80f) { lo = min(lo, e); hi = max(hi, e) } }
+            if (hi <= lo) { lo = -60f; hi = 0f }
+            val tail = if (i == pl.order.size - 1) 2 else 1
+            val cs = sk.r(10f)
+            Canvas(Modifier.fillMaxWidth().height(100.dp).clip(cs).background(hole(.25f)).border(sk.b, p.line, cs).spot("cab-onda")
+                .pointerInput(s.id, nb, s.body, s.len, i) {
+                    val pad = 8.dp.toPx()
+                    fun barAt(px: Float): Int = (((px - pad) / max(1f, size.width - 2 * pad)) * nb).roundToInt().coerceIn(0, nb)
+                    var which = 0
+                    detectDragGestures(
+                        onDragStart = { o ->
+                            val k = barAt(o.x)
+                            which = if (abs(k - s.body) <= abs(k - (s.body + s.len))) 0 else 1
+                            if (which == 0) { dA = k.coerceIn(0, s.body + s.len - 4); dB = s.body + s.len } else { dA = s.body; dB = k.coerceIn(s.body + 4, nb - tail) }
+                        },
+                        onDragEnd = { if (dA >= 0 && dB >= 0) Cabina.setSegBars(i, dA, dB - dA); dA = -1; dB = -1 },
+                        onDragCancel = { dA = -1; dB = -1 },
+                        onDrag = { ch, _ ->
+                            val k = barAt(ch.position.x)
+                            if (which == 0) dA = k.coerceIn(0, max(0, dB - 4)) else dB = k.coerceIn(min(nb - tail, dA + 4), nb - tail)
+                        })
+                }) {
+                val pad = 8.dp.toPx()
+                val w = size.width - 2 * pad; val h = size.height - 2 * pad
+                val bw = w / nb
+                val pre = min(s.pre, a)
+                for (k in 0 until nb) {
+                    val e = ((s.barE[k] - lo) / (hi - lo)).coerceIn(0f, 1f)
+                    val bh = max(2f, h * (0.12f + 0.88f * e))
+                    val col = when { k in a until b -> p.accent; k in (a - pre) until a -> p.accent2.copy(alpha = .45f); else -> p.faint.copy(alpha = .45f) }
+                    drawRect(col, Offset(pad + k * bw + bw * 0.12f, pad + (h - bh) / 2), Size(max(1f, bw * 0.76f), bh))
+                }
+                for ((hx, nm) in listOf(a to 0, b to 1)) {
+                    val xx = pad + hx * bw
+                    drawLine(p.fg, Offset(xx, 0f), Offset(xx, size.height), 2.5.dp.toPx())
+                    drawCircle(p.fg, 7.dp.toPx(), Offset(xx, if (nm == 0) pad + 2f else size.height - pad - 2f))
+                }
+            }
+            Note("Arrastra las marcas blancas: dónde empieza y dónde acaba. Lo de color suave de delante es por donde entra en el paso.", sk)
+        } else Note("Esta canción es muy corta para elegir su trozo.", sk)
+        HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
+            Box(Modifier.spot("cab-trozo-nova")) { SmallBtn(sk, "El que elige ${Nova.djName()}", enabled = s.id in Cabina.seg) { Cabina.resetSeg(s.id) } }
+            Box(Modifier.spot("cab-quitar")) { SmallBtn(sk, "Quitar del remix", enabled = pl.order.size > Remix.MIN) { Cabina.remove(i) } }
+        }
+    }
+}
+
+/** «La órbita de los tonos»: la rueda de los tonos como dos órbitas, cada canción un planeta y el camino del remix. */
+@Composable
+private fun CabWheel(sk: Skin, pl: NovaRemix.Plan) {
+    val p = sk.pal
+    val shape = sk.r(18f)
+    val n = pl.order.size
+    // la que está elegida (o las dos del paso elegido): se ven las que casan con ella
+    val selKeys = when {
+        Cabina.sel.startsWith("s:") -> pl.order.filter { "s:" + it.id == Cabina.sel }.map { it.keyOut }
+        Cabina.sel.startsWith("t:") -> Cabina.sel.drop(2).toIntOrNull()?.let { k -> listOfNotNull(pl.order.getOrNull(k)?.keyOut) } ?: emptyList()
+        else -> emptyList()
+    }.filter { it >= 0 }
+    val tp = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textAlign = android.graphics.Paint.Align.CENTER } }
+    Column(Modifier.fillMaxWidth().clip(shape).background(p.panelBg).border(sk.b, p.line, shape).padding(14.dp).spot("cab-rueda"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("La órbita de los tonos", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+        Note("Cada canción es un planeta: en la órbita de fuera, los tonos mayores (B); en la de dentro, los menores (A). Casan las que están en el mismo número o al lado. La línea es el camino del remix.", sk)
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val side = if (maxWidth < 340.dp) maxWidth else 340.dp
+            Canvas(Modifier.size(side)) {
+                val c = center; val R = size.minDimension / 2
+                val rB = R * 0.78f; val rA = R * 0.50f
+                fun num(k: Int): Int = NovaRemix.keyCode(k).dropLast(1).toIntOrNull() ?: 12
+                fun ang(nm: Int): Double = Math.toRadians(nm * 30.0 - 90.0)
+                // el sol
+                drawCircle(Brush.radialGradient(listOf(p.accent.copy(alpha = .45f), Color.Transparent), c, R * 0.3f), R * 0.3f, c)
+                // lo que casa con la elegida
+                for (k in selKeys) {
+                    val nm = num(k); val outer = k < 12
+                    for ((ring, d) in listOf((if (outer) rB else rA) to -1, (if (outer) rB else rA) to 0, (if (outer) rB else rA) to 1, (if (outer) rA else rB) to 0)) {
+                        val a0 = (((nm + d + 11) % 12) + 1) * 30f - 90f - 13f
+                        drawArc(p.accent.copy(alpha = .22f), a0, 26f, false, Offset(c.x - ring, c.y - ring), Size(ring * 2, ring * 2), style = Stroke(16.dp.toPx()))
+                    }
+                }
+                // las dos órbitas y los números
+                drawCircle(p.line2, rB, c, style = Stroke(1.5.dp.toPx())); drawCircle(p.line2, rA, c, style = Stroke(1.5.dp.toPx()))
+                tp.color = p.muted.toArgb(); tp.textSize = 11.dp.toPx() * sk.tk
+                for (nm in 1..12) {
+                    val an = ang(nm)
+                    val lx = c.x + cos(an).toFloat() * R * 0.93f; val ly = c.y + sin(an).toFloat() * R * 0.93f
+                    drawContext.canvas.nativeCanvas.drawText("$nm", lx, ly + tp.textSize * 0.35f, tp)
+                    for (r in listOf(rA, rB)) drawCircle(p.line2, 2.dp.toPx(), Offset(c.x + cos(an).toFloat() * r, c.y + sin(an).toFloat() * r))
+                }
+                tp.textSize = 10.dp.toPx() * sk.tk
+                drawContext.canvas.nativeCanvas.drawText("B", c.x, c.y - rB + 14.dp.toPx(), tp)
+                drawContext.canvas.nativeCanvas.drawText("A", c.x, c.y - rA + 14.dp.toPx(), tp)
+                // dónde va cada canción (si hay varias en el mismo tono, un poco separadas)
+                val seen = HashMap<Int, Int>()
+                val pos = pl.order.map { s ->
+                    val k = s.keyOut
+                    if (k < 0) Offset(c.x, c.y) else {
+                        val j = seen[k] ?: 0; seen[k] = j + 1
+                        val off = if (j == 0) 0.0 else (if (j % 2 == 1) 1 else -1) * ((j + 1) / 2) * Math.toRadians(9.0)
+                        val an = ang(num(k)) + off; val r = if (k < 12) rB else rA
+                        Offset(c.x + cos(an).toFloat() * r, c.y + sin(an).toFloat() * r)
+                    }
+                }
+                // el camino del remix
+                for (k in 0 until n - 1) drawLine(markColor(p, NovaRemix.match(pl.order[k], pl.order[k + 1])).copy(alpha = .75f), pos[k], pos[k + 1], 2.5.dp.toPx())
+                // los planetas
+                tp.color = android.graphics.Color.WHITE; tp.textSize = 10.5f.dp.toPx() * sk.tk; tp.isFakeBoldText = true
+                for (k in 0 until n) {
+                    val s = pl.order[k]
+                    val on = Cabina.sel == "s:" + s.id
+                    drawCircle(hsl(songHue(s.id), .75f, if (p.light) .5f else .6f), (if (on) 13 else 11).dp.toPx(), pos[k])
+                    if (on) drawCircle(p.fg, 13.dp.toPx(), pos[k], style = Stroke(2.dp.toPx()))
+                    drawContext.canvas.nativeCanvas.drawText("${k + 1}", pos[k].x, pos[k].y + tp.textSize * 0.36f, tp)
+                }
+                tp.isFakeBoldText = false
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+            for (m in 0..2) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(markColor(p, m)))
+                T(Cabina.markWord(m), 11.5f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** En «Crear un remix»: los proyectos guardados de la Cabina (abrir o borrar). */
+@Composable
+internal fun CabProjects(sk: Skin) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val pv = Cabina.projVer
+    val list = Cabina.projects()
+    if (list.isEmpty()) return
+    var armed by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().spot("remix-proyectos"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Lbl("Tus proyectos de la Cabina", sk)
+        val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("es", "ES")) }
+        for ((k, m) in list.take(5).withIndex()) {
+            val id = Json.s(m["id"]); val n = Json.list(m["ids"])?.size ?: 0
+            val shape = sk.r(12f)
+            Row(Modifier.fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).press(0.98f) { Cabina.load(id) }.spot("remix-proy-$k")
+                .semantics { contentDescription = "Abrir el proyecto ${Json.s(m["name"])}" }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Ico(I_CABINA, 20f, p.accent, sw = 2f)
+                Column(Modifier.weight(1f)) {
+                    T(Json.s(m["name"]).ifEmpty { "Proyecto" }, 13.8f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T("$n canciones · " + fmt.format(java.util.Date(Json.l(m["at"]))), 11.5f * sk.tk, p.muted, family = Mono, maxLines = 1)
+                }
+                Box(Modifier.press { if (armed == id) { Cabina.delete(id); armed = "" } else armed = id }.spot("remix-proy-borrar-$k")
+                    .semantics { contentDescription = "Borrar el proyecto" }.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    T(if (armed == id) "Borrar" else "×", if (armed == id) 12.5f * sk.tk else 16f * sk.tk, if (armed == id) p.bad else p.muted, weight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}

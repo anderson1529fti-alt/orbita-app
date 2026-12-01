@@ -8,7 +8,8 @@ object Novedades {
     val NEWS = mapOf(
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",
-            "**Estilos de remix:** fiesta, chill, reguetón o electrónica, con pasos nuevos (filtro y corte con frenazo de disco). Nova dice el nombre de cada canción antes de que entre, y con «Otra versión» lo rehace en otro orden."
+            "**Estilos de remix:** fiesta, chill, reguetón o electrónica, con pasos nuevos (filtro y corte con frenazo de disco). Nova dice el nombre de cada canción antes de que entre, y con «Otra versión» lo rehace en otro orden.",
+            "**Cabina de DJ:** en «Crear un remix», «Abrir la Cabina» para hacerlo tú con la ayuda de Nova: el ritmo y el tono de cada canción y si casan (verde, amarilla o roja), la órbita de los tonos, el trozo de cada una, el paso entre dos (con sus curvas de volumen, graves y filtro, que puedes mover) y «Escuchar el paso» antes de hacer el remix. Se guarda como proyecto para volver otro día."
         ),
         "6.2" to listOf(
             "**Modo claro.** En Ajustes › Tu Órbita › Modo: «Claro» pone el fondo y los recuadros claros y las letras oscuras, con los colores de tu tema (también con los temas y con el de la portada).",

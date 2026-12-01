@@ -451,6 +451,12 @@ object Charla {
     private val REMIX_RE = Regex("(^| )(hazme|haz|hacer|hagamos|crea|creame|crear|monta|montame|montar|prepara|preparame|quiero|me haces|puedes hacer|podrias hacer|un) (un |una |otro |el )?(remix|remezcla)( |$)|^(dj )?nova remix$|^remix$")
     fun follow(q: String): Boolean {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
+        // 7.0 b2 · «abre la cabina», «la cabina de DJ»: la Cabina como la dejaste, o elegir las canciones para abrirla
+        if (Regex("(^| )(la )?cabina( de (dj|diyei|nova))?$").containsMatchIn(q)) {
+            if (Cabina.plan != null || Cabina.busy) { say(pick(listOf("Aquí tienes la Cabina, como la dejaste.", "Vamos a la Cabina."))); main.postDelayed({ Ventanas.open("cabina") }, 600) }
+            else { say(pick(listOf("En la Cabina montas tú el remix y yo te ayudo. Elige al menos tres canciones y toca «Abrir la Cabina».", "¡Vamos! Elige las canciones del remix y toca «Abrir la Cabina»."))); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600) }
+            return true
+        }
         if (REMIX_RE.containsMatchIn(q)) {
             if (Remix.busy) { say(pick(listOf("Ya estoy en ello: el remix va por la mitad. Te aviso al acabar.", "Estoy terminando tu remix. ¡Un momento!"))); Remix.open(); return true }
             // 7.0 · «hazme un remix de reguetón», «un remix chill»…: con ese estilo ya elegido

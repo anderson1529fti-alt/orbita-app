@@ -262,6 +262,7 @@ public class PruebaRemix {
         System.out.println("  guardado: " + dir + "/remix-prueba.wav");
         all = null;
         remix2(pristine, dir);
+        cabina(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -381,5 +382,73 @@ public class PruebaRemix {
         double[] s1 = new double[8], s0 = new double[8];
         render(pf, vn, false, s1); render(NovaRemix.plan(copies(base), new NovaRemix.Opts()), v0, false, s0);
         check("remix 2.0: Nova dice el nombre de alguna canción antes de que entre", s1[4] > s0[4] && s1[6] == 0, String.format(Locale.US, "%d voces con nombres, %d sin ellos", (int) s1[4], (int) s0[4]));
+    }
+
+    // ---------------------------------------------------------------- 7.0 beta 2 · la Cabina de DJ
+    static String ids(NovaRemix.Plan p) { StringBuilder b = new StringBuilder(); for (NovaRemix.Song s : p.order) b.append(s.id); b.append(" ·"); for (int i = 0; i < p.trans.length; i++) b.append(' ').append(NovaRemix.TNAME[p.trans[i]]).append(p.xBars[i]); return b.toString(); }
+    static double rms(float[] st, double a, double b) { int i0 = Math.max(0, (int) (a * SR)), i1 = Math.min(st.length / 2, (int) (b * SR)); double e = 0; for (int i = i0; i < i1; i++) e += st[2 * i] * st[2 * i] + st[2 * i + 1] * st[2 * i + 1]; return Math.sqrt(e / Math.max(1, 2 * (i1 - i0))); }
+
+    static void cabina(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== Cabina de DJ");
+        double[] st = new double[8];
+        // --- el orden que pones tú
+        List<NovaRemix.Song> b3 = copies(base.subList(0, 3));
+        NovaRemix.Opts o = new NovaRemix.Opts(); o.order = new int[] { 2, 0, 1 };
+        NovaRemix.Plan p = NovaRemix.plan(b3, o);
+        check("cabina: el remix va en el orden que pones tú", p.order.get(0) == b3.get(2) && p.order.get(1) == b3.get(0) && p.order.get(2) == b3.get(1), ids(p));
+        // --- el trozo que eliges (en segundos de la canción): justo esos compases
+        NovaRemix.Song sa = p.order.get(1);
+        int k0 = 6; double t0 = sa.barT[k0] + 0.05, t1 = sa.barT[k0 + 12] - 0.05;
+        NovaRemix.Opts o2 = new NovaRemix.Opts(); o2.order = o.order; o2.segT = new double[3][]; o2.segT[0] = new double[] { t0, t1 };
+        List<NovaRemix.Song> c2 = copies(base.subList(0, 3));
+        NovaRemix.Plan p2 = NovaRemix.plan(c2, o2);
+        NovaRemix.Song s2 = c2.get(0);
+        check("cabina: el trozo que eliges es el que suena (12 compases desde el 6)", s2.body == k0 && s2.len == 12, String.format(Locale.US, "desde %.1f s hasta %.1f s → compás %d, %d compases", t0, t1, s2.body, s2.len));
+        // --- los pasos que eliges (y lo que no se puede, se arregla: a ritmos distintos, eco)
+        List<NovaRemix.Song> c3 = copies(base);
+        NovaRemix.Opts o3 = new NovaRemix.Opts(); o3.order = new int[] { 0, 1, 2, 3 };
+        o3.tType = new int[] { NovaRemix.FILTRO, NovaRemix.CORTE, NovaRemix.BLEND }; o3.tBars = new int[] { 16, 4, 8 };
+        NovaRemix.Plan p3 = NovaRemix.plan(c3, o3);
+        NovaRemix.Song a3 = p3.order.get(0), b3b = p3.order.get(1);
+        int want = Math.min(16, Math.min(b3b.body, a3.len));
+        check("cabina: los pasos que eliges (filtro de 16 compases o lo que quepa, corte) y a un ritmo muy distinto, eco",
+            p3.trans[0] == NovaRemix.FILTRO && p3.xBars[0] == want && p3.trans[1] == NovaRemix.CORTE && p3.xBars[1] == 1 && p3.trans[2] == NovaRemix.ECO, ids(p3) + " (cabían " + want + ")");
+        float[] w3 = render(p3, new NovaRemix.Voices(), false, st);
+        check("cabina: con tus pasos suena sin pasarse y sin romperse", st[2] == 0 && st[3] == 1 && st[1] <= 0.892, String.format(Locale.US, "%.0f s, pico %.3f", st[0], st[1]));
+        // --- un paso «personal»: las dos bajan a nada en medio del paso → ahí hay un hueco
+        List<NovaRemix.Song> c4 = copies(base.subList(0, 3));
+        NovaRemix.Opts o4 = new NovaRemix.Opts(); o4.order = new int[] { 0, 1, 2 };
+        float[] cv = NovaRemix.shape(NovaRemix.BLEND);
+        float[] va = { 1, 1, 0, 0, 0 }, vb = { 0, 0, 0, 1, 1 };
+        System.arraycopy(va, 0, cv, 0, 5); System.arraycopy(vb, 0, cv, 15, 5);
+        o4.tType = new int[] { NovaRemix.PERSONAL, -1 }; o4.tBars = new int[] { 8, 0 }; o4.curves = new float[][] { cv, null };
+        NovaRemix.Plan p4 = NovaRemix.plan(c4, o4);
+        float[] w4 = render(p4, new NovaRemix.Voices(), true, st);
+        NovaRemix.Renderer r4 = new NovaRemix.Renderer(p4, src -> new Dec(SONGS.get(src)), new NovaRemix.Voices());
+        double xs = r4.decks.get(1).outStart, xe = r4.decks.get(0).outBar(p4.order.get(0).body + p4.order.get(0).len);
+        double u = xe - xs;
+        double before = rms(w4, xs + 0.05 * u, xs + 0.2 * u), mid = rms(w4, xs + 0.5 * u - 0.12, xs + 0.5 * u + 0.12), after = rms(w4, xe + 0.5, xe + 0.5 + 0.15 * u);
+        check("cabina: un paso «personal» sigue tus curvas (las dos a cero en medio: ahí no suena casi nada)",
+            p4.trans[0] == NovaRemix.PERSONAL && p4.xBars[0] >= 4 && mid < before * 0.2 && mid < after * 0.2 && st[2] == 0 && st[1] <= 0.892,
+            String.format(Locale.US, "%s · paso de %.1f a %.1f s · antes %.4f, en medio %.4f, después %.4f", ids(p4), xs, xe, before, mid, after));
+        writeWav(dir + "/cabina-personal.wav", w4, (int) Math.round(st[0] * SR)); w4 = null;
+        // --- escuchar un paso suelto: corto, con el mismo paso, sin voces
+        NovaRemix.Plan full = NovaRemix.plan(copies(base), new NovaRemix.Opts());
+        boolean pvOk = true; StringBuilder pb = new StringBuilder();
+        for (int i = 0; i < full.trans.length; i++) {
+            NovaRemix.Plan pv = NovaRemix.preview(full, i);
+            render(pv, new NovaRemix.Voices(), false, st);
+            pb.append(String.format(Locale.US, "%s%d: %.0f s (pico %.2f) · ", NovaRemix.TNAME[pv.trans[0]], pv.xBars[0], st[0], st[1]));
+            if (pv.trans[0] != full.trans[i] || st[0] < 8 || st[0] > 75 || st[2] != 0 || st[3] != 1 || st[1] > 0.892) pvOk = false;
+        }
+        check("cabina: «escuchar el paso» hace solo ese trozo (de 8 a 75 s) con el mismo paso", pvOk, pb.toString());
+        // --- si casan: verde, amarillo o rojo
+        NovaRemix.Song x = new NovaRemix.Song("x", "x", "x"), y = new NovaRemix.Song("y", "y", "y");
+        x.fit = true; y.fit = true; x.keyOut = 21; y.keyOut = 0;                 // 8A y 8B
+        int m0 = NovaRemix.match(x, y);
+        y.keyOut = 1; int m2 = NovaRemix.match(x, y);                           // 8A y 3B: chocan
+        y.key = 1; y.shift = -1; y.keyOut = 0; int m1 = NovaRemix.match(x, y);   // con medio tono abajo, casan
+        y.shift = 0; y.fit = false; int m3 = NovaRemix.match(x, y);              // ritmo muy distinto
+        check("cabina: la marca de si casan (verde, amarillo con un ajuste, rojo si chocan o el ritmo es muy distinto)", m0 == 0 && m1 == 1 && m2 == 2 && m3 == 2, m0 + " " + m1 + " " + m2 + " " + m3);
     }
 }
