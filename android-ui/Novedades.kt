@@ -6,6 +6,12 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "8.0" to listOf(
+            "**Nova DJ Studio (fase 1): efectos.** Órbita tiene su propio motor de efectos, con 30: filtros (paso bajo, alto y banda, notch, resonante, peine y formante), ecos (ping-pong, dub, de cinta, beat repeat y al revés), reverbs (sala, placa, muelle, shimmer y al revés), distorsión (saturación, válvula, bitcrusher, lo-fi y waveshaper), dinámica (ecualizador, compresor y limitador) y creativos (stutter, slicer, puerta rítmica y frenazos de cinta y de vinilo).",
+            "**Los remix de Nova, con efectos:** una sala que crece en los fundidos, ecos en los filtros, bombeo o sonido de consola en los bucles, una despedida con reverb y, en el total, ecualizador y compresor según el estilo.",
+            "**El Estudio:** la Cabina de DJ crece y pasa a ser el Estudio. Toca una canción para ponerle tus efectos (con sus mandos), toca «Efectos del total» para los de todo el remix, y elige si Nova pone los suyos. Se guarda con el proyecto. Pídeselo a Nova: «abre el estudio».",
+            "**La revisión de Nova:** al acabar un remix, Nova mide su volumen (como las plataformas), los picos y si una canción suena mucho más fuerte que otra, y te lo dice.",
+        ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",
             "**Estilos de remix:** fiesta, chill, reguetón o electrónica, con pasos nuevos (filtro y corte con frenazo de disco). Nova dice el nombre de cada canción antes de que entre, y con «Otra versión» lo rehace en otro orden.",
@@ -63,6 +69,8 @@ object Novedades {
         if (mm == "6.2" && seen != "6.1") list = list + NEWS.getValue("6.1") + (if (seen != "6.0") NEWS.getValue("6.0") else emptyList())
         // (y quien llega a la 7.0 sin la 6.2 ve también lo de la 6.2)
         if (mm == "7.0" && seen != "6.2") list = list + NEWS.getValue("6.2")
+        // (y quien llega a la 8.0 sin la 7.0 ve también lo de la 7.0)
+        if (mm == "8.0" && seen != "7.0") list = list + NEWS.getValue("7.0")
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

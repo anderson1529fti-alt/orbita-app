@@ -66,7 +66,7 @@ internal object NbDatos {
         "recomendar" to Intent("Recomendaciones nuevas", "recomiendame algo", false),
         // 7.0 beta 4 · un remix, la Cabina de DJ y «recuerda que…»
         "remix" to Intent("Hacer un remix", null, false),
-        "cabina" to Intent("La Cabina de DJ", null, false),
+        "cabina" to Intent("El Estudio de DJ", null, false),
         "recordar" to Intent("Recordar algo de ti", null, false)
     )
     /** Las frases de ejemplo de cada intención (las que entiende desde el primer día). */
@@ -161,7 +161,7 @@ internal object NbDatos {
         "todas" to "¿Te pongo todas tus canciones, sin repetir ninguna?",
         "recomendar" to "¿Te recomiendo una canción nueva?",
         "remix" to "¿Te hago un remix con tus canciones?",
-        "cabina" to "¿Abro la Cabina de DJ?",
+        "cabina" to "¿Abro el Estudio de DJ?",
         "recordar" to "¿Quieres que lo recuerde?"
     )
     val OFFER_REQ: Map<String, String> = mapOf("m_relax" to "algo tranquilo", "m_triste" to "algo que me acompañe", "m_animar" to "algo alegre para animarme", "m_fiesta" to "música de fiesta")
