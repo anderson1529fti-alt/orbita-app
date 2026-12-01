@@ -6,6 +6,10 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "7.0" to listOf(
+            "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",
+            "**Estilos de remix:** fiesta, chill, reguetón o electrónica, con pasos nuevos (filtro y corte con frenazo de disco). Nova dice el nombre de cada canción antes de que entre, y con «Otra versión» lo rehace en otro orden."
+        ),
         "6.2" to listOf(
             "**Modo claro.** En Ajustes › Tu Órbita › Modo: «Claro» pone el fondo y los recuadros claros y las letras oscuras, con los colores de tu tema (también con los temas y con el de la portada).",
             "**En tablet y con el móvil en horizontal, dos columnas:** la pantalla a la izquierda y el reproductor a la derecha, siempre a la vista, con las pestañas abajo. En vertical, como siempre.",
@@ -52,6 +56,8 @@ object Novedades {
         if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
         // (y quien llega a la 6.2 sin la 6.1 ve también lo de la 6.1, y lo de la 6.0 si tampoco la tuvo)
         if (mm == "6.2" && seen != "6.1") list = list + NEWS.getValue("6.1") + (if (seen != "6.0") NEWS.getValue("6.0") else emptyList())
+        // (y quien llega a la 7.0 sin la 6.2 ve también lo de la 6.2)
+        if (mm == "7.0" && seen != "6.2") list = list + NEWS.getValue("6.2")
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

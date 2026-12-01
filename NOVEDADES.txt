@@ -1,3 +1,15 @@
+Órbita 7.0 beta: empieza la gran actualización, y empieza por el remix.
+
+- Remix 2.0: el remix dura según las canciones que elijas. En «Duración», «Normal» coge más o menos un minuto de cada una (con 8 canciones, unos 8 minutos), «Corta» unos 35 segundos y «Larga» minuto y medio. Cada trozo empieza fuerte y acaba donde acaba una parte de la canción, para que el paso a la siguiente suene natural.
+- Hasta 15 canciones en un remix (antes, 8).
+- Mezcla por tonos, como los DJ: Nova ordena las canciones para que sus tonos casen (8A con 8B, 7A o 9A…). Si dos chocan, sube o baja una medio tono, sin cambiar su ritmo y como mucho una vez, para que no suene forzado.
+- Pasos nuevos: «filtro» (la que se va se apaga por arriba mientras la nueva entra por los agudos y sus graves llegan al final) y «corte» (frenazo de disco en el último golpe y la nueva entra de golpe), además del fundido cambiando los graves, el bucle que sube y el eco. Los fundidos pueden durar hasta 16 compases.
+- Estilos: «Fiesta» (de todo, y la energía sube hasta casi el final), «Chill» (pasos largos y suaves, sin golpes ni gritos), «Reguetón» (cortes a golpe con frenazo y más voz de Nova) y «Electrónica» (fundidos largos y subidones). Se elige en la ventana del remix o pidiéndoselo a Nova: «hazme un remix de reguetón».
+- Nova dice el nombre de cada canción justo antes de que entre (se puede quitar en la ventana del remix) y tiene más frases de DJ.
+- «Otra versión»: con el remix hecho, lo rehace con las mismas canciones en otro orden y con otros pasos, sin volver a escucharlas.
+
+Lleva todo lo de la 6.2 (modo claro, dos columnas, «Tu forma de usarla», diseños, temas, remix de Nova…).
+
 Órbita 6.2 beta: Nova mezcla y hace remix como un DJ de club, y Órbita se pone a tu manera.
 
 - Mezclas largas (de prueba, apagadas al principio): si dos canciones van a un ritmo parecido (hasta un 10 % de diferencia), Nova las mezcla durante 16 o 32 compases. Primero entran los agudos de la nueva, en el compás del medio cambian los graves de una a otra y al final se va la de antes. Se encienden en Ajustes › Sonido y mezclas › «Mezclas largas».

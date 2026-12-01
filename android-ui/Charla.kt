@@ -453,8 +453,17 @@ object Charla {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
         if (REMIX_RE.containsMatchIn(q)) {
             if (Remix.busy) { say(pick(listOf("Ya estoy en ello: el remix va por la mitad. Te aviso al acabar.", "Estoy terminando tu remix. ¡Un momento!"))); Remix.open(); return true }
-            say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a ocho canciones y las mezclo como en una fiesta.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
-            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600)
+            // 7.0 · «hazme un remix de reguetón», «un remix chill»…: con ese estilo ya elegido
+            val sty = when {
+                Regex("reggaeton|regueton|reguetón|perreo|dembow").containsMatchIn(q) -> "regueton"
+                Regex("chill|relajad|tranquil|suave").containsMatchIn(q) -> "chill"
+                Regex("electro|house|techno|tecno|edm").containsMatchIn(q) -> "electro"
+                Regex("fiesta|party").containsMatchIn(q) -> "fiesta"
+                else -> null
+            }
+            val styName = when (sty) { "regueton" -> " de reguetón"; "chill" -> " chill"; "electro" -> " de electrónica"; "fiesta" -> " de fiesta"; else -> "" }
+            say(pick(listOf("¡Vamos a montar un remix$styName! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix$styName: al menos tres.")))
+            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (sty != null) Remix.pickStyle(sty) }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
