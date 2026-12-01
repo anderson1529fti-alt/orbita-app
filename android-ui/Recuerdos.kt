@@ -101,9 +101,9 @@ object Recuerdos {
     fun command(q: String, raw: String): Boolean {
         fun m(re: String) = Regex(re).find(q)
         if (Regex("^(que (recuerdas|sabes) de mi|que te he (dicho|pedido)|que recuerdas)$").containsMatchIn(q)) { say(recallText()); return true }
-        if (Regex("^(olvida(lo)? todo|borra todo lo que te (he )?dich[oa]|olvida todo lo que te (he )?dich[oa])$").containsMatchIn(q)) {
-            savePrefs(emptyList()); saveRoutines(emptyList())
-            say("Hecho: he olvidado todas tus preferencias y rutinas. Lo que escuchas lo sigo aprendiendo."); return true
+        if (Regex("^(olvida(lo)? todo|borra todo lo que te (he )?dich[oa]|olvida todo lo que te (he )?(dich[oa]|contado))$").containsMatchIn(q)) {
+            savePrefs(emptyList()); saveRoutines(emptyList()); Saber.clearTold()
+            say("Hecho: he olvidado tu nombre, lo que me contaste, tus preferencias y tus rutinas. Lo que escuchas lo sigo aprendiendo."); return true
         }
         val fg = m("^(olvida|borra|elimina) (lo de |la regla de |la rutina de |que )?(.+)$")
         if (fg != null && (Cerebro.prefList().isNotEmpty() || routines().isNotEmpty())) {
@@ -196,11 +196,15 @@ object Recuerdos {
 
     fun recallText(): String {
         val ps = Cerebro.prefList(); val rs = routines(); val st = Memoria.stats(30); val out = ArrayList<String>()
+        // 7.0 beta 4 · tu nombre y lo que le has contado
+        val me = Saber.name(); val fs = Saber.facts()
+        if (me.isNotEmpty()) out.add("Te llamas $me.")
+        if (fs.isNotEmpty()) out.add("Me has contado ${if (fs.size == 1) "una cosa" else "${fs.size} cosas"}: " + Cerebro.listES(fs.takeLast(2).reversed().map { lc1(Saber.second(it)) }) + ".")
         if (ps.isNotEmpty()) out.add("Me has pedido: " + Cerebro.listES(ps.take(5).map { lc1(describePref(it)) }) + ".")
         if (rs.isNotEmpty()) out.add("Rutinas: " + Cerebro.listES(rs.take(3).map { "${whenText(Json.obj(it["when"]))}, ${Json.s(it["request"])}" }) + ".")
         st.artists.firstOrNull()?.let { out.add("Este mes lo que más escuchas es ${it.name}.") }
         memories().firstOrNull()?.let { out.add(it.text) }
-        return if (out.isNotEmpty()) out.joinToString(" ") else "Aún sé poco de ti. Dime cosas como «no me pongas reguetón por la mañana» o «me encanta el rap», y lo recordaré."
+        return if (out.isNotEmpty()) out.joinToString(" ") else "Aún sé poco de ti. Dime cosas como «me llamo…», «no me pongas reguetón por la mañana» o «me encanta el rap», y lo recordaré."
     }
 
     // ---------------------------------------------------------------- los recuerdos

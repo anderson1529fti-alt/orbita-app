@@ -228,18 +228,28 @@ private fun NbTry(taught: List<Map<String, Any?>>, sk: Skin) {
     }
 }
 
+/** Los tamaños del cerebro grande que caben en este móvil. */
+@Composable
+private fun CgSizes(fits: List<CerebroGrande.Mdl>, sel: CerebroGrande.Mdl, sk: Skin, onPick: (String) -> Unit) {
+    Chips(Modifier.spot("cg-tamano")) { for (m in fits) Chip("${m.label} · ${m.gb}", m.id == sel.id, sk) { onPick(m.id) } }
+}
+
 @Composable
 internal fun CerebroGrandeCard(sk: Skin) {
     @Suppress("UNUSED_VARIABLE") val v = CerebroGrande.ver + Ver.n
     val n = Nova.name()
-    val credits = "Modelo: Qwen3 1.7B (Alibaba, licencia Apache 2.0). Motor: llama.cpp (MIT)."
+    // 7.0 beta 4 · tres tamaños, según la memoria del móvil
+    val cur = CerebroGrande.current()
+    var pick by remember { mutableStateOf<String?>(null) }
+    val sel = CerebroGrande.byId(pick ?: (if (cur != null && cur.id != CerebroGrande.recommended().id && CerebroGrande.recommended() != CerebroGrande.MODELS[0]) CerebroGrande.recommended().id else cur?.id))
+    val credits = "Modelo: ${(cur ?: sel).name} (Alibaba, licencia Apache 2.0). Motor: llama.cpp (MIT)."
     NvCard(sk) {
         val dl = CerebroGrande.dl
         if (dl != null) {
             CardText(dl.label, pct(dl.done, dl.total), sk)
             DlBar(dl.done, dl.total, sk)
             RowWrap { HBtn("Pausar la descarga", sk, kind = 1) { CerebroGrande.pause() } }
-            Note("Son unos 1,1 GB: mejor con wifi. Si se corta o cierras la app, sigue donde se quedó.", sk)
+            Note("Son unos ${CerebroGrande.getting?.gb ?: "1,1 GB"}: mejor con wifi. Si se corta o cierras la app, sigue donde se quedó.", sk)
             return@NvCard
         }
         if (!CerebroGrande.hasClass()) {
@@ -252,16 +262,30 @@ internal fun CerebroGrandeCard(sk: Skin) {
             T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
         }
         val st = CerebroGrande.st()
+        val ram = Math.round(CerebroGrande.ramMb() / 1024.0)
+        val fits = CerebroGrande.fits()
         if (st == null) {
-            val part = CerebroGrande.partMb(); val ram = Math.round(CerebroGrande.ramMb() / 1024.0)
-            CardText("Cerebro grande de $n", "Un modelo de lenguaje de verdad (Qwen3 1.7B) dentro de tu móvil: charla contigo con sus propias palabras, entiende peticiones raras y sabe de qué estabais hablando. No elige canciones ni da datos: eso lo siguen haciendo tu biblioteca y Wikipedia. Funciona sin internet una vez descargado.", sk)
-            RowWrap { HBtn(if (part > 0) "Seguir la descarga ($part MB ya bajados)" else "Descargar (1,1 GB)", sk, primary = true, kind = 1) { CerebroGrande.install() } }
+            val part = CerebroGrande.partMb(sel.id)
+            CardText("Cerebro grande de $n", "Un modelo de lenguaje de verdad dentro de tu móvil: charla contigo con sus propias palabras, entiende peticiones raras, recuerda lo que le cuentas y puede ponerte una canción de tu música, hacerte un remix o apuntarse algo. No se inventa canciones ni datos: eso lo siguen haciendo tu biblioteca y Wikipedia. Funciona sin internet una vez descargado.", sk)
+            if (fits.size > 1) CgSizes(fits, sel, sk) { pick = it }
+            Note(sel.desc + (if (sel == CerebroGrande.recommended() && fits.size > 1) " Es el que te recomiendo para tu móvil ($ram GB de memoria)." else ""), sk)
+            RowWrap { HBtn(if (part > 0) "Seguir la descarga ($part MB ya bajados)" else "Descargar (${sel.gb})", sk, Modifier.spot("cg-bajar"), primary = true, kind = 1) { CerebroGrande.install(sel.id) } }
             Note("Mejor con wifi." + (if (ram in 1..5) " Tu móvil tiene $ram GB de memoria: puede ir lento, y conviene cerrar otras apps." else "") + " Va mejor junto con el cerebro de comprensión.", sk)
             T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
         }
         val chk = CerebroGrande.checkLine()
-        CardText("Cerebro grande de $n", (if (CerebroGrande.fails >= 3) "**no ha podido arrancar en este móvil**" else if (CerebroGrande.ready()) "listo" else "se carga en cuanto le hablas") + CerebroGrande.wordsLabel() +
+        CardText("Cerebro ${(cur ?: CerebroGrande.MODELS[0]).label.lowercase()} de $n", (if (CerebroGrande.fails >= 3) "**no ha podido arrancar en este móvil**" else if (CerebroGrande.ready()) "listo" else "se carga en cuanto le hablas") + CerebroGrande.wordsLabel() +
             " · ${Math.round(Json.d(st["size"], 1.1e9) / 1048576)} MB · sin internet" + (if (chk.isNotEmpty()) "\n$chk" else ""), sk)
+        // (cambiar de tamaño: se descarga el otro y, al acabar, sustituye al de ahora)
+        if (fits.size > 1) {
+            CgSizes(fits, sel, sk) { pick = it }
+            if (sel != cur) {
+                Note(sel.desc, sk)
+                RowWrap { HBtn("Cambiar al ${sel.label.lowercase()} (${sel.gb})", sk, Modifier.spot("cg-cambiar"), primary = true, kind = 1) { CerebroGrande.install(sel.id) } }
+            }
+            val ms = Json.d(CerebroGrande.check()?.get("ms"))
+            if (cur?.id == "enorme" && ms > 15000) Note("En tu móvil el muy grande va lento: te conviene el grande (2,5 GB).", sk)
+        }
         var open by remember { mutableStateOf(false) }
         RowWrap {
             Toggle("Usar el cerebro grande", CerebroGrande.on(), sk) { CerebroGrande.setOn(!CerebroGrande.on()) }

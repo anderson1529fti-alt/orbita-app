@@ -454,7 +454,7 @@ try {
           await UU('nbCheck');
           const ckOk = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nb && s.nb.check && s.nb.check.n > 0 && s.nb.check.eng === 'android' && Date.now() - s.nb.check.ts < 120000);`, 120000);
           const ck = await js(NI).then(s => s && s.nb && s.nb.check).catch(() => null);
-          check('entiende las frases de prueba de «Ajustes» (al menos 32 de 40)', ckOk && !!ck && ck.ok >= 32, JSON.stringify(ck));
+          check('entiende las frases de prueba de «Ajustes» (al menos 35 de 44)', ckOk && !!ck && ck.n === 44 && ck.ok >= 35, JSON.stringify(ck));
           // una conversación de verdad: con una canción sonando, «esta canción es un temazo» → la guarda en favoritas
           // (una frase de «me gusta» que el cerebro tenga clara: si duda, Nova pregunta o hace otra cosa, como siempre)
           const cands = ['me encanta esta, guárdala', 'qué pasada de canción, me flipa', 'me mola un montón esta', 'esta canción es un temazo'];
@@ -1624,6 +1624,71 @@ try {
     check('sin cierres por error con la 6.2 compilada como la que se publica', crashes() === 0, crashText().slice(0, 1500));
   };
 
+  // 7.0 beta 4 · lo que Nova sabe de ti, el cerebro pequeño (lo nuevo y más formas de pedir) y dos cosas a la vez
+  const saber = async () => {
+    log('\n— lo que sé de ti y los cerebros (7.0 beta 4)');
+    try {
+      await U('win-close', { id: 'np' }); await U('tab', { view: 'inicio' }); await sleep(800);
+      const ask = async (text, ms = 2500) => { await U('hAsk', { text }); await sleep(ms); };
+      await ask('me llamo Anderson');
+      await ask('recuerda que mañana tengo un examen de mates');
+      await ask('trabajo de enfermero');
+      await ask('vivo en Lima');
+      let s = await js(NI).catch(() => null); let sb = s && s.saber;
+      check('Nova recuerda tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «trabajo de…», «vivo en…»)', !!sb && sb.name === 'Anderson' && sb.facts.some(f => /examen de mates/.test(f.t)) && sb.facts.some(f => f.k === 'trabajo' && /enfermero/.test(f.t)) && sb.facts.some(f => f.k === 'vive' && /Lima/.test(f.t)),
+        JSON.stringify({ sb, chat: s && s.chat }));
+      const today = sb && sb.diary && sb.diary[sb.diary.length - 1];
+      check('el diario de hoy apunta cuántas veces y de qué habéis hablado (no las frases)', !!today && today.n >= 4 && today.t.includes('estudios') && today.t.includes('cosas de ti'), JSON.stringify(sb && sb.diary));
+      check('lo que sabe de ti, en corto, para el cerebro grande', !!sb && /Se llama Anderson/.test(sb.ctx) && /examen de mates/.test(sb.ctx) && /vive en Lima/.test(sb.ctx), sb && sb.ctx);
+      await ask('¿cómo me llamo?');
+      s = await js(NI).catch(() => null);
+      check('«¿cómo me llamo?» → lo sabe', !!s && /Anderson/.test(((s.chat || []).slice(-1)[0] || {}).text || ''), JSON.stringify(s && s.chat.slice(-2)));
+      // el cerebro pequeño: lo nuevo y más formas de pedir
+      const cands = ['móntame una remezcla con mis canciones', 'quiero ir a la cabina de DJ', 'apúntate que odio madrugar', 'ponle más volumen', 'qué rola tan buena'];
+      const want = ['remix', 'cabina', 'recordar', 'subir_vol', 'me_gusta'];
+      const st0 = await js(NI).catch(() => null);
+      if (st0 && st0.nb && st0.nb.ready) {
+        await U('nbClassify', { texts: cands });
+        await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nb && s.nb.out && s.nb.out.length >= ${cands.length});`, 30000);
+        const outs = await js(NI).then(s => s.nb.out).catch(() => []);
+        const hits = cands.filter((c, i) => (outs || []).some(x => x.t === c && x.ok && x.i === want[i]));
+        check('el cerebro pequeño entiende lo nuevo («remezcla», «la cabina», «apúntate que…») y más formas de pedir (al menos 4 de 5)', hits.length >= 4, JSON.stringify(outs));
+      } else log('  (sin el cerebro pequeño: no se prueba lo suyo)');
+      // dos cosas a la vez
+      await ask('pon todas mis canciones', 5000);
+      const s0 = await js(NI).catch(() => null);
+      await ask('sáltate esta y luego pon pausa', 5000);
+      const s1 = await js(NI).catch(() => null);
+      check('dos cosas a la vez: «sáltate esta y luego pon pausa» pasa a la siguiente y luego para', !!s0 && !!s1 && s0.playing && s1.qi === s0.qi + 1 && !s1.playing,
+        JSON.stringify({ antes: s0 && [s0.qi, s0.playing, s0.now], despues: s1 && [s1.qi, s1.playing, s1.now], chat: s1 && s1.chat.slice(-3) }));
+      // «¿qué sabes de mí?» → lo cuenta y abre la ventana
+      await ask('¿qué sabes de mí?', 3500);
+      s = await js(NI).catch(() => null);
+      check('«¿qué sabes de mí?» → lo cuenta y abre «Lo que sé de ti»', !!s && s.saber.open === true && /Anderson/.test(((s.chat || []).slice(-1)[0] || {}).text || ''), JSON.stringify({ wins: s && s.wins, chat: s && s.chat.slice(-1) }));
+      shot('nativa-saber');
+      sh('input swipe 540 1900 540 800 600'); await sleep(1200); shot('nativa-saber-2');
+      sh('input swipe 540 1900 540 800 600'); await sleep(1200); shot('nativa-saber-3');
+      // cambiar, borrar y añadir
+      const fv = s && s.saber.facts.find(f => f.k === 'vive'), ft = s && s.saber.facts.find(f => f.k === 'trabajo');
+      if (fv) await U('saberEdit', { id: fv.id, t: 'Vivo en Lima, en Miraflores' });
+      if (ft) await U('saberDel', { id: ft.id });
+      await U('saberAdd', { t: 'Mi perro se llama Toby' }); await sleep(1500);
+      s = await js(NI).catch(() => null);
+      check('en «Lo que sé de ti» se cambia, se borra y se añade', !!s && s.saber.facts.some(f => f.t === 'Vivo en Lima, en Miraflores') && !s.saber.facts.some(f => f.k === 'trabajo') && s.saber.facts.some(f => /Toby/.test(f.t)), JSON.stringify(s && s.saber.facts));
+      shot('nativa-saber-cambiado');
+      await U('win-close', { id: 'saber' }); await sleep(600);
+      // «olvida todo lo que te he contado» y el diario apagado
+      await ask('olvida todo lo que te he contado');
+      s = await js(NI).catch(() => null);
+      check('«olvida todo lo que te he contado» → borra tu nombre, lo que le contaste y el diario', !!s && s.saber.name === '' && s.saber.facts.length === 0 && s.saber.diary.length <= 1, JSON.stringify(s && s.saber));
+      await U('saberDiaryOn', { on: false }); await ask('hola');
+      s = await js(NI).catch(() => null);
+      check('con «Recordar de qué hablamos» apagado no apunta nada', !!s && s.saber.diaryOn === false && s.saber.diary.length === 0, JSON.stringify(s && s.saber));
+      await U('saberDiaryOn', { on: true });
+      sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(600);
+    } catch (e) { check('la prueba de «Lo que sé de ti» terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -1644,6 +1709,7 @@ try {
   await remix();
   await cabina();
   await voces();
+  await saber();
   await disenos();
   await uso();
   await columnas();

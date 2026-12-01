@@ -15,6 +15,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 7.0 beta 4 · el cerebro grande no puede ir en el emulador (es para procesadores ARM): aquí, a la vez, el mismo puente
+  # con llama.cpp que la app, compilado para el ordenador, con los tres tamaños de verdad y las instrucciones de Nova
+  cerebro-grande:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Código del cerebro grande (llama.cpp, la misma versión que la app)
+        run: |
+          mkdir -p "$RUNNER_TEMP/llama/src"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/llama/src.tar.gz" https://files.pythonhosted.org/packages/source/l/llama_cpp_python/llama_cpp_python-0.3.16.tar.gz
+          echo "34ed0f9bd9431af045bb63d9324ae620ad0536653740e9bb163a2e1fcb973be6  $RUNNER_TEMP/llama/src.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/llama/src.tar.gz" -C "$RUNNER_TEMP/llama/src" llama_cpp_python-0.3.16/vendor/llama.cpp
+      - name: Compilar la prueba
+        run: |
+          cmake -S pruebas/cerebro-grande -B "$RUNNER_TEMP/cg" -DLLAMA_DIR="$RUNNER_TEMP/llama/src/llama_cpp_python-0.3.16/vendor/llama.cpp" -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build "$RUNNER_TEMP/cg" -j4 --target nova-prueba 2>&1 | tail -n 5
+      - name: Probar los tres tamaños
+        run: |
+          mkdir -p salida-cg
+          df -h . | tail -n 1
+          node pruebas/cerebro-grande/probar.mjs "$RUNNER_TEMP/cg/nova-prueba" salida-cg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cerebro-grande
+          path: salida-cg
+          retention-days: 5
+
   emulador:
     runs-on: ubuntu-24.04
     timeout-minutes: 100

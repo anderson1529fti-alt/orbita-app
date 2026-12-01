@@ -261,6 +261,8 @@ fun NatWindows() {
                 "remix" -> RemixWindow(sk)
                 // 7.0 b2 · la Cabina de DJ
                 "cabina" -> CabinaWindow(sk)
+                // 7.0 b4 · lo que Nova sabe de ti
+                "saber" -> SaberWindow(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
