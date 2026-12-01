@@ -118,49 +118,78 @@ internal fun hsl(h: Float, s: Float, l: Float, a: Float = 1f): Color = Color.hsl
  * color se aparta [d2] grados del principal (−45, el de siempre); con [nh] (de 0 a 360), los fondos y los textos grises se
  * tiñen de ese tono con fuerza [ns] (0: grises sin color); con −1, los violetas de siempre. [glass]: recuadros de cristal.
  */
-internal class Pal(val h: Float, s: Float, glowK: Float, black: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false) {
+internal class Pal(val h: Float, s: Float, glowK: Float, black0: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false,
+                   /** 6.2 beta 8 · el modo claro: el fondo y los recuadros claros, las letras oscuras. */
+                   val light: Boolean = false) {
+    private val black = black0 && !light
     /** 6.2 · un tema de «Tu Órbita» (fondos y textos teñidos): sus recuadros llevan además un velo de sus dos colores. */
     val tint = nh >= 0f
-    val fg = if (tint) hsl(nh, ns, 0.975f) else Color(0xFFF7F2FF)
-    val muted = if (tint) hsl(nh, 0.36f * ns, 0.74f) else Color(0xFFACA2CB)
-    val faint = if (tint) hsl(nh, 0.16f * ns, 0.484f) else Color(0xFF71688F)
-    val line = Color.White.copy(alpha = 0.08f)
-    val line2 = Color.White.copy(alpha = 0.17f)
-    val bg = if (black) Color.Black else if (tint) hsl(nh, 0.375f * ns, 0.031f) else Color(0xFF06050B)
-    val panelSolid = if (tint) (if (black) hsl(nh, 0.31f * ns, 0.051f) else hsl(nh, 0.42f * ns, 0.094f)) else if (black) Color(0xFF0B0911) else Color(0xFF130E22)
+    // (el modo claro: los grises, del tono del tema si los tiñe; si no, de un violeta muy suave)
+    private val lh = if (tint) nh else 262f
+    private val lsn = if (tint) ns else 0.75f
+    val fg = if (light) hsl(lh, 0.5f * lsn, 0.11f) else if (tint) hsl(nh, ns, 0.975f) else Color(0xFFF7F2FF)
+    val muted = if (light) hsl(lh, 0.16f * lsn, 0.37f) else if (tint) hsl(nh, 0.36f * ns, 0.74f) else Color(0xFFACA2CB)
+    val faint = if (light) hsl(lh, 0.1f * lsn, 0.55f) else if (tint) hsl(nh, 0.16f * ns, 0.484f) else Color(0xFF71688F)
+    val line = if (light) Color(0xFF1C1530).copy(alpha = 0.09f) else Color.White.copy(alpha = 0.08f)
+    val line2 = if (light) Color(0xFF1C1530).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.17f)
+    val bg = if (light) hsl(lh, 0.5f * lsn, 0.955f) else if (black) Color.Black else if (tint) hsl(nh, 0.375f * ns, 0.031f) else Color(0xFF06050B)
+    val panelSolid = if (light) hsl(lh, 0.6f * lsn, 0.99f) else if (tint) (if (black) hsl(nh, 0.31f * ns, 0.051f) else hsl(nh, 0.42f * ns, 0.094f)) else if (black) Color(0xFF0B0911) else Color(0xFF130E22)
     /** El fondo del recuadro normal (algo transparente; con cristal, mucho más). */
-    val panelBg = if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.35f * ns else 0.35f), 0.16f, if (black) 0.5f else 0.36f)
+    val panelBg = if (light) (if (glass) Color.White.copy(alpha = 0.5f) else hsl(lh, 0.6f * lsn, 0.995f, 0.84f))
+        else if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.35f * ns else 0.35f), 0.16f, if (black) 0.5f else 0.36f)
         else if (tint) (if (black) hsl(nh, 0.29f * ns, 0.055f, 0.92f) else hsl(nh, 0.41f * ns, 0.1f, 0.8f)) else if (black) Color(0xEB0C0A12) else Color(0xCC140F24)
     /** El fondo de los recuadros «con luz» (con cristal, transparente también). */
-    val panelLit = if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.4f * ns else 0.4f), 0.15f, if (black) 0.62f else 0.48f) else panelSolid
+    val panelLit = if (light) (if (glass) Color.White.copy(alpha = 0.62f) else panelSolid)
+        else if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.4f * ns else 0.4f), 0.15f, if (black) 0.62f else 0.48f) else panelSolid
     /** La barra de abajo: la canción y las pestañas. */
-    val barBg = if (black) Color.Black.copy(alpha = 0.96f) else if (glass) hsl(if (tint) nh else 254f, if (tint) 0.48f * ns else 0.48f, 0.06f, 0.8f)
+    val barBg = if (light) hsl(lh, 0.55f * lsn, 0.985f, if (glass) 0.8f else 0.95f)
+        else if (black) Color.Black.copy(alpha = 0.96f) else if (glass) hsl(if (tint) nh else 254f, if (tint) 0.48f * ns else 0.48f, 0.06f, 0.8f)
         else if (tint) hsl(nh, 0.48f * ns, 0.053f, 0.94f) else Color(0xF00A0714)
-    val navBg = if (black) Color.Black else if (glass) hsl(if (tint) nh else 252f, if (tint) 0.45f * ns else 0.45f, 0.05f, 0.86f)
+    val navBg = if (light) hsl(lh, 0.5f * lsn, 0.975f, if (glass) 0.86f else 0.97f)
+        else if (black) Color.Black else if (glass) hsl(if (tint) nh else 252f, if (tint) 0.45f * ns else 0.45f, 0.05f, 0.86f)
         else if (tint) hsl(nh, 0.45f * ns, 0.043f, 0.97f) else Color(0xF7080610)
-    val onAccent = if (tint) hsl(nh, 0.56f * ns, 0.07f) else Color(0xFF14081C)
-    val bad = Color(0xFFFF6B81)
-    val good = Color(0xFF5EE6A8)
-    // (sin color, como en «Monochrome», el principal es casi blanco: un gris medio se veía apagado)
+    val onAccent = if (light) Color.White else if (tint) hsl(nh, 0.56f * ns, 0.07f) else Color(0xFF14081C)
+    val bad = if (light) Color(0xFFD7263D) else Color(0xFFFF6B81)
+    val good = if (light) Color(0xFF0E9A63) else Color(0xFF5EE6A8)
+    // (sin color, como en «Monochrome», el principal es casi blanco: un gris medio se veía apagado; con el modo claro, casi negro)
     private val lift = 0.18f * (1f - s / 0.15f).coerceIn(0f, 1f)
-    val accent = hsl(h, s * 0.96f, 0.64f + lift)
-    val accent2 = hsl(h + d2, s * 0.92f, 0.66f + lift)
-    val wash = hsl(h, s * 0.96f, 0.60f, 0.18f)
-    val glow = hsl(h, s * 0.96f, 0.60f + lift, 0.42f * glowK)
+    val accent = if (light) hsl(h, s * 0.92f, 0.47f - 0.5f * lift) else hsl(h, s * 0.96f, 0.64f + lift)
+    val accent2 = if (light) hsl(h + d2, s * 0.88f, 0.5f - 0.5f * lift) else hsl(h + d2, s * 0.92f, 0.66f + lift)
+    val wash = if (light) hsl(h, s * 0.96f, 0.55f, 0.13f) else hsl(h, s * 0.96f, 0.60f, 0.18f)
+    val glow = if (light) hsl(h, s * 0.96f, 0.58f, 0.26f * glowK) else hsl(h, s * 0.96f, 0.60f + lift, 0.42f * glowK)
     /** 6.2 b4 · el velo de color de los recuadros de un tema (de una esquina, el principal; de la otra, el segundo) y su borde. */
     private val veil = (0.55f + 0.4f * glowK).coerceIn(0.55f, 1.15f)
-    val washA = hsl(h, s * 0.95f, 0.56f, 0.15f * veil)
-    val washB = hsl(h + d2, s * 0.92f, 0.56f, 0.11f * veil)
-    val edgeA = hsl(h, s * 0.95f, 0.66f + lift, 0.34f * veil)
-    val edgeB = hsl(h + d2, s * 0.92f, 0.66f + lift, 0.26f * veil)
+    val washA = hsl(h, s * 0.95f, 0.56f, (if (light) 0.11f else 0.15f) * veil)
+    val washB = hsl(h + d2, s * 0.92f, 0.56f, (if (light) 0.08f else 0.11f) * veil)
+    val edgeA = if (light) hsl(h, s * 0.95f, 0.5f, 0.34f * veil) else hsl(h, s * 0.95f, 0.66f + lift, 0.34f * veil)
+    val edgeB = if (light) hsl(h + d2, s * 0.92f, 0.52f, 0.26f * veil) else hsl(h + d2, s * 0.92f, 0.66f + lift, 0.26f * veil)
     /** El degradado de los botones principales (100 grados, casi horizontal). */
     val grad: Brush get() = Brush.horizontalGradient(listOf(accent, accent2))
+    /** 6.2 beta 8 · el blanco del principio de los títulos con degradado (con el modo claro, el color de las letras). */
+    val hi: Color get() = if (light) fg else Color.White
 }
+
+/**
+ * 6.2 beta 8 · Lo que no sale de los colores del tema y cambia con el modo claro: los huecos y las pastillas (en oscuro, un
+ * negro transparente; en claro, un blanco), las sombras (en claro, mucho más suaves) y los velos de luz sobre un recuadro
+ * (en claro, de sombra). Lo de encima de una portada o de un fondo oscuro no cambia.
+ */
+internal val claro: Boolean get() = UiState.look.light
+/** Lo que siempre va sobre fondo oscuro (el despertador, el resumen del año, la bienvenida, el visualizador a pantalla
+ *  completa): con los colores del modo oscuro aunque esté puesto el claro. */
+internal fun Skin.dark(): Skin {
+    if (!pal.light) return this
+    val l = UiState.look
+    return Skin(Pal(pal.h, l.s, l.glowK, false, pal.d2, if (l.nh >= 0f) pal.h else -1f, l.ns, l.glass, false), round, tk, titles, b)
+}
+internal fun hole(a: Float): Color = if (claro) Color.White.copy(alpha = (0.3f + a * 1.6f).coerceAtMost(0.92f)) else Color.Black.copy(alpha = a)
+internal fun shadow(a: Float): Color = if (claro) Color(0xFF2B2140).copy(alpha = a * 0.22f) else Color.Black.copy(alpha = a)
+internal fun ink(a: Float): Color = if (claro) Color(0xFF1C1530).copy(alpha = a * 0.8f) else Color.White.copy(alpha = a)
 
 /** Los colores de un aspecto (con el tono, la intensidad y el segundo color que se le digan: los que se están animando). */
 internal fun palOf(look: UiLook, h: Float = look.h, s: Float = look.s, d2: Float = look.d2): Pal =
     // (el tinte de los fondos va con el color principal: mientras este cambia poco a poco, el tinte también)
-    Pal(h, s, look.glowK, look.black, d2, if (look.nh >= 0f) ((h % 360f) + 360f) % 360f else look.nh, look.ns, look.glass)
+    Pal(h, s, look.glowK, look.black, d2, if (look.nh >= 0f) ((h % 360f) + 360f) % 360f else look.nh, look.ns, look.glass, look.light)
 
 internal class Skin(val pal: Pal, val round: Float, val tk: Float, val titles: String, val b: Dp) {
     // b: el grosor de un borde de «1 px» de la web (el navegador lo dibuja con píxeles enteros del móvil)
@@ -325,7 +354,7 @@ internal fun Btn(text: String, sk: Skin, modifier: Modifier = Modifier, primary:
     var m = modifier
     if (primary) m = m.glow(p.glow, ((if (small) 11f else 14f) * sk.round).dp, 30.dp, 10.dp, (-10).dp)
     m = m.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else m.background(Color.White.copy(alpha = 0.04f)).border(sk.b, p.line2, shape)
+    m = if (primary) m.background(p.grad) else m.background(ink(0.04f)).border(sk.b, p.line2, shape)
     Row(m.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.padding(horizontal = (if (small) 13.dp else 18.dp) + sk.b, vertical = (if (small) 8.dp else 12.dp) + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         if (icon != null) Ico(icon, 18f, if (primary) p.onAccent else p.fg, sw = 2.4f)
@@ -463,7 +492,7 @@ internal fun rememberSkin(): Skin {
     val h by animateFloatAsState(look.h, tween(1100), label = "h")
     val s by animateFloatAsState(look.s, tween(1100), label = "s")
     val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
-    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass) { palOf(look, h, s, d2) }
+    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass, look.light) { palOf(look, h, s, d2) }
     val dens = LocalDensity.current.density
     return remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, floor(dens)) / dens).dp) }
 }
@@ -493,7 +522,7 @@ fun LibraryScreen() {
     val h by animateFloatAsState(look.h, tween(1100), label = "h")
     val s by animateFloatAsState(look.s, tween(1100), label = "s")
     val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
-    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass) { palOf(look, h, s, d2) }
+    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass, look.light) { palOf(look, h, s, d2) }
     val dens = LocalDensity.current.density
     val sk = remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, kotlin.math.floor(dens)) / dens).dp) }
     val all = UiState.tracks
@@ -533,7 +562,7 @@ fun LibraryScreen() {
                     // (la caja mide lo que en la web: el interlineado de 0,95 es menor que la letra)
                     Box(Modifier.height((33.6f * 0.95f * sk.tk).dp), contentAlignment = Alignment.CenterStart) {
                         T("BIBLIOTECA", 33.6f * sk.tk, pal.fg, Modifier.wrapContentHeight(unbounded = true), family = sk.display, weight = sk.displayWeight, lh = 1.2f, ls = -0.045f, maxLines = 1,
-                            brush = Brush.horizontalGradient(0.2f to Color.White, 0.8f to pal.accent))
+                            brush = Brush.horizontalGradient(0.2f to pal.hi, 0.8f to pal.accent))
                     }
                     T(UiState.meta, 14.4f * sk.tk, pal.muted, family = Mono, maxLines = 1)
                     Btn("Añadir canciones", sk, primary = true, icon = I_PLUS) { UiState.send("add") }
@@ -556,7 +585,7 @@ fun LibraryScreen() {
                 item(key = "#dev") {
                     val shape = sk.r(16f)
                     Row(Modifier.fillMaxWidth().glow(pal.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape)
-                        .background(Brush.horizontalGradient(listOf(pal.wash, Color.Black.copy(alpha = 0.35f)))).border(sk.b, pal.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b),
+                        .background(Brush.horizontalGradient(listOf(pal.wash, hole(0.35f)))).border(sk.b, pal.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             T(b.title, 15f * sk.tk, pal.fg, family = sk.display, weight = sk.displayWeight, ls = -0.01f)
@@ -570,7 +599,7 @@ fun LibraryScreen() {
             // ---- cómo añadir música (bibliotecas pequeñas)
             if (UiState.drop.isNotEmpty()) item(key = "#drop") {
                 val r = (20f * sk.round)
-                Box(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.5.dp).padding(22.dp)) {
+                Box(Modifier.fillMaxWidth().background(hole(0.25f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.5.dp).padding(22.dp)) {
                     BasicText(dropText(UiState.drop, pal.fg), Modifier.lines(15f * sk.tk * 1.45f), style = style(15f * sk.tk, pal.muted))
                 }
                 Spacer(Modifier.height(26.dp))
@@ -597,7 +626,7 @@ fun LibraryScreen() {
             // ---- las canciones
             if (rows.isEmpty()) item(key = "#empty") {
                 val r = 20f * sk.round
-                Box(Modifier.padding(top = 10.dp).fillMaxWidth().background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.dp).padding(26.dp)) {
+                Box(Modifier.padding(top = 10.dp).fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.dp).padding(26.dp)) {
                     T(if (search.isNotBlank()) "Nada coincide con tu búsqueda." else when (filter) {
                         "liked" -> "Aún no tienes favoritas. Pulsa el corazón en cualquier canción."
                         "mine" -> "Aún no has subido canciones cantadas por ti. Hazlo en «Tu voz»."
@@ -647,7 +676,7 @@ private fun SearchBox(sk: Skin, onFocus: (Boolean) -> Unit) {
     val p = sk.pal
     val shape = sk.r(13f)
     val focus = LocalFocusManager.current
-    Row(Modifier.fillMaxWidth().height(20.dp + sk.b * 2 + (23.75f * sk.tk).dp).clip(shape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, shape).padding(horizontal = 14.dp + sk.b),
+    Row(Modifier.fillMaxWidth().height(20.dp + sk.b * 2 + (23.75f * sk.tk).dp).clip(shape).background(hole(0.35f)).border(sk.b, p.line2, shape).padding(horizontal = 14.dp + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ico(I_SEARCH, 16f, p.muted, sw = 2.2f)
         BasicTextField(
@@ -676,7 +705,7 @@ private fun Seg(sk: Skin) {
     val dens = LocalDensity.current.density
     val padStart = floor(14f * dens)
     val padEnd = (28f * dens).roundToInt() - padStart
-    Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape).padding(sk.b).height(IntrinsicSize.Min)) {
+    Row(Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b).height(IntrinsicSize.Min)) {
         opts.forEachIndexed { i, (id, name) ->
             val on = UiState.filter == id
             if (i > 0) Box(Modifier.width(sk.b).fillMaxHeight().background(p.line2))
@@ -706,7 +735,7 @@ private fun SortSelect(sk: Skin) {
         }
         if (open) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, with(LocalDensity.current) { 36.dp.roundToPx() }), onDismissRequest = { open = false }) {
             val ps = sk.r(12f)
-            Column(Modifier.width(200.dp).glow(Color.Black.copy(alpha = 0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
+            Column(Modifier.width(200.dp).glow(shadow(0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
                 for ((id, name) in SORTS) {
                     val on = id == UiState.sort
                     Box(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {

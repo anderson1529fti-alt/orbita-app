@@ -182,8 +182,23 @@ object Nativo {
         val tk = when (Prefs.str("lkText", "m")) { "s" -> 0.92f; "l" -> 1.1f; else -> 1f } * sys
         sysFont = sys
         val amoled = Prefs.str("lkMode", "oscuro") == "negro"
+        // 6.2 beta 8 · el modo claro (con él, el fondo «Negro» es el claro liso)
+        val light = Prefs.str("lkMode", "oscuro") == "claro"
         UiState.look = UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
-            amoled || Prefs.str("lkBg", "aurora") == "negro", d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled)
+            !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light)
+        bars(light)
+    }
+
+    /** 6.2 beta 8 · Los iconos de arriba (la hora, la batería) y los de abajo: oscuros con el modo claro, claros si no. */
+    fun bars(light: Boolean) {
+        val a = act ?: return
+        try {
+            val w = a.window
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).let {
+                if (it.isAppearanceLightStatusBars != light) it.isAppearanceLightStatusBars = light
+                if (it.isAppearanceLightNavigationBars != light) it.isAppearanceLightNavigationBars = light
+            }
+        } catch (ignored: Throwable) { }
     }
 
     /** El fondo de ahora (como lo pide la web: su tono, su clase y si se mueve). */
@@ -192,8 +207,11 @@ object Nativo {
         val mode = Prefs.str("lkBg", "aurora").let { if (it in listOf("aurora", "quieto", "portada", "negro")) it else "aurora" }
         // (6.2 beta 6 · con «Animaciones: suaves», el fondo también quieto)
         val lite = Prefs.str("anim", "full") == "lite" || Prefs.str("anim", "full") == "soft"
-        return Bg(l.h, l.s, mode, if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt(),
-            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0)
+        // (6.2 beta 8 · con el modo claro, el color de debajo es el claro del tema)
+        val base = if (l.light) (if (l.nh >= 0) hsl(l.nh, 0.5f * l.ns, 0.955f) else hsl(262f, 0.4f, 0.955f)).toArgb()
+            else if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt()
+        return Bg(l.h, l.s, mode, base,
+            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0, l.light)
     }
 
     fun pushLibrary() {

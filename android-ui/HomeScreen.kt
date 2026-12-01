@@ -278,7 +278,7 @@ internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f): Modifier {
     val p = sk.pal
     val r = (radius * sk.round).dp
     // (6.2 · de cristal: sin la sombra negra de debajo, que se vería a través, y con un reflejo arriba)
-    return (if (p.glass) this else this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp)).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
+    return (if (p.glass) this else this.glow(shadow(0.8f), r, 60.dp, 24.dp, (-30).dp)).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
         .clip(RoundedCornerShape(r)).background(p.panelLit)
         .drawBehind {
             val w = sk.b.toPx()
@@ -299,13 +299,13 @@ internal fun Modifier.panel(sk: Skin): Modifier {
             if (p.tint) drawRect(cssLinear(135f, size, 0f to p.washA, 0.5f to Color.Transparent, 1f to p.washB))
             drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f))
         }
-        .border(sk.b, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), RoundedCornerShape(r))
+        .border(sk.b, Brush.verticalGradient(listOf(ink(0.26f), ink(0.06f))), RoundedCornerShape(r))
     // (6.2 b4 · en un tema de «Tu Órbita», con un velo de sus dos colores y el borde de sus colores: que no se vea plano)
-    if (p.tint) return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
+    if (p.tint) return this.glow(shadow(0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
         .background(p.panelBg)
         .drawBehind { drawRect(cssLinear(135f, size, 0f to p.washA, 0.5f to Color.Transparent, 1f to p.washB)) }
-        .border(sk.b, Brush.linearGradient(listOf(p.edgeA, Color.White.copy(alpha = 0.06f), p.edgeB)), RoundedCornerShape(r))
-    return this.glow(Color.Black.copy(alpha = 0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
+        .border(sk.b, Brush.linearGradient(listOf(p.edgeA, ink(0.06f), p.edgeB)), RoundedCornerShape(r))
+    return this.glow(shadow(0.8f), r, 60.dp, 24.dp, (-30).dp).clip(RoundedCornerShape(r))
         .background(p.panelBg).border(sk.b, p.line, RoundedCornerShape(r))
 }
 
@@ -396,7 +396,7 @@ internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary
     if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
     else if (on) m = m.glow(p.glow, (rad * sk.round).dp, 22.dp, 0.dp, (-8).dp)
     m = m.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else if (ghost) m else m.background(Color.White.copy(alpha = 0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
+    m = if (primary) m.background(p.grad) else if (ghost) m else m.background(ink(0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
     if (ghost) m = m.padding(sk.b)
     Row(m.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.padding(horizontal = ph + sk.b, vertical = pv + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
@@ -453,7 +453,7 @@ internal fun Toggle(text: String, on: Boolean, sk: Skin, icon: String? = null, o
     val p = sk.pal
     val shape = RoundedCornerShape(999.dp)
     val kx by animateFloatAsState(if (on) 12f else 0f, tween(280), label = "sw")
-    Row(Modifier.press(onClick = onClick).clip(shape).background(Color.Black.copy(alpha = 0.25f)).border(sk.b, if (on) p.accent.copy(alpha = 0.5f) else p.line2, shape)
+    Row(Modifier.press(onClick = onClick).clip(shape).background(hole(0.25f)).border(sk.b, if (on) p.accent.copy(alpha = 0.5f) else p.line2, shape)
         .padding(start = 8.dp + sk.b, end = 12.dp + sk.b, top = 7.dp + sk.b, bottom = 7.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (icon != null) Ico(icon, 14f, if (on) p.fg else p.muted, sw = 2f)
         else Box(Modifier.size(28.dp, 16.dp).background(if (on) p.accent else p.line2, shape)) {
@@ -501,7 +501,7 @@ private fun Select(sel: String, o: JSONObject?, sk: Skin) {
         }
         if (open) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, with(LocalDensity.current) { 36.dp.roundToPx() }), onDismissRequest = { open = false }) {
             val ps = sk.r(12f)
-            Column(Modifier.width(240.dp).glow(Color.Black.copy(alpha = 0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
+            Column(Modifier.width(240.dp).glow(shadow(0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
                 for ((id, name) in opts) {
                     val on = id == cur
                     Box(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {
@@ -524,7 +524,7 @@ internal fun SegRow(items: List<JSONObject>, sk: Skin) {
     val dens = LocalDensity.current.density
     val padStart = floor(14f * dens)
     val padEnd = (28f * dens).roundToInt() - padStart
-    Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape).padding(sk.b)) {
+    Row(Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)) {
         items.forEachIndexed { i, o ->
             val on = o.on("on")
             Box(Modifier.drawBehind { if (i > 0) drawRect(p.line2, Offset.Zero, Size(sk.b.toPx(), size.height)) }.padding(start = if (i > 0) sk.b else 0.dp)
@@ -576,7 +576,7 @@ private fun Banner(o: JSONObject, sk: Skin) {
     val shape = sk.r(16f)
     val btns = o.arr("btns")
     HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().glow(p.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape)
-        .background(Brush.horizontalGradient(listOf(p.wash, Color.Black.copy(alpha = 0.35f)))).border(sk.b, p.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), grow = 0, basis = 240.dp) {
+        .background(Brush.horizontalGradient(listOf(p.wash, hole(0.35f)))).border(sk.b, p.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), grow = 0, basis = 240.dp) {
         Column {
             if (o.str("b").isNotEmpty()) T(o.str("b"), 15f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.01f)
             if (o.str("t").isNotEmpty()) T(o.str("t"), 13.12f * sk.tk, p.muted)
@@ -595,7 +595,7 @@ internal fun HeroTopRow(top: JSONObject, sk: Skin, lite: Boolean, modifier: Modi
         // «ÓRBITA FM» y la hora
         val blink = if (lite) null else rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "b")
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f, fill = false).clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
+        Row(Modifier.weight(1f, fill = false).clip(pill).background(hole(0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(8.dp).graphicsLayer { alpha = blink?.value ?: 1f }.glow(p.accent, 4.dp, 10.dp, 0.dp, 0.dp).background(p.accent, CircleShape))
             T("ÓRBITA FM", 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
@@ -603,7 +603,7 @@ internal fun HeroTopRow(top: JSONObject, sk: Skin, lite: Boolean, modifier: Modi
         }
         if (top.str("alarm").isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
-            Row(Modifier.press { tap("#alarmPill") }.clip(pill).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
+            Row(Modifier.press { tap("#alarmPill") }.clip(pill).background(hole(0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Ico(H_ALARM, 14f, p.accent, sw = 2.2f)
                 T(top.str("alarm"), 12.48f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
@@ -611,7 +611,7 @@ internal fun HeroTopRow(top: JSONObject, sk: Skin, lite: Boolean, modifier: Modi
         }
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(34.dp).semantics { contentDescription = "Ajustes: tema, voces y animaciones" }.press(0.9f) { tap(".hero-top .gear") }.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, CircleShape),
+        Box(Modifier.size(34.dp).semantics { contentDescription = "Ajustes: tema, voces y animaciones" }.press(0.9f) { tap(".hero-top .gear") }.clip(CircleShape).background(hole(0.35f)).border(sk.b, p.line2, CircleShape),
             contentAlignment = Alignment.Center) { Ico(H_GEAR, 17f, p.muted, sw = 2f) }
     }
 }
@@ -637,7 +637,7 @@ private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
                     // el día (su tamaño lo decide la app: los nombres largos encogen para no meterse bajo el disco)
                     Box(Modifier.height((dfs * 0.9f).dp), contentAlignment = Alignment.CenterStart) {
                         BasicText(top.str("day").uppercase(), Modifier.wrapContentHeight(unbounded = true).wrapContentWidth(Alignment.Start, unbounded = true),
-                            style = style(dfs, p.fg, sk.display, sk.displayWeight, 1.2f, -0.045f, brush = Brush.horizontalGradient(0.10f to Color.White, 0.55f to p.accent, 0.95f to p.accent2, startX = 0f, endX = wpx)),
+                            style = style(dfs, p.fg, sk.display, sk.displayWeight, 1.2f, -0.045f, brush = Brush.horizontalGradient(0.10f to p.hi, 0.55f to p.accent, 0.95f to p.accent2, startX = 0f, endX = wpx)),
                             maxLines = 1, softWrap = false)
                     }
                     Spacer(Modifier.height((3.744f * sk.tk).dp))
@@ -912,7 +912,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
         val r4 = (4f * sk.round).dp; val r18 = (18f * sk.round).dp
         val bs = RoundedCornerShape(r4, r18, r18, r18)
         val bfs = 17.28f * sk.tk
-        Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(Color.Black.copy(alpha = 0.38f)).border(sk.b, p.line2, bs)
+        Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(hole(0.38f)).border(sk.b, p.line2, bs)
             .padding(horizontal = 18.dp + sk.b, vertical = 16.dp + sk.b)) {
             if (bub.str("who").isNotEmpty()) {
                 T(bub.str("who").uppercase(), 10.88f * sk.tk, p.accent, family = Mono, ls = 0.14f, lh = 1.4f, maxLines = 1)
@@ -1009,7 +1009,7 @@ private fun AskBox(dj: JSONObject?, sk: Skin) {
             val w = 3.dp.toPx()
             drawRoundRect(p.wash, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius((14f * sk.round).dp.toPx() + w / 2), style = Stroke(w))
         }
-        Box(box.clip(shape).background(Color.Black.copy(alpha = 0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
+        Box(box.clip(shape).background(hole(0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
             BasicTextField(
                 value = UiState.homeDraft, onValueChange = { UiState.homeDraft = it.take(200) },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Pídele algo a la DJ" }.onFocusChanged {
@@ -1028,7 +1028,7 @@ private fun AskBox(dj: JSONObject?, sk: Skin) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (dj.on("mic")) {
-                Box(Modifier.semantics { contentDescription = "Háblale a la DJ" }.press { focus.clearFocus(); tap("#djMic") }.clip(shape).background(Color.White.copy(alpha = 0.04f)).border(sk.b, p.line2, shape)
+                Box(Modifier.semantics { contentDescription = "Háblale a la DJ" }.press { focus.clearFocus(); tap("#djMic") }.clip(shape).background(ink(0.04f)).border(sk.b, p.line2, shape)
                     .padding(horizontal = 18.dp + sk.b, vertical = 12.dp + sk.b)) {
                     Box(Modifier.height((21.75f * sk.tk).dp), contentAlignment = Alignment.Center) { Ico(H_MIC, 18f, p.fg) }
                 }
@@ -1053,8 +1053,8 @@ private fun FyCard(card: JSONObject, sk: Skin) {
     val shape = sk.r(16f)
     val daily = card.on("daily")
     var m = Modifier.fillMaxWidth().clip(shape)
-    m = if (daily) m.drawBehind { drawRect(cssLinear(110f, size, 0f to p.wash, 0.6f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black.copy(alpha = 0.3f))) }.border(sk.b, p.accent.copy(alpha = 0.35f), shape)
-    else m.background(Color.Black.copy(alpha = 0.28f)).border(sk.b, p.line, shape)
+    m = if (daily) m.drawBehind { drawRect(cssLinear(110f, size, 0f to p.wash, 0.6f to hole(0.3f), 1f to hole(0.3f))) }.border(sk.b, p.accent.copy(alpha = 0.35f), shape)
+    else m.background(hole(0.28f)).border(sk.b, p.line, shape)
     val grid = card.arr("grid")
     val xl = card.obj("xl")
     if (daily && grid.isNotEmpty()) {
@@ -1139,7 +1139,7 @@ private fun Mixer(mx: JSONObject, sk: Skin) {
                 var m: Modifier = Modifier
                 if (on) m = m.glow(p.glow, 20.dp, 22.dp, 6.dp, (-8).dp)
                 m = m.press { tap(ch) }.clip(shape)
-                m = if (on) m.background(p.grad) else m.background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape)
+                m = if (on) m.background(p.grad) else m.background(hole(0.3f)).border(sk.b, p.line2, shape)
                 Box(m.padding(horizontal = 15.dp + sk.b, vertical = 9.dp + sk.b)) { T(ch.str("t"), 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1) }
             }
         }
@@ -1179,7 +1179,7 @@ private fun MixOut(out: JSONObject?, sk: Skin) {
         }
         "empty" -> {
             val r = (20f * sk.round).dp
-            Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 T(out.str("h"), 18.4f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f)
                 T(out.str("t"), 15f * sk.tk, p.muted)
             }
@@ -1200,7 +1200,7 @@ private fun MixPanel(mx: JSONObject, sk: Skin) {
                     Eyebrow(mx.str("eye"), sk)
                     Spacer(Modifier.height(8.dp))
                     T(mx.str("name"), 25.6f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1f, ls = -0.04f,
-                        brush = Brush.horizontalGradient(0f to Color.White, 0.7f to p.accent, 1f to p.accent2, startX = 0f, endX = wpx))
+                        brush = Brush.horizontalGradient(0f to p.hi, 0.7f to p.accent, 1f to p.accent2, startX = 0f, endX = wpx))
                     for (ps in mx.arr("ps")) {
                         if (ps.on("n")) T(ps.str("t"), 13.44f * sk.tk, p.muted) else { Spacer(Modifier.height(6.dp)); T(ps.str("t"), 15f * sk.tk, p.muted) }
                     }
@@ -1214,7 +1214,7 @@ private fun MixPanel(mx: JSONObject, sk: Skin) {
         val disc = mx.obj("disc")
         if (disc != null) {
             val r = (16f * sk.round).dp
-            Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(horizontal = 18.dp + sk.b, vertical = 16.dp + sk.b), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().background(hole(0.25f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(horizontal = 18.dp + sk.b, vertical = 16.dp + sk.b), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Eyebrow(disc.str("eye"), sk)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (row in disc.arr("rows")) HFlow(8.dp, 8.dp, Modifier.fillMaxWidth(), grow = 0, basis = 240.dp) {

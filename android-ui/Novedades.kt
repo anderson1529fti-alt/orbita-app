@@ -7,6 +7,7 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "6.2" to listOf(
+            "**Modo claro.** En Ajustes › Tu Órbita › Modo: «Claro» pone el fondo y los recuadros claros y las letras oscuras, con los colores de tu tema (también con los temas y con el de la portada).",
             "**En tablet y con el móvil en horizontal, dos columnas:** la pantalla a la izquierda y el reproductor a la derecha, siempre a la vista, con las pestañas abajo. En vertical, como siempre.",
             "**Tu forma de usarla**, en Ajustes: el orden de las pestañas y cuáles se ven, qué hacen los gestos (deslizar la canción, los dos toques en la portada, subir la barra y bajar el reproductor), botones normales o grandes, qué información se ve (el tiempo, la calidad, de dónde viene y la siguiente canción) y las animaciones: ninguna, suaves, normales o intensas, con partículas y ondas en el fondo que se mueven con la música.",
             "**Tu Órbita › Diseño.** Elige cómo se ve Inicio (Clásico, Minimal o Portada, con la portada de lo que suena de fondo) y el reproductor (Clásico, Portada a sangre, Vinilo con un disco que gira, o Compacto), y cómo entra la canción nueva: deslizándose, fundiéndose o con un zoom.",

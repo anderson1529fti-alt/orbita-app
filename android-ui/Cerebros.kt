@@ -64,7 +64,7 @@ internal fun VozPropiaCard(sk: Skin) {
                 list.forEachIndexed { i, o ->
                     val on = st != null && Json.s(st["key"]) == o.key && Json.d(st["speaker"]).toInt() == o.speaker
                     val shape = sk.r(14f)
-                    Row(Modifier.then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(Color.Black.copy(alpha = 0.3f))
+                    Row(Modifier.then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(hole(0.3f))
                         .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(start = 14.dp + sk.b, end = 12.dp + sk.b, top = 12.dp + sk.b, bottom = 12.dp + sk.b),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -97,7 +97,7 @@ private fun CardText(b: String, s: String, sk: Skin) {
 @Composable
 private fun DlBar(done: Long, total: Long, sk: Skin) {
     val frac = if (total > 0) (done.toDouble() / total).coerceIn(0.0, 1.0).toFloat() else 0f
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(7.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.12f))) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(7.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(99.dp)).background(ink(0.12f))) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(frac).height(7.dp).background(sk.pal.grad))
     }
 }
@@ -117,7 +117,7 @@ private fun SureBtn(sk: Skin, onSure: () -> Unit) {
 private fun TryForm(value: String, onValue: (String) -> Unit, placeholder: String, btn: String, max: Int, sk: Skin, onGo: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(value, { onValue(it.take(max)) }, sk, Modifier.weight(1f), placeholder = placeholder, mono = false, size = 15f, padH = 12.dp, padV = 9.dp, radius = 12f,
-            bg = Color.Black.copy(alpha = 0.25f), onDone = { if (value.isNotBlank()) onGo() })
+            bg = hole(0.25f), onDone = { if (value.isNotBlank()) onGo() })
         HBtn(btn, sk, primary = true, kind = 1) { if (value.isNotBlank()) onGo() }
     }
 }
@@ -204,7 +204,7 @@ private fun NbTry(taught: List<Map<String, Any?>>, sk: Skin) {
                             val a = Nativo.act ?: return@press
                             val keys = NbDatos.INTENTS.keys.toList()
                             android.app.AlertDialog.Builder(a).setSingleChoiceItems(keys.map { label(it) }.toTypedArray(), keys.indexOf(pick).coerceAtLeast(0)) { d, w -> d.dismiss(); pick = keys[w] }.show()
-                        }.clip(shape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line, shape).padding(horizontal = 10.dp + sk.b, vertical = 8.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
+                        }.clip(shape).background(hole(0.35f)).border(sk.b, p.line, shape).padding(horizontal = 10.dp + sk.b, vertical = 8.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
                             T(label(pick), 15f * sk.tk, p.fg, Modifier.weight(1f), maxLines = 1)
                             Ico("M6 9l6 6 6-6", 12f, p.fg, sw = 2f)
                         }

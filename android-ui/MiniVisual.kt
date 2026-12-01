@@ -92,7 +92,7 @@ internal fun VisualSeek(sk: Skin, style: String, frac: Float, held: Boolean, mod
         // la raya de por dónde va, con su luz
         val lw = (if (held) 4f else 2.5f) * density
         drawRoundRect(p.accent.copy(alpha = 0.35f), Offset(x - lw * 2f, 0f), Size(lw * 4f, h), CornerRadius(lw * 2f, lw * 2f))
-        drawRoundRect(Color.White, Offset(x - lw / 2f, h * 0.06f), Size(lw, h * 0.88f), CornerRadius(lw / 2f, lw / 2f))
+        drawRoundRect(if (p.light) p.fg else Color.White, Offset(x - lw / 2f, h * 0.06f), Size(lw, h * 0.88f), CornerRadius(lw / 2f, lw / 2f))
     }
 }
 

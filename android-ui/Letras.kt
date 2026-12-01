@@ -324,9 +324,11 @@ object TagLyrics {
 }
 
 // ================================================================ la caja de la letra (en «Ahora suena»)
-private val LY_BASE = Color(1f, 1f, 1f, 0.34f)
-private val LY_SUNG = Color(1f, 1f, 1f, 0.55f)
-private val LY_DIM = Color(1f, 1f, 1f, 0.45f)
+// (6.2 beta 8 · con el modo claro, la letra es oscura)
+private val LY_BASE: Color get() = if (claro) Color(0xFF1C1530).copy(alpha = 0.36f) else Color(1f, 1f, 1f, 0.34f)
+private val LY_SUNG: Color get() = if (claro) Color(0xFF1C1530).copy(alpha = 0.58f) else Color(1f, 1f, 1f, 0.55f)
+private val LY_DIM: Color get() = if (claro) Color(0xFF1C1530).copy(alpha = 0.46f) else Color(1f, 1f, 1f, 0.45f)
+private val LY_ON: Color get() = if (claro) Color(0xFF140E24) else Color.White
 
 @Composable
 internal fun NpLyrics(sk: Skin, t: Track?) {
@@ -334,7 +336,7 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
     @Suppress("UNUSED_VARIABLE") val v = Letras.ver
     LaunchedEffect(t?.id) { Letras.ensure(t) }
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Color.Black.copy(alpha = 0.42f)).border(sk.b, p.line2, shape)) {
+    Column(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(hole(0.42f)).border(sk.b, p.line2, shape)) {
         val r = Letras.rec
         val empty: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
             Column(Modifier.fillMaxWidth().weight(1f).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { content() }
@@ -353,7 +355,7 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
                 val synced = Json.s(r["synced"]).isNotEmpty()
                 Box(Modifier.fillMaxWidth().weight(1f)) { if (synced) LySynced(r, sk) else LyPlain(Json.s(r["plain"]), sk) }
                 // las herramientas de abajo
-                Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).drawWithContent { drawContent(); drawRect(p.line, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, sk.b.toPx())) }
+                Row(Modifier.fillMaxWidth().background(hole(0.35f)).drawWithContent { drawContent(); drawRect(p.line, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, sk.b.toPx())) }
                     .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Note(Letras.source(r), sk, Modifier.weight(1f))
                     if (synced) { LyLink("−0,5 s", sk) { Letras.shift(t, -0.5) }; LyLink("+0,5 s", sk) { Letras.shift(t, 0.5) } }
@@ -475,7 +477,7 @@ private fun LyVerse(ln: Letras.Line, i: Int, idx: Int, fd: Float, t0: Long, sk: 
     val rm = Nativo.reduceMotion()
     val on = i == idx
     val gap = ln.text.isEmpty()
-    val target = if (on) Color.White else if (i < idx) LY_SUNG else LY_BASE
+    val target = if (on) LY_ON else if (i < idx) LY_SUNG else LY_BASE
     val col by animateColorAsState(target, if (rm) snap() else tween(250), label = "ly")
     val sc by animateFloatAsState(if (on) 1.04f else 1f, if (rm) snap() else tween(250), label = "lys")
     val fillOn = on && !gap && fd > 0f && !rm
@@ -504,7 +506,7 @@ private fun LyVerse(ln: Letras.Line, i: Int, idx: Int, fd: Float, t0: Long, sk: 
             for (k in 0 until n) {
                 val left = l.getLineLeft(k); val x = at - from
                 if (x > -soft) clipRect(left, l.getLineTop(k), left + min(w[k], x + soft), l.getLineBottom(k)) {
-                    drawText(l, brush = Brush.horizontalGradient(0f to Color.White, 1f to LY_DIM, startX = left + x, endX = left + x + soft))
+                    drawText(l, brush = Brush.horizontalGradient(0f to LY_ON, 1f to LY_DIM, startX = left + x, endX = left + x + soft))
                 }
                 from += w[k]
             }

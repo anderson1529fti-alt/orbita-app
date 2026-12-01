@@ -89,7 +89,7 @@ internal object Estilos {
     }
 
     /** El modo: «oscuro» (el de siempre) o «negro» (negro puro). */
-    fun mode(v: String) { Prefs.set("lkMode", if (v == "negro") "negro" else "oscuro"); Nativo.haptic(longArrayOf(0, 6)); refresh() }
+    fun mode(v: String) { Prefs.set("lkMode", if (v == "negro" || v == "claro") v else "oscuro"); Nativo.haptic(longArrayOf(0, 6)); refresh() }
 
     /** Lo que se toca a mano deja de ser «un tema de la lista». */
     fun touched() { if (cur().isNotEmpty()) Prefs.set("lkStyle", "") }
@@ -179,9 +179,10 @@ internal object Estilos {
             }
         }
         val bg = Json.s(prefs["lkBg"], "aurora")
-        val black = Prefs.str("lkMode", "oscuro") == "negro" || bg == "negro"
+        val light = Prefs.str("lkMode", "oscuro") == "claro"
+        val black = !light && (Prefs.str("lkMode", "oscuro") == "negro" || bg == "negro")
         val round = when (Json.s(prefs["lkRound"], "redondo")) { "suave" -> 0.55f; "recto" -> 0.18f; else -> 1f }
-        val pal = Pal(h.toFloat(), s.toFloat(), Json.d(prefs["lkGlow"], 1.0).toFloat(), black, d2.toFloat(), nh.toFloat(), ns.toFloat(), Json.b(prefs["lkGlass"]))
+        val pal = Pal(h.toFloat(), s.toFloat(), Json.d(prefs["lkGlow"], 1.0).toFloat(), black, d2.toFloat(), nh.toFloat(), ns.toFloat(), Json.b(prefs["lkGlass"]), light)
         return Look(pal, round, Json.s(prefs["lkTitles"], "orbita"), bg)
     }
 
@@ -214,7 +215,7 @@ internal object Estilos {
         val l = UiState.look
         return org.json.JSONObject().put("style", cur()).put("theme", Prefs.str("theme", "auto")).put("mode", Prefs.str("lkMode", "oscuro"))
             .put("h", l.h.toDouble()).put("s", l.s.toDouble()).put("d2", l.d2.toDouble()).put("nh", l.nh.toDouble()).put("ns", l.ns.toDouble())
-            .put("glass", l.glass).put("black", l.black).put("amoled", l.amoled).put("bg", Prefs.str("lkBg", "aurora")).put("round", l.round.toDouble())
+            .put("glass", l.glass).put("black", l.black).put("amoled", l.amoled).put("light", l.light).put("bg", Prefs.str("lkBg", "aurora")).put("round", l.round.toDouble())
             .put("titles", l.titles).put("mine", mine().size).put("editing", editing)
     }
 
@@ -264,7 +265,7 @@ internal fun EstiloMuestra(lk: Estilos.Look, sk: Skin, modifier: Modifier, big: 
                 "portada" -> {
                     // (una portada de mentira, como si se viera la de la canción, tapada por su velo)
                     drawRect(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.7f * k), p.accent2.copy(alpha = 0.55f * k), p.bg), Offset.Zero, Offset(w, h)))
-                    drawRect(Color.Black.copy(alpha = 0.25f))
+                    drawRect(if (p.light) Color.White.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.25f))
                 }
             }
             // el recuadro con la canción
@@ -280,7 +281,7 @@ internal fun EstiloMuestra(lk: Estilos.Look, sk: Skin, modifier: Modifier, big: 
             val tx = cx + cs + ph * 0.16f; val tw = max(4f, bc.x - br - ph * 0.2f - tx)
             drawRoundRect(p.fg, Offset(tx, cy + cs * 0.06f), Size(tw * 0.78f, cs * 0.15f), CornerRadius(cs * 0.075f))
             drawRoundRect(p.muted, Offset(tx, cy + cs * 0.34f), Size(tw * 0.5f, cs * 0.12f), CornerRadius(cs * 0.06f))
-            drawRoundRect(Color.White.copy(alpha = 0.13f), Offset(tx, cy + cs * 0.78f), Size(tw, cs * 0.09f), CornerRadius(cs * 0.045f))
+            drawRoundRect(ink(0.13f), Offset(tx, cy + cs * 0.78f), Size(tw, cs * 0.09f), CornerRadius(cs * 0.045f))
             drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), tx, tx + tw * 0.6f), Offset(tx, cy + cs * 0.78f), Size(tw * 0.6f, cs * 0.09f), CornerRadius(cs * 0.045f))
             // el botón de «play», con su luz
             drawCircle(Brush.radialGradient(listOf(p.glow, p.glow.copy(alpha = 0f)), bc, br * 1.9f), br * 1.9f, bc)
@@ -297,7 +298,7 @@ internal fun EstiloMuestra(lk: Estilos.Look, sk: Skin, modifier: Modifier, big: 
 private fun EstiloCard(lk: Estilos.Look, name: String, desc: String, on: Boolean, sk: Skin, modifier: Modifier, onClick: () -> Unit, extra: (@Composable () -> Unit)? = null) {
     val p = sk.pal
     val shape = sk.r(16f)
-    Column(modifier.then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press(feel = true) { onClick() }.clip(shape).background(Color.Black.copy(alpha = 0.3f))
+    Column(modifier.then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press(feel = true) { onClick() }.clip(shape).background(hole(0.3f))
         .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         EstiloMuestra(lk, sk, Modifier.fillMaxWidth().height(84.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,9 +334,10 @@ internal fun TuOrbitaPanel(sk: Skin) {
         Note("Elige un tema entero (color, fondo, esquinas, letra y brillo) o crea el tuyo y guárdalo con un nombre. Lo puedes cambiar cuando quieras.", sk)
         Column(Modifier.ajMark("modo"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Lbl("Modo", sk)
-            Seg(listOf("oscuro" to "Oscuro", "negro" to "Negro puro"), Prefs.str("lkMode", "oscuro"), sk) { Estilos.mode(it) }
+            Seg(listOf("oscuro" to "Oscuro", "claro" to "Claro", "negro" to "Negro puro"), Prefs.str("lkMode", "oscuro"), sk) { Estilos.mode(it) }
         }
-        Note("«Negro puro»: el fondo, negro del todo, y las luces más tenues. En las pantallas OLED gasta menos batería.", sk)
+        Note(if (Prefs.str("lkMode", "oscuro") == "claro") "«Claro»: el fondo y los recuadros claros y las letras oscuras, con los colores de tu tema. Lo que va a pantalla completa (el despertador, el resumen del año, el visualizador) sigue oscuro."
+            else "«Negro puro»: el fondo, negro del todo, y las luces más tenues. En las pantallas OLED gasta menos batería. «Claro»: fondo claro y letras oscuras.", sk)
         Eyebrow("Temas", sk, Modifier.ajMark("temas"))
         CardGrid(Estilos.LIST, "estilo-fila") { e, m ->
             EstiloCard(remember(e, Ver.n, UiState.look.amoled) { Estilos.lookOf(e.prefs) }, e.name, e.desc, cur == e.id, sk, m, { Estilos.apply(e.id) })

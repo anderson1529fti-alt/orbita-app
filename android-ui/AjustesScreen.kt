@@ -70,7 +70,7 @@ internal val LOOK_OPTS = mapOf(
     "lkTitles" to listOf("orbita" to "Órbita", "limpia" to "Limpia", "retro" to "Retro"),
     "startView" to listOf("inicio" to "Ahora", "biblioteca" to "Música", "buscar" to "Buscar", "tu" to "Tú"))
 internal val LOOK_DEF = mapOf("lkBg" to "aurora", "lkRound" to "redondo", "lkText" to "m", "lkTitles" to "orbita", "startView" to "inicio")
-private val WARN = Color(0xFFFFC35C)
+private val WARN: Color get() = if (claro) Color(0xFFB26A00) else Color(0xFFFFC35C)
 
 /**
  * Para las pruebas: a qué altura de «Ajustes» está cada parte (en dp, contando desde arriba del todo), para ir a ella.
@@ -149,7 +149,7 @@ private fun AlarmPanel(sk: Skin) {
             Row(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((d, l, _) in Alarma.DAYS) {
                     val on = d in c.days
-                    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).then(if (on) Modifier.background(p.grad) else Modifier.background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, CircleShape))
+                    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).then(if (on) Modifier.background(p.grad) else Modifier.background(hole(0.3f)).border(sk.b, p.line2, CircleShape))
                         .press { save(true) { x -> if (d in x.days) x.days.remove(d) else x.days.add(d) } }, contentAlignment = Alignment.Center) {
                         T(l, 15f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
                     }
@@ -211,12 +211,12 @@ internal fun Dropdown(opts: List<Pair<String, String>>, cur: String, sk: Skin, o
     val label = opts.firstOrNull { it.first == cur }?.second ?: opts.firstOrNull()?.second ?: ""
     val shape = RoundedCornerShape(999.dp)
     Box {
-        Box(Modifier.press { open = true }.clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, if (on) p.accent else p.line2, shape).padding(horizontal = 14.dp + sk.b, vertical = 8.dp + sk.b)) {
+        Box(Modifier.press { open = true }.clip(shape).background(hole(0.3f)).border(sk.b, if (on) p.accent else p.line2, shape).padding(horizontal = 14.dp + sk.b, vertical = 8.dp + sk.b)) {
             T("$label  ▾", 14.08f * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
         }
         if (open) Popup(alignment = Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }), onDismissRequest = { open = false }) {
             val ps = sk.r(12f)
-            Column(Modifier.widthIn(min = 200.dp, max = 300.dp).glow(Color.Black.copy(alpha = 0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
+            Column(Modifier.widthIn(min = 200.dp, max = 300.dp).glow(shadow(0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
                 for ((id, name) in opts) Box(Modifier.fillMaxWidth().press(0.98f) { open = false; onPick(id) }.padding(horizontal = 16.dp, vertical = 11.dp)) {
                     T(name, 15f * sk.tk, if (id == cur) p.accent else p.fg, weight = if (id == cur) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
                 }
@@ -303,7 +303,7 @@ private fun EqPanel(sk: Skin, direct: Boolean) {
                     val fw = 9.dp.toPx()
                     if (h > 0) drawRoundRect(p.accent, Offset(cx - fw / 2, top), Size(fw, h), CornerRadius(fw / 2))
                     val ky = pp * size.height
-                    drawCircle(Color.Black.copy(alpha = 0.28f), 7.5.dp.toPx() + 3.dp.toPx(), Offset(cx, ky))
+                    drawCircle(shadow(0.28f), 7.5.dp.toPx() + 3.dp.toPx(), Offset(cx, ky))
                     drawCircle(p.accent, 7.5.dp.toPx(), Offset(cx, ky))
                 }
                 T(Mezcla.EQ_LABELS[i], 11.2f * sk.tk, p.muted, family = Mono, lh = 1.2f, maxLines = 1)
@@ -316,10 +316,10 @@ private fun EqPanel(sk: Skin, direct: Boolean) {
                 for (id in row) {
                     val on = sel == id
                     val shape = sk.r(18f)
-                    Column(Modifier.weight(1f).press { if (!direct) Ajustes.setEq(id) }.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(Color.White.copy(alpha = 0.03f)).border(sk.b, p.line2, shape))
+                    Column(Modifier.weight(1f).press { if (!direct) Ajustes.setEq(id) }.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(ink(0.03f)).border(sk.b, p.line2, shape))
                         .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(26.dp)) { for (path in EQ_ICON[id]!!) Ico(path, 26f, if (on) Color(0xFF140B1E) else p.muted, sw = 1.8f) }
-                        T(Mezcla.eqPreset(id)!!.name, 15f * sk.tk, if (on) Color(0xFF140B1E) else p.fg, weight = FontWeight.Bold)
+                        Box(Modifier.size(26.dp)) { for (path in EQ_ICON[id]!!) Ico(path, 26f, if (on) p.onAccent else p.muted, sw = 1.8f) }
+                        T(Mezcla.eqPreset(id)!!.name, 15f * sk.tk, if (on) p.onAccent else p.fg, weight = FontWeight.Bold)
                     }
                 }
             }
@@ -329,7 +329,7 @@ private fun EqPanel(sk: Skin, direct: Boolean) {
             for (m in Mezcla.eqMine()) {
                 val id = "mine-" + Json.s(m["id"]); val on = sel == id
                 val shape = RoundedCornerShape(999.dp)
-                Row(Modifier.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, shape)).padding(start = 15.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                Row(Modifier.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(hole(0.3f)).border(sk.b, p.line2, shape)).padding(start = 15.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.press { if (!direct) Ajustes.setEq(id) }) { T(Json.s(m["name"]), 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1) }
                     Box(Modifier.size(22.dp).clip(CircleShape).press { Ajustes.delEq(Json.s(m["id"])) }.graphicsLayer { alpha = 0.75f }, contentAlignment = Alignment.Center) {
@@ -367,7 +367,7 @@ private fun ThemePanel(sk: Skin) {
                     for (th in row) {
                         val on = cur == th.id
                         val shape = sk.r(16f)
-                        Column(Modifier.weight(1f).then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press { Ajustes.setTheme(th.id) }.clip(shape).background(Color.Black.copy(alpha = 0.3f))
+                        Column(Modifier.weight(1f).then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press { Ajustes.setTheme(th.id) }.clip(shape).background(hole(0.3f))
                             .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(12.dp + sk.b), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Swatch(th, sk, Modifier.fillMaxWidth().height(46.dp).clip(sk.r(10f)))
                             T(th.name, 14.4f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
@@ -504,7 +504,7 @@ private fun DjPanel(sk: Skin) {
                 val on = cur?.name == vc.name
                 val (lb, where) = Voz.labelOf(vc)
                 val shape = sk.r(14f)
-                Row(Modifier.fillMaxWidth().then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(Color.Black.copy(alpha = 0.3f))
+                Row(Modifier.fillMaxWidth().then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(hole(0.3f))
                     .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(start = 14.dp + sk.b, end = 12.dp + sk.b, top = 12.dp + sk.b, bottom = 12.dp + sk.b),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

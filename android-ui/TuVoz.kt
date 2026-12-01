@@ -304,7 +304,7 @@ private fun SlotCard(s: TuVoz.Slot, takes: List<TuVoz.Take>, sk: Skin) {
 private fun TakeRow(c: TuVoz.Take, sk: Skin) {
     val p = sk.pal
     val shape = sk.r(11f)
-    Row(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line, shape).padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b),
+    Row(Modifier.fillMaxWidth().clip(shape).background(hole(0.3f)).border(sk.b, p.line, shape).padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         VIcon(H_PLAY, sk, fill = true) { TuVoz.play(c) }
         // la forma de la grabación («wave»)
@@ -360,7 +360,7 @@ private fun RecBtn(target: String, idle: String, primary: Boolean, small: Boolea
         if (s > 0.5f) drawRoundRect(hsl(350f, 1f, 0.7f, 0.3f), Offset(-s, -s), Size(size.width + 2 * s, size.height + 2 * s), CornerRadius((rad * sk.round).dp.toPx() + s))
     } else if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
     m = m.press { TuVoz.toggle(target) }.clip(shape)
-    m = if (on) m.background(bad).border(sk.b, bad, shape) else if (primary) m.background(p.grad).padding(sk.b) else m.background(Color.White.copy(alpha = 0.04f)).border(sk.b, p.line2, shape)
+    m = if (on) m.background(bad).border(sk.b, bad, shape) else if (primary) m.background(p.grad).padding(sk.b) else m.background(ink(0.04f)).border(sk.b, p.line2, shape)
     Row(m.padding(horizontal = (if (small) 13.dp else 18.dp) + (if (on || !primary) sk.b else 0.dp), vertical = (if (small) 8.dp else 12.dp) + (if (on || !primary) sk.b else 0.dp)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // el punto (grabando, parpadea)

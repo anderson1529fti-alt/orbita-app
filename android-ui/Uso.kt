@@ -162,7 +162,7 @@ internal fun UsoPanel(sk: Skin) {
                 val tab = TABS.find { it.first == id } ?: return@forEachIndexed
                 val shape = sk.r(12f)
                 val seen = id !in hidden
-                Row(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.28f)).border(sk.b, p.line, shape).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                Row(Modifier.fillMaxWidth().clip(shape).background(hole(0.28f)).border(sk.b, p.line, shape).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Ico(tab.third, 20f, if (seen) p.accent else p.faint)
                     T(tab.second, 15f * sk.tk, if (seen) p.fg else p.muted, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.Bold, maxLines = 1)

@@ -304,7 +304,7 @@ internal fun Range(sk: Skin, frac: Float, held: Boolean = false) {
     Canvas(Modifier.fillMaxWidth().height(20.dp)) {
         val h = 6.dp.toPx(); val y = (size.height - h) / 2; val th = 8.dp.toPx()
         val cx = th + frac * (size.width - 2 * th)
-        drawRoundRect(Color.White.copy(alpha = 0.13f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(ink(0.13f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
         if (cx > 0f) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, size.width), Offset(0f, y), Size(cx, h), CornerRadius(h / 2))
         val c = Offset(cx, size.height / 2)
         val k = 1f + 0.25f * grow

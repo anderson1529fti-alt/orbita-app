@@ -440,7 +440,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, hint: String, 
     val shape = sk.r(if (big) 16f else 13f)
     val fs = (if (big) 16.8f else 15f) * sk.tk
     val focus = LocalFocusManager.current
-    Row(modifier.fillMaxWidth().height((if (big) 28.dp else 20.dp) + sk.b * 2 + (fs * 1.45f + 2f).dp).clip(shape).background(Color.Black.copy(alpha = 0.35f)).border(sk.b, p.line2, shape)
+    Row(modifier.fillMaxWidth().height((if (big) 28.dp else 20.dp) + sk.b * 2 + (fs * 1.45f + 2f).dp).clip(shape).background(hole(0.35f)).border(sk.b, p.line2, shape)
         .padding(horizontal = (if (big) 18.dp else 14.dp) + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ico(I_SEARCH2, if (big) 20f else 16f, p.muted, sw = 2.2f)
         BasicTextField(value, onValue, Modifier.weight(1f), singleLine = true, textStyle = style(fs, p.fg), cursorBrush = SolidColor(p.accent),
@@ -472,7 +472,7 @@ private fun Results(modifier: Modifier = Modifier, content: @Composable () -> Un
 private fun ResultBox(sk: Skin, grow: Int, content: @Composable () -> Unit) {
     val p = sk.pal
     val shape = sk.r(14f)
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.25f)).border(sk.b, p.line, shape).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = grow, basis = 240.dp) { content() }
+    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(shape).background(hole(0.25f)).border(sk.b, p.line, shape).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = grow, basis = 240.dp) { content() }
 }
 
 /** «d-text»: el título en negrita (con « · artista» a continuación) y su explicación debajo. */
@@ -587,7 +587,7 @@ private fun NetOut(sk: Skin) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (s == null) {
             val r = (20f * sk.round).dp
-            Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 T("Busca cualquier canción del mundo", 18.4f * sk.tk, p.fg, family = sk.display, weight = FontWeight.ExtraBold, ls = -0.02f)
                 T("Escribe un título, un artista, un género o un ambiente. Te enseño lo que ya tienes, avances de 30 segundos para escuchar al momento y las ideas de tu DJ." +
                     (if (!Ia.ready()) " Ahora mismo la IA no está disponible." else ""), 15f * sk.tk, p.muted)
@@ -827,7 +827,7 @@ private fun YtOut(sk: Skin) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (s != null) {
             if (s.loading) Row(Modifier.fillMaxWidth().panel(sk).padding(18.dp + sk.b), verticalAlignment = Alignment.CenterVertically) { Thinking0(sk); Spacer(Modifier.width(16.dp)); T("Buscando en YouTube…", 15f * sk.tk, p.fg, weight = FontWeight.Bold) }
-            else if (s.err == "nokey") Box(Modifier.fillMaxWidth().clip(sk.r(14f)).background(Color.Black.copy(alpha = 0.3f)).border(sk.b, p.line2, sk.r(14f)).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
+            else if (s.err == "nokey") Box(Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.3f)).border(sk.b, p.line2, sk.r(14f)).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
                 TextWithLink(listOf("Para buscar vídeos sin salir de Órbita hace falta una clave gratuita de YouTube (mira abajo). Sin clave puedes pegar un enlace o compartir el vídeo desde la app de YouTube con " to false, "Compartir › Órbita" to true, "." to false),
                     "Buscar en YouTube", sk, 14.4f * sk.tk, p.muted, false) { Nativo.openExternal("https://www.youtube.com/results?search_query=" + Online.enc(Buscar.ytQ)) }
             }
