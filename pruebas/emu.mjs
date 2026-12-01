@@ -1056,7 +1056,7 @@ try {
     const c6 = await C(); const tr5 = (pj(c5).trans || [])[0] || {}, tr6 = (pj(c6).trans || [])[0] || {};
     const cv = (c6 && c6.curvas && c6.curvas[0]) || [];
     check('el paso se elige («Filtro») y en «Personalizado» sus curvas se mueven con el dedo (el volumen de la que se va, a cero en medio)',
-      tr5.t === 'filtro' && tr6.t === 'personal' && tr6.curvas === true && cv.length === 30 && cv[2] < 0.15 && cv[0] > 0.9,
+      tr5.t === 'filtro' && tr6.t === 'personal' && tr6.curvas === true && cv.length === 40 && cv[2] < 0.15 && cv[0] > 0.9,
       JSON.stringify({ filtro: tr5, personal: tr6, curva: cv.slice(0, 5), rect: rc }));
     // escuchar el paso: se hace solo ese trozo y suena
     await see('cab-escuchar', 900); await tapAt('cab-escuchar');
@@ -1109,6 +1109,138 @@ try {
     check('un proyecto se borra', before2.length >= 1 && after2.length === before2.length - 1, JSON.stringify({ antes: before2.length, despues: after2.length }));
     await U('remixAgain'); await U('remixClose'); await sleep(500);
     check('sin cierres por error con la Cabina', crashes() === 0, crashText().slice(0, 1500));
+  };
+
+  // ================= 7.0 beta 3 · voces separadas =================
+  const voces = async () => {
+    log('\n== Voces separadas');
+    const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+    const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
+    const see = async (n, top = 320) => {
+      for (let k = 0; k < 5; k++) {
+        const r = rect(await js(NI), n); if (!r) return false;
+        const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
+        const d = Math.max(-1300, Math.min(1300, dy));
+        sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+      }
+      return true;
+    };
+    const all = async () => (await js(NI).catch(() => null)) || {};
+    const V = async () => (await all()).voces;
+    const C = async () => (await all()).cabina;
+    const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
+    const ids = ((before && before.ids) || []).slice(0, 3);
+    // (mientras hace un remix: la memoria más alta, cada 2 s)
+    const busyMem = async (ms) => {
+      const t0 = Date.now(); let top = -1, ok = false;
+      while (Date.now() - t0 < ms) {
+        const r = (await all()).remix;
+        if (r && !r.busy && (r.result || r.err)) { ok = true; break; }
+        top = Math.max(top, pss()); await sleep(2000);
+      }
+      return { ok, top, s: Math.round((Date.now() - t0) / 1000) };
+    };
+    // «Crear un remix»: sin el separador, la tarjeta para descargarlo
+    await U('remixAgain'); await U('remixOpen'); await sleep(900);
+    await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
+    await see('remix-voces', 700); await sleep(700); shot('remix-voces-descargar');
+    const v0 = await V();
+    log('  antes: ' + JSON.stringify(v0));
+    // descargarlo desde la app (de GitHub; si el emulador no tiene internet, se pone a mano para seguir probando)
+    const tb = await tapAt('remix-voces-bajar'); if (!tb) await U('vocesBajar');
+    const t0 = Date.now();
+    await sleep(4000); shot('remix-voces-bajando');
+    const got = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const v = s.voces; return !!v && (v.ready === true || (v.state === '' && !!v.err));`, 360000);
+    const v1 = await V(); const dls = Math.round((Date.now() - t0) / 1000);
+    log('  descarga: ' + JSON.stringify({ tocado: tb, got, s: dls, v1 }));
+    meter.vocesBajar = { s: dls, ok: !!v1 && v1.ready };
+    check('el separador de voces se descarga desde la app (30 MB, de GitHub) y se comprueba que está entero',
+      got && !!v1 && v1.ready === true && v1.state === 'lista' && v1.bytes > 29000000 && /github\.com/.test(v1.from || ''), JSON.stringify({ tb, got, s: dls, v1 }));
+    if (!(v1 && v1.ready)) {
+      const F = 'pruebas/voces/UVR_MDXNET_1_9703.onnx';
+      if (fs.existsSync(F) && fs.statSync(F).size > 29000000) {
+        adb(`push ${F} /data/local/tmp/voces.onnx`, { timeout: 240000 });
+        sh(`run-as ${PKG} mkdir -p files/nova-voces`);
+        adb(`shell "cat /data/local/tmp/voces.onnx | run-as ${PKG} sh -c 'cat > files/nova-voces/UVR_MDXNET_1_9703.onnx'"`, { timeout: 240000 });
+        await U('vocesMirar'); await sleep(800);
+        log('  (puesto a mano: ' + JSON.stringify(await V()) + ')');
+      } else log('  (sin el separador de prueba: ' + F + ')');
+    }
+    const v2 = await V();
+    if (!(v2 && v2.ready)) { check('voces separadas: hay separador para seguir probando', false, JSON.stringify(v2)); return; }
+    await U('vocesOn', { on: true }); await sleep(800);
+    await see('remix-voces', 700); await sleep(700); shot('remix-voces');
+    // un remix de Nova con voces separadas (la fiesta: quita la voz de la que se va en algún paso o hace un mashup)
+    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true }); await sleep(500);
+    const m0 = pss();
+    await U('remixStart'); await sleep(1500);
+    const b1 = await busyMem(420000);
+    await sleep(1200); shot('remix-voces-listo');
+    const r1 = (await all()).remix || {}; const i1 = pj(r1.info); const vr1 = await V();
+    log('  remix con voces: ' + JSON.stringify({ result: r1.result, err: r1.err, dur: r1.dur, ms: r1.ms, step: r1.step, mem: [m0, b1.top], s: b1.s, voces: vr1 }));
+    log('  plan: ' + (r1.info || '').slice(0, 1500));
+    const sep1 = (i1.trans || []).filter(x => x.sep).length + (i1.songs || []).filter(x => x.inst).length;
+    meter.remixVoces = { s: b1.s, ms: r1.ms, memAntes: m0, memMax: b1.top, sep: sep1, runs: vr1 && vr1.runs, sepMs: vr1 && vr1.ms, secs: vr1 && vr1.secs };
+    check('un remix de Nova con voces separadas se hace bien (con el separador encendido y sin fallos al separar)',
+      b1.ok && !!r1.result && !r1.err && i1.stems === true && (sep1 === 0 || (vr1.runs > 0 && !vr1.lastErr)),
+      JSON.stringify({ b1, r: { result: r1.result, err: r1.err }, stems: i1.stems, trans: i1.trans, voces: vr1 }));
+    // la Cabina: el mashup, quitar la voz de la que se va, la curva de la voz y una canción sin voz
+    await U('remixClose'); await sleep(500);
+    await U('cabOpen', ids.length >= 3 ? { ids } : {});
+    const up = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 150000);
+    await sleep(1200); shot('cabina-voces-arriba');
+    const c0 = await C();
+    // (las dos últimas, desde el compás 4: así caben un mashup y un fundido de varios compases)
+    await U('cabSeg', { i: 1, body: 4, len: 12 }); await U('cabSeg', { i: 2, body: 4, len: 12 }); await sleep(500);
+    await U('cabTrans', { i: 0, t: 'mashup' }); await sleep(700);
+    await U('cabSel', { sel: 't:0' }); await sleep(900);
+    await see('cab-paso', 300); await sleep(700); shot('cabina-mashup');
+    const c1 = await C(); const t1 = (pj(c1 && c1.plan).trans || [])[0] || {};
+    check('en la Cabina, el paso «Mashup» se elige (con el separador puesto) y separa las voces',
+      up && t1.t === 'mashup' && t1.sep === true && pj(c1.plan).stems === true && c1.sepSecs > 3, JSON.stringify({ up, paso: t1, sepSecs: c1 && c1.sepSecs, err: c1 && c1.err }));
+    await U('cabTrans', { i: 1, t: 'fundido' }); await U('cabVoz', { i: 1, v: 1 }); await sleep(700);
+    await U('cabSel', { sel: 't:1' }); await sleep(900);
+    await see('cab-voz', 700); await sleep(700); shot('cabina-voz-quita');
+    const c2 = await C(); const t2 = (pj(c2 && c2.plan).trans || [])[1] || {};
+    await U('cabTrans', { i: 1, t: 'personal' }); await U('cabCurveKind', { k: 3 }); await sleep(400);
+    await U('cabCurve', { i: 1, c: 6, k: 2, v: 0 }); await U('cabCurve', { i: 1, c: 6, k: 3, v: 0 }); await sleep(900);
+    await see('cab-curvas-0', 520); await sleep(700); shot('cabina-voz-curva');
+    const c3 = await C(); const t3 = (pj(c3 && c3.plan).trans || [])[1] || {}; const cv3 = (c3 && c3.curvas && c3.curvas[1]) || [];
+    check('en un fundido se quita la voz de la que se va, y en «Personalizado» se mueve la curva de su voz',
+      t2.t === 'fundido' && t2.quita === true && t2.sep === true && t3.t === 'personal' && t3.sep === true && cv3.length === 40 && cv3[32] < 0.05 && cv3[0] > 0.9,
+      JSON.stringify({ fundido: t2, personal: t3, voz: cv3.slice(30, 40), kind: c3 && c3.curveKind }));
+    await U('cabSinVoz', { i: 2, on: true }); await sleep(700);
+    const id2 = ((pj((await C()).plan).songs || [])[2] || {}).id || '';
+    await U('cabSel', { sel: 's:' + id2 }); await sleep(900);
+    await see('cab-trozo', 330); await sleep(700); shot('cabina-sinvoz');
+    const c4 = await C(); const s4 = (pj(c4 && c4.plan).songs || [])[2] || {};
+    check('una canción se queda sin su voz (solo su música)', s4.inst === true && (c4.noVoz || []).includes(id2), JSON.stringify({ song: s4, noVoz: c4 && c4.noVoz }));
+    // escuchar el mashup (se separa también al escucharlo)
+    await U('cabSel', { sel: 't:0' }); await sleep(600);
+    await U('cabListen', { i: 0 }); await sleep(1200); shot('cabina-mashup-preparando');
+    const pv = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!s.cabina && s.cabina.pv.state === 'sonando';`, 180000);
+    await sleep(2500); shot('cabina-mashup-sonando');
+    const c5 = await C();
+    await U('cabStop'); await sleep(600);
+    check('«Escuchar el paso» del mashup separa las voces y lo pone', pv && !!c5 && c5.pvSep === true && c5.pv.dur > 8 && c5.pv.pos > 0.5, JSON.stringify({ pv, pvSep: c5 && c5.pvSep, p: c5 && c5.pv }));
+    // hacer el remix con todo eso
+    await U('cabMake'); await sleep(1500);
+    const b2 = await busyMem(480000);
+    await sleep(1200); shot('cabina-voces-remix');
+    const r2 = (await all()).remix || {}; const i2 = pj(r2.info); const vr2 = await V();
+    log('  remix de la cabina con voces: ' + JSON.stringify({ result: r2.result, err: r2.err, dur: r2.dur, ms: r2.ms, mem: b2.top, s: b2.s, voces: vr2 }));
+    log('  plan: ' + (r2.info || '').slice(0, 1500));
+    meter.cabinaVoces = { s: b2.s, ms: r2.ms, memMax: b2.top, runs: vr2 && vr2.runs, sepMs: vr2 && vr2.ms, secs: vr2 && vr2.secs };
+    check('«Hacer el remix» con el mashup, la voz quitada y la canción sin voz: se hace y separa las voces',
+      b2.ok && !!r2.result && !r2.err && ((i2.trans || [])[0] || {}).t === 'mashup' && ((i2.trans || [])[1] || {}).sep === true && ((i2.songs || [])[2] || {}).inst === true && vr2.runs > 0 && !vr2.lastErr,
+      JSON.stringify({ b2, r: { result: r2.result, err: r2.err }, trans: i2.trans, voces: vr2 }));
+    // apagarlo: los remix vuelven a ser como siempre
+    await U('remixClose'); await sleep(400);
+    await U('vocesOn', { on: false }); await sleep(500);
+    const v9 = await V();
+    check('«Voces separadas: No» lo apaga (y se recuerda)', !!v9 && v9.on === false && v9.ready === true, JSON.stringify(v9));
+    check('sin cierres por error con las voces separadas', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= 6.2 beta 5 · «Tu Órbita» › Diseño: Inicio, el reproductor y el paso entre canciones (con fotos) =================
@@ -1493,6 +1625,7 @@ try {
   await temas();
   await remix();
   await cabina();
+  await voces();
   await disenos();
   await uso();
   await columnas();

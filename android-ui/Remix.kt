@@ -60,6 +60,9 @@ import kotlin.math.roundToInt
  * 7.0 beta 2 · la Cabina de DJ ([Cabina]): el remix a tu manera. [hear] escucha una canción (o da la ya escuchada) y
  * start(cab = true) hace el remix con el orden, los trozos y los pasos de la Cabina. [lastPlan]: el plan del último remix,
  * para «Retocar en la Cabina».
+ *
+ * 7.0 beta 3 · voces separadas ([Voces]): con el separador descargado, Nova quita la voz de la que se va en algunos pasos
+ * y hace algún mashup (la voz de una sobre la música de otra). Se separa solo lo que hace falta, mientras se mezcla.
  */
 internal object Remix {
     const val MIN = 3
@@ -99,6 +102,7 @@ internal object Remix {
     // (para las pruebas y el diagnóstico)
     @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""; @Volatile var coverErr = ""
     @Volatile private var stop = false
+    @Volatile private var sep: NovaVoces? = null
     private val main = Handler(Looper.getMainLooper())
 
     /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
@@ -162,7 +166,7 @@ internal object Remix {
         val act = Nativo.act ?: return
         busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f
         Toque.tick()
-        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.seed = seed }
+        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.seed = seed; it.stems = Voces.usable() }
         val sayNames = names
         val again = seed != 0L
         val th = Thread({
@@ -180,15 +184,27 @@ internal object Remix {
                 if (songs.size < MIN) throw IllegalStateException("Hacen falta al menos $MIN canciones que se puedan leer")
                 // 2 · el plan
                 set("Buscando lo mejor de cada una", 0.37f)
-                val plan = NovaRemix.plan(songs, op)
+                val base = songs.map { it.copy() }
+                var plan = NovaRemix.plan(songs, op)
+                // (7.0 beta 3 · si hay que separar voces, el separador; si no se puede abrir, el remix sin separar)
+                val needs = plan.stems && ((0 until plan.trans.size).any { NovaRemix.sepStep(plan, it) } || plan.order.any { it.inst })
+                var sp: NovaVoces? = null
+                if (needs) {
+                    set("Preparando el separador de voces", 0.38f)
+                    sp = Voces.separator()
+                    if (sp == null) { op.stems = false; plan = NovaRemix.plan(base, op) }
+                }
+                sep = sp
                 // 3 · la voz de DJ
                 set("Preparando la voz de ${Nova.djName()}", 0.4f)
                 val vz = makeVoices(act, 60 / plan.T, plan, sayNames)
                 // 4 · la mezcla, a un archivo
-                val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, vz)
+                val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, vz).sep(sp)
                 info = plan.info()
                 val out = File(act.cacheDir, "remix-${System.currentTimeMillis()}.m4a"); tmp = out
-                encode(r, out) { f -> set("Mezclando como una DJ · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
+                val what = if (sp != null) "Mezclando y separando voces" else "Mezclando como una DJ"
+                encode(r, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
+                Voces.done(r, sp); sep = null
                 if (stop) throw InterruptedException()
                 // 5 · a la biblioteca, con su portada
                 set("Guardándolo en tu biblioteca", 0.97f)
@@ -211,6 +227,7 @@ internal object Remix {
                 main.post { busy = false; step = ""; prog = 0f; err = e.message ?: "No he podido hacer el remix" }
             } finally {
                 tmp?.delete()
+                sep?.let { try { it.close() } catch (ignored: Throwable) { } }; sep = null
             }
         }, "orbita-remix")
         th.priority = Thread.NORM_PRIORITY - 1
@@ -551,6 +568,7 @@ private fun RemixOpts(sk: Skin, n: Int) {
             Lbl("Dice el nombre de cada canción", sk, Modifier.weight(1f))
             Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.names) "si" else "no", sk, padH = 12.dp) { Remix.pickNames(it == "si") }
         }
+        VocesRow(sk)
     }
 }
 

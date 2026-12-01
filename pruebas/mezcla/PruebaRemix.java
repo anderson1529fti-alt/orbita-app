@@ -263,6 +263,7 @@ public class PruebaRemix {
         all = null;
         remix2(pristine, dir);
         cabina(pristine, dir);
+        voces(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -450,5 +451,107 @@ public class PruebaRemix {
         y.key = 1; y.shift = -1; y.keyOut = 0; int m1 = NovaRemix.match(x, y);   // con medio tono abajo, casan
         y.shift = 0; y.fit = false; int m3 = NovaRemix.match(x, y);              // ritmo muy distinto
         check("cabina: la marca de si casan (verde, amarillo con un ajuste, rojo si chocan o el ritmo es muy distinto)", m0 == 0 && m1 == 1 && m2 == 2 && m3 == 2, m0 + " " + m1 + " " + m2 + " " + m3);
+    }
+
+    // ---------------------------------------------------------------- 7.0 beta 3 · voces separadas
+    /** Un separador de mentira: todo es voz (devuelve el centro tal cual), o nada es voz. Para ver que todo va alineado. */
+    static final class FakeSep implements NovaRemix.Separator {
+        final boolean all; int runs;
+        FakeSep(boolean all) { this.all = all; }
+        public int ctx() { return 3072; }
+        public int block() { return 254976; }
+        public float[] vocals(float[] in) { runs++; float[] o = new float[block() * 2]; if (all) System.arraycopy(in, ctx() * 2, o, 0, block() * 2); return o; }
+    }
+    static float[] renderSep(NovaRemix.Plan p, NovaRemix.Separator sp, double[] stats, NovaRemix.Renderer[] keepR) throws Exception {
+        NovaRemix.Renderer r = new NovaRemix.Renderer(p, src -> new Dec(SONGS.get(src)), new NovaRemix.Voices()).sep(sp);
+        if (keepR != null) keepR[0] = r;
+        float[] all = new float[(int) (r.total + SR) * 2], buf = new float[4096 * 2];
+        int n = 0; float pk = 0; boolean nan = false;
+        while (true) { int k = r.read(buf, 4096); if (k < 0) break; for (int i = 0; i < k * 2; i++) { if (Float.isNaN(buf[i])) nan = true; pk = Math.max(pk, Math.abs(buf[i])); } System.arraycopy(buf, 0, all, n * 2, k * 2); n += k; }
+        stats[0] = n / (double) SR; stats[1] = pk; stats[2] = nan ? 1 : 0; stats[3] = n == r.total ? 1 : 0;
+        return all;
+    }
+
+    static void voces(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== Voces separadas");
+        double[] st = new double[8];
+        NovaRemix.Renderer[] rr = new NovaRemix.Renderer[1];
+        // --- sin el separador, nada cambia: ni mashups ni voces quitadas
+        NovaRemix.Plan p0 = NovaRemix.plan(copies(base.subList(0, 3)), new NovaRemix.Opts());
+        boolean none = !p0.stems; for (int i = 0; i < p0.trans.length; i++) none &= p0.trans[i] != NovaRemix.MASHUP && p0.vz[i] == 0 && !NovaRemix.sepStep(p0, i);
+        check("voces: sin el separador en el móvil, el remix es como siempre", none, ids(p0));
+        // --- con él, Nova lo usa sola: algún mashup (entre dos que casan) y sin la voz de la que se va en los fundidos; como mucho en 4 pasos
+        StringBuilder sb = new StringBuilder(); boolean autoOk = true; int mash = 0, quita = 0;
+        for (int style : new int[] { NovaRemix.FIESTA, NovaRemix.CHILL, NovaRemix.ELECTRO }) {
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.stems = true; o.style = style; o.perSong = 90;
+            NovaRemix.Plan p = NovaRemix.plan(copies(base.subList(0, 3)), o);
+            int k = 0;
+            for (int i = 0; i < p.trans.length; i++) {
+                if (NovaRemix.sepStep(p, i)) k++;
+                if (p.trans[i] == NovaRemix.MASHUP) { mash++; if (style == NovaRemix.CHILL || NovaRemix.keyCompat(p.order.get(i).keyOut, p.order.get(i + 1).keyOut) < 0.85 || p.xBars[i] < 4) autoOk = false; }
+                if (p.vz[i] == 1) { quita++; if (p.trans[i] != NovaRemix.BLEND && p.trans[i] != NovaRemix.FILTRO) autoOk = false; }
+            }
+            if (k > 4) autoOk = false;
+            sb.append(NovaRemix.SNAME[style]).append(": ").append(ids(p));
+            for (int i = 0; i < p.vz.length; i++) if (p.vz[i] == 1) sb.append(" (sin voz en ").append(i).append(')');
+            sb.append(" · ");
+        }
+        check("voces: Nova las usa sola (mashup entre dos que casan, sin la voz de la que se va en fundidos y filtros; como mucho 4 pasos)", autoOk && mash >= 1 && quita >= 1, sb.toString());
+        // --- alineado a la muestra: con un separador «todo es voz», un paso personal que deja la música de la que se va
+        //     y quita su voz (y la nueva callada) suena a silencio; sin separador, suena la canción
+        float[] cv = NovaRemix.shape(NovaRemix.BLEND);
+        for (int k = 0; k < 5; k++) { cv[k] = 1; cv[3 * 5 + k] = 0; cv[6 * 5 + k] = 0; cv[7 * 5 + k] = 0; }
+        NovaRemix.Opts o1 = new NovaRemix.Opts(); o1.stems = true; o1.order = new int[] { 0, 1, 2 };
+        o1.tType = new int[] { NovaRemix.PERSONAL, NovaRemix.ECO }; o1.tBars = new int[] { 8, 1 }; o1.curves = new float[][] { cv, null };
+        NovaRemix.Plan p1 = NovaRemix.plan(copies(base.subList(0, 3)), o1);
+        FakeSep all = new FakeSep(true);
+        float[] w1 = renderSep(p1, all, st, rr);
+        double xs = rr[0].decks.get(1).outStart, xe = rr[0].decks.get(0).outBar(p1.order.get(0).body + p1.order.get(0).len);
+        double sil = rms(w1, xs + 0.3, xe - 0.3);
+        float[] w1b = renderSep(p1, null, st, null);
+        double ref = rms(w1b, xs + 0.3, xe - 0.3);
+        check("voces: la voz separada va alineada a la muestra (quitar «toda» la voz deja silencio; sin separar, suena)", p1.trans[0] == NovaRemix.PERSONAL && NovaRemix.sepStep(p1, 0) && sil < ref * 0.01 && ref > 0.05 && all.runs >= 2,
+            String.format(Locale.US, "%s · paso de %.1f a %.1f s · con «todo es voz» %.5f, sin separar %.4f · %d tandas", ids(p1), xs, xe, sil, ref, all.runs));
+        // --- el mashup: la que se va se queda sin voz (con «todo es voz», callada) y de la nueva suena su voz (toda); al
+        //     acabar, la nueva entera. Con «nada es voz», al revés: la que se va entera y la nueva callada hasta el final
+        NovaRemix.Opts o2 = new NovaRemix.Opts(); o2.stems = true; o2.order = new int[] { 0, 1, 2 };
+        o2.tType = new int[] { NovaRemix.MASHUP, NovaRemix.ECO }; o2.tBars = new int[] { 8, 1 };
+        NovaRemix.Plan p2 = NovaRemix.plan(copies(base.subList(0, 3)), o2);
+        float[] wAll = renderSep(p2, new FakeSep(true), st, rr);
+        NovaRemix.Deck dA = rr[0].decks.get(0), dB = rr[0].decks.get(1);
+        double ms = dB.outStart, me = dA.outBar(p2.order.get(0).body + p2.order.get(0).len), bt = dA.beatSec;
+        double okPk = st[1]; boolean okNan = st[2] == 0 && st[3] == 1;
+        float[] wNone = renderSep(p2, new FakeSep(false), st, null);
+        // (solo la nueva, para comparar: el mismo plan con la que se va callada en ese tramo no se puede pedir; se compara
+        //  con la parte de la nueva que suena justo después, ya entera)
+        double allMid = rms(wAll, ms + bt + 0.2, me - 0.2), noneMid = rms(wNone, ms + bt + 0.2, me - 0.2), after = rms(wAll, me + 0.2, me + 4 * bt);
+        double aBefore = rms(wNone, ms - 4 * bt, ms - 0.1);
+        check("voces: el mashup (con «todo es voz» suena la nueva; con «nada es voz», la que se va) y su música entra al final",
+            p2.trans[0] == NovaRemix.MASHUP && p2.xBars[0] >= 4 && okNan && okPk <= 0.892 && allMid > 0.02 && Math.abs(noneMid - aBefore) < aBefore * 0.35 && after > 0.03,
+            String.format(Locale.US, "%s · mashup de %.1f a %.1f s · nueva (todo voz) %.4f · la que se va (nada voz) %.4f (antes %.4f) · después %.4f · pico %.3f", ids(p2), ms, me, allMid, noneMid, aBefore, after, okPk));
+        writeWav(dir + "/voces-mashup-todovoz.wav", wAll, (int) Math.round(st[0] * SR));
+        // --- una canción sin su voz: con «todo es voz», en su parte sola no suena nada
+        NovaRemix.Opts o3 = new NovaRemix.Opts(); o3.stems = true; o3.order = new int[] { 0, 1, 2 }; o3.noVoz = new boolean[] { false, true, false };
+        o3.tType = new int[] { NovaRemix.ECO, NovaRemix.ECO }; o3.tBars = new int[] { 1, 1 };
+        NovaRemix.Plan p3 = NovaRemix.plan(copies(base.subList(0, 3)), o3);
+        float[] w3 = renderSep(p3, new FakeSep(true), st, rr);
+        NovaRemix.Deck d3 = rr[0].decks.get(1);
+        double solo = rms(w3, d3.outStart + 3.5, d3.outEnd - 2.5), soloRef = rms(renderSep(p3, null, st, null), d3.outStart + 3.5, d3.outEnd - 2.5);   // (desde 3,5 s: antes suena el eco de la anterior)
+        check("voces: una canción «sin voz» (con «todo es voz», callada en su parte; sin separar, suena)", p3.order.get(1).inst && solo < soloRef * 0.02 && soloRef > 0.05,
+            String.format(Locale.US, "%.5f / %.4f · %.0f s separados", solo, soloRef, rr[0].sepSecs()));
+        // --- «sin la voz de la que se va» en un fundido elegido en la Cabina, y las curvas de la beta 2 (sin voz) siguen valiendo
+        NovaRemix.Opts o4 = new NovaRemix.Opts(); o4.stems = true; o4.order = new int[] { 0, 1, 2 };
+        o4.tType = new int[] { NovaRemix.BLEND, NovaRemix.PERSONAL }; o4.tBars = new int[] { 8, 8 }; o4.tVoz = new int[] { 1, -1 };
+        o4.curves = new float[][] { null, java.util.Arrays.copyOf(NovaRemix.shape(NovaRemix.FILTRO), 30) };
+        NovaRemix.Plan p4 = NovaRemix.plan(copies(base.subList(0, 3)), o4);
+        float[] w4 = renderSep(p4, new FakeSep(true), st, rr);
+        check("voces: «sin la voz de la que se va» en un fundido elegido, y unas curvas de la beta 2 (sin voz) siguen valiendo",
+            p4.trans[0] == NovaRemix.BLEND && p4.vz[0] == 1 && NovaRemix.sepStep(p4, 0) && p4.trans[1] == NovaRemix.PERSONAL && !NovaRemix.sepStep(p4, 1) && st[2] == 0 && st[3] == 1 && st[1] <= 0.892,
+            ids(p4) + String.format(Locale.US, " · pico %.3f · %.0f s separados", st[1], rr[0].sepSecs()));
+        // --- escuchar un paso con voces: lleva lo mismo
+        NovaRemix.Plan pv = NovaRemix.preview(p2, 0);
+        renderSep(pv, new FakeSep(true), st, rr);
+        check("voces: «escuchar el paso» de un mashup lo hace con las voces separadas", pv.trans[0] == NovaRemix.MASHUP && pv.stems && rr[0].sepRuns() > 0 && st[0] < 75,
+            String.format(Locale.US, "%.0f s · %d tandas", st[0], rr[0].sepRuns()));
     }
 }
