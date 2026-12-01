@@ -388,7 +388,7 @@ internal object Cabina {
         else { val t = NovaFx.tipo(l[k].t) ?: return; val i = t.idx(par); if (i < 0) return; l[k].p[par] = t.p[i].lim(v) }
         putFx(where, l, done)
     }
-    fun setNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
+    fun ponNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
     /** Los del total, otra vez los de Nova. */
     fun fxTotalNova() { fxTotal = null; Toque.tick(); replan() }
 
@@ -587,7 +587,7 @@ internal object Cabina {
             "cabFxSet" -> fxSet(o.optString("where"), o.optInt("k"), o.optString("p"), o.optDouble("v", 0.0).toFloat())
             "cabFxDel" -> fxDel(o.optString("where"), o.optInt("k"))
             "cabFxOn" -> fxOn(o.optString("where"), o.optInt("k"), o.optBoolean("on", true))
-            "cabNovaFx" -> setNovaFx(o.optBoolean("on", true))
+            "cabNovaFx" -> ponNovaFx(o.optBoolean("on", true))
             "cabFxNova" -> fxTotalNova()
             "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
             else -> return false
@@ -1107,7 +1107,7 @@ private fun CabFxRow(sk: Skin, pl: NovaRemix.Plan) {
     Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("cab-efectos"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lbl("Efectos de ${Nova.djName()}", sk, Modifier.weight(1f))
-            Box(Modifier.spot("cab-novafx")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.novaFx) "si" else "no", sk, padH = 12.dp) { Cabina.setNovaFx(it == "si") } }
+            Box(Modifier.spot("cab-novafx")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.novaFx) "si" else "no", sk, padH = 12.dp) { Cabina.ponNovaFx(it == "si") } }
         }
         Note(if (Cabina.novaFx) "${Nova.djName()} pone los suyos: una sala que crece en los fundidos, ecos en los filtros, bombeo en los bucles y, en el total, ecualizador y compresor según el estilo. Los tuyos van detrás."
              else "Sin los efectos de ${Nova.djName()}: solo suenan los tuyos.", sk)
