@@ -69,7 +69,7 @@ internal object Voces {
     fun ensure() { if (!loaded) { loaded = true; load() } }
 
     fun load() { on = Prefs.bool("vocesOn", true); state = if (ready()) "lista" else if (state == "bajando" || state == "comprobando") state else ""; ver++ }
-    fun setOn(v: Boolean) { on = v; Prefs.set("vocesOn", v); ver++ }
+    fun pickOn(v: Boolean) { on = v; Prefs.set("vocesOn", v); ver++ }
 
     /** Descargarlo (sigue donde se quedó si se cortó). */
     fun download() {
@@ -142,7 +142,7 @@ internal object Voces {
             "vocesBajar" -> download()
             "vocesParar" -> cancel()
             "vocesBorrar" -> delete()
-            "vocesOn" -> setOn(o.optBoolean("on", true))
+            "vocesOn" -> pickOn(o.optBoolean("on", true))
             "vocesMirar" -> { Prefs.set("vocesOk", if (file().isFile) "push" else null); load() }
             else -> return false
         }
@@ -165,7 +165,7 @@ internal fun VocesRow(sk: Skin, cabina: Boolean = false) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Lbl("Voces separadas", sk, Modifier.weight(1f))
                     Box(Modifier.spot(if (cabina) "cab-voces-onoff" else "remix-voces-onoff")) {
-                        Seg(listOf("si" to "Sí", "no" to "No"), if (Voces.on) "si" else "no", sk, padH = 12.dp) { Voces.setOn(it == "si"); if (cabina) Cabina.replan() }
+                        Seg(listOf("si" to "Sí", "no" to "No"), if (Voces.on) "si" else "no", sk, padH = 12.dp) { Voces.pickOn(it == "si"); if (cabina) Cabina.replan() }
                     }
                 }
                 Note(if (Voces.on) (if (cabina) "Puedes quitar la voz de una canción, de la que se va en un paso o hacer un mashup (la voz de la nueva sobre la música de la que se va). Separar tarda unos segundos más." else "${Nova.djName()} quita la voz de la que se va en algunos pasos y hace algún mashup: la voz de una sobre la música de otra. Tarda un poco más.")
