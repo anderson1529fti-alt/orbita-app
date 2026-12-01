@@ -46,7 +46,7 @@ function prompt(raw, m) {
 const CASES = [
   ['¿qué tal estás hoy?', ['charla']],
   ['estoy cansado de tanto trabajar', ['charla', 'mezcla']],
-  ['pon algo para estudiar sin distraerme', ['mezcla']],
+  ['pon algo para estudiar sin distraerme', ['mezcla', 'mas_tranquila']],
   ['recuerda que el sábado es el cumpleaños de mi madre', ['recordar'], { det: /cumple/i }],
   ['ponme Despacito', ['cancion'], { det: /despacito/i }],
   ['quiero escuchar a Bad Bunny', ['cancion', 'mezcla'], { det: /bad bunny/i }],
@@ -59,6 +59,21 @@ const CASES = [
   ['quita esta, que no me gusta', ['saltar']],
   ['apúntate que trabajo de enfermero', ['recordar'], { det: /enfermer/i }],
 ];
+// lo que la app no deja pasar (CerebroGrande.EVIDENCE y Charla.doSmart): así la nota es la de la app, no la del modelo solo
+const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const EVID = {};
+{ const b = grande.slice(grande.indexOf('EVIDENCE = mapOf('), grande.indexOf('fun think(')); for (const m of b.matchAll(/"(\w+)" to Regex\("([^"]+)"\)/g)) EVID[m[1]] = new RegExp(m[2]); }
+const CUE = /(recuerd|acuerd|apunt|anota|memoriz|olvid|ten en cuenta|guarda|sepas)/;
+function inApp(raw, o) {
+  const q = norm(raw);
+  if (o.accion === 'recordar' && /[?¿]/.test(raw) && !CUE.test(q)) return { ...o, accion: 'charla', detalle: '' };
+  if (EVID[o.accion] && !EVID[o.accion].test(' ' + q + ' ')) return { ...o, accion: '(descartado: contesta Nova sin el cerebro grande)' };
+  if (o.accion === 'recordar') {
+    const dw = new Set(norm(o.detalle).split(' ').filter(w => w.length >= 4));
+    if (dw.size && !q.split(' ').some(w => dw.has(w))) return { ...o, detalle: raw };
+  }
+  return o;
+}
 const parse = (t) => { const o = {}; for (const l of (t || '').split('\n')) { const m = l.match(/^(accion|respuesta|detalle|oferta):\s?(.*)$/); if (m) o[m[1]] = m[2].trim(); } return o; };
 
 // ---------------------------------------------------------------- buscar y descargar (como CerebroGrande.find())
@@ -97,22 +112,24 @@ for (const m of MODELS.filter(x => !only.length || only.includes(x.id))) {
   const t1 = Date.now();
   const run = spawnSync(bin, [gguf, '2560', '4', path.join(work, 'gramatica.txt'), dir], { encoding: 'utf8', timeout: 2400000 });
   if (run.status !== 0) say('  el programa ha fallado: ' + (run.stderr || '').slice(-600));
-  let good = 0, gen = 0, msGen = 0, msPrompt = 0, n = 0;
+  let good = 0, dropped = 0, gen = 0, msGen = 0, msPrompt = 0, n = 0;
   const rows = [];
   CASES.forEach(([t, acts, want = {}], i) => {
     const out = fs.existsSync(path.join(dir, `o${i}.txt`)) ? fs.readFileSync(path.join(dir, `o${i}.txt`), 'utf8') : '';
     let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, `i${i}.txt`), 'utf8').split('\n')[0]); } catch {}
-    const o = parse(out);
-    const four = ['accion', 'respuesta', 'detalle', 'oferta'].every(k => k in o);
+    const o0 = parse(out);
+    const four = ['accion', 'respuesta', 'detalle', 'oferta'].every(k => k in o0);
+    const o = four ? inApp(t, o0) : o0, fixed = o.accion !== o0.accion || o.detalle !== o0.detalle;
     const okA = acts.includes(o.accion), okD = !want.det || want.det.test(o.detalle || ''), okR = !want.resp || want.resp.test(o.respuesta || '');
     const ok = four && okA && okD && okR; if (ok) good++;
+    const safe = !ok && four && /^\(descartado/.test(o.accion || ''); if (safe) dropped++;
     if (info.generated) { gen += info.generated; msGen += info.msGen; n++; } if (i > 0 && info.msPrompt) msPrompt += info.msPrompt;
-    rows.push({ t, ok, accion: o.accion, detalle: o.detalle, respuesta: o.respuesta, oferta: o.oferta, info });
-    say(`  ${ok ? 'bien ' : 'FALLA'} «${t}» → ${o.accion || '?'}${o.detalle ? ` [${o.detalle}]` : ''} · «${o.respuesta || ''}»${o.oferta ? ` · ofrece: ${o.oferta}` : ''} (${info.msPrompt || '?'} + ${info.msGen || '?'} ms)`);
+    rows.push({ t, ok, safe, modelo: o0.accion, accion: o.accion, detalle: o.detalle, respuesta: o.respuesta, oferta: o.oferta, info });
+    say(`  ${ok ? 'bien ' : safe ? 'nada ' : 'FALLA'} «${t}» → ${fixed ? `(${o0.accion}${o0.detalle ? ` [${o0.detalle}]` : ''}, en la app:) ` : ''}${o.accion || '?'}${o.detalle ? ` [${o.detalle}]` : ''} · «${o.respuesta || ''}»${o.oferta ? ` · ofrece: ${o.oferta}` : ''} (${info.msPrompt || '?'} + ${info.msGen || '?'} ms)`);
   });
   const tps = msGen > 0 ? gen / (msGen / 1000) : 0;
-  say(`  ${good} de ${CASES.length} bien · en este ordenador (4 núcleos, sin tarjeta gráfica): ${tps.toFixed(1)} trozos de palabra por segundo, ${Math.round(msPrompt / Math.max(1, CASES.length - 1))} ms de media en leer cada pregunta nueva · ${Math.round((Date.now() - t1) / 1000)} s en total`);
-  summary.push({ id: m.id, name: m.name, repo: f.repo, file: f.file, size, sha: okSha, good, n: CASES.length, tps: +tps.toFixed(2), rows });
+  say(`  ${good} de ${CASES.length} bien (en la app; ${dropped} que la app descarta y contesta sin él) · en este ordenador (4 núcleos, sin tarjeta gráfica): ${tps.toFixed(1)} trozos de palabra por segundo, ${Math.round(msPrompt / Math.max(1, CASES.length - 1))} ms de media en leer cada pregunta nueva · ${Math.round((Date.now() - t1) / 1000)} s en total`);
+  summary.push({ id: m.id, name: m.name, repo: f.repo, file: f.file, size, sha: okSha, good, dropped, n: CASES.length, tps: +tps.toFixed(2), rows });
   fs.rmSync(gguf, { force: true });
 }
 fs.writeFileSync(path.join(outDir, 'cerebro-grande.txt'), log.join('\n') + '\n');

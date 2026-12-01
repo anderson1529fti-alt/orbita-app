@@ -225,7 +225,9 @@ object CerebroGrande {
     private val EVIDENCE = mapOf("saltar" to Regex("(otra|siguiente|pasa|salta|quita|cambia|next|no me gusta|aburr)"), "pausa" to Regex("(para |^para$|pausa|deten|silencio|calla|espera|momento)"),
         "remix" to Regex("(remix|remezcla|mashup|dj|pincha|mezcla(s|r)? (mis|las|varias|como)|cabina)"),
         "recordar" to Regex("(recuerd|acuerd|apunt|memoriz|olvid|sepas|ten en cuenta|me llamo|mi nombre|vivo|trabajo|estudio|cumple|tengo)"),
-        "recuerdos" to Regex("(de mi|sobre mi|recuerdas|te acuerdas|sabes de|conoces)"))
+        "recuerdos" to Regex("(de mi|sobre mi|recuerdas|te acuerdas|sabes de|conoces)"),
+        // 7.0 beta 5 · (en la prueba del ordenador, el ligero marcaba como favorita «¿me deseas suerte para mañana?»)
+        "me_gusta" to Regex("(gust|favorit|encant|guarda|flip|mola|chifla|temaz|temon|joya|buen[ao]|bonit|pasada|brutal|chever|bacan|mejor|like|corazon)"))
 
     /** «bbThink»: lo que no entendió nada más (o una charla, si en este móvil va rápido). */
     fun think(raw: String, cleanText: String, done: (Boolean) -> Unit) {
@@ -235,7 +237,8 @@ object CerebroGrande {
         wait.execute {
             val res: Map<String, Any?>? = try {
                 val o = parse(complete(prompt(raw), NbDatos.BB_GRAMMAR, timeout = maxOf(6000L, minOf(20000L, (expectMs() * 1.7).toLong()))))
-                val a = (o["accion"] ?: "").trim(); val q = " " + Biblio.norm(raw) + " "
+                var a = (o["accion"] ?: "").trim(); val q = " " + Biblio.norm(raw) + " "
+                if (a == "recordar" && Charla.askOnly(raw)) a = "charla"   // (7.0 beta 5 · ver Charla.askOnly)
                 if (EVIDENCE[a]?.containsMatchIn(q) == false) null
                 else mapOf("accion" to a, "detalle" to (o["detalle"] ?: ""), "respuesta" to safe(o["respuesta"], raw), "oferta" to safe(o["oferta"], raw))
             } catch (t: Throwable) { null }

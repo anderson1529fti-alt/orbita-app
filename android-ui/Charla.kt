@@ -575,6 +575,12 @@ object Charla {
         say(pick(listOf("Apuntado. Lo recordaré.", "Hecho, me lo guardo.", "Vale, no se me olvida.")) + " Lo tienes en «Lo que sé de ti».")
     }
 
+    /**
+     * 7.0 beta 5 · (lo que enseñó la prueba del ordenador) una pregunta sin «recuerda», «apunta»… no es para apuntar
+     * nada («¿cómo me llamo?», «¿me deseas suerte para mañana?»): solo se contesta.
+     */
+    fun askOnly(raw: String): Boolean = (raw.contains('?') || raw.contains('¿')) && !Regex("(recuerd|acuerd|apunt|anota|memoriz|olvid|ten en cuenta|guarda|sepas)").containsMatchIn(Biblio.norm(raw))
+
     /** Lo que entendió, hecho. */
     fun act(it: String, raw: String, q: String, clean: String) {
         val meta = NbDatos.INTENTS[it]; val t = Player.current()
@@ -686,8 +692,13 @@ object Charla {
         }
         if (a == "remix") { follow("hazme un remix " + Biblio.norm("$det $raw")); return true }
         if (a == "recordar") {
-            if (Saber.command(Biblio.norm(raw), raw)) return true
+            val q = Biblio.norm(raw)
+            if (Saber.command(q, raw)) return true
+            if (askOnly(raw)) { if (resp.isEmpty()) return false; say(resp); return true }
             if (det.length < 3) return false
+            // y si lo que dice que apunta no tiene nada que ver con la frase, se apunta la frase (no lo que se ha inventado)
+            val dw = Biblio.norm(det).split(" ").filter { it.length >= 4 }.toSet()
+            if (dw.isNotEmpty() && q.split(" ").none { it in dw }) { remember(raw, q); return true }
             Saber.addFact(Cerebro.cap(det)); say(resp.ifEmpty { "Apuntado. Lo recordaré." }); return true
         }
         if (a == "recuerdos") { Saber.show(); return true }

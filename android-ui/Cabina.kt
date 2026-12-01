@@ -611,14 +611,14 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     val p = sk.pal
     val n = pl.order.size
     Note("Toca una canción para elegir su trozo, o el paso entre dos para cambiarlo y escucharlo. Lo que no toques lo decide ${Nova.djName()}.", sk)
-    if (Cabina.err.isNotEmpty()) T(Cabina.err, 13.4f * sk.tk, p.bad, weight = FontWeight.SemiBold)
+    if (Cabina.err.isNotEmpty()) T(Cabina.err, Tipo.TEXTO * sk.tk, p.bad, weight = FontWeight.SemiBold)
     // el resumen
     Row(Modifier.fillMaxWidth().spot("cab-resumen"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun stat(big: String, small: String, m: Modifier) {
             val shape = sk.r(14f)
             Column(m.clip(shape).background(hole(.2f)).border(sk.b, p.line, shape).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                T(big, 19f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
-                T(small, 11.5f * sk.tk, p.muted, maxLines = 1)
+                T(big, Tipo.TITULO * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                T(small, Tipo.DETALLE * sk.tk, p.muted, maxLines = 1)
             }
         }
         stat("$n", "canciones", Modifier.weight(1f))
@@ -672,17 +672,17 @@ private fun CabSong(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         .press(0.98f) { Cabina.select("s:${s.id}") }.spot("cab-c-$i").semantics { contentDescription = "${i + 1}. ${s.title}" }
         .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(24.dp).clip(CircleShape).background(hsl(songHue(s.id), .75f, if (p.light) .5f else .62f)), contentAlignment = Alignment.Center) {
-            T("${i + 1}", 11.5f * sk.tk, Color.White, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+            T("${i + 1}", Tipo.DETALLE * sk.tk, Color.White, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
         }
         if (t != null) Cover(Player.uiTrack(t), sk, 40f, 9f)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            T(s.title, 14.5f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+            T(s.title, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val ks = CircleShape
                 Box(Modifier.clip(ks).background(p.wash).border(sk.b, p.accent.copy(alpha = .45f), ks).padding(horizontal = 7.dp, vertical = 1.dp)) {
-                    T(Cabina.keyText(s), 11.5f * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                    T(Cabina.keyText(s), Tipo.DETALLE * sk.tk, p.fg, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
                 }
-                T("${Cabina.bpmOf(s)} BPM", 11.8f * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
+                T("${Cabina.bpmOf(s)} BPM", Tipo.DETALLE * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
             }
             T("${mmss(t0)}–${mmss(t1)} · ${Cabina.bars(-1, s.len)}" + (if (s.id in Cabina.seg) " · tuyo" else "") + (if (s.inst) " · sin voz" else ""), 11.2f * sk.tk, p.faint, family = Mono, maxLines = 1)
         }
@@ -714,7 +714,7 @@ private fun CabJoin(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(col))
         T(Cabina.pasoName(t) + (if (quita) " sin voz" else "") + " · " + Cabina.bars(t, pl.xBars[i]) + if (own) "" else " · elige ${Nova.djName()}", 12.8f * sk.tk, if (on) p.fg else p.muted,
             Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
-        T(Cabina.markWord(m), 11.5f * sk.tk, col, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+        T(Cabina.markWord(m), Tipo.DETALLE * sk.tk, col, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -730,9 +730,9 @@ private fun CabPaso(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             @Composable fun side(label: String, s: NovaRemix.Song, m: Modifier) = Column(m) {
-                T(label, 10.5f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .12f, maxLines = 1)
-                T(s.title, 13.6f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                T("${Cabina.bpmOf(s)} BPM · ${NovaRemix.keyCode(s.keyOut)}", 11.5f * sk.tk, p.muted, family = Mono, maxLines = 1)
+                T(label, Tipo.DETALLE * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .12f, maxLines = 1)
+                T(s.title, Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                T("${Cabina.bpmOf(s)} BPM · ${NovaRemix.keyCode(s.keyOut)}", Tipo.DETALLE * sk.tk, p.muted, family = Mono, maxLines = 1)
             }
             side("SE VA", a, Modifier.weight(1f))
             Ico(I_ARROW, 18f, p.accent, sw = 2.2f)
@@ -776,9 +776,9 @@ private fun CabPaso(sk: Skin, pl: NovaRemix.Plan, i: Int) {
             Row(Modifier.clip(bs).background(p.grad).press { if (mine && st.isNotEmpty()) Cabina.stopPv() else Cabina.listenPaso(i) }.spot("cab-escuchar")
                 .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Ico(if (mine && st == "sonando") I_STOPP else I_PLAYP, 15f, p.onAccent, fill = true, sw = 0f)
-                T(label, 13.6f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
+                T(label, Tipo.BOTON * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
             }
-            T(if (mine && st == "sonando") "${mmss(pos)} / ${mmss(Cabina.pvDur)}" else "unos 30 s: el final de una y el principio de la otra", 11.8f * sk.tk, p.muted,
+            T(if (mine && st == "sonando") "${mmss(pos)} / ${mmss(Cabina.pvDur)}" else "unos 30 s: el final de una y el principio de la otra", Tipo.DETALLE * sk.tk, p.muted,
                 Modifier.weight(1f), family = if (mine && st == "sonando") Mono else Body, maxLines = 2)
         }
     }
@@ -801,12 +801,12 @@ private fun CabCurves(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         HFlow(12.dp, 4.dp, Modifier.fillMaxWidth()) {
             for ((k, nm) in names.withIndex()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(curveColor(p, k)))
-                T(nm, 11.5f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+                T(nm, Tipo.DETALLE * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
             }
         }
         for (lane in 0..1) {
             val s = if (lane == 0) pl.order[i] else pl.order[i + 1]
-            T((if (lane == 0) "La que se va · " else "La que entra · ") + s.title, 11.5f * sk.tk, p.muted, maxLines = 1)
+            T((if (lane == 0) "La que se va · " else "La que entra · ") + s.title, Tipo.DETALLE * sk.tk, p.muted, maxLines = 1)
             val cs = sk.r(10f)
             var grab by remember(i, lane) { mutableIntStateOf(-1) }
             val drag = if (!edit) Modifier else Modifier
@@ -879,7 +879,7 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(p.panelBg).border(sk.b, p.accent.copy(alpha = .45f), shape).padding(14.dp).spot("cab-trozo"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T("El trozo de «${s.title}»", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-        T("Desde ${mmss(t0)} hasta ${mmss(t1)} · ${Cabina.bars(-1, b - a)} (${mmss(t1 - t0)})", 12.4f * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
+        T("Desde ${mmss(t0)} hasta ${mmss(t1)} · ${Cabina.bars(-1, b - a)} (${mmss(t1 - t0)})", Tipo.DATO * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
         if (nb >= 6) {
             var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
             for (e in s.barE) { if (e > -80f) { lo = min(lo, e); hi = max(hi, e) } }
@@ -1012,7 +1012,7 @@ private fun CabWheel(sk: Skin, pl: NovaRemix.Plan) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
             for (m in 0..2) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(markColor(p, m)))
-                T(Cabina.markWord(m), 11.5f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+                T(Cabina.markWord(m), Tipo.DETALLE * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -1037,8 +1037,8 @@ internal fun CabProjects(sk: Skin) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Ico(I_CABINA, 20f, p.accent, sw = 2f)
                 Column(Modifier.weight(1f)) {
-                    T(Json.s(m["name"]).ifEmpty { "Proyecto" }, 13.8f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                    T("$n canciones · " + fmt.format(java.util.Date(Json.l(m["at"]))), 11.5f * sk.tk, p.muted, family = Mono, maxLines = 1)
+                    T(Json.s(m["name"]).ifEmpty { "Proyecto" }, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T("$n canciones · " + fmt.format(java.util.Date(Json.l(m["at"]))), Tipo.DETALLE * sk.tk, p.muted, family = Mono, maxLines = 1)
                 }
                 Box(Modifier.press { if (armed == id) { Cabina.delete(id); armed = "" } else armed = id }.spot("remix-proy-borrar-$k")
                     .semantics { contentDescription = "Borrar el proyecto" }.padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {

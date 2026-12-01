@@ -203,9 +203,9 @@ internal class Skin(val pal: Pal, val round: Float, val tk: Float, val titles: S
 @Composable
 internal fun T(
     text: String, size: Float, color: Color, modifier: Modifier = Modifier, family: FontFamily = Body, weight: FontWeight = FontWeight.Normal,
-    lh: Float = 1.45f, ls: Float = 0f, maxLines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Start, brush: Brush? = null
+    lh: Float = 1.45f, ls: Float = 0f, maxLines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Start, brush: Brush? = null, num: Boolean = false
 ) {
-    BasicText(text, modifier.lines(size * lh), style = style(size, color, family, weight, lh, ls, align, brush), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    BasicText(text, modifier.lines(size * lh), style = style(size, color, family, weight, lh, ls, align, brush, num), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /**
@@ -222,7 +222,7 @@ internal fun Modifier.lines(lineDp: Float): Modifier = layout { measurable, cons
 }
 
 @Composable
-internal fun style(size: Float, color: Color, family: FontFamily = Body, weight: FontWeight = FontWeight.Normal, lh: Float = 1.45f, ls: Float = 0f, align: TextAlign = TextAlign.Start, brush: Brush? = null): TextStyle {
+internal fun style(size: Float, color: Color, family: FontFamily = Body, weight: FontWeight = FontWeight.Normal, lh: Float = 1.45f, ls: Float = 0f, align: TextAlign = TextAlign.Start, brush: Brush? = null, num: Boolean = false): TextStyle {
     val d = LocalDensity.current
     // el renglón, en píxeles enteros del móvil (el más cercano a lo que dice el CSS; Android, si no, redondea hacia arriba)
     val linePx = maxOf(1f, (size * lh * d.density).roundToInt().toFloat()) - 0.02f
@@ -232,7 +232,10 @@ internal fun style(size: Float, color: Color, family: FontFamily = Body, weight:
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         platformStyle = PlatformTextStyle(includeFontPadding = false),
         // las letras se colocan con fracciones de píxel, como hace el navegador (si no, los textos salen algo más estrechos o anchos)
-        textMotion = TextMotion.Animated
+        textMotion = TextMotion.Animated,
+        // 7.0 · [num]: cifras de ancho fijo (lo que cambia mientras se mira: horas, tiempos, BPM, porcentajes, cuentas),
+        // para que los números no bailen al cambiar (la letra de máquina ya las tiene así)
+        fontFeatureSettings = if (num && family != Mono) "tnum" else null
     )
     return if (brush != null) base.copy(brush = brush) else base.copy(color = color)
 }
@@ -335,12 +338,19 @@ internal fun Modifier.press(scale: Float = 0.94f, enabled: Boolean = true, feel:
     LaunchedEffect(src) {
         src.interactions.collect { i ->
             when (i) {
+                // 7.0 · según «Tu forma de usarla»: con «suaves» se hunde menos y vuelve sin rebote; con «intensas», más
                 is androidx.compose.foundation.interaction.PressInteraction.Press -> {
                     if (feel) Toque.tick()
-                    if (!Nativo.lite()) launch { k.animateTo(scale, tween(90)) }
+                    val lv = Mov.nivel()
+                    if (lv > 0) launch { k.animateTo(1f - (1f - scale) * (if (lv == 1) 0.5f else if (lv == 3) 1.4f else 1f), tween(90)) }
                 }
-                is androidx.compose.foundation.interaction.PressInteraction.Release, is androidx.compose.foundation.interaction.PressInteraction.Cancel ->
-                    if (!Nativo.lite()) launch { k.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = 300; scale at 0; 1.04f at 165; 1f at 300 }) } else k.snapTo(1f)
+                is androidx.compose.foundation.interaction.PressInteraction.Release, is androidx.compose.foundation.interaction.PressInteraction.Cancel -> {
+                    val lv = Mov.nivel(); val from = k.value
+                    if (lv == 0) k.snapTo(1f)
+                    else if (lv == 1) launch { k.animateTo(1f, tween(160, easing = CURVA)) }
+                    else { val up = if (lv == 3) 1.07f else 1.04f; val ms = if (lv == 3) 360 else 300
+                        launch { k.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = ms; from at 0; up at ms * 55 / 100; 1f at ms }) } }
+                }
             }
         }
     }
@@ -502,11 +512,18 @@ internal fun rememberSkin(): Skin {
 fun OrbitaScreens() {
     val scr = UiState.screen
     // 5.5 · al cambiar de pantalla, la entrada suave de la web («viewIn»: de 0,4 de opacidad y 6 px más abajo, en 0,28 s)
+    // 7.0 · más suave, según «Tu forma de usarla», y del lado de la pestaña de la que se viene (ver [screenIn])
+    val prev = remember { arrayOf("") }
+    val dir = remember(scr) {
+        val ids = Uso.tabs().map { it.first }; val a = ids.indexOf(prev[0]); val b = ids.indexOf(scr)
+        prev[0] = scr; if (a >= 0 && b >= 0 && a != b) (if (b > a) 1f else -1f) else 0f
+    }
     androidx.compose.runtime.key(scr) {
-        val vin = remember { androidx.compose.animation.core.Animatable(if (Nativo.lite()) 1f else 0f) }
-        LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
+        val lv = remember { Mov.nivel() }
+        val vin = remember { androidx.compose.animation.core.Animatable(if (lv == 0) 1f else 0f) }
+        LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(Mov.ms(lv, 300), easing = CURVA)) }
         remember { Cascada.enter(); 0 }
-        Box(Modifier.fillMaxSize().graphicsLayer { val v = vin.value; if (v < 1f) { alpha = 0.4f + 0.6f * v; translationY = (1f - v) * 6.dp.toPx() } }) { OrbitaScreen(scr) }
+        Box(Modifier.fillMaxSize().screenIn({ vin.value }, lv, dir)) { OrbitaScreen(scr) }
     }
 }
 @Composable

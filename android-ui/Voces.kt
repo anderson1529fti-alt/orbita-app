@@ -173,7 +173,7 @@ internal fun VocesRow(sk: Skin, cabina: Boolean = false) {
             }
             "bajando", "comprobando" -> {
                 Lbl("Voces separadas", sk)
-                T(if (Voces.state == "comprobando") "Comprobando que está entero…" else "Descargando el separador · ${(Voces.prog * 100).roundToInt()} % de $MB_TXT", 13.4f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1)
+                T(if (Voces.state == "comprobando") "Comprobando que está entero…" else "Descargando el separador · ${(Voces.prog * 100).roundToInt()} % de $MB_TXT", Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, num = true)
                 Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(ink(.08f))) {
                     Box(Modifier.fillMaxWidth(Voces.prog.coerceIn(0.02f, 1f)).height(8.dp).clip(CircleShape).background(p.grad))
                 }
@@ -182,9 +182,9 @@ internal fun VocesRow(sk: Skin, cabina: Boolean = false) {
             else -> {
                 val shape = sk.r(12f)
                 Column(Modifier.fillMaxWidth().clip(shape).background(p.wash).border(sk.b, p.accent.copy(alpha = .4f), shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Voces separadas", 14.2f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                    T("Voces separadas", Tipo.SUB * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
                     Note("Con el separador de voces (se descarga una vez, $MB_TXT), ${Nova.djName()} puede quitar la voz de una canción o hacer mashups: la voz de una sobre la música de otra. Todo en tu móvil.", sk)
-                    if (Voces.err.isNotEmpty()) T("La última vez falló: ${Voces.err}", 12.4f * sk.tk, p.bad, weight = FontWeight.SemiBold, maxLines = 2)
+                    if (Voces.err.isNotEmpty()) T("La última vez falló: ${Voces.err}", Tipo.DATO * sk.tk, p.bad, weight = FontWeight.SemiBold, maxLines = 2)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Box(Modifier.spot(if (cabina) "cab-voces-bajar" else "remix-voces-bajar")) { SmallBtn(sk, "Descargar ($MB_TXT)", primary = true) { Voces.download() } }
                     }

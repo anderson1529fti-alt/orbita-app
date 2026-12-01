@@ -89,7 +89,7 @@ internal fun boldAnno(s: String) = buildAnnotatedString { s.split("**").forEachI
 private fun CardText(b: String, s: String, sk: Skin) {
     Column {
         T(b, 15f * sk.tk, sk.pal.fg, weight = FontWeight.ExtraBold)
-        for (line in s.split("\n")) if (line.isNotEmpty()) BasicText(boldAnno(line), Modifier.lines(13.76f * sk.tk * 1.45f), style = style(13.76f * sk.tk, sk.pal.muted))
+        for (line in s.split("\n")) if (line.isNotEmpty()) BasicText(boldAnno(line), Modifier.lines(13.76f * sk.tk * 1.45f), style = style(13.76f * sk.tk, sk.pal.muted, num = true))   // (7.0 · cifras de ancho fijo: lo descargado no baila)
     }
 }
 

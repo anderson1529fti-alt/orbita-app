@@ -13,6 +13,8 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +32,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -510,9 +514,19 @@ private fun RemixBusy(sk: Skin) {
     val p = sk.pal
     Column(Modifier.fillMaxWidth().spot("remix-busy"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Note("${Nova.djName()} está escuchando tus canciones, buscando lo mejor de cada una y mezclándolas. Tarda un poco: puedes cerrar esto y seguir con la música.", sk)
-        T(Remix.step, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2)
+        // 7.0 · mientras trabaja, se mueve: unas barras como de ecualizador y la barra de lo que lleva, que avanza suave
+        // y con un brillo que la recorre (según «Tu forma de usarla»)
+        Trabajando(p.accent, p.accent2, Modifier.fillMaxWidth().height(44.dp).spot("remix-trabajando"))
+        T(Remix.step, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2, num = true)
+        val lv = remember { Mov.nivel() }
+        val pr by androidx.compose.animation.core.animateFloatAsState(Remix.prog.coerceIn(0.02f, 1f), tween(if (lv == 0) 0 else 600, easing = CURVA), label = "pr")
+        val sh = if (lv == 0) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "brillo")
+            .animateFloat(-0.3f, 1.3f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "sh")
         Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(ink(.08f))) {
-            Box(Modifier.fillMaxWidth(Remix.prog.coerceIn(0.02f, 1f)).height(10.dp).clip(CircleShape).background(p.grad))
+            Box(Modifier.fillMaxWidth(pr).height(10.dp).clip(CircleShape).background(p.grad).drawWithContent {
+                drawContent()
+                if (sh != null) { val x = sh.value * size.width; drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .35f), Color.Transparent), x - 40.dp.toPx(), x + 40.dp.toPx())) }
+            })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             SmallBtn(sk, "Parar") { Remix.cancel() }
@@ -530,8 +544,8 @@ private fun RemixDone(sk: Skin) {
             Cover(Player.uiTrack(t), sk, 64f, 12f)
             Column(Modifier.weight(1f)) {
                 T("¡Tu remix está listo!", 16.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-                T(t.title, 13.2f * sk.tk, p.muted, maxLines = 3, lh = 1.3f)
-                T("${(t.duration / 60).toInt()}:${Momento.pad((t.duration % 60).toInt())} · en tu biblioteca", 12f * sk.tk, p.faint, family = Mono, maxLines = 1)
+                T(t.title, Tipo.TEXTO * sk.tk, p.muted, maxLines = 3, lh = 1.3f)
+                T("${(t.duration / 60).toInt()}:${Momento.pad((t.duration % 60).toInt())} · en tu biblioteca", Tipo.DATO * sk.tk, p.faint, family = Mono, maxLines = 1)
             }
         }
         for (w in Remix.warn) Note("• $w", sk)
@@ -554,7 +568,7 @@ private fun RemixOpts(sk: Skin, n: Int) {
     Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("remix-opciones"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Lbl("Duración", sk, Modifier.weight(1f))
-            T("unos ${Remix.estMin(n)} min", 12.4f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+            T("unos ${Remix.estMin(n)} min", Tipo.DATO * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
         }
         Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it) }
         Lbl("Estilo", sk)
@@ -578,7 +592,7 @@ private fun RemixPick(sk: Skin) {
     val p = sk.pal
     val n = Remix.picked.size
     Note("Elige de ${Remix.MIN} a ${Remix.MAX} canciones. ${Nova.djName()} coge lo mejor de cada una, las ordena para que sus tonos casen, las pone al mismo ritmo sin cambiarles el tono y las mezcla como un DJ, con su voz. Se guarda en tu biblioteca como una canción más. En «Abrir la Cabina» lo haces tú, con su ayuda.", sk)
-    if (Remix.err.isNotEmpty()) T(Remix.err, 13.4f * sk.tk, p.bad, weight = FontWeight.SemiBold)
+    if (Remix.err.isNotEmpty()) T(Remix.err, Tipo.TEXTO * sk.tk, p.bad, weight = FontWeight.SemiBold)
     RemixOpts(sk, n)
     CabProjects(sk)
     // las elegidas, en orden (tocar una la quita)
@@ -588,9 +602,9 @@ private fun RemixPick(sk: Skin) {
             val shape = CircleShape
             Row(Modifier.clip(shape).background(p.wash).border(sk.b, p.accent.copy(alpha = .5f), shape).press { Remix.toggle(id) }
                 .semantics { contentDescription = "Quitar ${t.title}" }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                T("${i + 1}", 11.5f * sk.tk, p.accent, family = Mono, weight = FontWeight.Bold)
-                T(t.title, 12.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(110.dp))
-                T("×", 13f * sk.tk, p.muted, weight = FontWeight.Bold)
+                T("${i + 1}", Tipo.DETALLE * sk.tk, p.accent, family = Mono, weight = FontWeight.Bold)
+                T(t.title, Tipo.DATO * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(110.dp))
+                T("×", Tipo.TEXTO * sk.tk, p.muted, weight = FontWeight.Bold)
             }
         }
     }
@@ -602,23 +616,23 @@ private fun RemixPick(sk: Skin) {
         for (t in all.take(60)) {
             val on = t.id in Remix.picked
             val shape = sk.r(12f)
-            Row(Modifier.fillMaxWidth().clip(shape).background(if (on) p.wash else hole(.22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
+            Row(Modifier.cascadeNext().fillMaxWidth().clip(shape).background(if (on) p.wash else hole(.22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, shape)
                 .press(0.98f) { Remix.toggle(t.id) }.spot("remix-c-${t.id}").semantics { contentDescription = (if (on) "Quitar " else "Elegir ") + t.title }
                 .padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Cover(Player.uiTrack(t), sk, 38f, 8f)
                 Column(Modifier.weight(1f)) {
-                    T(t.title, 14.5f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                    T(t.artist, 12.4f * sk.tk, p.muted, maxLines = 1)
+                    T(t.title, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T(t.artist, Tipo.DATO * sk.tk, p.muted, maxLines = 1)
                 }
                 Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(p.grad) else Modifier.border(sk.b * 1.5f, p.line2, CircleShape)), contentAlignment = Alignment.Center) {
-                    if (on) T("${Remix.picked.indexOf(t.id) + 1}", 11.5f * sk.tk, p.onAccent, family = Mono, weight = FontWeight.Bold)
+                    if (on) T("${Remix.picked.indexOf(t.id) + 1}", Tipo.DETALLE * sk.tk, p.onAccent, family = Mono, weight = FontWeight.Bold)
                 }
             }
         }
         if (all.size > 60) Note("Y ${all.size - 60} más: busca por el nombre para encontrarlas.", sk)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        T(if (n < Remix.MIN) "Faltan ${Remix.MIN - n}" else "$n elegidas", 12.5f * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+        T(if (n < Remix.MIN) "Faltan ${Remix.MIN - n}" else "$n elegidas", Tipo.DATO * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
         SmallBtn(sk, "Cerrar") { Ventanas.gone("remix") }
     }
     // 7.0 beta 2 · o hacerlo tú, en la Cabina de DJ

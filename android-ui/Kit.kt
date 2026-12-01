@@ -82,7 +82,23 @@ internal fun Modifier.pointerBlock(): Modifier = this.clickable(MutableInteracti
 /** Un recuadro («panel»), con brillo («glow») o normal, con sus cosas una debajo de otra a 14. */
 @Composable
 internal fun Panel(sk: Skin, glow: Boolean = false, modifier: Modifier = Modifier, gap: Dp = 14.dp, content: @Composable () -> Unit) {
-    Column((if (glow) modifier.fillMaxWidth().glowPanel(sk) else modifier.fillMaxWidth().panel(sk)).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(gap)) { content() }
+    // (7.0 · al entrar en la pantalla o abrir la ventana, los recuadros llegan en cascada)
+    Column((if (glow) modifier.cascadeNext().fillMaxWidth().glowPanel(sk) else modifier.cascadeNext().fillMaxWidth().panel(sk)).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(gap)) { content() }
+}
+
+/**
+ * 7.0 · La escala de letra (en «px» de la web, multiplicada por el tamaño de texto elegido): los mismos tamaños y pesos
+ * en todas partes. Título 20 (con la letra de los títulos), subtítulo 15 en negrita (el nombre de una canción en una
+ * fila), botón 14,08 muy negro, texto 13,44, dato 12,8 (el artista, una duración) y detalle 11,2 (las etiquetas, en
+ * mayúsculas y letra de máquina). Son los de las pantallas de siempre; las ventanas nuevas usan los mismos.
+ */
+internal object Tipo {
+    const val TITULO = 20f
+    const val SUB = 15f
+    const val BOTON = 14.08f
+    const val TEXTO = 13.44f
+    const val DATO = 12.8f
+    const val DETALLE = 11.2f
 }
 
 @Composable internal fun H2(t: String, sk: Skin, modifier: Modifier = Modifier) = T(t, 20f * sk.tk, sk.pal.fg, modifier, family = sk.display, weight = sk.displayWeight, ls = -0.02f)

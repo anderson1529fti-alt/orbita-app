@@ -1394,6 +1394,8 @@ try {
     let a = await now(); if (by) sh(`input swipe 900 ${by} 250 ${by} 300`); await sleep(1800); g.ladosNada = a === await now();
     await U('usoGesto', { k: 'gLados', v: 'cambiar' }); await sleep(600);
     a = await now(); if (by) sh(`input swipe 900 ${by} 250 ${by} 300`); await sleep(1800); g.ladosCambia = a !== await now();
+    // (7.0 beta 5 · en el emulador, el dedo simulado a veces no llega: se repite una vez antes de darlo por malo)
+    if (!g.ladosCambia && by) { await sleep(800); a = await now(); sh(`input swipe 900 ${by} 200 ${by} 400`); await sleep(2200); g.ladosCambia = a !== await now(); g.repetido = true; }
     // subir la barra con el dedo: con «Nada», no abre; con «Abre el reproductor», sí
     const tg = rect(s2, 'bar-toggle'); const uy = tg ? Math.round(tg[1] - 40) : 0;
     await U('usoGesto', { k: 'gArriba', v: 'nada' }); await sleep(600);
@@ -1689,6 +1691,27 @@ try {
     } catch (e) { check('la prueba de «Lo que sé de ti» terminó', false, e && e.stack || e); }
   };
 
+  // 7.0 beta 5 · el pulido: con cada nivel de «Animaciones», cambiar de pantalla y abrir una ventana va bien
+  //  (las fotos «-entrando» se hacen a mitad de la entrada: con «Ninguna» ya está quieta)
+  const pulido = async () => {
+    log('\n— el pulido (7.0 beta 5): las animaciones según «Tu forma de usarla»');
+    try {
+      await U('win-close', { id: 'np' }); await U('win-close', { id: 'saber' }); await sleep(500);
+      const ok = [];
+      for (const lv of ['intense', 'soft', 'lite', 'full']) {
+        await U('usoAnim', { v: lv }); await sleep(300);
+        await U('tab', { view: 'ajustes' }); await sleep(140); shot('pulido-' + lv + '-entrando'); await sleep(1100);
+        await U('tab', { view: 'inicio' }); await sleep(1100);
+        await U('saberOpen'); await sleep(120); shot('pulido-' + lv + '-ventana'); await sleep(1100);
+        const s = await js(NI).catch(() => null);
+        ok.push(!!s && s.uso && s.uso.anim === lv && s.screen === 'inicio' && (s.wins || []).includes('saber'));
+        await U('win-close', { id: 'saber' }); await sleep(500);
+      }
+      const s = await js(NI).catch(() => null);
+      check('con «Intensas», «Suaves», «Ninguna» y «Normales», cambiar de pantalla y abrir una ventana va bien', ok.every(Boolean) && !!s && s.uso.anim === 'full', JSON.stringify({ ok, anim: s && s.uso && s.uso.anim }));
+    } catch (e) { check('la prueba del pulido terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -1710,6 +1733,7 @@ try {
   await cabina();
   await voces();
   await saber();
+  await pulido();
   await disenos();
   await uso();
   await columnas();

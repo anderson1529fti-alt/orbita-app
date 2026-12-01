@@ -207,7 +207,8 @@ object Saber {
         val same = l.lastOrNull()?.let { Json.s(it["d"]) == today } == true
         val cur = LinkedHashMap(if (same) l.last() else linkedMapOf<String, Any?>("d" to today, "n" to 0, "t" to emptyList<String>()))
         val ts = LinkedHashSet((Json.list(cur["t"]) ?: emptyList()).map { Json.s(it) })
-        for (x in topicsOf(raw, q)) if (ts.size < 14) ts.add(x)
+        // (7.0 beta 5 · sin repetir el mismo tema con otra forma: «trabajo» y «trabajar»)
+        for (x in topicsOf(raw, q)) if (ts.size < 14 && ts.none { it.take(5) == x.take(5) && minOf(it.length, x.length) >= 5 }) ts.add(x)
         cur["n"] = Json.d(cur["n"]).toInt() + 1; cur["t"] = ts.toList()
         if (same) l[l.size - 1] = cur else l.add(cur)
         Prefs.set("diario", l.takeLast(MAX_DAYS))
@@ -406,9 +407,9 @@ private fun SbSec(t: String, sk: Skin) = Eyebrow(t, sk, Modifier.padding(top = 8
 private fun SbRow(text: String, sub: String, sk: Skin, btns: (@Composable () -> Unit)?) {
     val p = sk.pal
     val shape = sk.r(12f)
-    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).padding(horizontal = 12.dp + sk.b, vertical = 10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        T(text, 14.4f * sk.tk, p.fg)
-        if (sub.isNotEmpty()) T(sub, 12.16f * sk.tk, p.muted, maxLines = 2)
+    Column(Modifier.cascadeNext().fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).padding(horizontal = 12.dp + sk.b, vertical = 10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        T(text, Tipo.SUB * sk.tk, p.fg)
+        if (sub.isNotEmpty()) T(sub, Tipo.DATO * sk.tk, p.muted, maxLines = 2)
         if (btns != null) RowWrap(gap = 8.dp) { btns() }
     }
 }
