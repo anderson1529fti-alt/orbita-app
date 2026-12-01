@@ -1,0 +1,49 @@
+/tmp/android-runner:
+total 24
+drwxr--r--  4 runner runner  4096 Dec  1 14:21 .
+drwxrwxrwt 18 root   root   12288 Dec  1 15:09 ..
+drwx------  6 runner runner  4096 Dec  1 14:21 emu-crash-37.3.10.db
+drwxr-xr-x  2 runner runner  4096 Dec  1 15:19 netsimd
+
+/tmp/android-runner/emu-crash-37.3.10.db:
+total 28
+drwx------ 6 runner runner 4096 Dec  1 14:21 .
+drwxr--r-- 4 runner runner 4096 Dec  1 14:21 ..
+drwx------ 2 runner runner 4096 Dec  1 14:21 attachments
+drwx------ 2 runner runner 4096 Dec  1 14:21 completed
+drwx------ 2 runner runner 4096 Dec  1 14:21 new
+drwx------ 2 runner runner 4096 Dec  1 14:21 pending
+-rw------- 1 runner runner   40 Dec  1 14:21 settings.dat
+
+/tmp/android-runner/emu-crash-37.3.10.db/attachments:
+total 8
+drwx------ 2 runner runner 4096 Dec  1 14:21 .
+drwx------ 6 runner runner 4096 Dec  1 14:21 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/completed:
+total 8
+drwx------ 2 runner runner 4096 Dec  1 14:21 .
+drwx------ 6 runner runner 4096 Dec  1 14:21 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/new:
+total 8
+drwx------ 2 runner runner 4096 Dec  1 14:21 .
+drwx------ 6 runner runner 4096 Dec  1 14:21 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/pending:
+total 8
+drwx------ 2 runner runner 4096 Dec  1 14:21 .
+drwx------ 6 runner runner 4096 Dec  1 14:21 ..
+
+/tmp/android-runner/netsimd:
+total 28
+drwxr-xr-x 2 runner runner 4096 Dec  1 15:19 .
+drwxr--r-- 4 runner runner 4096 Dec  1 14:21 ..
+-rw-r--r-- 1 runner runner 3575 Dec  1 15:19 netsim_artifacts_2026-12-01-15-19-59.zip
+-rw-r--r-- 1 runner runner 3241 Dec  1 15:19 netsim_session_stats.json
+-rw-r--r-- 1 runner runner 9405 Dec  1 15:19 netsim_stderr.log
+-rw-r--r-- 1 runner runner    0 Dec  1 14:21 netsim_stdout.log
+== /tmp/android-runner/netsimd/netsim_stderr.log
+      1 netsim E 12-01 15:19:59.466 actor.rs:242 - Monitored task failed error=task 25 was cancelled
+      1 netsim E 12-01 15:19:59.391 actor.rs:242 - Monitored task failed error=task 29 was cancelled
+== /tmp/android-runner/netsimd/netsim_stdout.log

@@ -1,0 +1,50 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 3456943 Realtime: 3456943
+
+** MEMINFO in pid 12574 [io.github.orbita.musica] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    26440    26420        4       68    27416    40632    33657     2780
+  Dalvik Heap    13455     9184     4180       31    15100    15621     7811     7810
+ Dalvik Other     6908     4908       24        1     9332                           
+        Stack     1436     1436        0        0     1444                           
+       Ashmem      521       96        0        0     1504                           
+    Other dev      184        4      180        0      424                           
+     .so mmap     3169      184      176       17    39128                           
+    .jar mmap     2203        0      232        0    42100                           
+    .apk mmap    30516      832    10088        0    66424                           
+    .ttf mmap      237        0        4        0     1148                           
+    .dex mmap       46        4        0        0      972                           
+    .oat mmap      765        0       80        0    12956                           
+    .art mmap     3241      868     1708      166    23228                           
+   Other mmap     2903      316      656        0     6960                           
+      Unknown    45088    45080        0        0    45504                           
+        TOTAL   137395    89332    17332      283   293640    56253    41468    10590
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    11760                          38328
+         Native Heap:    26420                          27416
+                Code:    11640                         166712
+               Stack:     1436                           1444
+            Graphics:        0                              0
+       Private Other:    55408
+              System:    30731
+             Unknown:                                   59740
+ 
+           TOTAL PSS:   137395            TOTAL RSS:   293640       TOTAL SWAP PSS:      283
+ 
+ Objects
+               Views:       19         ViewRootImpl:        1
+         AppContexts:        6           Activities:        1
+              Assets:       22        AssetManagers:        0
+       Local Binders:       59        Proxy Binders:       72
+       Parcel memory:       13         Parcel count:       52
+    Death Recipients:        2             WebViews:        1
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

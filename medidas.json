@@ -1,0 +1,60 @@
+{
+ "fresh": {
+  "tt": 2305,
+  "mb": 162
+ },
+ "3.9": {
+  "ttOld": 2062,
+  "mbOld": 98,
+  "tt": 1952,
+  "readyMs": 12098,
+  "mbNew": 163
+ },
+ "5.3": {
+  "ttOld": 1917,
+  "mbOld": 134,
+  "tt": 1870,
+  "readyMs": 12139,
+  "mbNew": 153
+ },
+ "remix": {
+  "s": 73,
+  "ms": 70203,
+  "dur": 105.2
+ },
+ "remixOtra": {
+  "ms": 55424,
+  "dur": 105.2
+ },
+ "vocesBajar": {
+  "s": 9,
+  "ok": true
+ },
+ "remixVoces": {
+  "s": 60,
+  "ms": 60924,
+  "memAntes": 390,
+  "memMax": 410,
+  "sep": 0,
+  "runs": 0,
+  "sepMs": 0,
+  "secs": 0
+ },
+ "cabinaVoces": {
+  "s": 421,
+  "ms": 419628,
+  "memMax": 950,
+  "runs": 12,
+  "sepMs": 373130,
+  "secs": 56.01501133786848
+ },
+ "real": {
+  "fresh": 120,
+  "freshOtraVez": 125,
+  "ttSinPruebas": 1310,
+  "sinPruebas": 89,
+  "old53": 134,
+  "encima53": 136,
+  "encima53OtraVez": 125
+ }
+}

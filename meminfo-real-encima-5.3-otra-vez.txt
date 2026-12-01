@@ -1,0 +1,58 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 3510041 Realtime: 3510041
+
+** MEMINFO in pid 12997 [io.github.orbita.musica] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    33102    33080        0       75    34072   111652    33537    74476
+  Dalvik Heap    19933    15620     4252       34    21580    15899     7950     7949
+ Dalvik Other     6796     5648       24        3     8388                           
+        Stack     1228     1228        0        0     1236                           
+       Ashmem      709      216        0        0     1828                           
+    Other dev      188        4      184        0      448                           
+     .so mmap     3479      188      112       18    43176                           
+    .jar mmap     2027        0      156        0    40336                           
+    .apk mmap    22987      452     4960        0    54804                           
+    .ttf mmap      355        0      144        0     1164                           
+    .dex mmap       46        4        0        0      972                           
+    .oat mmap      767        0      128        0    12656                           
+    .art mmap     3162      736     1724      175    23204                           
+   Other mmap     2260       36      604        0     6064                           
+      Unknown    30252    30244        0        0    30668                           
+        TOTAL   127596    87456    12288      305   280596   127551    41487    82425
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    18080                          44784
+         Native Heap:    33080                          34072
+                Code:     6388                         155588
+               Stack:     1228                           1236
+            Graphics:        0                              0
+       Private Other:    40968
+              System:    27852
+             Unknown:                                   44916
+ 
+           TOTAL PSS:   127596            TOTAL RSS:   280596       TOTAL SWAP PSS:      305
+ 
+ Objects
+               Views:       16         ViewRootImpl:        1
+         AppContexts:        6           Activities:        1
+              Assets:       22        AssetManagers:        0
+       Local Binders:       58        Proxy Binders:       72
+       Parcel memory:       14         Parcel count:       57
+    Death Recipients:        2             WebViews:        1
+ 
+ SQL
+         MEMORY_USED:      184
+  PAGECACHE_OVERFLOW:       63          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       64             33    10    22     3  /data/user/0/io.github.orbita.musica/databases/orbita.db
+         4       64             51  1310    21     5  /data/user/0/io.github.orbita.musica/databases/orbita.db (2)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+           1320            56          1376  /data/user/0/io.github.orbita.musica/databases/orbita.db

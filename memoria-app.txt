@@ -1,0 +1,1765 @@
+14:27:35
+  Native Heap    37799    37788        0       35    38832    95480    40641    51140
+  Dalvik Heap    12987     8692     4256       15    14808    20172    10086    10086
+        TOTAL   156250   103344    14828      102   316660   115652    50727    61226
+         Native Heap:    37788                          38832
+            Graphics:        0                              0
+           TOTAL PSS:   156250            TOTAL RSS:   316660       TOTAL SWAP PSS:      102
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:27:55
+  Native Heap    41915    41904        0       35    42948    99748    47008    49091
+  Dalvik Heap    20711    16416     4256       15    22532    21532    10766    10766
+        TOTAL   167975   114032    14828      102   329568   121280    57774    59857
+         Native Heap:    41904                          42948
+            Graphics:        0                              0
+           TOTAL PSS:   167975            TOTAL RSS:   329568       TOTAL SWAP PSS:      102
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:28:16
+  Native Heap   166463   166452        0       35   167472   221204   173360    42013
+  Dalvik Heap    51135    46840     4256       16    52800    56703    32127    24576
+        TOTAL   337877   269564    28780      104   499612   277907   205487    66589
+         Native Heap:   166452                         167472
+            Graphics:        0                              0
+           TOTAL PSS:   337877            TOTAL RSS:   499612       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:28:37
+  Native Heap   169487   169476        0       35   170496   224384   177591    40880
+  Dalvik Heap    56235    51940     4256       16    57900    58181    33605    24576
+        TOTAL   347543   278020    28780      104   510684   282565   211196    65456
+         Native Heap:   169476                         170496
+            Graphics:        0                              0
+           TOTAL PSS:   347543            TOTAL RSS:   510684       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:28:58
+  Native Heap   167711   167700        0       35   168720   227096   179591    41667
+  Dalvik Heap    62294    58004     4252       16    63936    58949    34373    24576
+        TOTAL   354954   283048    29112      104   521100   286045   213964    66243
+         Native Heap:   167700                         168720
+            Graphics:        0                              0
+           TOTAL PSS:   354954            TOTAL RSS:   521100       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:29:19
+  Native Heap   172743   172732        0       35   173752   230052   185270    39253
+  Dalvik Heap    52101    47812     4252       16    53744    60217    35641    24576
+        TOTAL   352036   279216    29128      104   519716   290269   220911    63829
+         Native Heap:   172732                         173752
+            Graphics:        0                              0
+           TOTAL PSS:   352036            TOTAL RSS:   519716       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:29:40
+  Native Heap   172411   172400        0       35   173420   229208   184421    39694
+  Dalvik Heap    52853    48564     4252       16    54496    59661    35085    24576
+        TOTAL   351857   278548    29340      104   520424   288869   219506    64270
+         Native Heap:   172400                         173420
+            Graphics:        0                              0
+           TOTAL PSS:   351857            TOTAL RSS:   520424       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:30:01
+  Native Heap   183395   183384        0       35   184404   240424   196102    38816
+  Dalvik Heap    50925    46636     4252       16    52564    61157    36581    24576
+        TOTAL   361632   287760    29408      104   530612   301581   232683    63392
+         Native Heap:   183384                         184404
+            Graphics:        0                              0
+           TOTAL PSS:   361632            TOTAL RSS:   530612       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:30:22
+  Native Heap   190419   190408        0       35   191428   247724   202717    39478
+  Dalvik Heap    56281    51996     4248       16    57912    64845    40269    24576
+        TOTAL   378317   301144    30836      104   549756   312569   242986    64054
+         Native Heap:   190408                         191428
+            Graphics:        0                              0
+           TOTAL PSS:   378317            TOTAL RSS:   549756       TOTAL SWAP PSS:      104
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:30:43
+  Native Heap   191275   191264        0       38   192284   248236   203310    39593
+  Dalvik Heap    46842    42556     4248       16    48472    64197    39621    24576
+        TOTAL   369758   291996    31120      106   541128   312433   242931    64169
+         Native Heap:   191264                         192284
+            Graphics:        0                              0
+           TOTAL PSS:   369758            TOTAL RSS:   541128       TOTAL SWAP PSS:      106
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:31:04
+  Native Heap   191783   191772        0       38   192792   249024   202864    40793
+  Dalvik Heap    46441    42156     4248       18    48072    65482    40906    24576
+        TOTAL   370312   292084    31308      109   541500   314506   243770    65369
+         Native Heap:   191772                         192792
+            Graphics:        0                              0
+           TOTAL PSS:   370312            TOTAL RSS:   541500       TOTAL SWAP PSS:      109
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:31:25
+  Native Heap   196699   196688        0       38   197708   252372   209326    37898
+  Dalvik Heap    51242    46956     4248       18    52872    64521    39945    24576
+        TOTAL   383152   304896    30928      109   555104   316893   249271    62474
+         Native Heap:   196688                         197708
+            Graphics:        0                              0
+           TOTAL PSS:   383152            TOTAL RSS:   555104       TOTAL SWAP PSS:      109
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:31:47
+  Native Heap   192007   191996        0       38   193016   249204   203045    40541
+  Dalvik Heap    48854    44568     4248       18    50484    64449    39873    24576
+        TOTAL   373677   294920    30896      109   546168   313653   242918    65117
+         Native Heap:   191996                         193016
+            Graphics:        0                              0
+           TOTAL PSS:   373677            TOTAL RSS:   546168       TOTAL SWAP PSS:      109
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:32:08
+  Native Heap   192167   192148        0       66   193168   249716   202830    40993
+  Dalvik Heap    48146    43844     4248       32    49760    64573    39997    24576
+        TOTAL   376997   294328    31500      196   546232   314289   242827    65569
+         Native Heap:   192148                         193168
+            Graphics:        0                              0
+           TOTAL PSS:   376997            TOTAL RSS:   546232       TOTAL SWAP PSS:      196
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:32:31
+  Native Heap   192619   192600        0       66   193620   249884   205095    38988
+  Dalvik Heap    53226    48924     4248       32    54840    64353    39777    24576
+        TOTAL   382802   300056    31476      196   552204   314237   244872    63564
+         Native Heap:   192600                         193620
+            Graphics:        0                              0
+           TOTAL PSS:   382802            TOTAL RSS:   552204       TOTAL SWAP PSS:      196
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:32:52
+  Native Heap   281807   281788        0       66   282808   336544   295839    34355
+  Dalvik Heap    50874    46572     4248       32    52488    64201    39625    24576
+        TOTAL   470297   387012    32188      196   639264   400745   335464    58931
+         Native Heap:   281788                         282808
+            Graphics:        0                              0
+           TOTAL PSS:   470297            TOTAL RSS:   639264       TOTAL SWAP PSS:      196
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:33:13
+  Native Heap   286419   286400        0       66   287420   339560   301188    32130
+  Dalvik Heap    62986    58684     4248       32    64600    69965    45389    24576
+        TOTAL   488422   404044    32176      196   658420   409525   346577    56706
+         Native Heap:   286400                         287420
+            Graphics:        0                              0
+           TOTAL PSS:   488422            TOTAL RSS:   658420       TOTAL SWAP PSS:      196
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:33:35
+  Native Heap   295456   295436        0       71   296456   342120   309425    26700
+  Dalvik Heap    66282    61988     4232       32    67904    65535    40959    24576
+        TOTAL   501392   416360    32164      206   671428   407655   350384    51276
+         Native Heap:   295436                         296456
+            Graphics:        0                              0
+           TOTAL PSS:   501392            TOTAL RSS:   671428       TOTAL SWAP PSS:      206
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:33:56
+  Native Heap   293840   293820        0       71   294840   346988   306531    34498
+  Dalvik Heap    58195    53900     4232       32    59816    66170    41594    24576
+        TOTAL   492954   408080    32188      206   662712   413158   348125    59074
+         Native Heap:   293820                         294840
+            Graphics:        0                              0
+           TOTAL PSS:   492954            TOTAL RSS:   662712       TOTAL SWAP PSS:      206
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:34:17
+  Native Heap   292788   292768        0       71   293788   348900   299993    42993
+  Dalvik Heap    48675    44380     4232       32    50296    64942    40366    24576
+        TOTAL   481258   395912    32204      206   651516   413842   340359    67569
+         Native Heap:   292768                         293788
+            Graphics:        0                              0
+           TOTAL PSS:   481258            TOTAL RSS:   651516       TOTAL SWAP PSS:      206
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:34:38
+  Native Heap   294824   294804        0       71   295824   348656   306422    36338
+  Dalvik Heap    59999    55704     4232       32    61620    66394    41818    24576
+        TOTAL   495008   409468    32192      206   665540   415050   348240    60914
+         Native Heap:   294804                         295824
+            Graphics:        0                              0
+           TOTAL PSS:   495008            TOTAL RSS:   665540       TOTAL SWAP PSS:      206
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:34:59
+  Native Heap   174504   174484        0       71   175504   236384   182856    48393
+  Dalvik Heap    51531    47236     4232       32    53152    59911    35367    24544
+        TOTAL   367952   281232    32712      206   538664   296295   218223    72937
+         Native Heap:   174484                         175504
+            Graphics:        0                              0
+           TOTAL PSS:   367952            TOTAL RSS:   538664       TOTAL SWAP PSS:      206
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:35:22
+  Native Heap   179008   178988        0       72   179980   232688   186114    41387
+  Dalvik Heap    62203    57908     4232       32    63820    51779    27203    24576
+        TOTAL   382671   295912    32636      209   553716   284467   213317    65963
+         Native Heap:   178988                         179980
+            Graphics:        0                              0
+           TOTAL PSS:   382671            TOTAL RSS:   553716       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:35:43
+  Native Heap   178464   178444        0       72   179436   232688   182882    44647
+  Dalvik Heap    30215    25920     4232       32    31832    50959    26383    24576
+        TOTAL   350130   263100    32900      209   521184   283647   209265    69223
+         Native Heap:   178444                         179436
+            Graphics:        0                              0
+           TOTAL PSS:   350130            TOTAL RSS:   521184       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:36:04
+  Native Heap   180016   179996        0       72   180988   233200   183314    44361
+  Dalvik Heap    29915    25620     4232       32    31532    51043    26467    24576
+        TOTAL   351823   264676    32924      209   522776   284243   209781    68937
+         Native Heap:   179996                         180988
+            Graphics:        0                              0
+           TOTAL PSS:   351823            TOTAL RSS:   522776       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:36:25
+  Native Heap   180732   180712        0       72   181704   233668   190131    38042
+  Dalvik Heap    39319    35024     4232       32    40936    44830    22415    22415
+        TOTAL   362480   275976    32840      209   532504   278498   212546    60457
+         Native Heap:   180712                         181704
+            Graphics:        0                              0
+           TOTAL PSS:   362480            TOTAL RSS:   532504       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:36:47
+  Native Heap   184072   184052        0       72   185044   242352   190085    46753
+  Dalvik Heap    34271    29976     4232       32    35888    44486    22243    22243
+        TOTAL   361000   274232    32856      209   531272   286838   212328    68996
+         Native Heap:   184052                         185044
+            Graphics:        0                              0
+           TOTAL PSS:   361000            TOTAL RSS:   531272       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:37:08
+  Native Heap   200800   200780        0       72   201772   257640   205657    46225
+  Dalvik Heap    34775    30480     4232       32    36392    43726    21863    21863
+        TOTAL   378229   291636    32808      209   548352   301366   227520    68088
+         Native Heap:   200780                         201772
+            Graphics:        0                              0
+           TOTAL PSS:   378229            TOTAL RSS:   548352       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:37:28
+  Native Heap   208676   208656        0       72   209648   265944   214383    46056
+  Dalvik Heap    30819    26524     4232       32    32436    43734    21867    21867
+        TOTAL   381853   295324    32828      209   552084   309678   236250    67923
+         Native Heap:   208656                         209648
+            Graphics:        0                              0
+           TOTAL PSS:   381853            TOTAL RSS:   552084       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:37:50
+  Native Heap   205660   205640        0       72   206632   262404   211248    45402
+  Dalvik Heap    31639    27344     4232       32    33256    43398    21699    21699
+        TOTAL   379670   293104    32852      209   549928   305802   232947    67101
+         Native Heap:   205640                         206632
+            Graphics:        0                              0
+           TOTAL PSS:   379670            TOTAL RSS:   549928       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:38:11
+  Native Heap   213240   213220        0       72   214212   270884   219419    45688
+  Dalvik Heap    29855    25560     4232       32    31472    43054    21527    21527
+        TOTAL   385585   298928    32836      209   555744   313938   240946    67215
+         Native Heap:   213220                         214212
+            Graphics:        0                              0
+           TOTAL PSS:   385585            TOTAL RSS:   555744       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:38:32
+  Native Heap   222276   222256        0       72   223248   281220   230368    45265
+  Dalvik Heap    33151    28856     4232       32    34768    43246    21623    21623
+        TOTAL   397949   311276    32836      209   568124   324466   251991    66888
+         Native Heap:   222256                         223248
+            Graphics:        0                              0
+           TOTAL PSS:   397949            TOTAL RSS:   568124       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:38:53
+  Native Heap   213720   213700        0       72   214692   271508   221038    44985
+  Dalvik Heap    30579    26284     4232       32    32196    42862    21431    21431
+        TOTAL   386853   300156    32848      209   557040   314370   242469    66416
+         Native Heap:   213700                         214692
+            Graphics:        0                              0
+           TOTAL PSS:   386853            TOTAL RSS:   557040       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:39:14
+  Native Heap   213256   213236        0       72   214228   270984   220646    44961
+  Dalvik Heap    30415    26120     4232       32    32032    43166    21583    21583
+        TOTAL   386233   299584    32796      209   556424   314150   242229    66544
+         Native Heap:   213236                         214228
+            Graphics:        0                              0
+           TOTAL PSS:   386233            TOTAL RSS:   556424       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:39:35
+  Native Heap   218052   218032        0       72   219024   264684   219874    39664
+  Dalvik Heap    31535    27240     4232       32    33152    51487    26911    24576
+        TOTAL   392189   305348    32836      209   562532   316171   246785    64240
+         Native Heap:   218032                         219024
+            Graphics:        0                              0
+           TOTAL PSS:   392189            TOTAL RSS:   562532       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:39:55
+  Native Heap   215760   215740        0       72   216732   264684   225130    34501
+  Dalvik Heap    35975    31680     4232       32    37592    53487    28911    24576
+        TOTAL   394629   307720    32848      209   565028   318171   254041    59077
+         Native Heap:   215740                         216732
+            Graphics:        0                              0
+           TOTAL PSS:   394629            TOTAL RSS:   565028       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:40:16
+  Native Heap   226856   226836        0       72   227828   276844   237805    33804
+  Dalvik Heap    48295    44000     4232       32    49912    45238    22619    22619
+        TOTAL   418066   331168    32812      209   588512   322082   260424    56423
+         Native Heap:   226836                         227828
+            Graphics:        0                              0
+           TOTAL PSS:   418066            TOTAL RSS:   588512       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:40:37
+  Native Heap   217088   217068        0       72   218060   274472   223115    46164
+  Dalvik Heap    31055    26760     4232       32    32672    43238    21619    21619
+        TOTAL   390858   303916    32852      209   561308   317710   244734    67783
+         Native Heap:   217068                         218060
+            Graphics:        0                              0
+           TOTAL PSS:   390858            TOTAL RSS:   561308       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:40:58
+  Native Heap   215416   215396        0       72   216388   275432   227455    42468
+  Dalvik Heap    38071    33776     4232       32    39688    47358    23679    23679
+        TOTAL   395985   308360    32836      209   567048   322790   251134    66147
+         Native Heap:   215396                         216388
+            Graphics:        0                              0
+           TOTAL PSS:   395985            TOTAL RSS:   567048       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:41:19
+  Native Heap   222728   222708        0       72   223700   290228   239614    44769
+  Dalvik Heap    40931    36636     4232       32    42548    51408    26832    24576
+        TOTAL   407026   318436    32840      209   579244   341636   266446    69345
+         Native Heap:   222708                         223700
+            Graphics:        0                              0
+           TOTAL PSS:   407026            TOTAL RSS:   579244       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:41:41
+  Native Heap   210704   210684        0       72   211676   284040   231778    46431
+  Dalvik Heap    42475    38180     4232       32    44092    58643    34099    24544
+        TOTAL   397771   308156    33860      209   570124   342683   265877    70975
+         Native Heap:   210684                         211676
+            Graphics:        0                              0
+           TOTAL PSS:   397771            TOTAL RSS:   570124       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:42:02
+  Native Heap   210816   210796        0       72   211788   280216   228314    46111
+  Dalvik Heap    54511    50216     4232       32    56128    58287    33743    24544
+        TOTAL   410067   320320    33820      209   582600   338503   262057    70655
+         Native Heap:   210796                         211788
+            Graphics:        0                              0
+           TOTAL PSS:   410067            TOTAL RSS:   582600       TOTAL SWAP PSS:      209
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:42:24
+  Native Heap   213432   213412        0       72   214404   275992   224884    45406
+  Dalvik Heap    49734    45440     4232       31    51324    44886    22443    22443
+        TOTAL   407836   318176    34136      207   579932   320878   247327    67849
+         Native Heap:   213412                         214404
+            Graphics:        0                              0
+           TOTAL PSS:   407836            TOTAL RSS:   579932       TOTAL SWAP PSS:      207
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:42:45
+  Native Heap   225448   225428        0       68   226420   276248   226218    44352
+  Dalvik Heap    65713    61420     4232       31    67304    56219    31643    24576
+        TOTAL   437177   347524    34140      200   609388   332467   257861    68928
+         Native Heap:   225428                         226420
+            Graphics:        0                              0
+           TOTAL PSS:   437177            TOTAL RSS:   609388       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:43:06
+  Native Heap   213420   213400        0       68   214392   284660   233575    45373
+  Dalvik Heap    44513    40220     4232       31    46104    57935    33391    24544
+        TOTAL   403565   314296    34136      200   575444   342595   266966    69917
+         Native Heap:   213400                         214392
+            Graphics:        0                              0
+           TOTAL PSS:   403565            TOTAL RSS:   575444       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:43:27
+  Native Heap   213640   213620        0       68   214612   284664   233827    45125
+  Dalvik Heap    45145    40852     4232       31    46736    59079    34503    24576
+        TOTAL   404681   315196    34136      200   576776   343743   268330    69701
+         Native Heap:   213620                         214612
+            Graphics:        0                              0
+           TOTAL PSS:   404681            TOTAL RSS:   576776       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:43:48
+  Native Heap   223668   223648        0       68   224640   276952   228155    43072
+  Dalvik Heap    29625    25332     4232       31    31216    45838    22919    22919
+        TOTAL   398719   309400    34128      200   570564   322790   251074    65991
+         Native Heap:   223648                         224640
+            Graphics:        0                              0
+           TOTAL PSS:   398719            TOTAL RSS:   570564       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:44:09
+  Native Heap   215764   215744        0       68   216736   277000   230025    41354
+  Dalvik Heap    36213    31920     4232       31    37804    47734    23867    23867
+        TOTAL   397691   308132    34128      200   569776   324734   253892    65221
+         Native Heap:   215744                         216736
+            Graphics:        0                              0
+           TOTAL PSS:   397691            TOTAL RSS:   569776       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:44:30
+  Native Heap   215324   215304        0       68   216296   276756   228586    42775
+  Dalvik Heap    34133    29840     4232       31    35724    47470    23735    23735
+        TOTAL   395623   305844    34144      200   567920   324226   252321    66510
+         Native Heap:   215304                         216296
+            Graphics:        0                              0
+           TOTAL PSS:   395623            TOTAL RSS:   567920       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:44:51
+  Native Heap   215592   215572        0       68   216564   277000   229311    42316
+  Dalvik Heap    34373    30080     4232       31    35964    47102    23551    23551
+        TOTAL   395895   306028    34136      200   568280   324102   252862    65867
+         Native Heap:   215572                         216564
+            Graphics:        0                              0
+           TOTAL PSS:   395895            TOTAL RSS:   568280       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:45:11
+  Native Heap   215924   215904        0       68   216896   277256   229841    41985
+  Dalvik Heap    34909    30616     4232       31    36500    47302    23651    23651
+        TOTAL   397144   307220    34148      200   569580   324558   253492    65636
+         Native Heap:   215904                         216896
+            Graphics:        0                              0
+           TOTAL PSS:   397144            TOTAL RSS:   569580       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:45:33
+  Native Heap   216460   216440        0       68   217432   277524   230168    41745
+  Dalvik Heap    34501    30208     4232       31    36092    47990    23995    23995
+        TOTAL   397377   307404    34140      200   569868   325514   254163    65740
+         Native Heap:   216440                         217432
+            Graphics:        0                              0
+           TOTAL PSS:   397377            TOTAL RSS:   569868       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:45:54
+  Native Heap   216624   216604        0       68   217596   278024   231054    41262
+  Dalvik Heap    35521    31228     4232       31    37112    48062    24063    23999
+        TOTAL   398611   308504    34168      200   571216   326086   255117    65261
+         Native Heap:   216604                         217596
+            Graphics:        0                              0
+           TOTAL PSS:   398611            TOTAL RSS:   571216       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:46:15
+  Native Heap   217168   217148        0       68   218140   286568   239175    41673
+  Dalvik Heap    40945    36652     4232       31    42536    55872    31360    24512
+        TOTAL   404277   314296    34124      200   576848   342440   270535    66185
+         Native Heap:   217148                         218140
+            Graphics:        0                              0
+           TOTAL PSS:   404277            TOTAL RSS:   576848       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:46:37
+  Native Heap   217240   217220        0       68   218212   278292   230574    42008
+  Dalvik Heap    29157    24864     4232       31    30748    47406    23703    23703
+        TOTAL   392373   302456    34172      200   564788   325698   254277    65711
+         Native Heap:   217220                         218212
+            Graphics:        0                              0
+           TOTAL PSS:   392373            TOTAL RSS:   564788       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:46:58
+  Native Heap   218116   218096        0       68   219088   278912   232140    41029
+  Dalvik Heap    35822    31540     4224       31    37380    47846    23923    23923
+        TOTAL   400208   310040    34248      200   572804   326758   256063    64952
+         Native Heap:   218096                         219088
+            Graphics:        0                              0
+           TOTAL PSS:   400208            TOTAL RSS:   572804       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:47:19
+  Native Heap   217336   217316        0       68   218308   287776   238854    43245
+  Dalvik Heap    39278    34996     4224       31    40836    58739    34195    24544
+        TOTAL   403318   313072    34280      200   576004   346515   273049    67789
+         Native Heap:   217316                         218308
+            Graphics:        0                              0
+           TOTAL PSS:   403318            TOTAL RSS:   576004       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:47:40
+  Native Heap   217436   217416        0       68   218408   291992   243138    43090
+  Dalvik Heap    41110    36828     4224       31    42668    58507    33931    24576
+        TOTAL   405533   315060    34252      200   578528   350499   277069    67666
+         Native Heap:   217416                         218408
+            Graphics:        0                              0
+           TOTAL PSS:   405533            TOTAL RSS:   578528       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:48:00
+  Native Heap   217624   217604        0       68   218596   287848   239168    43099
+  Dalvik Heap    43246    38964     4224       31    44804    58191    33615    24576
+        TOTAL   408184   317348    34264      200   581508   346039   272783    67675
+         Native Heap:   217604                         218596
+            Graphics:        0                              0
+           TOTAL PSS:   408184            TOTAL RSS:   581508       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:48:21
+  Native Heap   217496   217476        0       68   218468   280692   228603    46873
+  Dalvik Heap    26942    22660     4224       31    28500    45894    22947    22947
+        TOTAL   391378   301044    34148      200   564224   326586   251550    69820
+         Native Heap:   217476                         218468
+            Graphics:        0                              0
+           TOTAL PSS:   391378            TOTAL RSS:   564224       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:48:42
+  Native Heap   217328   217308        0       68   218300   281204   230004    45549
+  Dalvik Heap    35866    31584     4224       31    37424    46494    23247    23247
+        TOTAL   400062   309704    34144      200   572936   327698   253251    68796
+         Native Heap:   217308                         218300
+            Graphics:        0                              0
+           TOTAL PSS:   400062            TOTAL RSS:   572936       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:49:03
+  Native Heap   217144   217124        0       68   218116   281204   228687    46921
+  Dalvik Heap    30338    26056     4224       31    31896    47902    23951    23951
+        TOTAL   394034   303664    34136      200   566928   329106   252638    70872
+         Native Heap:   217124                         218116
+            Graphics:        0                              0
+           TOTAL PSS:   394034            TOTAL RSS:   566928       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:49:24
+  Native Heap   216948   216928        0       68   217920   293892   240960    47048
+  Dalvik Heap    40886    36604     4224       31    42444    58431    33887    24544
+        TOTAL   404661   314164    34108      200   577824   352323   274847    71592
+         Native Heap:   216928                         217920
+            Graphics:        0                              0
+           TOTAL PSS:   404661            TOTAL RSS:   577824       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:49:45
+  Native Heap   216896   216876        0       68   217868   289748   236836    47060
+  Dalvik Heap    39202    34920     4224       31    40760    59691    35115    24576
+        TOTAL   402832   312372    34136      200   575908   349439   271951    71636
+         Native Heap:   216876                         217868
+            Graphics:        0                              0
+           TOTAL PSS:   402832            TOTAL RSS:   575908       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:50:06
+  Native Heap   219492   219472        0       68   220464   283992   231900    46273
+  Dalvik Heap    46074    41792     4224       31    47632    44846    22423    22423
+        TOTAL   412430   321796    34132      200   585652   328838   254323    68696
+         Native Heap:   219472                         220464
+            Graphics:        0                              0
+           TOTAL PSS:   412430            TOTAL RSS:   585652       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:50:27
+  Native Heap   218092   218072        0       68   219064   281672   231201    44676
+  Dalvik Heap    35138    30856     4224       31    36696    46998    23499    23499
+        TOTAL   400552   309896    34136      200   573788   328670   254700    68175
+         Native Heap:   218072                         219064
+            Graphics:        0                              0
+           TOTAL PSS:   400552            TOTAL RSS:   573788       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:50:48
+  Native Heap   217724   217704        0       68   218696   281672   231333    44543
+  Dalvik Heap    34490    30208     4224       31    36048    47006    23503    23503
+        TOTAL   399426   308748    34152      200   572660   328678   254836    68046
+         Native Heap:   217704                         218696
+            Graphics:        0                              0
+           TOTAL PSS:   399426            TOTAL RSS:   572660       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:51:09
+  Native Heap   218004   217984        0       68   218976   281416   231334    44294
+  Dalvik Heap    34858    30576     4224       31    36416    55979    31435    24544
+        TOTAL   401208   310548    34128      200   574448   337395   262769    68838
+         Native Heap:   217984                         218976
+            Graphics:        0                              0
+           TOTAL PSS:   401208            TOTAL RSS:   574448       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:51:30
+  Native Heap   657336   657316        0       68   658308   729304   680328    42863
+  Dalvik Heap    57598    53316     4224       31    59156    78868    54540    24328
+        TOTAL   864778   774684    33972      200  1037612   808172   734868    67191
+         Native Heap:   657316                         658308
+            Graphics:        0                              0
+           TOTAL PSS:   864778            TOTAL RSS:  1037612       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:51:52
+  Native Heap   439892   439872        0       68   440864   581608   532386    43149
+  Dalvik Heap    54118    49836     4224       31    55676    84787    60211    24576
+        TOTAL   641804   551660    33956      200   814704   666395   592597    67725
+         Native Heap:   439872                         440864
+            Graphics:        0                              0
+           TOTAL PSS:   641804            TOTAL RSS:   814704       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:52:14
+  Native Heap   738580   738560        0       68   739552   810296   761160    42959
+  Dalvik Heap    54790    50508     4224       31    56348    85099    60523    24576
+        TOTAL   940318   850116    34016      200  1113216   895395   821683    67535
+         Native Heap:   738560                         739552
+            Graphics:        0                              0
+           TOTAL PSS:   940318            TOTAL RSS:  1113216       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:52:36
+  Native Heap   510372   510352        0       68   511344   581788   533076    42639
+  Dalvik Heap    60182    55900     4224       31    61740    86943    62431    24512
+        TOTAL   717432   627248    34008      200   890320   668731   595507    67151
+         Native Heap:   510352                         511344
+            Graphics:        0                              0
+           TOTAL PSS:   717432            TOTAL RSS:   890320       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:52:58
+  Native Heap   752364   752344        0       68   753336   826448   777556    42706
+  Dalvik Heap    58462    54180     4224       31    60020    87063    62519    24544
+        TOTAL   957472   867264    33992      200  1130400   913511   840075    67250
+         Native Heap:   752344                         753336
+            Graphics:        0                              0
+           TOTAL PSS:   957472            TOTAL RSS:  1130400       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:53:19
+  Native Heap   658116   658096        0       68   659088   729316   680964    42239
+  Dalvik Heap    58306    54024     4224       31    59864    86843    62299    24544
+        TOTAL   863322   773072    34004      200  1036280   816159   743263    66783
+         Native Heap:   658096                         659088
+            Graphics:        0                              0
+           TOTAL PSS:   863322            TOTAL RSS:  1036280       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:53:41
+  Native Heap   699244   699224        0       68   700216   770300   722291    41871
+  Dalvik Heap    60210    55928     4224       31    61768    87299    62723    24576
+        TOTAL   906398   816148    34004      200  1079356   857599   785014    66447
+         Native Heap:   699224                         700216
+            Graphics:        0                              0
+           TOTAL PSS:   906398            TOTAL RSS:  1079356       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:54:03
+  Native Heap   248500   248480        0       68   249472   320116   271755    41884
+  Dalvik Heap    48478    44196     4224       31    50036    67147    42603    24544
+        TOTAL   444016   353820    34004      200   616920   387263   314358    66428
+         Native Heap:   248480                         249472
+            Graphics:        0                              0
+           TOTAL PSS:   444016            TOTAL RSS:   616920       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:54:23
+  Native Heap   723980   723960        0       68   724952   799296   751095    41696
+  Dalvik Heap    56150    51868     4224       31    57708    88595    64019    24576
+        TOTAL   927037   836600    33988      200  1100252   887891   815114    66272
+         Native Heap:   723960                         724952
+            Graphics:        0                              0
+           TOTAL PSS:   927037            TOTAL RSS:  1100252       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:54:46
+  Native Heap   519380   519360        0       68   520352   594656   546864    41411
+  Dalvik Heap    62742    58460     4224       31    64300    94747    70171    24576
+        TOTAL   729219   638676    34028      200   902500   689403   617035    65987
+         Native Heap:   519360                         520352
+            Graphics:        0                              0
+           TOTAL PSS:   729219            TOTAL RSS:   902500       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:55:10
+  Native Heap   511420   511400        0       68   512392   586184   538362    41609
+  Dalvik Heap    65586    61304     4224       31    67144    96539    71963    24576
+        TOTAL   724643   634208    34016      200   897832   682723   610325    66185
+         Native Heap:   511400                         512392
+            Graphics:        0                              0
+           TOTAL PSS:   724643            TOTAL RSS:   897832       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:55:31
+  Native Heap   593512   593492        0       68   594484   668664   620948    41345
+  Dalvik Heap    65050    60768     4224       31    66608    96879    72303    24576
+        TOTAL   805501   715064    34016      200   978688   765543   693251    65921
+         Native Heap:   593492                         594484
+            Graphics:        0                              0
+           TOTAL PSS:   805501            TOTAL RSS:   978688       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:55:53
+  Native Heap   748240   748220        0       68   749212   823164   775261    41476
+  Dalvik Heap    66370    62088     4224       31    67928    96687    72111    24576
+        TOTAL   961585   871112    34020      200  1134788   919851   847372    66052
+         Native Heap:   748220                         749212
+            Graphics:        0                              0
+           TOTAL PSS:   961585            TOTAL RSS:  1134788       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:56:15
+  Native Heap   511556   511536        0       68   512528   586708   539143    41274
+  Dalvik Heap    59670    55388     4224       31    61228    89727    65183    24544
+        TOTAL   718399   627924    34012      200   891628   676435   604326    65818
+         Native Heap:   511536                         512528
+            Graphics:        0                              0
+           TOTAL PSS:   718399            TOTAL RSS:   891628       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:56:36
+  Native Heap   720504   720484        0       68   721476   815216   767517    41335
+  Dalvik Heap    59846    55564     4224       31    61404    89875    65299    24576
+        TOTAL   927867   837380    34020      200  1101104   905091   832816    65911
+         Native Heap:   720484                         721476
+            Graphics:        0                              0
+           TOTAL PSS:   927867            TOTAL RSS:  1101104       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:56:59
+  Native Heap   511692   511672        0       68   512664   586440   538627    41593
+  Dalvik Heap    63230    58948     4224       31    64788    94319    69743    24576
+        TOTAL   723101   632564    34004      200   896404   680759   608370    66169
+         Native Heap:   511672                         512664
+            Graphics:        0                              0
+           TOTAL PSS:   723101            TOTAL RSS:   896404       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:57:21
+  Native Heap   511708   511688        0       68   512680   586708   539049    41431
+  Dalvik Heap    65626    61344     4224       31    67184    96459    71883    24576
+        TOTAL   725423   634944    33996      200   898672   683167   610932    66007
+         Native Heap:   511688                         512680
+            Graphics:        0                              0
+           TOTAL PSS:   725423            TOTAL RSS:   898672       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:57:45
+  Native Heap   586996   586976        0       68   587968   660460   612763    41483
+  Dalvik Heap    66266    61984     4224       31    67824    96463    71919    24544
+        TOTAL   802314   711812    34020      200   975564   756923   684682    66027
+         Native Heap:   586976                         587968
+            Graphics:        0                              0
+           TOTAL PSS:   802314            TOTAL RSS:   975564       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:58:07
+  Native Heap   757672   757652        0       68   758644   828320   780394    41617
+  Dalvik Heap    66682    62400     4224       31    68240    96659    72083    24576
+        TOTAL   971403   880860    34024      200  1144672   924979   852477    66193
+         Native Heap:   757652                         758644
+            Graphics:        0                              0
+           TOTAL PSS:   971403            TOTAL RSS:  1144672       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:58:30
+  Native Heap   512536   512516        0       68   513508   583216   535394    41673
+  Dalvik Heap    59246    54964     4224       31    60804    89683    65139    24544
+        TOTAL   720032   629700    34008      200   893068   672899   600533    66217
+         Native Heap:   512516                         513508
+            Graphics:        0                              0
+           TOTAL PSS:   720032            TOTAL RSS:   893068       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:58:51
+  Native Heap   593652   593632        0       68   594624   664520   616808    41547
+  Dalvik Heap    60558    56276     4224       31    62116    89763    65219    24544
+        TOTAL   801344   710996    34024      200   974380   754283   682027    66091
+         Native Heap:   593632                         594624
+            Graphics:        0                              0
+           TOTAL PSS:   801344            TOTAL RSS:   974380       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:59:14
+  Native Heap   659200   659180        0       68   660172   729812   682057    41583
+  Dalvik Heap    59882    55600     4224       31    61440    89583    65007    24576
+        TOTAL   866004   775572    34024      200  1039124   819395   747064    66159
+         Native Heap:   659180                         660172
+            Graphics:        0                              0
+           TOTAL PSS:   866004            TOTAL RSS:  1039124       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:59:36
+  Native Heap   249564   249544        0       68   250536   320372   272657    41606
+  Dalvik Heap    63986    59704     4224       31    65544    81215    56639    24576
+        TOTAL   460472   370044    34020      200   633592   401587   329296    66182
+         Native Heap:   249544                         250536
+            Graphics:        0                              0
+           TOTAL PSS:   460472            TOTAL RSS:   633592       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+14:59:57
+  Native Heap   700128   700108        0       68   701100   771076   723247    41625
+  Dalvik Heap    60650    56368     4224       31    62208    89459    64915    24544
+        TOTAL   908895   818384    34032      200  1082092   860535   788162    66169
+         Native Heap:   700108                         701100
+            Graphics:        0                              0
+           TOTAL PSS:   908895            TOTAL RSS:  1082092       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:00:19
+  Native Heap   508904   508884        0       68   509876   582564   530014    46409
+  Dalvik Heap    60328    56080     4156       31    61920    89503    64927    24576
+        TOTAL   716941   626724    33732      200   890208   672067   594941    70985
+         Native Heap:   508884                         509876
+            Graphics:        0                              0
+           TOTAL PSS:   716941            TOTAL RSS:   890208       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:00:40
+  Native Heap   737548   737528        0       68   738520   811072   758684    46144
+  Dalvik Heap    59340    55092     4156       31    60932    89499    64923    24576
+        TOTAL   943653   853440    33728      200  1116916   900571   823607    70720
+         Native Heap:   737528                         738520
+            Graphics:        0                              0
+           TOTAL PSS:   943653            TOTAL RSS:  1116916       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:01:02
+  Native Heap   217788   217768        0       68   218760   283172   229939    47556
+  Dalvik Heap    29892    25644     4156       31    31484    45918    22959    22959
+        TOTAL   394353   304364    33772      200   567308   329090   252898    70515
+         Native Heap:   217768                         218760
+            Graphics:        0                              0
+           TOTAL PSS:   394353            TOTAL RSS:   567308       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:01:23
+  Native Heap   218904   218884        0       68   219876   283020   233038    44381
+  Dalvik Heap    39868    35620     4156       31    41460    47230    23615    23615
+        TOTAL   405439   315532    33764      200   578288   330250   256653    67996
+         Native Heap:   218884                         219876
+            Graphics:        0                              0
+           TOTAL PSS:   405439            TOTAL RSS:   578288       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:01:44
+  Native Heap   221332   221312        0       68   222304   283588   230437    47311
+  Dalvik Heap    28692    24444     4156       31    30284    46910    23455    23455
+        TOTAL   396855   306844    33700      200   570148   330498   253892    70766
+         Native Heap:   221312                         222304
+            Graphics:        0                              0
+           TOTAL PSS:   396855            TOTAL RSS:   570148       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:02:06
+  Native Heap   219376   219356        0       68   220348   283976   229770    48160
+  Dalvik Heap    37460    33212     4156       31    39052    59387    34843    24544
+        TOTAL   403249   313120    33756      200   576388   343363   264613    72704
+         Native Heap:   219356                         220348
+            Graphics:        0                              0
+           TOTAL PSS:   403249            TOTAL RSS:   576388       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:02:26
+  Native Heap   346704   346684        0       68   347676   405832   357509    42012
+  Dalvik Heap    52272    48024     4156       31    53864    72511    47935    24576
+        TOTAL   545365   455248    33744      200   718676   478343   405444    66588
+         Native Heap:   346684                         347676
+            Graphics:        0                              0
+           TOTAL PSS:   545365            TOTAL RSS:   718676       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:02:47
+  Native Heap   347136   347116        0       68   348104   411464   356289    48728
+  Dalvik Heap    51968    47720     4156       31    53560    72403    47827    24576
+        TOTAL   545515   455372    33736      200   718896   483867   404116    73304
+         Native Heap:   347116                         348104
+            Graphics:        0                              0
+           TOTAL PSS:   545515            TOTAL RSS:   718896       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:03:08
+  Native Heap   345040   345020        0       68   346008   412040   357977    47379
+  Dalvik Heap    59520    55272     4156       31    61112    68295    43719    24576
+        TOTAL   551073   460804    33768      200   724336   480335   401696    71955
+         Native Heap:   345020                         346008
+            Graphics:        0                              0
+           TOTAL PSS:   551073            TOTAL RSS:   724336       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:03:29
+  Native Heap   339472   339452        0       68   340440   411720   351778    53274
+  Dalvik Heap    54716    50468     4156       31    56308    67739    43163    24576
+        TOTAL   540785   450508    33768      200   714056   479459   394941    77850
+         Native Heap:   339452                         340440
+            Graphics:        0                              0
+           TOTAL PSS:   540785            TOTAL RSS:   714056       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:03:50
+  Native Heap   337420   337400        0       68   338388   412040   352268    53140
+  Dalvik Heap    54964    50716     4156       31    56556    68135    43559    24576
+        TOTAL   539369   449116    33748      200   712828   480175   395827    77716
+         Native Heap:   337400                         338388
+            Graphics:        0                              0
+           TOTAL PSS:   539369            TOTAL RSS:   712828       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:04:11
+  Native Heap   337640   337620        0       68   338608   411964   352844    52614
+  Dalvik Heap    56392    52144     4156       31    57984    68211    43635    24576
+        TOTAL   540725   450344    33780      200   714088   480175   396479    77190
+         Native Heap:   337620                         338608
+            Graphics:        0                              0
+           TOTAL PSS:   540725            TOTAL RSS:   714088       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:04:32
+  Native Heap   337916   337896        0       68   338884   420340   360869    52988
+  Dalvik Heap    68492    64244     4156       31    70084    78923    54347    24576
+        TOTAL   552903   462804    33768      200   726072   499263   415216    77564
+         Native Heap:   337896                         338884
+            Graphics:        0                              0
+           TOTAL PSS:   552903            TOTAL RSS:   726072       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:04:53
+  Native Heap   338080   338060        0       68   339048   420508   361224    52838
+  Dalvik Heap    68364    64116     4156       31    69956    78887    54311    24576
+        TOTAL   553567   463120    33780      200   727076   499395   415535    77414
+         Native Heap:   338060                         339048
+            Graphics:        0                              0
+           TOTAL PSS:   553567            TOTAL RSS:   727076       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:05:14
+  Native Heap   338360   338340        0       68   339328   420264   361084    52742
+  Dalvik Heap    69764    65516     4156       31    71356    79011    54435    24576
+        TOTAL   555131   464504    33772      200   728828   499275   415519    77318
+         Native Heap:   338340                         339328
+            Graphics:        0                              0
+           TOTAL PSS:   555131            TOTAL RSS:   728828       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:05:35
+  Native Heap   341012   340992        0       68   341980   414488   356819    51263
+  Dalvik Heap    51364    47116     4156       31    52956    67671    43095    24576
+        TOTAL   539315   448644    33792      200   712992   482159   399914    75839
+         Native Heap:   340992                         341980
+            Graphics:        0                              0
+           TOTAL PSS:   539315            TOTAL RSS:   712992       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:05:56
+  Native Heap   344576   344556        0       68   345544   415472   360992    48090
+  Dalvik Heap    59096    54848     4156       31    60688    68203    43627    24576
+        TOTAL   550911   460464    33780      200   724328   483675   404619    72666
+         Native Heap:   344556                         345544
+            Graphics:        0                              0
+           TOTAL PSS:   550911            TOTAL RSS:   724328       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:06:17
+  Native Heap   353952   353932        0       68   354920   414404   357358    50480
+  Dalvik Heap    51188    46940     4156       31    52780    72451    47875    24576
+        TOTAL   551998   461856    33772      200   725100   486855   405233    75056
+         Native Heap:   353932                         354920
+            Graphics:        0                              0
+           TOTAL PSS:   551998            TOTAL RSS:   725100       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:06:38
+  Native Heap   344544   344524        0       68   345512   414620   359833    48213
+  Dalvik Heap    61364    57116     4156       31    62956    68315    43739    24576
+        TOTAL   553176   462792    33780      200   726516   482935   403572    72789
+         Native Heap:   344524                         345512
+            Graphics:        0                              0
+           TOTAL PSS:   553176            TOTAL RSS:   726516       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:06:59
+  Native Heap   342452   342432        0       68   343420   416312   357357    52349
+  Dalvik Heap    56064    51816     4156       31    57656    68151    43575    24576
+        TOTAL   545341   454844    33732      200   719004   484463   400932    76925
+         Native Heap:   342432                         343420
+            Graphics:        0                              0
+           TOTAL PSS:   545341            TOTAL RSS:   719004       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:07:23
+  Native Heap   341624   341604        0       68   342592   415004   356215    52191
+  Dalvik Heap    56340    52092     4156       31    57932    67827    43251    24576
+        TOTAL   545118   454272    33780      200   718916   482831   399466    76767
+         Native Heap:   341604                         342592
+            Graphics:        0                              0
+           TOTAL PSS:   545118            TOTAL RSS:   718916       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:07:44
+  Native Heap   343976   343956        0       68   344944   420424   362320    51529
+  Dalvik Heap    56360    52112     4156       31    57952    67975    43399    24576
+        TOTAL   547774   456580    33844      200   721880   488399   405719    76105
+         Native Heap:   343956                         344944
+            Graphics:        0                              0
+           TOTAL PSS:   547774            TOTAL RSS:   721880       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:08:05
+  Native Heap   343924   343904        0       68   344892   414208   357585    50187
+  Dalvik Heap    59676    55428     4156       31    61268    67915    43339    24576
+        TOTAL   550529   458724    33796      200   725256   482123   400924    74763
+         Native Heap:   343904                         344892
+            Graphics:        0                              0
+           TOTAL PSS:   550529            TOTAL RSS:   725256       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:08:27
+  Native Heap   346152   346132        0       68   347120   415988   360490    49189
+  Dalvik Heap    58908    54660     4156       31    60500    68619    44043    24576
+        TOTAL   551826   459980    33772      200   727136   484607   404533    73765
+         Native Heap:   346132                         347120
+            Graphics:        0                              0
+           TOTAL PSS:   551826            TOTAL RSS:   727136       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:08:49
+  Native Heap   344560   344540        0       68   345528   417148   358595    52251
+  Dalvik Heap    57004    52756     4156       31    58596    67743    43167    24576
+        TOTAL   547538   456376    33784      200   722152   484891   401762    76827
+         Native Heap:   344540                         345528
+            Graphics:        0                              0
+           TOTAL PSS:   547538            TOTAL RSS:   722152       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:09:11
+  Native Heap   347236   347216        0       68   348204   418916   363696    48919
+  Dalvik Heap    60568    56320     4156       31    62160    73839    49263    24576
+        TOTAL   554268   462756    33780      200   729612   492755   412959    73495
+         Native Heap:   347216                         348204
+            Graphics:        0                              0
+           TOTAL PSS:   554268            TOTAL RSS:   729612       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:09:32
+  Native Heap   351076   351056        0       68   352044   416076   363352    46464
+  Dalvik Heap    59028    54780     4156       31    60620    72851    48275    24576
+        TOTAL   556451   465448    33780      200   731372   488927   411627    71040
+         Native Heap:   351056                         352044
+            Graphics:        0                              0
+           TOTAL PSS:   556451            TOTAL RSS:   731372       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:09:53
+  Native Heap   348276   348256        0       68   349244   416396   364030    46089
+  Dalvik Heap    62612    58364     4156       31    64204    73163    48587    24576
+        TOTAL   557304   466260    33804      200   732156   489559   412617    70665
+         Native Heap:   348256                         349244
+            Graphics:        0                              0
+           TOTAL PSS:   557304            TOTAL RSS:   732156       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:10:14
+  Native Heap   346052   346032        0       68   347020   412908   359005    47668
+  Dalvik Heap    65268    61020     4156       31    66860    68334    43758    24576
+        TOTAL   558228   466668    33792      200   732680   481242   402763    72244
+         Native Heap:   346032                         347020
+            Graphics:        0                              0
+           TOTAL PSS:   558228            TOTAL RSS:   732680       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:10:35
+  Native Heap   338648   338628        0       68   339616   417192   352358    58559
+  Dalvik Heap    54584    50336     4156       31    56176    66902    42326    24576
+        TOTAL   540434   448560    33804      200   715236   484094   394684    83135
+         Native Heap:   338628                         339616
+            Graphics:        0                              0
+           TOTAL PSS:   540434            TOTAL RSS:   715236       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:10:56
+  Native Heap   342044   342024        0       68   343012   415804   353306    56248
+  Dalvik Heap    58524    54276     4156       31    60116    67526    42950    24576
+        TOTAL   548243   455864    33796      200   724012   483330   396256    80824
+         Native Heap:   342024                         343012
+            Graphics:        0                              0
+           TOTAL PSS:   548243            TOTAL RSS:   724012       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:11:18
+  Native Heap   340636   340616        0       68   341604   414464   351858    56355
+  Dalvik Heap    57972    53724     4156       31    59564    67522    42946    24576
+        TOTAL   544543   453524    33444      200   719732   481986   394804    80931
+         Native Heap:   340616                         341604
+            Graphics:        0                              0
+           TOTAL PSS:   544543            TOTAL RSS:   719732       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:11:39
+  Native Heap   338756   338736        0       68   339724   412728   347849    58653
+  Dalvik Heap    52508    48260     4156       31    54100    62838    38262    24576
+        TOTAL   537835   446156    33804      200   712908   475566   386111    83229
+         Native Heap:   338736                         339724
+            Graphics:        0                              0
+           TOTAL PSS:   537835            TOTAL RSS:   712908       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:12:01
+  Native Heap   338084   338064        0       68   339052   410576   345750    58672
+  Dalvik Heap    48480    44232     4156       31    50072    62823    38247    24576
+        TOTAL   532882   441428    33764      200   707748   473399   383997    83248
+         Native Heap:   338064                         339052
+            Graphics:        0                              0
+           TOTAL PSS:   532882            TOTAL RSS:   707748       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:12:22
+  Native Heap   342508   342488        0       68   343476   418096   354128    57861
+  Dalvik Heap    57012    52764     4156       31    58604    64510    39934    24576
+        TOTAL   546524   454572    33680      200   722052   482606   394062    82437
+         Native Heap:   342488                         343476
+            Graphics:        0                              0
+           TOTAL PSS:   546524            TOTAL RSS:   722052       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:12:43
+  Native Heap   337440   337420        0       68   338408   415532   346915    62581
+  Dalvik Heap    51000    46752     4156       31    52592    63991    39415    24576
+        TOTAL   534578   443344    33648      200   710000   479523   386330    87157
+         Native Heap:   337420                         338408
+            Graphics:        0                              0
+           TOTAL PSS:   534578            TOTAL RSS:   710000       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:13:06
+  Native Heap   340008   339988        0       68   340976   415404   351796    57667
+  Dalvik Heap    52976    48732     4148       31    54572    65850    41274    24576
+        TOTAL   539852   448180    33192      200   715352   481254   393070    82243
+         Native Heap:   339988                         340976
+            Graphics:        0                              0
+           TOTAL PSS:   539852            TOTAL RSS:   715352       TOTAL SWAP PSS:      200
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:13:29
+  Native Heap   340887   340868        0       66   341856   417012   352733    58036
+  Dalvik Heap    53415    49172     4148       30    55012    64379    39803    24576
+        TOTAL   540706   449228    33120      194   716280   481391   392536    82612
+         Native Heap:   340868                         341856
+            Graphics:        0                              0
+           TOTAL PSS:   540706            TOTAL RSS:   716280       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:13:51
+  Native Heap   342911   342892        0       66   343880   421856   356489    58985
+  Dalvik Heap    51647    47404     4148       30    53244    65946    41370    24576
+        TOTAL   542747   451212    33068      194   718468   487802   397859    83561
+         Native Heap:   342892                         343880
+            Graphics:        0                              0
+           TOTAL PSS:   542747            TOTAL RSS:   718468       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:14:16
+  Native Heap   345575   345556        0       66   346544   420120   357841    56170
+  Dalvik Heap    60263    56020     4148       30    61860    64862    40286    24576
+        TOTAL   552551   460904    33076      194   729124   484982   398127    80746
+         Native Heap:   345556                         346544
+            Graphics:        0                              0
+           TOTAL PSS:   552551            TOTAL RSS:   729124       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:14:37
+  Native Heap   341443   341424        0       66   342412   416232   354705    55321
+  Dalvik Heap    54259    50016     4148       30    55856    66215    41639    24576
+        TOTAL   542073   450788    33048      194   718044   482447   396344    79897
+         Native Heap:   341424                         342412
+            Graphics:        0                              0
+           TOTAL PSS:   542073            TOTAL RSS:   718044       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:14:58
+  Native Heap   342699   342680        0       66   343668   415532   348095    61365
+  Dalvik Heap    43491    39248     4148       30    45088    63606    39030    24576
+        TOTAL   532643   441280    33032      194   708588   479138   387125    85941
+         Native Heap:   342680                         343668
+            Graphics:        0                              0
+           TOTAL PSS:   532643            TOTAL RSS:   708588       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:15:20
+  Native Heap   340055   340036        0       66   341024   415460   349700    59803
+  Dalvik Heap    49391    45148     4148       30    50988    63822    39246    24576
+        TOTAL   536156   444476    33064      194   712388   479282   388946    84379
+         Native Heap:   340036                         341024
+            Graphics:        0                              0
+           TOTAL PSS:   536156            TOTAL RSS:   712388       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:15:43
+  Native Heap   346347   346328        0       66   347316   422348   359636    56400
+  Dalvik Heap    55519    51276     4148       30    57116    64470    39894    24576
+        TOTAL   548278   456928    33044      194   724404   486818   399530    80976
+         Native Heap:   346328                         347316
+            Graphics:        0                              0
+           TOTAL PSS:   548278            TOTAL RSS:   724404       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:16:04
+  Native Heap   348451   348432        0       66   349420   424644   361164    57325
+  Dalvik Heap    54191    49948     4148       30    55788    64351    39811    24540
+        TOTAL   549697   458056    33024      194   725992   488995   400975    81865
+         Native Heap:   348432                         349420
+            Graphics:        0                              0
+           TOTAL PSS:   549697            TOTAL RSS:   725992       TOTAL SWAP PSS:      194
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:16:25
+  Native Heap    53551    53532        4       66    54524   116904    38739    74669
+  Dalvik Heap    15953    15896       16      138    17568    16523     8262     8261
+        TOTAL   144485   108796     6508      426   298356   133427    47001    82930
+         Native Heap:    53532                          54524
+            Graphics:        0                              0
+           TOTAL PSS:   144485            TOTAL RSS:   298356       TOTAL SWAP PSS:      426
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:16:46
+  Native Heap    92848    92828        4       68    93824   112632    36265    72441
+  Dalvik Heap    11639    11580       16      142    13248    16467     8234     8233
+        TOTAL   175569   143360     5912      439   324804   129099    44499    80674
+         Native Heap:    92828                          93824
+            Graphics:        0                              0
+           TOTAL PSS:   175569            TOTAL RSS:   324804       TOTAL SWAP PSS:      439
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:17:07
+  Native Heap    35676    35656        0       68    36652   118724    39450    75576
+  Dalvik Heap    17588    13324     4164       31    19256    23467    11734    11733
+        TOTAL   128600    87908    11944      284   284396   142191    51184    87309
+         Native Heap:    35656                          36652
+            Graphics:        0                              0
+           TOTAL PSS:   128600            TOTAL RSS:   284396       TOTAL SWAP PSS:      284
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:17:28
+  Native Heap    35572    35552        0       68    36544   102264    33343    65217
+  Dalvik Heap    16152    16092       16      142    17784    15667     7834     7833
+        TOTAL   124026    90184     6252      441   276560   117931    41177    73050
+         Native Heap:    35552                          36544
+            Graphics:        0                              0
+           TOTAL PSS:   124026            TOTAL RSS:   276560       TOTAL SWAP PSS:      441
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:17:49
+  Native Heap    42222    42200        0       72    43204   109728    31493    73943
+  Dalvik Heap    10514    10452       16      148    12164    21367    10684    10683
+        TOTAL    94308    85128      948      461   211788   131095    42177    84626
+         Native Heap:    42200                          43204
+            Graphics:        0                              0
+           TOTAL PSS:    94308            TOTAL RSS:   211788       TOTAL SWAP PSS:      461
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:18:09
+15:18:30
+  Native Heap    26228    26208        4       68    27208    39508    33414     2036
+  Dalvik Heap    15102    15044       16      142    16708    15357     7679     7678
+        TOTAL   132648    90540    12232      440   286604    54865    41093     9714
+         Native Heap:    26208                          27208
+            Graphics:        0                              0
+           TOTAL PSS:   132648            TOTAL RSS:   286604       TOTAL SWAP PSS:      440
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:18:51
+  Native Heap    30200    30180        4       68    31180    43208    36999     2102
+  Dalvik Heap    14127     9856     4180       31    15772    15365     7683     7682
+        TOTAL   139277    91200    17392      283   295460    58573    44682     9784
+         Native Heap:    30180                          31180
+            Graphics:        0                              0
+           TOTAL PSS:   139277            TOTAL RSS:   295460       TOTAL SWAP PSS:      283
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:19:12
+  Native Heap    25404    25376       12       72    26384    39404    33260     1667
+  Dalvik Heap    35784    35708       20      185    37440    15260     7630     7630
+        TOTAL   140210   106172     6768      491   289704    54664    40890     9297
+         Native Heap:    25376                          26384
+            Graphics:        0                              0
+           TOTAL PSS:   140210            TOTAL RSS:   289704       TOTAL SWAP PSS:      491
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:19:34
+  Native Heap    13147    13104       20       81    14144    24564    18553     1601
+  Dalvik Heap    25390    25316       12      202    27092     9351     4676     4675
+        TOTAL    73630    67508      216      555   178704    33915    23229     6276
+         Native Heap:    13104                          14144
+            Graphics:        0                              0
+           TOTAL PSS:    73630            TOTAL RSS:   178704       TOTAL SWAP PSS:      555
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
+15:19:56
+  Native Heap    32734    32712        0       75    33704   111652    33331    74681
+  Dalvik Heap    10945     6632     4252       34    12592    15811     7906     7905
+        TOTAL   118222    77864    12288      305   271444   127463    41237    82586
+         Native Heap:    32712                          33704
+            Graphics:        0                              0
+           TOTAL PSS:   118222            TOTAL RSS:   271444       TOTAL SWAP PSS:      305
+Pipeline=Skia (OpenGL)
+CPU Caches:
+Total CPU memory usage:
+GPU Caches:
+Total GPU memory usage:
