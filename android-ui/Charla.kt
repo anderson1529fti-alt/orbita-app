@@ -452,9 +452,11 @@ object Charla {
     fun follow(q: String): Boolean {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
         // 7.0 b2 · «abre la cabina», «la cabina de DJ»: la Cabina como la dejaste, o elegir las canciones para abrirla
-        if (Regex("(^| )(la )?cabina( de (dj|diyei|nova))?$").containsMatchIn(q)) {
-            if (Cabina.plan != null || Cabina.busy) { say(pick(listOf("Aquí tienes la Cabina, como la dejaste.", "Vamos a la Cabina."))); main.postDelayed({ Ventanas.open("cabina") }, 600) }
-            else { say(pick(listOf("En la Cabina montas tú el remix y yo te ayudo. Elige al menos tres canciones y toca «Abrir la Cabina».", "¡Vamos! Elige las canciones del remix y toca «Abrir la Cabina»."))); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600) }
+        // (8.0 · ahora se llama el Estudio: «abre el estudio», «llévame al estudio», «el estudio de Nova»)
+        if (Regex("(^| )(la )?cabina( de (dj|diyei|nova))?$").containsMatchIn(q) ||
+            Regex("^((abre|abreme|abrir|ir|ve|vamos|llevame|quiero ir|entra|entrar)( a)?l? )(el )?estudio( de (dj|diyei|nova))?$|^(el )?estudio de (dj|diyei|nova)$").containsMatchIn(q)) {
+            if (Cabina.plan != null || Cabina.busy) { say(pick(listOf("Aquí tienes el Estudio, como lo dejaste.", "Vamos al Estudio."))); main.postDelayed({ Ventanas.open("cabina") }, 600) }
+            else { say(pick(listOf("En el Estudio montas tú el remix, con efectos, y yo te ayudo. Elige al menos tres canciones y toca «Abrir el Estudio».", "¡Vamos! Elige las canciones del remix y toca «Abrir el Estudio»."))); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600) }
             return true
         }
         if (REMIX_RE.containsMatchIn(q)) {

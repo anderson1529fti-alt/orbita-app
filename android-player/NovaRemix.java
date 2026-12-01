@@ -65,6 +65,10 @@ final class NovaRemix {
         boolean stems;            // Nova puede separar voces: quitar la de la que se va, mashups…
         int[] tVoz;               // en cada paso (fundido o filtro): -1 lo que elija Nova, 0 las dos voces, 1 sin la de la que se va
         boolean[] noVoz;          // cada canción (por su índice en la lista): sin su voz, solo la música
+        // 8.0 fase 1 · Nova DJ Studio: los efectos
+        boolean novaFx = true;    // Nova pone los suyos: en los pasos y en el total, según el estilo
+        String[] fx;              // los tuyos de cada canción (por su índice en la lista): su lista en JSON (NovaFx.Spec)
+        String fxTotal;           // los tuyos del total (null: los de Nova)
     }
 
     // ======================================================================================== 1 · cada canción
@@ -402,6 +406,10 @@ final class NovaRemix {
         float[][] curves = new float[0][];   // (7.0 beta 2) las curvas de los pasos «personal»
         int[] vz = new int[0];               // (7.0 beta 3) 1: en ese paso se quita la voz de la que se va
         boolean stems;                       // (7.0 beta 3) se pueden separar voces
+        // (8.0 · los efectos: la cadena de cada canción, en el orden del remix, y la del total)
+        final List<List<NovaFx.Spec>> fx = new ArrayList<>();
+        List<NovaFx.Spec> fxTotal = new ArrayList<>();
+        boolean novaFx;
         final List<String> warn = new ArrayList<>();
         int outro, style = FIESTA;
         double perSong = 60;
@@ -423,7 +431,51 @@ final class NovaRemix {
             }
             b.append("],\"trans\":[");
             for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append(",\"curvas\":").append(i < curves.length && curves[i] != null).append(",\"quita\":").append(i < vz.length && vz[i] == 1).append(",\"sep\":").append(sepStep(this, i)).append('}'); }
-            b.append("],\"stems\":").append(stems).append(",\"warn\":").append(warn.size()).append('}');
+            int nf = fxTotal.size(); for (List<NovaFx.Spec> l : fx) nf += l.size();
+            b.append("],\"stems\":").append(stems).append(",\"warn\":").append(warn.size()).append(",\"efectos\":").append(nf).append(",\"novaFx\":").append(novaFx).append('}');
+            return b.toString();
+        }
+
+        /** La cadena de la canción i del orden (vacía si no tiene). */
+        List<NovaFx.Spec> fxDe(int i) { return i >= 0 && i < fx.size() ? fx.get(i) : new ArrayList<>(); }
+
+        /**
+         * 8.0 · La partitura del remix: todo lo que va a sonar, por escrito (versión 1). Pistas (cada canción, su trozo en
+         * compases, sus secciones y su cadena de efectos, con sus curvas en compases desde su trozo), pasos (cómo entra cada
+         * una) y el maestro (la cadena del total). El motor la toca tal cual; se guarda con el remix y con el proyecto.
+         */
+        String partitura() {
+            StringBuilder b = new StringBuilder();
+            b.append("{\"partitura\":1,\"ritmo\":").append(r2(T)).append(",\"estilo\":\"").append(SNAME[style]).append("\",\"version\":").append(seed)
+                .append(",\"voces\":").append(stems).append(",\"novaFx\":").append(novaFx).append(",\"pistas\":[");
+            for (int i = 0; i < order.size(); i++) {
+                Song s = order.get(i);
+                if (i > 0) b.append(',');
+                double bar = 4 * 60 / (s.fit ? T : s.bpm);
+                b.append("{\"id\":\"").append(esc(s.id)).append("\",\"titulo\":\"").append(esc(s.title)).append("\",\"desde\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
+                    .append(",\"compas\":").append(r2(bar)).append(",\"alRitmo\":").append(s.fit).append(",\"tono\":\"").append(keyCode(s.keyOut)).append("\",\"semitono\":").append(s.shift)
+                    .append(",\"sinVoz\":").append(s.inst).append(",\"volumen\":").append(r2(20 * Math.log10(s.gain))).append(",\"secciones\":[");
+                // (fase 3: intro, estrofa, estribillo… de verdad; de momento, lo que ya sabe el plan)
+                boolean f = true;
+                if (s.pre > 0) { b.append("{\"n\":\"entrada\",\"compases\":").append(s.pre).append('}'); f = false; }
+                if (!f) b.append(',');
+                b.append("{\"n\":\"trozo\",\"compases\":").append(s.len).append('}');
+                if (i == order.size() - 1 && outro > 0) b.append(",{\"n\":\"final\",\"compases\":").append(outro).append('}');
+                b.append("],\"efectos\":").append(NovaFx.Spec.json(fxDe(i))).append('}');
+            }
+            b.append("],\"pasos\":[");
+            for (int i = 0; i < trans.length; i++) {
+                if (i > 0) b.append(',');
+                b.append("{\"tipo\":\"").append(TNAME[trans[i]]).append("\",\"compases\":").append(xBars[i]).append(",\"fraseDeNova\":").append(phrase[i])
+                    .append(",\"quitaVoz\":").append(i < vz.length && vz[i] == 1);
+                if (i < curves.length && curves[i] != null) {
+                    b.append(",\"curvas\":[");
+                    for (int k = 0; k < curves[i].length; k++) { if (k > 0) b.append(','); b.append(NovaFx.num(curves[i][k])); }
+                    b.append(']');
+                }
+                b.append('}');
+            }
+            b.append("],\"maestro\":{\"efectos\":").append(NovaFx.Spec.json(fxTotal)).append(",\"techo\":-1}}");
             return b.toString();
         }
     }
@@ -528,7 +580,77 @@ final class NovaRemix {
         for (Song s : p.order) s.gain = Math.pow(10, Math.max(-9, Math.min(6, -13 - s.loud)) / 20);
         Song last = p.order.get(n - 1);
         p.outro = Math.max(0, Math.min(4, last.bars() - last.body - last.len));
+        // --- 8.0 · los efectos: los de Nova (según el estilo y los pasos) y los tuyos
+        efectos(p, op, songs);
         return p;
+    }
+
+    /**
+     * 8.0 fase 1 · Los efectos de cada canción y del total. Nova: en cada paso, un toque en la que se va (una sala que
+     * crece en los fundidos, un ping-pong en los filtros, bombeo o bits que bajan en los bucles, un shimmer en los ecos
+     * de chill) y una despedida con sala al final; en el total, un ecualizador y un compresor o algo de saturación según
+     * el estilo. Los tuyos (de la Cabina/Estudio) van detrás de los suyos; los tuyos del total sustituyen a los suyos.
+     */
+    static void efectos(Plan p, Opts op, List<Song> songs) {
+        int n = p.order.size();
+        p.novaFx = op.novaFx;
+        p.fx.clear();
+        for (int i = 0; i < n; i++) p.fx.add(new ArrayList<>());
+        if (op.novaFx) {
+            for (int i = 0; i + 1 < n; i++) {
+                Song a = p.order.get(i);
+                int x = i < p.xBars.length ? Math.max(1, p.xBars[i]) : 1;
+                float end = a.len, half = Math.max(0.5f, x / 2f);
+                switch (p.trans[i]) {
+                    case BLEND:
+                        p.fx.get(i).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.72f).p("oscuro", 0.5f).p("antes", 24).m(0).c("m", end - half, 0, end, 0.38f).nova());
+                        break;
+                    case FILTRO:
+                        p.fx.get(i).add(new NovaFx.Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.5f).p("tono", 5000).m(0).c("m", end - half, 0, end, 0.42f).nova());
+                        break;
+                    case ROLL:
+                        if (p.style == ELECTRO) p.fx.get(i).add(new NovaFx.Spec("bitcrusher").p("bits", 16).p("muestreo", 44100)
+                            .c("bits", end - x, 16, end, 5).c("muestreo", end - x, 44100, end, 7000).nova());
+                        else p.fx.get(i).add(new NovaFx.Spec("puerta").p("cada", 0.5f).p("forma", 0.2f).p("fondo", 0).c("fondo", end - x, 0, end, 0.75f).nova());
+                        break;
+                    case ECO:
+                        if (p.style == CHILL) p.fx.get(i).add(new NovaFx.Spec("shimmer").p("tamano", 0.7f).p("brillo", 0.45f).m(0).c("m", end - x, 0, end, 0.45f).nova());
+                        else p.fx.get(i).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.55f).p("oscuro", 0.55f).m(0).c("m", end - 1, 0, end, 0.3f).nova());
+                        break;
+                    default:   // (corte, mashup y personal: el paso ya lo dice todo)
+                }
+            }
+            // la despedida: la última se va con una sala que crece
+            Song ls = p.order.get(n - 1);
+            float e0 = ls.len, e1 = ls.len + Math.max(1, p.outro);
+            p.fx.get(n - 1).add(new NovaFx.Spec(p.style == CHILL ? "shimmer" : "reverb_sala").p("tamano", 0.75f).p("oscuro", 0.45f).m(0).c("m", e0 - 1, 0, e1, 0.45f).nova());
+            // el total, según el estilo
+            List<NovaFx.Spec> t = new ArrayList<>();
+            switch (p.style) {
+                case CHILL:
+                    t.add(new NovaFx.Spec("eq").p("graves", 1).p("medios", 0).p("agudos", -1.5f).nova());
+                    t.add(new NovaFx.Spec("placa").p("tamano", 0.35f).p("oscuro", 0.5f).m(0.07f).nova());
+                    break;
+                case REGUETON:
+                    t.add(new NovaFx.Spec("eq").p("graves", 2.5f).p("medios", -1).p("fmedios", 400).p("agudos", 1).nova());
+                    t.add(new NovaFx.Spec("saturacion").p("empuje", 5).p("tono", 14000).m(0.3f).nova());
+                    break;
+                case ELECTRO:
+                    t.add(new NovaFx.Spec("eq").p("graves", 2).p("agudos", 2).nova());
+                    t.add(new NovaFx.Spec("compresor").p("umbral", -16).p("ratio", 2.5f).p("ataque", 12).p("relaj", 140).p("ganancia", 1).nova());
+                    break;
+                default:
+                    t.add(new NovaFx.Spec("eq").p("graves", 1.5f).p("agudos", 1.5f).nova());
+                    t.add(new NovaFx.Spec("compresor").p("umbral", -15).p("ratio", 2).p("ataque", 15).p("relaj", 180).p("ganancia", 1).nova());
+            }
+            p.fxTotal = t;
+        } else p.fxTotal = new ArrayList<>();
+        // los tuyos
+        for (int i = 0; i < n; i++) {
+            int si = songs.indexOf(p.order.get(i));
+            if (op.fx != null && si >= 0 && si < op.fx.length) p.fx.get(i).addAll(NovaFx.Spec.lista(op.fx[si]));
+        }
+        if (op.fxTotal != null) p.fxTotal = NovaFx.Spec.lista(op.fxTotal);
     }
 
     /** Si o es un orden de las n (cada una, una vez). */
@@ -740,6 +862,12 @@ final class NovaRemix {
         p.curves = new float[][] { i < full.curves.length ? full.curves[i] : null };
         p.vz = new int[] { i < full.vz.length ? full.vz[i] : 0 }; p.stems = full.stems;
         p.outro = 0;
+        // (8.0 · con sus efectos: los de la que se va, con sus curvas movidas a su nuevo trozo)
+        int dx = full.order.get(i).len - lead;
+        List<NovaFx.Spec> fa = new ArrayList<>(), fb = new ArrayList<>();
+        for (NovaFx.Spec s : full.fxDe(i)) fa.add(s.mueve(-dx));
+        for (NovaFx.Spec s : full.fxDe(i + 1)) fb.add(s.copia());
+        p.fx.add(fa); p.fx.add(fb); p.fxTotal = full.fxTotal; p.novaFx = full.novaFx;
         return p;
     }
 
@@ -1106,6 +1234,8 @@ final class NovaRemix {
         final NovaAudioEngine.Biquad h1 = new NovaAudioEngine.Biquad(), h2 = new NovaAudioEngine.Biquad(), l1 = new NovaAudioEngine.Biquad(), l2 = new NovaAudioEngine.Biquad();
         // eco de un lado a otro
         float[] el, er; int ep; double eLp, eRp;
+        // 8.0 · su cadena de efectos (null: sin efectos) y lo que suena su cola después de acabar
+        NovaFx.Cadena fx; double cola; float[] own = new float[0];
 
         Deck(Song s, double T) { this.s = s; this.T = T; beatSec = s.fit ? 60 / T : 60 / s.bpm; pf = s.fit && s.shift != 0 ? Math.pow(2, s.shift / 12.0) : 1; }
 
@@ -1129,6 +1259,13 @@ final class NovaRemix {
             int k = (int) Math.floor(j);
             if (k + 1 < n) return ib[k] + (j - k) * (ib[k + 1] - ib[k]);
             return ib[n - 1] + (j - (n - 1)) * (ib[n - 1] - ib[n - 2]);
+        }
+        /** 8.0 · Igual, con decimales (para las curvas de los efectos, en compases). */
+        double outBarF(double k) {
+            int k0 = (int) Math.floor(k); double f = k - k0;
+            if (k0 < 0) return outBar(0) + k * 4 * beatSec;
+            double a = outBar(k0);
+            return f == 0 ? a : a + (outBar(k0 + 1) - a) * f;
         }
         /** Dónde cae en el remix (s) el compás k de la canción. */
         double outBar(int k) {
@@ -1214,9 +1351,12 @@ final class NovaRemix {
 
         private int setF = -1;
         /** Suma lo suyo de [t0, t0+n) (tramas del remix) a mix. */
-        void render(float[] mix, long t0, int n) throws Exception {
-            final long tA = Math.round(outStart * SR), tB = Math.round(outEnd * SR), tZ = Math.round(aliveEnd * SR);
-            if (t0 + n <= tA || t0 >= tZ || closed) return;
+        void render(float[] mix0, long t0, int n) throws Exception {
+            final long tA = Math.round(outStart * SR), tB = Math.round(outEnd * SR), tZ = Math.round(aliveEnd * SR), tC = tZ + Math.round(cola * SR);
+            if (t0 + n <= tA || t0 >= tC || closed) return;
+            // (8.0 · con efectos, lo suyo va a su propio trozo, pasa por su cadena y luego se suma)
+            float[] mix = mix0;
+            if (fx != null) { if (own.length < 2 * n) own = new float[2 * n]; Arrays.fill(own, 0, 2 * n, 0f); mix = own; }
             final double B = beatSec * SR;
             final int capN = (int) Math.round(B);
             final long rA = rollA >= 0 ? Math.round(rollA * SR) : Long.MAX_VALUE / 4;   // (sin bucle: nunca; /4 para que rA + capN no dé la vuelta)
@@ -1277,7 +1417,8 @@ final class NovaRemix {
                     mix[2 * (int) (t - t0) + 1] += r + eR * 0.85f;
                 }
             }
-            if (t0 + n >= tZ) close();
+            if (fx != null) { fx.run(own, 0, n, t0); for (int i = 0; i < 2 * n; i++) mix0[i] += own[i]; }
+            if (t0 + n >= tC) close();
         }
 
         private final float[] rl = new float[2];
@@ -1338,6 +1479,10 @@ final class NovaRemix {
         long seed = 0x9E3779B97F4A7C15L;
         final StringBuilder log = new StringBuilder();
         final double tailSec = 3.2;
+        // 8.0 · la cadena del total, la revisión y cuándo manda cada canción (para medir cada tramo)
+        NovaFx.Cadena fxT;
+        final NovaFx.Medidor med = new NovaFx.Medidor();
+        double[] manda = new double[0], acaba = new double[0];
 
         Renderer(Plan p, NovaAudioEngine.DecoderFactory fac, Voices vz) {
             this.p = p; this.fac = fac;
@@ -1533,7 +1678,91 @@ final class NovaRemix {
             for (Deck d : decks) if (d.aliveEnd <= 0) d.aliveEnd = d.outEnd + 3.0;
             // (7.0 beta 3 · las que van sin su voz: toda la canción)
             if (p.stems) for (Deck d : decks) if (d.s.inst) { d.noVox = true; d.sep(d.outStart, d.outEnd); }
+            // (y para la revisión: desde cuándo manda cada una y hasta cuándo, sin su entrada ni su final)
+            manda = anchor.clone(); manda[0] = drop0;
+            acaba = new double[n];
+            for (int i = 0; i < n; i++) acaba[i] = i + 1 < n ? manda[i + 1] : bEnd;
             log.append(p.info());
+        }
+
+        /**
+         * 8.0 · Las cadenas de efectos: la de cada canción (sus curvas, en compases desde su trozo) y la del total. Se
+         * montan al empezar a leer (así, medir lo que dura un plan no reserva sus ecos). Un frenazo sin curva frena al
+         * final del trozo de su canción (o, en el total, al final de la última).
+         */
+        private boolean fxListo;
+        private void montaFx() {
+            fxListo = true;
+            int n = decks.size();
+            for (int i = 0; i < n; i++) {
+                final Deck d = decks.get(i);
+                List<NovaFx.Spec> l = frenos(p.fxDe(i), d.s.len, d.beatSec);
+                if (l.isEmpty()) continue;
+                final int body = d.s.body;
+                d.fx = NovaFx.cadena(l, d.beatSec, d.outBar(body), c -> d.outBarF(body + c));
+                if (d.fx.vacia()) d.fx = null; else d.cola = Math.min(14, d.fx.cola());
+            }
+            if (p.fxTotal != null && !p.fxTotal.isEmpty()) {
+                final double bt = 60 / p.T;
+                Deck d0 = decks.get(0);
+                fxT = NovaFx.cadena(frenos(p.fxTotal, acaba[n - 1] / (4 * bt), bt), bt, d0.outBar(d0.s.body), c -> c * 4 * bt);
+                if (fxT.vacia()) fxT = null;
+            }
+        }
+        /** Los frenazos sin curva: frenan justo antes de end (compases), lo que dure su frenazo. */
+        static List<NovaFx.Spec> frenos(List<NovaFx.Spec> l, double end, double beat) {
+            List<NovaFx.Spec> out = new ArrayList<>();
+            for (NovaFx.Spec s : l) {
+                if (s.t.startsWith("frenazo") && !s.c.containsKey("activo")) {
+                    NovaFx.Tipo t = NovaFx.tipo(s.t);
+                    Float du = s.p.get("dura");
+                    double bars = (du != null ? du : t.p[1].def) / 4.0, a = Math.max(0, end - bars);
+                    s = s.copia().c("activo", (float) (a - 0.001), 0, (float) a, 1);
+                }
+                out.add(s);
+            }
+            return out;
+        }
+
+        /**
+         * 8.0 · La revisión básica de lo que ha salido (después de leerlo todo): el volumen integrado (LUFS), el pico, las
+         * muestras que pasaban de 0 dB antes del limitador, los segundos en que tuvo que aplastar más de 6 dB, el volumen
+         * de cada canción mientras manda, los saltos de una a otra de más de 3,5 dB y las que van tan fuertes que el
+         * limitador las aplasta más del 15 % del rato (el salto no se oye, pero suenan apretadas). En JSON.
+         */
+        String revision() {
+            int n = decks.size();
+            double[] lv = new double[n], apl = new double[n];
+            StringBuilder b = new StringBuilder();
+            double tot = med.lufs();
+            b.append("{\"lufs\":").append(r2(tot)).append(",\"pico\":").append(r2(med.picoDb())).append(",\"satura\":").append(med.satura)
+                .append(",\"aplasta\":").append(r2(med.aplasta / 10.0)).append(",\"pistas\":[");
+            for (int i = 0; i < n; i++) {
+                double a = manda[i] + 1, z = acaba[i] - 1;
+                lv[i] = z - a >= 4 ? med.lufs(med.at(a), med.at(z)) : Double.NaN;
+                apl[i] = z - a >= 4 ? med.aplastado(med.at(a), med.at(z)) : 0;
+                if (i > 0) b.append(',');
+                b.append(Double.isNaN(lv[i]) ? "null" : r2(lv[i]));
+            }
+            b.append("],\"saltos\":[");
+            int ns = 0;
+            for (int i = 1; i < n; i++) {
+                if (Double.isNaN(lv[i]) || Double.isNaN(lv[i - 1]) || lv[i] < -60 || lv[i - 1] < -60) continue;
+                double d = lv[i] - lv[i - 1];
+                if (Math.abs(d) <= 3.5) continue;
+                if (ns++ > 0) b.append(',');
+                b.append("{\"a\":").append(i).append(",\"db\":").append(r2(d)).append('}');
+            }
+            b.append("],\"apl\":[");
+            for (int i = 0; i < n; i++) { if (i > 0) b.append(','); b.append(r2(apl[i])); }
+            b.append("],\"aplastadas\":[");
+            int na = 0;
+            for (int i = 0; i < n; i++) if (apl[i] > 0.15) { if (na++ > 0) b.append(','); b.append(i); }
+            double secs = total / (double) SR;
+            boolean fuerte = tot > -6.5 || med.aplasta / 10.0 > secs * 0.25 || na > 0, flojo = tot < -16;
+            String nota = ns > 0 ? "saltos" : fuerte ? "fuerte" : flojo ? "flojo" : "bien";
+            b.append("],\"nota\":\"").append(nota).append("\"}");
+            return b.toString();
         }
 
         /** 7.0 beta 3 · Con qué se separan las voces (null: sin separar; la voz va con la música). Antes de read(). */
@@ -1551,6 +1780,7 @@ final class NovaRemix {
 
         /** Rellena out con hasta max tramas (estéreo); -1 al acabar. */
         int read(float[] out, int max) throws Exception {
+            if (!fxListo) montaFx();
             if (pos >= total + lim.delay()) return -1;
             int n = (int) Math.min(max, total + lim.delay() - pos);
             if (mix.length < n * 2) { mix = new float[n * 2]; music = new float[n * 2]; }
@@ -1561,6 +1791,7 @@ final class NovaRemix {
                 if (d.opened) d.render(music, pos, n);
             }
             renderFx(music, mix, pos, n);
+            if (fxT != null) fxT.run(music, 0, n, pos);
             for (Voice v : voices) addVoice(v, mix, pos, n);
             final double thr = Math.pow(10, -10 / 20.0), mk = Math.pow(10, 1.5 / 20.0), fadeA = total - SR * 2.0;
             for (int i = 0; i < n; i++) {
@@ -1577,8 +1808,10 @@ final class NovaRemix {
                 g *= mk;
                 if (t >= fadeA) g *= Math.max(0, (total - t) / (double) (SR * 2.0));
                 if (t >= total) g = 0;
+                med.antes(l * g, r * g);
                 lim.push((float) (l * g), (float) (r * g), true);
                 out[2 * i] = lim.outL; out[2 * i + 1] = lim.outR;
+                med.sale(lim.outL, lim.outR);
             }
             // (el limitador va 5 ms por detrás: lo primero que sale es su retraso; se quita aquí)
             int skip = (int) Math.max(0, Math.min(n, lim.delay() - pos));

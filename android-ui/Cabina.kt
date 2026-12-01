@@ -85,6 +85,9 @@ import kotlin.math.sin
  *
  * 7.0 beta 3 · con el separador de voces ([Voces]): el paso «Mashup» (la voz de la nueva sobre la música de la que se
  * va), en fundidos y filtros quitar la voz de la que se va, la curva «Voz» en «Personalizado» y una canción sin su voz.
+ *
+ * 8.0 fase 1 · la Cabina crece y pasa a ser el Estudio (Nova DJ Studio): efectos en cada canción y en el total (el motor
+ * está en NovaFx: 30 efectos con sus mandos), y si Nova pone los suyos. Se guarda con el proyecto.
  */
 internal object Cabina {
     /**
@@ -101,6 +104,15 @@ internal object Cabina {
     val pasos = mutableStateMapOf<String, Paso>()
     /** (7.0 beta 3) las canciones que van sin su voz */
     val noVoz = mutableStateMapOf<String, Boolean>()
+    /** (8.0) los efectos tuyos de cada canción (por su id), en orden */
+    val fx = mutableStateMapOf<String, List<NovaFx.Spec>>()
+    /** (8.0) los tuyos del total (null: los de Nova) */
+    var fxTotal by mutableStateOf<List<NovaFx.Spec>?>(null); private set
+    /** (8.0) Nova pone sus efectos (en los pasos y en el total) */
+    var novaFx by mutableStateOf(true); private set
+    /** (8.0) dónde está abierta la lista para añadir un efecto («s:<id>» o «total»; vacío: cerrada) y qué familia enseña */
+    var fxAdd by mutableStateOf("")
+    var fxFam by mutableStateOf("filtros")
     /** (7.0 beta 3) lo que hay que separar en el remix (s de sonido) */
     var sepSecs by mutableDoubleStateOf(0.0); private set
     var plan by mutableStateOf<NovaRemix.Plan?>(null); private set
@@ -137,6 +149,7 @@ internal object Cabina {
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
         if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
         ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
+        fx.clear(); fxTotal = null; novaFx = true; fxAdd = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
             Json.obj(project["seg"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 2) seg[id] = doubleArrayOf(Json.d(a[0]), Json.d(a[1])) }
@@ -147,6 +160,9 @@ internal object Cabina {
                 pasos[k] = Paso(Json.d(m["t"]).toInt(), Json.d(m["x"]).toInt(), c, if (m.containsKey("v")) Json.d(m["v"]).toInt() else -1)
             }
             Json.list(project["noVoz"])?.forEach { noVoz[Json.s(it)] = true }
+            Json.obj(project["fx"])?.forEach { (id, v) -> val l = NovaFx.Spec.lista(Json.s(v)); if (l.isNotEmpty()) fx[id] = l }
+            if (project["fxTotal"] != null) fxTotal = NovaFx.Spec.lista(Json.s(project["fxTotal"]))
+            (project["novaFx"] as? Boolean)?.let { novaFx = it }
         }
         if (from != null) {
             for (s in from.order) if (s.barT.isNotEmpty()) seg[s.id] = doubleArrayOf(s.barT[min(s.body, s.barT.size - 1)], s.barT[min(s.body + s.len, s.barT.size - 1)])
@@ -156,6 +172,10 @@ internal object Cabina {
                 pasos[from.order[i].id + ">" + from.order[i + 1].id] = Paso(t, from.xBars[i], from.curves.getOrNull(i)?.clone(), v)
             }
             for (s in from.order) if (s.inst) noVoz[s.id] = true
+            // (8.0 · los efectos tuyos de cada una y del total; los de Nova los vuelve a poner ella)
+            for ((i, s) in from.order.withIndex()) { val mine = from.fxDe(i).filter { it.quien != "nova" }.map { it.copia() }; if (mine.isNotEmpty()) fx[s.id] = mine }
+            novaFx = from.novaFx
+            if (from.fxTotal.any { it.quien != "nova" }) fxTotal = from.fxTotal.map { it.copia() }
         }
         Toque.tick(); Ventanas.open("cabina")
         listen(!keep)
@@ -213,6 +233,10 @@ internal object Cabina {
         op.segT = sg
         op.stems = Voces.usable()
         op.noVoz = BooleanArray(n) { noVoz[ids[it]] == true }
+        // (8.0 · los efectos)
+        op.novaFx = novaFx
+        op.fx = Array(n) { i -> fx[ids[i]]?.let { NovaFx.Spec.json(it) } }
+        op.fxTotal = fxTotal?.let { NovaFx.Spec.json(it) }
         if (n >= 2) {
             op.tType = IntArray(n - 1) { i -> pasos[key(i)]?.t ?: -1 }
             op.tBars = IntArray(n - 1) { i -> pasos[key(i)]?.x ?: 0 }
@@ -332,6 +356,42 @@ internal object Cabina {
     }
     fun resetSeg(id: String) { seg.remove(id); Toque.tick(); replan() }
 
+    // ---------------------------------------------------------------- 8.0 · los efectos
+    /** Los efectos tuyos de una canción («s:<id>») o del total («total»). */
+    fun fxOf(where: String): List<NovaFx.Spec> = if (where == "total") fxTotal ?: emptyList() else fx[where.removePrefix("s:")] ?: emptyList()
+    private fun putFx(where: String, l: List<NovaFx.Spec>, re: Boolean = true) {
+        if (where == "total") fxTotal = l else { val id = where.removePrefix("s:"); if (l.isEmpty()) fx.remove(id) else fx[id] = l }
+        if (re) replan() else ver++
+    }
+    /** Los del total que pone Nova ahora (al tocar el total por primera vez se empieza desde ellos, ya como tuyos). */
+    private fun novaTotal(): List<NovaFx.Spec> = if (!novaFx) emptyList() else plan?.fxTotal?.filter { it.quien == "nova" }?.map { s -> s.copia().also { it.quien = "" } } ?: emptyList()
+    fun fxAddTo(where: String, tipo: String) {
+        val t = NovaFx.tipo(tipo) ?: return
+        val s = NovaFx.Spec(tipo); s.m = if (t.envio) 0.3f else 1f
+        val base = if (where == "total" && fxTotal == null) novaTotal() else fxOf(where)
+        fxAdd = ""
+        putFx(where, base + s); Toque.tick()
+    }
+    fun fxDel(where: String, k: Int) { val l = fxOf(where).toMutableList(); if (k !in l.indices) return; l.removeAt(k); putFx(where, l); Toque.tick() }
+    fun fxOn(where: String, k: Int, on: Boolean) { val l = fxOf(where).map { it.copia() }; if (k !in l.indices) return; l[k].on = on; putFx(where, l); Toque.tick() }
+    fun fxMove(where: String, k: Int, d: Int) {
+        val l = fxOf(where).toMutableList(); val j = k + d
+        if (k !in l.indices || j !in l.indices) return
+        val x = l[k]; l[k] = l[j]; l[j] = x
+        putFx(where, l); Toque.tick()
+    }
+    /** Mueve un mando (par: su id, o «m» para la mezcla). done: al soltarlo (y entonces vuelve a hacer el plan). */
+    fun fxSet(where: String, k: Int, par: String, v: Float, done: Boolean = true) {
+        val l = fxOf(where).map { it.copia() }
+        if (k !in l.indices) return
+        if (par == "m") l[k].m = v.coerceIn(0f, 1f)
+        else { val t = NovaFx.tipo(l[k].t) ?: return; val i = t.idx(par); if (i < 0) return; l[k].p[par] = t.p[i].lim(v) }
+        putFx(where, l, done)
+    }
+    fun setNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
+    /** Los del total, otra vez los de Nova. */
+    fun fxTotalNova() { fxTotal = null; Toque.tick(); replan() }
+
     // ---------------------------------------------------------------- hacer el remix
     fun make() {
         if (Remix.busy) { Nativo.toast("Ya estoy haciendo un remix: espera a que acabe"); return }
@@ -360,7 +420,9 @@ internal object Cabina {
             "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.dur, "names" to Remix.names,
             "ids" to ids.toList(), "seg" to seg.mapValues { it.value.toList() },
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
-            "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList())
+            "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
+            "fx" to fx.filterKeys { it in ids }.mapValues { NovaFx.Spec.json(it.value) },
+            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx)
         val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
         list.add(0, m)
         Prefs.set("cabProjects", list.take(20))
@@ -521,6 +583,13 @@ internal object Cabina {
             "cabVoz" -> setVoz(o.optInt("i"), o.optInt("v", -1))
             "cabSinVoz" -> plan?.order?.getOrNull(o.optInt("i"))?.let { setNoVoz(it.id, o.optBoolean("on", true)) }
             "cabCurveKind" -> curveKind = o.optInt("k")
+            "cabFxAdd" -> fxAddTo(o.optString("where"), o.optString("t"))
+            "cabFxSet" -> fxSet(o.optString("where"), o.optInt("k"), o.optString("p"), o.optDouble("v", 0.0).toFloat())
+            "cabFxDel" -> fxDel(o.optString("where"), o.optInt("k"))
+            "cabFxOn" -> fxOn(o.optString("where"), o.optInt("k"), o.optBoolean("on", true))
+            "cabNovaFx" -> setNovaFx(o.optBoolean("on", true))
+            "cabFxNova" -> fxTotalNova()
+            "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
             else -> return false
         }
         return true
@@ -534,11 +603,14 @@ internal object Cabina {
             .put("pv", JSONObject().put("state", pvState).put("i", pvIdx).put("dur", pvDur).put("pos", pvPos()))
             .put("own", JSONArray(pasos.keys.toList())).put("segs", JSONArray(seg.keys.toList()))
             .put("noVoz", JSONArray(noVoz.keys.toList())).put("sepSecs", sepSecs).put("pvSep", pvSep).put("curveKind", curveKind)
+            .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
+            .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam)
         if (pl != null) {
             o.put("plan", JSONObject(pl.info()))
             o.put("marks", JSONArray((0 until pl.order.size - 1).map { NovaRemix.match(pl.order[it], pl.order[it + 1]) }))
             o.put("trozos", JSONArray(pl.order.map { s -> JSONArray().put(s.body).put(s.len).put(s.bars()) }))
             o.put("curvas", JSONArray((0 until pl.trans.size).map { i -> JSONArray(curvesOf(i).map { it.toDouble() }) }))
+            o.put("fxN", JSONArray(pl.order.indices.map { pl.fxDe(it).size })).put("fxTotalN", pl.fxTotal.size)
         }
         return o
     }
@@ -551,6 +623,7 @@ private const val I_DOWNA = "M12 5v14M5 12l7 7 7-7"
 private const val I_ARROW = "M5 12h14M13 6l6 6-6 6"
 private const val I_PLAYP = "M7 4.5v15l13-7.5z"
 private const val I_STOPP = "M6 6h12v12H6z"
+internal const val I_FX = "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4"
 internal const val I_CABINA = "M4 7h16v10H4zM8 12a1.6 1.6 0 1 0 0.01 0M16 12a1.6 1.6 0 1 0 0.01 0M12 9v6"
 
 private fun mmss(s: Double): String { val r = max(0, s.roundToInt()); return "${r / 60}:${Momento.pad(r % 60)}" }
@@ -564,17 +637,17 @@ internal fun CabinaWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = Cabina.ver
     DisposableEffect(Unit) { onDispose { Cabina.stopPv() } }
-    Box(Modifier.fillMaxSize().background(p.bg).pointerBlock().semantics { contentDescription = "Cabina de DJ" }, contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(p.bg).pointerBlock().semantics { contentDescription = "Estudio de DJ" }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = (max(16f, Nativo.topInset()) + 6f).dp, bottom = (28f + Bar.inset.toFloat()).dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(hole(.3f)).border(sk.b, p.line2, CircleShape).press { Cabina.close() }
-                    .spot("cab-cerrar").semantics { contentDescription = "Cerrar la Cabina" }, contentAlignment = Alignment.Center) { Ico(I_BACK, 20f, p.fg, sw = 2.4f) }
+                    .spot("cab-cerrar").semantics { contentDescription = "Cerrar el Estudio" }, contentAlignment = Alignment.Center) { Ico(I_BACK, 20f, p.fg, sw = 2.4f) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // (la marca «Nuevo», junto al letrero pequeño: así el título cabe entero)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("CABINA DE DJ", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+                        T("ESTUDIO DE DJ", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
                         BetaTag("Nuevo", sk)
                     }
                     T(Cabina.name.ifEmpty { "Tu remix, a tu manera" }, 20f * sk.tk, p.fg, Modifier.spot("cab-titulo"), family = sk.display, weight = sk.displayWeight, maxLines = 2)
@@ -584,7 +657,7 @@ internal fun CabinaWindow(sk: Skin) {
             when {
                 Cabina.busy -> CabBusy(sk)
                 pl == null -> {
-                    Note(Cabina.err.ifEmpty { "No hay canciones en la Cabina." }, sk, color = if (Cabina.err.isNotEmpty()) p.bad else null)
+                    Note(Cabina.err.ifEmpty { "No hay canciones en el Estudio." }, sk, color = if (Cabina.err.isNotEmpty()) p.bad else null)
                     SmallBtn(sk, "Cerrar") { Cabina.close() }
                 }
                 else -> CabMain(sk, pl)
@@ -610,7 +683,7 @@ private fun CabBusy(sk: Skin) {
 private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     val p = sk.pal
     val n = pl.order.size
-    Note("Toca una canción para elegir su trozo, o el paso entre dos para cambiarlo y escucharlo. Lo que no toques lo decide ${Nova.djName()}.", sk)
+    Note("Toca una canción para elegir su trozo y sus efectos, o el paso entre dos para cambiarlo y escucharlo. Lo que no toques lo decide ${Nova.djName()}.", sk)
     if (Cabina.err.isNotEmpty()) T(Cabina.err, Tipo.TEXTO * sk.tk, p.bad, weight = FontWeight.SemiBold)
     // el resumen
     Row(Modifier.fillMaxWidth().spot("cab-resumen"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -636,6 +709,8 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     VocesRow(sk, cabina = true)
     if (pl.stems && Cabina.sepSecs > 0.5 && Voces.canUi())
         Note("En este remix hay ${mmss(Cabina.sepSecs)} de sonido con voces separadas: tardará unos ${Voces.estSecs(Cabina.sepSecs)} s más en hacerse.", sk)
+    // (8.0) los efectos: los de Nova y los del total
+    CabFxRow(sk, pl)
     CabWheel(sk, pl)
     // las canciones y los pasos
     Column(Modifier.fillMaxWidth().spot("cab-lista"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -643,7 +718,10 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
             val s = pl.order[i]
             key(s.id) {
                 CabSong(sk, pl, i)
-                if (Cabina.sel == "s:${s.id}") CabTrozo(sk, pl, i)
+                if (Cabina.sel == "s:${s.id}") {
+                    CabTrozo(sk, pl, i)
+                    CabFx(sk, "s:${s.id}", "Efectos de «${s.title}»", pl.fxDe(i).filter { it.quien == "nova" })
+                }
             }
             if (i < n - 1) key("t" + i) {
                 CabJoin(sk, pl, i)
@@ -684,7 +762,8 @@ private fun CabSong(sk: Skin, pl: NovaRemix.Plan, i: Int) {
                 }
                 T("${Cabina.bpmOf(s)} BPM", Tipo.DETALLE * sk.tk, p.muted, family = Mono, weight = FontWeight.Medium, maxLines = 1)
             }
-            T("${mmss(t0)}–${mmss(t1)} · ${Cabina.bars(-1, s.len)}" + (if (s.id in Cabina.seg) " · tuyo" else "") + (if (s.inst) " · sin voz" else ""), 11.2f * sk.tk, p.faint, family = Mono, maxLines = 1)
+            val nfx = Cabina.fx[s.id]?.size ?: 0
+            T("${mmss(t0)}–${mmss(t1)} · ${Cabina.bars(-1, s.len)}" + (if (s.id in Cabina.seg) " · tuyo" else "") + (if (s.inst) " · sin voz" else "") + (if (nfx > 0) " · $nfx efecto" + (if (nfx > 1) "s" else "") else ""), 11.2f * sk.tk, p.faint, family = Mono, maxLines = 1)
         }
         Column {
             Box(Modifier.size(34.dp).press(enabled = i > 0) { Cabina.move(i, -1) }.spot("cab-sube-$i").semantics { contentDescription = "Subir ${s.title}" }, contentAlignment = Alignment.Center) {
@@ -1018,7 +1097,118 @@ private fun CabWheel(sk: Skin, pl: NovaRemix.Plan) {
     }
 }
 
-/** En «Crear un remix»: los proyectos guardados de la Cabina (abrir o borrar). */
+// ---------------------------------------------------------------- 8.0 · los efectos
+/** Si Nova pone sus efectos, y los del total (el maestro: lo último antes del limitador). */
+@Composable
+private fun CabFxRow(sk: Skin, pl: NovaRemix.Plan) {
+    val p = sk.pal
+    val shape = sk.r(14f)
+    val on = Cabina.sel == "fx:total"
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("cab-efectos"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lbl("Efectos de ${Nova.djName()}", sk, Modifier.weight(1f))
+            Box(Modifier.spot("cab-novafx")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.novaFx) "si" else "no", sk, padH = 12.dp) { Cabina.setNovaFx(it == "si") } }
+        }
+        Note(if (Cabina.novaFx) "${Nova.djName()} pone los suyos: una sala que crece en los fundidos, ecos en los filtros, bombeo en los bucles y, en el total, ecualizador y compresor según el estilo. Los tuyos van detrás."
+             else "Sin los efectos de ${Nova.djName()}: solo suenan los tuyos.", sk)
+        val tot = Cabina.fxTotal
+        val names = (tot ?: pl.fxTotal).filter { it.on }.mapNotNull { NovaFx.tipo(it.t)?.nombre }
+        val rs = sk.r(12f)
+        Row(Modifier.fillMaxWidth().clip(rs).background(if (on) p.wash else hole(.22f)).border(sk.b, if (on) p.accent.copy(alpha = .6f) else p.line, rs)
+            .press(0.98f) { Cabina.select("fx:total") }.spot("cab-total").semantics { contentDescription = "Efectos del total" }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Ico(I_FX, 20f, p.accent, sw = 2f)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T("Efectos del total", Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                T((if (tot != null) "Tuyos: " else if (names.isNotEmpty()) "De ${Nova.djName()}: " else "") + names.joinToString(", ").ifEmpty { "Ninguno" }, Tipo.DETALLE * sk.tk, p.muted, maxLines = 2)
+            }
+        }
+        if (on) CabFx(sk, "total", "Efectos del total", if (tot == null) pl.fxTotal.filter { it.quien == "nova" } else emptyList())
+    }
+}
+
+/** Los efectos de una canción o del total: los de Nova (solo se ven), los tuyos (con sus mandos) y añadir uno. */
+@Composable
+private fun CabFx(sk: Skin, where: String, title: String, nova: List<NovaFx.Spec>) {
+    val p = sk.pal
+    val shape = sk.r(16f)
+    val mine = Cabina.fxOf(where)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(p.panelBg).border(sk.b, p.accent.copy(alpha = .45f), shape).padding(14.dp).spot("cab-fx"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T(title, 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 2)
+        if (nova.isNotEmpty()) Note("${Nova.djName()} pone: " + nova.joinToString(", ") { s -> (NovaFx.tipo(s.t)?.nombre ?: s.t) + (if (s.c.isNotEmpty()) " (en el paso)" else "") } +
+            (if (where == "total") ". Si añades uno, empiezas desde estos y pasan a ser tuyos." else ". Van antes que los tuyos."), sk)
+        if (mine.isEmpty()) Note(if (where == "total") "Aún no has cambiado los efectos del total." else "Aún no tiene efectos tuyos.", sk)
+        for ((k, s) in mine.withIndex()) key(where + "/" + k + "/" + s.t) { CabFxCard(sk, where, k, s, mine.size) }
+        if (Cabina.fxAdd == where) CabFxPick(sk, where)
+        HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
+            Box(Modifier.spot("cab-fx-anadir")) { SmallBtn(sk, if (Cabina.fxAdd == where) "Cerrar la lista" else "Añadir efecto", primary = Cabina.fxAdd != where) { Cabina.fxAdd = if (Cabina.fxAdd == where) "" else where; Toque.tick() } }
+            if (where == "total" && Cabina.fxTotal != null) Box(Modifier.spot("cab-fx-nova")) { SmallBtn(sk, "Volver a los de ${Nova.djName()}") { Cabina.fxTotalNova() } }
+        }
+    }
+}
+
+/** Un efecto tuyo: su nombre, encendido o apagado, su mezcla y sus mandos; moverlo o quitarlo. */
+@Composable
+private fun CabFxCard(sk: Skin, where: String, k: Int, s: NovaFx.Spec, n: Int) {
+    val p = sk.pal
+    val t = NovaFx.tipo(s.t) ?: return
+    val shape = sk.r(13f)
+    var open by remember(where, k, s.t) { mutableStateOf(true) }
+    val fam = NovaFx.FAMILIAS.indexOf(t.familia).coerceAtLeast(0)
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, if (s.on) p.line2 else p.line, shape).padding(12.dp).spot("cab-fx-$k"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).press(0.98f) { open = !open }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T(t.nombre, Tipo.SUB * sk.tk, if (s.on) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)
+                T(NovaFx.FAMILIA_NOMBRE[fam] + " · " + t.ayuda, Tipo.DETALLE * sk.tk, p.muted, maxLines = 2)
+            }
+            Box(Modifier.spot("cab-fx-on-$k")) { Seg(listOf("si" to "Sí", "no" to "No"), if (s.on) "si" else "no", sk, padH = 10.dp) { Cabina.fxOn(where, k, it == "si") } }
+        }
+        if (open && s.on) {
+            Slider("Mezcla", NovaFx.fmt("%.0f %%", s.m * 100.0), s.m, 0f, 1f, 0.01f, sk,
+                onChange = { Cabina.fxSet(where, k, "m", it, done = false) }, onDone = { Cabina.fxSet(where, k, "m", it) })
+            for (par in t.p) if (!par.oculto) {
+                val v = s.p[par.id] ?: par.def
+                Slider(par.nombre, par.texto(v), par.pos(v), 0f, 1f, 0.01f, sk,
+                    onChange = { Cabina.fxSet(where, k, par.id, par.valor(it), done = false) }, onDone = { Cabina.fxSet(where, k, par.id, par.valor(it)) })
+            }
+            if (t.id.startsWith("frenazo")) Note("Frena al final de su trozo (en el total, al final de la última canción).", sk)
+        }
+        HFlow(8.dp, 6.dp, Modifier.fillMaxWidth()) {
+            if (k > 0) SmallBtn(sk, "Antes") { Cabina.fxMove(where, k, -1) }
+            if (k < n - 1) SmallBtn(sk, "Después") { Cabina.fxMove(where, k, 1) }
+            Box(Modifier.spot("cab-fx-quitar-$k")) { SmallBtn(sk, "Quitar") { Cabina.fxDel(where, k) } }
+        }
+    }
+}
+
+/** La lista para añadir un efecto, por familias. */
+@Composable
+private fun CabFxPick(sk: Skin, where: String) {
+    val p = sk.pal
+    Column(Modifier.fillMaxWidth().spot("cab-fx-lista"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+            for (i in NovaFx.FAMILIAS.indices) Box(Modifier.spot("cab-fx-fam-${NovaFx.FAMILIAS[i]}")) {
+                Chip(NovaFx.FAMILIA_NOMBRE[i], Cabina.fxFam == NovaFx.FAMILIAS[i], sk, padV = 7.dp, padH = 12.dp) { Cabina.fxFam = NovaFx.FAMILIAS[i]; Toque.tick() }
+            }
+        }
+        for (t in NovaFx.TIPOS) if (t.familia == Cabina.fxFam) {
+            val shape = sk.r(12f)
+            Row(Modifier.fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).press(0.98f) { Cabina.fxAddTo(where, t.id) }
+                .spot("cab-fx-tipo-${t.id}").semantics { contentDescription = "Añadir ${t.nombre}" }.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T(t.nombre, Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T(t.ayuda, Tipo.DETALLE * sk.tk, p.muted, maxLines = 2)
+                }
+                T("+", 18f * sk.tk, p.accent, weight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** En «Crear un remix»: los proyectos guardados del Estudio (abrir o borrar). */
 @Composable
 internal fun CabProjects(sk: Skin) {
     val p = sk.pal
@@ -1027,7 +1217,7 @@ internal fun CabProjects(sk: Skin) {
     if (list.isEmpty()) return
     var armed by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().spot("remix-proyectos"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Lbl("Tus proyectos de la Cabina", sk)
+        Lbl("Tus proyectos del Estudio", sk)
         val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("es", "ES")) }
         for ((k, m) in list.take(5).withIndex()) {
             val id = Json.s(m["id"]); val n = Json.list(m["ids"])?.size ?: 0

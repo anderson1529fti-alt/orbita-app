@@ -264,6 +264,7 @@ public class PruebaRemix {
         remix2(pristine, dir);
         cabina(pristine, dir);
         voces(pristine, dir);
+        efectos(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -451,6 +452,97 @@ public class PruebaRemix {
         y.key = 1; y.shift = -1; y.keyOut = 0; int m1 = NovaRemix.match(x, y);   // con medio tono abajo, casan
         y.shift = 0; y.fit = false; int m3 = NovaRemix.match(x, y);              // ritmo muy distinto
         check("cabina: la marca de si casan (verde, amarillo con un ajuste, rojo si chocan o el ritmo es muy distinto)", m0 == 0 && m1 == 1 && m2 == 2 && m3 == 2, m0 + " " + m1 + " " + m2 + " " + m3);
+    }
+
+    // ---------------------------------------------------------------- 8.0 fase 1 · los efectos, la partitura y la revisión
+    static NovaRemix.Renderer lastR;
+    static float[] renderR(NovaRemix.Plan p, double[] st) throws Exception {
+        NovaRemix.Renderer r = new NovaRemix.Renderer(p, src -> new Dec(SONGS.get(src)), new NovaRemix.Voices());
+        float[] all = new float[(int) (r.total + SR) * 2], buf = new float[4096 * 2];
+        int n = 0; float pk = 0; boolean nan = false; long t0 = System.nanoTime();
+        while (true) { int k = r.read(buf, 4096); if (k < 0) break; for (int i = 0; i < k * 2; i++) { float v = buf[i]; if (Float.isNaN(v) || Float.isInfinite(v)) nan = true; pk = Math.max(pk, Math.abs(v)); } System.arraycopy(buf, 0, all, n * 2, k * 2); n += k; }
+        st[0] = n / (double) SR; st[1] = pk; st[2] = nan ? 1 : 0; st[3] = n == r.total ? 1 : 0; st[4] = (System.nanoTime() - t0) / 1e6;
+        lastR = r;
+        return all;
+    }
+    @SuppressWarnings("unchecked")
+    static void efectos(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("== 8.0 · efectos, partitura y revisión");
+        List<NovaRemix.Song> b3 = base.subList(0, 3);
+        double[] st = new double[6];
+        // 1 · Nova pone los suyos: en los pasos y en el total
+        boolean nfOk = true; StringBuilder sb = new StringBuilder();
+        for (int sty = 0; sty < 4; sty++) {
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.style = sty;
+            NovaRemix.Plan p = NovaRemix.plan(copies(b3), o);
+            int nova = 0; for (List<NovaFx.Spec> l : p.fx) for (NovaFx.Spec x : l) if (x.quien.equals("nova")) nova++;
+            sb.append(NovaRemix.SNAME[sty]).append(": ").append(nova).append(" en las canciones, ").append(p.fxTotal.size()).append(" en el total · ");
+            if (nova < 1 || p.fxTotal.isEmpty() || p.fx.size() != p.order.size()) nfOk = false;
+        }
+        check("efectos: Nova pone los suyos en los pasos y en el total, en cada estilo", nfOk, sb.toString());
+        NovaRemix.Opts off = new NovaRemix.Opts(); off.novaFx = false;
+        NovaRemix.Plan pOff = NovaRemix.plan(copies(b3), off);
+        int cnt = pOff.fxTotal.size(); for (List<NovaFx.Spec> l : pOff.fx) cnt += l.size();
+        check("efectos: con «Efectos de Nova» apagado, ninguno", cnt == 0, cnt + "");
+        // 2 · la partitura: se puede leer y lo dice todo
+        NovaRemix.Plan p = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
+        Map<String, Object> pt = (Map<String, Object>) NovaFx.leer(p.partitura());
+        List<Object> pistas = (List<Object>) pt.get("pistas"), pasos = (List<Object>) pt.get("pasos");
+        Map<String, Object> m0 = (Map<String, Object>) pistas.get(0), maestro = (Map<String, Object>) pt.get("maestro");
+        check("partitura: versión 1, con pistas, secciones, efectos, pasos y maestro",
+            ((Double) pt.get("partitura")) == 1 && pistas.size() == 3 && pasos.size() == 2 && m0.get("secciones") instanceof List && m0.get("efectos") instanceof List && !((List<Object>) maestro.get("efectos")).isEmpty(),
+            p.partitura().length() + " letras");
+        // 3 · con y sin efectos: suena, sin pasarse y sin romperse; y la revisión mide
+        float[] wOn = renderR(p, st); double msOn = st[4]; double[] s1 = st.clone(); String rev = lastR.revision();
+        for (int sty = 0; sty < 4; sty++) { NovaRemix.Opts o = new NovaRemix.Opts(); o.style = sty; renderR(NovaRemix.plan(copies(base), o), st); System.out.println("  revisión " + NovaRemix.SNAME[sty] + " (4 canciones): " + lastR.revision()); }
+        float[] wOff = renderR(pOff, st); double msOff = st[4];
+        check("efectos: el remix con los efectos de Nova suena sin pasarse ni romperse", s1[2] == 0 && s1[3] == 1 && s1[1] <= 0.892, String.format(Locale.US, "%.0f s, pico %.3f", s1[0], s1[1]));
+        double dif = 0; int nn = Math.min(wOn.length, wOff.length); for (int i = 0; i < nn; i++) dif += Math.abs(wOn[i] - wOff[i]); dif /= nn;
+        check("efectos: con y sin los de Nova suena distinto", dif > 0.002, String.format(Locale.US, "diferencia media %.4f", dif));
+        check("efectos: lo que tardan (en el ordenador)", msOn < msOff * 2.5 + 2000, String.format(Locale.US, "con %.0f ms · sin %.0f ms (×%.2f)", msOn, msOff, msOn / Math.max(1, msOff)));
+        Map<String, Object> rv = (Map<String, Object>) NovaFx.leer(rev);
+        double lu = (Double) rv.get("lufs");
+        check("revisión: mide el volumen, el pico, cada canción y los saltos (y el remix de prueba sale «bien»)", lu > -18 && lu < -5 && ((List<Object>) rv.get("pistas")).size() == 3 && rv.get("saltos") instanceof List && "bien".equals(rv.get("nota")), rev);
+        writeWav(dir + "/efectos-nova.wav", wOn, (int) Math.round(s1[0] * SR)); wOn = null; wOff = null;
+        // 4 · una canción demasiado fuerte: la revisión lo ve
+        NovaRemix.Plan pLoud = NovaRemix.plan(copies(b3), off);
+        pLoud.order.get(1).gain *= 3.2;
+        renderR(pLoud, st);
+        Map<String, Object> rl = (Map<String, Object>) NovaFx.leer(lastR.revision());
+        // (el compresor y el limitador del final la igualan casi del todo: el salto apenas se oye, pero suena aplastada)
+        check("revisión: si una suena 10 dB más fuerte, la marca (salto o aplastada)", (!((List<Object>) rl.get("saltos")).isEmpty() || ((List<Object>) rl.get("aplastadas")).contains(1.0)) && !"bien".equals(rl.get("nota")), lastR.revision());
+        // 5 · los tuyos: en una canción (paso bajo: más oscura) y en el total (sustituyen a los de Nova)
+        NovaRemix.Opts mine = new NovaRemix.Opts(); mine.novaFx = false; mine.order = new int[] { 0, 1, 2 };
+        mine.fx = new String[] { "[{\"t\":\"paso_bajo\",\"p\":{\"frec\":350}}]", null, null };
+        mine.fxTotal = "[{\"t\":\"eq\",\"p\":{\"graves\":-3}}]";
+        NovaRemix.Plan pm = NovaRemix.plan(copies(b3), mine);
+        check("tus efectos: en su canción y en el total", pm.fx.get(0).size() == 1 && pm.fx.get(0).get(0).t.equals("paso_bajo") && pm.fx.get(1).isEmpty() && pm.fxTotal.size() == 1, NovaFx.Spec.json(pm.fx.get(0)) + " · " + NovaFx.Spec.json(pm.fxTotal));
+        NovaRemix.Opts plain = new NovaRemix.Opts(); plain.novaFx = false; plain.order = new int[] { 0, 1, 2 };
+        NovaRemix.Plan pp = NovaRemix.plan(copies(b3), plain);
+        float[] wm = renderR(pm, st); NovaRemix.Renderer rm = lastR; float[] wp = renderR(pp, st);
+        double a0 = rm.decks.get(0).outBar(pm.order.get(0).body) + 2, a1 = rm.manda.length > 1 ? rm.manda[1] - 4 : a0 + 6;
+        double hiM = hiShare(wm, a0, a1), hiP = hiShare(wp, a0, a1);
+        check("tus efectos: el paso bajo deja la primera canción sin agudos", hiM < hiP * 0.2, String.format(Locale.US, "agudos (más de 2 kHz) %.4f frente a %.4f", hiM, hiP));
+        // 6 · «escuchar el paso» lleva los efectos, con sus curvas en su sitio
+        NovaRemix.Plan full = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
+        NovaRemix.Plan pv = NovaRemix.preview(full, 0);
+        boolean pvOk = pv.fx.size() == 2 && pv.fx.get(0).size() == full.fxDe(0).size() && !pv.fxTotal.isEmpty();
+        if (pvOk && !full.fxDe(0).isEmpty() && full.fxDe(0).get(0).c.containsKey("m")) {
+            float[] cf = full.fxDe(0).get(0).c.get("m"), cp = pv.fx.get(0).get(0).c.get("m");
+            pvOk = Math.abs((cf[0] - full.order.get(0).len) - (cp[0] - pv.order.get(0).len)) < 1e-4;
+        }
+        renderR(pv, st);
+        List<NovaFx.Spec> fr = NovaRemix.Renderer.frenos(NovaFx.Spec.lista("[{\"t\":\"frenazo_vinilo\",\"p\":{\"dura\":2}}]"), 16, 0.5);
+        float[] fc = fr.get(0).c.get("activo");
+        check("tus efectos: un frenazo sin curva frena al final de su trozo", fc != null && Math.abs(fc[2] - 15.5) < 1e-4 && fc[3] == 1, fc == null ? "sin curva" : Arrays.toString(fc));
+        check("efectos: «escuchar el paso» los lleva, con las curvas en su sitio", pvOk && st[2] == 0 && st[1] <= 0.892, String.format(Locale.US, "%.0f s, pico %.3f", st[0], st[1]));
+    }
+    /** La parte de la energía por encima de 2 kHz, de a a b s (canal izquierdo). */
+    static double hiShare(float[] w, double a, double b) {
+        NovaAudioEngine.Biquad h = new NovaAudioEngine.Biquad(); h.set(NovaAudioEngine.Biquad.HIGHPASS, 2000, 0.707, 0, SR);
+        double eh = 0, ea = 0;
+        for (int i = (int) (a * SR); i < Math.min(w.length / 2, (int) (b * SR)); i++) { float x = w[2 * i]; float y = h.l(x); eh += y * y; ea += x * x; }
+        return eh / Math.max(1e-12, ea);
     }
 
     // ---------------------------------------------------------------- 7.0 beta 3 · voces separadas

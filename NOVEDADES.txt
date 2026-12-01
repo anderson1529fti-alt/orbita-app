@@ -1,3 +1,13 @@
+Órbita 8.0 beta 1: empieza Nova DJ Studio, y empieza por los efectos.
+
+- Efectos propios: Órbita tiene su propio motor de efectos (hecho aquí, sin bibliotecas de otros), con 30 efectos. Filtros: paso bajo, paso alto, paso banda, notch, resonante, peine y formante. Ecos: ping-pong, dub, de cinta, beat repeat y eco al revés. Reverbs: sala, placa, muelle, shimmer y reverb al revés. Distorsión: saturación, válvula, bitcrusher, lo-fi y waveshaper. Dinámica: ecualizador, compresor y limitador. Creativos: stutter, slicer, puerta rítmica y frenazos de cinta y de vinilo. Los ecos y efectos de ritmo van al compás de la canción.
+- Los remix de Nova ya usan efectos: en los fundidos, la que se va se aleja con una sala que crece; en los filtros, con un eco ping-pong; en los bucles, la música bombea (o, en electrónica, suena como una consola antigua); en chill, los ecos brillan con un shimmer; y el final se despide con reverb. En el total, un ecualizador y un compresor (o algo de saturación en reguetón) según el estilo.
+- El Estudio: la Cabina de DJ crece y pasa a ser el Estudio. Se abre igual, desde «Crear un remix» (ahora «Abrir el Estudio»), desde un remix hecho («Retocar en el Estudio») o pidiéndoselo a Nova («abre el estudio»). Tocando una canción, debajo de su trozo, están sus efectos: «Añadir efecto», elegir la familia y el efecto, y mover sus mandos (cuánto se oye y lo suyo: frecuencia, tiempo, tamaño…), encenderlo o apagarlo, cambiarlo de orden o quitarlo. En «Efectos del total» van los de todo el remix. Y con «Efectos de Nova: No» solo suenan los tuyos. Todo se guarda con el proyecto.
+- La partitura del remix: el plan del remix ahora es una «partitura» con todo lo que va a sonar (cada canción con su trozo, sus partes y sus efectos, cada paso y los efectos del total). El motor la toca tal cual. Es la base de las fases que vienen (curvas, secciones, sintetizador…).
+- La revisión de Nova: al acabar un remix, Nova mide su volumen (en LUFS, como las plataformas), los picos y si una canción suena mucho más fuerte que la anterior o va demasiado apretada, y te lo dice debajo del remix. De momento solo lo avisa; más adelante lo corregirá ella sola.
+
+Lo de la 7.0:
+
 Órbita 7.0 beta: empieza la gran actualización, y empieza por el remix.
 
 - Remix 2.0: el remix dura según las canciones que elijas. En «Duración», «Normal» coge más o menos un minuto de cada una (con 8 canciones, unos 8 minutos), «Corta» unos 35 segundos y «Larga» minuto y medio. Cada trozo empieza fuerte y acaba donde acaba una parte de la canción, para que el paso a la siguiente suene natural.

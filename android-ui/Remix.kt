@@ -103,6 +103,9 @@ internal object Remix {
     var result by mutableStateOf("")
     var warn by mutableStateOf<List<String>>(emptyList())
     var err by mutableStateOf("")
+    /** (8.0) la revisión de Nova del último remix (JSON de NovaRemix.Renderer.revision) y su partitura */
+    var rev by mutableStateOf("")
+    @Volatile var partitura = ""
     // (para las pruebas y el diagnóstico)
     @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""; @Volatile var coverErr = ""
     @Volatile private var stop = false
@@ -168,7 +171,7 @@ internal object Remix {
         val ids = if (cab) Cabina.ids.toList() else picked.toList()
         if (ids.size < MIN) { Nativo.toast("Elige al menos $MIN canciones"); return }
         val act = Nativo.act ?: return
-        busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f
+        busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""
         Toque.tick()
         val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.seed = seed; it.stems = Voces.usable() }
         val sayNames = names
@@ -182,7 +185,7 @@ internal object Remix {
                 for ((i, id) in ids.withIndex()) {
                     if (stop) throw InterruptedException()
                     val an = hear(id) { title -> set("Escuchando «$title» (${i + 1} de ${ids.size})", 0.02f + 0.33f * i / ids.size) }
-                    if (an == null) { if (cab) throw IllegalStateException("Una canción de la Cabina ya no está en tu biblioteca"); continue }
+                    if (an == null) { if (cab) throw IllegalStateException("Una canción del Estudio ya no está en tu biblioteca"); continue }
                     songs.add(an)
                 }
                 if (songs.size < MIN) throw IllegalStateException("Hacen falta al menos $MIN canciones que se puedan leer")
@@ -204,20 +207,23 @@ internal object Remix {
                 val vz = makeVoices(act, 60 / plan.T, plan, sayNames)
                 // 4 · la mezcla, a un archivo
                 val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, vz).sep(sp)
-                info = plan.info()
+                info = plan.info(); partitura = plan.partitura()
                 val out = File(act.cacheDir, "remix-${System.currentTimeMillis()}.m4a"); tmp = out
                 val what = if (sp != null) "Mezclando y separando voces" else "Mezclando como una DJ"
                 encode(r, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
                 Voces.done(r, sp); sep = null
                 if (stop) throw InterruptedException()
+                // (8.0 · la revisión: volumen, picos y saltos de lo que ha salido)
+                val rv = try { r.revision() } catch (e: Throwable) { "" }
                 // 5 · a la biblioteca, con su portada
                 set("Guardándolo en tu biblioteca", 0.97f)
                 val title = (Nova.djName() + " Remix · " + plan.order.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(if (again) 104 else 120) + (if (again) " (otra versión)" else "")
                 val id = addTrack(act, out, title, plan, r.total / NovaRemix.SR.toDouble())
                 tmp = null
                 ms = System.currentTimeMillis() - t0
-                Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s · $info")
+                Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s · $info · revisión $rv")
                 main.post {
+                    rev = rv
                     busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = seed; lastPlan = plan
                     Nativo.libraryChanged()
                     Nativo.toast("Tu remix está listo: ya está en tu biblioteca", 4200)
@@ -472,9 +478,31 @@ internal object Remix {
     }
     fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("busy", busy).put("step", step).put("prog", prog.toDouble()).put("result", result)
         .put("picked", org.json.JSONArray(picked.toList())).put("err", err).put("warn", warn.size).put("info", info).put("ms", ms).put("voices", voices)
+        .put("rev", rev).put("revText", revText()).put("partitura", partitura)
         .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
         .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
         .put("opts", org.json.JSONObject().put("dur", dur).put("style", style).put("names", names).put("max", MAX)).put("seed", lastSeed).put("heard", synchronized(heard) { heard.size })
+    /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
+    fun revText(): String {
+        val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
+        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        val sb = StringBuilder("Revisado por ${Nova.djName()}: volumen ${n1(o.optDouble("lufs", 0.0))} LUFS, picos ${n1(o.optDouble("pico", 0.0))} dB. ")
+        when (o.optString("nota")) {
+            "saltos" -> {
+                val j = o.optJSONArray("saltos")?.optJSONObject(0)
+                if (j != null) { val d = j.optDouble("db"); sb.append("Ojo: la ${j.optInt("a") + 1}.ª suena ${n1(kotlin.math.abs(d))} dB más ${if (d > 0) "fuerte" else "flojo"} que la anterior. ") }
+                sb.append("De momento solo lo aviso; más adelante lo corregiré yo sola.")
+            }
+            "fuerte" -> {
+                val a = o.optJSONArray("aplastadas")
+                val which = if (a != null && a.length() > 0) " (sobre todo la " + (0 until a.length()).joinToString(", ") { "${a.optInt(it) + 1}.ª" } + ")" else ""
+                sb.append("Suena muy apretado$which: el limitador ha tenido que aplastar bastante. De momento solo lo aviso; más adelante lo corregiré yo sola.")
+            }
+            "flojo" -> sb.append("Suena algo flojo.")
+            else -> sb.append("Todo bien: sin picos que saturen ni saltos de volumen entre canciones.")
+        }
+        return sb.toString()
+    }
     /** (pruebas) cómo ve la pantalla la portada del remix: si la tiene, si la ha pedido y si la tiene ya cargada. */
     private fun coverUi(): org.json.JSONObject {
         val t = Lib.byId(result) ?: return org.json.JSONObject()
@@ -549,11 +577,14 @@ private fun RemixDone(sk: Skin) {
             }
         }
         for (w in Remix.warn) Note("• $w", sk)
-        Note("¿No te convence? «Otra versión» lo rehace con las mismas canciones, en otro orden y con otros pasos (sin volver a escucharlas). En «Retocar en la Cabina» cambias tú lo que quieras.", sk)
+        // (8.0) la revisión de Nova
+        val rt = Remix.revText()
+        if (rt.isNotEmpty()) Box(Modifier.spot("remix-revision")) { Note(rt, sk) }
+        Note("¿No te convence? «Otra versión» lo rehace con las mismas canciones, en otro orden y con otros pasos (sin volver a escucharlas). En «Retocar en el Estudio» cambias tú lo que quieras, también los efectos.", sk)
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
             SmallBtn(sk, "Hacer otro") { Remix.again() }
             Box(Modifier.spot("remix-otra")) { SmallBtn(sk, "Otra versión") { Remix.other() } }
-            Box(Modifier.spot("remix-retocar")) { SmallBtn(sk, "Retocar en la Cabina") { Remix.lastPlan?.let { Cabina.fromPlan(it) } } }
+            Box(Modifier.spot("remix-retocar")) { SmallBtn(sk, "Retocar en el Estudio") { Remix.lastPlan?.let { Cabina.fromPlan(it) } } }
             SmallBtn(sk, "Compartir") { MenuCancion.share(t) }
             SmallBtn(sk, "Escuchar ahora", primary = true) { Remix.play() }
         }
@@ -591,7 +622,7 @@ private fun RemixOpts(sk: Skin, n: Int) {
 private fun RemixPick(sk: Skin) {
     val p = sk.pal
     val n = Remix.picked.size
-    Note("Elige de ${Remix.MIN} a ${Remix.MAX} canciones. ${Nova.djName()} coge lo mejor de cada una, las ordena para que sus tonos casen, las pone al mismo ritmo sin cambiarles el tono y las mezcla como un DJ, con su voz. Se guarda en tu biblioteca como una canción más. En «Abrir la Cabina» lo haces tú, con su ayuda.", sk)
+    Note("Elige de ${Remix.MIN} a ${Remix.MAX} canciones. ${Nova.djName()} coge lo mejor de cada una, las ordena para que sus tonos casen, las pone al mismo ritmo sin cambiarles el tono y las mezcla como un DJ, con su voz. Se guarda en tu biblioteca como una canción más. En «Abrir el Estudio» lo haces tú, con su ayuda y sus efectos.", sk)
     if (Remix.err.isNotEmpty()) T(Remix.err, Tipo.TEXTO * sk.tk, p.bad, weight = FontWeight.SemiBold)
     RemixOpts(sk, n)
     CabProjects(sk)
@@ -637,7 +668,7 @@ private fun RemixPick(sk: Skin) {
     }
     // 7.0 beta 2 · o hacerlo tú, en la Cabina de DJ
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        Box(Modifier.spot("remix-cabina")) { SmallBtn(sk, "Abrir la Cabina", enabled = n >= Remix.MIN) { Cabina.open(Remix.picked.toList()) } }
+        Box(Modifier.spot("remix-cabina")) { SmallBtn(sk, "Abrir el Estudio", enabled = n >= Remix.MIN) { Cabina.open(Remix.picked.toList()) } }
         Box(Modifier.spot("remix-crear")) { SmallBtn(sk, "Crear remix", primary = true, enabled = n >= Remix.MIN) { Remix.start() } }
     }
 }

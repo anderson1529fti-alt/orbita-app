@@ -1,0 +1,288 @@
+// 8.0 fase 1 · Prueba en el ordenador de los efectos de Nova DJ Studio (NovaFx.java), sin Android.
+// Uso: pruebas/mezcla/efectos.sh   (compila NovaAudioEngine.java y NovaFx.java sin su paquete y esta prueba, y la corre)
+// Toca cada efecto con ruido, un golpe y un tono, y mide lo que sale: que no haya valores rotos ni se dispare, que cada
+// filtro corte donde debe, que los ecos lleguen a su tiempo, que la reverb se apague como debe, que el compresor y el
+// limitador hagan lo suyo, que las curvas muevan los mandos y que la revisión mida el volumen como las plataformas.
+import java.util.*;
+
+public class PruebaEfectos {
+    static final int SR = 44100;
+    static int fails = 0, oks = 0;
+    static void check(String name, boolean ok, String info) { System.out.println((ok ? "BIEN  " : "MAL   ") + name + "  " + info); if (ok) oks++; else fails++; }
+    static String f1(double v) { return String.format(Locale.US, "%.1f", v); }
+    static String f3(double v) { return String.format(Locale.US, "%.3f", v); }
+
+    static final double BEAT = 0.5;   // 120 golpes por minuto
+
+    static NovaFx.Efecto fx(String id, Object... kv) { return fx(id, null, kv); }
+    static NovaFx.Efecto fx(String id, NovaFx.Reloj r, Object... kv) {
+        NovaFx.Spec s = new NovaFx.Spec(id);
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            if (kv[i + 1] instanceof float[]) s.c((String) kv[i], (float[]) kv[i + 1]);
+            else if (kv[i].equals("m")) s.m(((Number) kv[i + 1]).floatValue());
+            else s.p((String) kv[i], ((Number) kv[i + 1]).floatValue());
+        }
+        return NovaFx.crear(s, BEAT, 0, r);
+    }
+    static float[] run(NovaFx.Efecto e, float[] in) {
+        NovaFx.Cadena c = new NovaFx.Cadena(); c.fx.add(e);
+        float[] b = in.clone();
+        int n = b.length / 2;
+        for (int i = 0; i < n; i += 1024) c.run(b, i, Math.min(1024, n - i), i);
+        return b;
+    }
+    static float[] sine(double f, double amp, double secs) { int n = (int) (secs * SR); float[] b = new float[2 * n]; for (int i = 0; i < n; i++) { float v = (float) (amp * Math.sin(2 * Math.PI * f * i / SR)); b[2 * i] = v; b[2 * i + 1] = v; } return b; }
+    static float[] noise(double amp, double secs) { Random r = new Random(7); int n = (int) (secs * SR); float[] b = new float[2 * n]; for (int i = 0; i < 2 * n; i++) b[i] = (float) (amp * (r.nextDouble() * 2 - 1)); return b; }
+    static float[] impulse(double secs) { int n = (int) (secs * SR); float[] b = new float[2 * n]; b[0] = 1; b[1] = 1; return b; }
+    /** Nivel (dB, RMS) de [a, b) segundos. */
+    static double rms(float[] b, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); double s = 0; for (int i = i0; i < i1; i++) s += b[2 * i] * b[2 * i] + b[2 * i + 1] * b[2 * i + 1]; return 10 * Math.log10(s / Math.max(1, 2 * (i1 - i0)) + 1e-20); }
+    static double rmsL(float[] b, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); double s = 0; for (int i = i0; i < i1; i++) s += b[2 * i] * b[2 * i]; return 10 * Math.log10(s / Math.max(1, i1 - i0) + 1e-20); }
+    static double rmsR(float[] b, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); double s = 0; for (int i = i0; i < i1; i++) s += b[2 * i + 1] * b[2 * i + 1]; return 10 * Math.log10(s / Math.max(1, i1 - i0) + 1e-20); }
+    static double peak(float[] b) { double p = 0; for (float v : b) p = Math.max(p, Math.abs(v)); return p; }
+    static boolean finite(float[] b) { for (float v : b) if (Float.isNaN(v) || Float.isInfinite(v)) return false; return true; }
+    /** Dónde (s) está el máximo de un canal en [a, b) s. */
+    static double argmax(float[] b, int ch, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); int bi = i0; double bv = -1; for (int i = i0; i < i1; i++) { double v = Math.abs(b[2 * i + ch]); if (v > bv) { bv = v; bi = i; } } return bi / (double) SR; }
+
+    public static void main(String[] a) {
+        // ---------------------------------------------------------------- 1 · todos, con lo de partida: nada roto ni disparado
+        System.out.println("== 1 · cada efecto, con sus mandos de partida (ruido, golpe y tono)");
+        float[] nz = noise(0.25, 3), im = impulse(3), sn = sine(440, 0.5, 3);
+        long t0 = System.nanoTime();
+        for (NovaFx.Tipo t : NovaFx.TIPOS) {
+            boolean ok = true; double pk = 0; String bad = "";
+            for (float[] in : new float[][] { nz, im, sn }) {
+                float[] o = run(NovaFx.crear(new NovaFx.Spec(t.id), BEAT, 0, null), in);
+                if (!finite(o)) { ok = false; bad = "valores rotos"; }
+                pk = Math.max(pk, peak(o));
+            }
+            if (pk > 4) { ok = false; bad = "se dispara"; }
+            check(t.id, ok, "pico " + f3(pk) + " " + bad);
+        }
+        double ms = (System.nanoTime() - t0) / 1e6;
+        check("tiempo de los " + NovaFx.TIPOS.length + " efectos", ms < 60000, String.format(Locale.US, "%.0f ms para %d × 9 s de sonido", ms, NovaFx.TIPOS.length));
+        // también con los mandos al máximo y al mínimo
+        for (NovaFx.Tipo t : NovaFx.TIPOS) for (int ext = 0; ext < 2; ext++) {
+            NovaFx.Spec s = new NovaFx.Spec(t.id);
+            for (NovaFx.Par p : t.p) if (!p.oculto) s.p(p.id, ext == 0 ? p.min : p.max);
+            float[] o = run(NovaFx.crear(s, BEAT, 0, null), nz);
+            double pk = peak(o);
+            if (!finite(o) || pk > 8) check(t.id + (ext == 0 ? " (mínimos)" : " (máximos)"), false, "pico " + f3(pk));
+        }
+        check("todos al mínimo y al máximo", true, "sin valores rotos ni disparados (si no, sale arriba)");
+
+        // ---------------------------------------------------------------- 2 · filtros
+        System.out.println("== 2 · filtros");
+        double ref100 = rms(sine(100, 0.5, 1), 0.3, 1), ref5k = rms(sine(5000, 0.5, 1), 0.3, 1), ref1k = rms(sine(1000, 0.5, 1), 0.3, 1);
+        double lb100 = rms(run(fx("paso_bajo", "frec", 500, "reso", 0), sine(100, 0.5, 1)), 0.3, 1) - ref100;
+        double lb5k = rms(run(fx("paso_bajo", "frec", 500, "reso", 0), sine(5000, 0.5, 1)), 0.3, 1) - ref5k;
+        check("paso bajo a 500 Hz", Math.abs(lb100) < 3 && lb5k < -30, "100 Hz " + f1(lb100) + " dB · 5 kHz " + f1(lb5k) + " dB");
+        double hp100 = rms(run(fx("paso_alto", "frec", 1000, "reso", 0), sine(100, 0.5, 1)), 0.3, 1) - ref100;
+        double hp5k = rms(run(fx("paso_alto", "frec", 1000, "reso", 0), sine(5000, 0.5, 1)), 0.3, 1) - ref5k;
+        check("paso alto a 1 kHz", hp100 < -30 && Math.abs(hp5k) < 3, "100 Hz " + f1(hp100) + " dB · 5 kHz " + f1(hp5k) + " dB");
+        double bp1k = rms(run(fx("paso_banda", "frec", 1000), sine(1000, 0.5, 1)), 0.3, 1) - ref1k;
+        double bp100 = rms(run(fx("paso_banda", "frec", 1000), sine(100, 0.5, 1)), 0.3, 1) - ref100;
+        check("paso banda a 1 kHz", Math.abs(bp1k) < 2 && bp100 < -12, "1 kHz " + f1(bp1k) + " dB · 100 Hz " + f1(bp100) + " dB");
+        double nt1k = rms(run(fx("notch", "frec", 1000), sine(1000, 0.5, 1)), 0.3, 1) - ref1k;
+        double nt100 = rms(run(fx("notch", "frec", 1000), sine(100, 0.5, 1)), 0.3, 1) - ref100;
+        check("notch a 1 kHz", nt1k < -20 && Math.abs(nt100) < 3, "1 kHz " + f1(nt1k) + " dB · 100 Hz " + f1(nt100) + " dB");
+        double rs = rms(run(fx("resonante", "frec", 1000, "reso", 0.9, "empuje", 0), sine(1000, 0.05, 1)), 0.3, 1) - rms(sine(1000, 0.05, 1), 0.3, 1);
+        check("resonante: sube en su frecuencia", rs > 6, "1 kHz " + f1(rs) + " dB");
+        double cmb = rms(run(fx("peine", "frec", 200, "realim", 0.8), sine(200, 0.1, 1)), 0.3, 1) - rms(run(fx("peine", "frec", 200, "realim", 0.8), sine(300, 0.1, 1)), 0.3, 1);
+        check("peine: refuerza su tono frente a otro", cmb > 6, "200 Hz frente a 300 Hz: " + f1(cmb) + " dB");
+        float[] vo = noise(0.3, 1);
+        double fa = rms(run(fx("formante", "vocal", 0), vo), 0.3, 1), fi = rms(run(fx("formante", "vocal", 2), vo), 0.3, 1);
+        double aLo = rms(run(fx("paso_bajo", "frec", 1200), run(fx("formante", "vocal", 0), vo)), 0.3, 1) - fa, iLo = rms(run(fx("paso_bajo", "frec", 1200), run(fx("formante", "vocal", 2), vo)), 0.3, 1) - fi;
+        check("formante: la «a» tiene más graves que la «i»", aLo > iLo + 3, "por debajo de 1,2 kHz: a " + f1(aLo) + " dB · i " + f1(iLo) + " dB");
+
+        // ---------------------------------------------------------------- 3 · ecos
+        System.out.println("== 3 · ecos");
+        float[] pp = run(fx("ping_pong", "tiempo", 0.75, "realim", 0.5), impulse(2));
+        double eL = argmax(pp, 0, 0.01, 0.6), eR = argmax(pp, 1, 0.01, 1.0);
+        check("ping-pong: izquierda a 3/4 de golpe y derecha al doble", Math.abs(eL - 0.375) < 0.003 && Math.abs(eR - 0.75) < 0.003, "izq " + f3(eL) + " s · der " + f3(eR) + " s");
+        float[] dbo = run(fx("dub", "tiempo", 0.5, "realim", 0.6), impulse(2));
+        double ed = argmax(dbo, 0, 0.01, 0.4);
+        check("dub: primer eco a medio golpe", Math.abs(ed - 0.25) < 0.005, f3(ed) + " s");
+        float[] ci = run(fx("cinta", "tiempo", 1, "realim", 0.4, "vaiven", 0.3), impulse(2));
+        double ec = argmax(ci, 0, 0.01, 0.7);
+        check("cinta: primer eco a un golpe (con vaivén)", Math.abs(ec - 0.5) < 0.01, f3(ec) + " s");
+        double tail = rms(run(fx("dub", "tiempo", 0.5, "realim", 1.05), impulse(6)), 5, 6);
+        check("dub con repeticiones al máximo: se ensucia pero no se dispara", tail < 0 && finite(run(fx("dub", "realim", 1.05), noise(0.5, 4))), "nivel a los 5 s " + f1(tail) + " dB");
+        // beat repeat: en la segunda mitad de cada 4 golpes repite 1/4 de golpe
+        float[] ramp = new float[2 * SR * 4]; for (int i = 0; i < SR * 4; i++) { ramp[2 * i] = (float) ((i % 2000) / 2000.0); ramp[2 * i + 1] = ramp[2 * i]; }
+        float[] br = run(fx("beat_repeat", "largo", 0.25, "cada", 4, "cuanto", 0.5), ramp);
+        int z0 = (int) (1.0 * SR), L = (int) (0.25 * 0.5 * SR);
+        double dif = 0; for (int i = 200; i < L - 200; i++) dif = Math.max(dif, Math.abs(br[2 * (z0 + L + i)] - br[2 * (z0 + i)]));
+        double same = 0; for (int i = 200; i < 2000; i++) same = Math.max(same, Math.abs(br[2 * (int) (0.3 * SR + i)] - ramp[2 * (int) (0.3 * SR + i)]));
+        check("beat repeat: repite el trozo en su zona y deja pasar el resto", dif < 1e-6 && same < 1e-6, "diferencia entre repeticiones " + f3(dif) + " · fuera de la zona " + f3(same));
+        float[] rvIn = noise(0.3, 3), rv = minus(run(fx("eco_reverso", "tiempo", 1, "realim", 0), rvIn), rvIn);
+        // (lo que lee al revés: el trozo de 0 a 0,5 s sale de 0,5 a 1 s dado la vuelta)
+        double corr = 0, e1 = 0, e2 = 0; for (int i = 0; i < SR / 4; i++) { double x = rv[2 * (SR / 2 + SR / 8 + i)], y = rvIn[2 * (SR / 2 - SR / 8 - i - 1)]; corr += x * y; e1 += x * x; e2 += y * y; }
+        corr /= Math.sqrt(e1 * e2 + 1e-20);
+        check("eco al revés: lo que sale es lo de antes, dado la vuelta", corr > 0.6 && peak(rv) < 1.5, "parecido " + f3(corr) + " · nivel " + f1(rms(rv, 1, 3) - rms(rvIn, 1, 3)) + " dB · pico " + f3(peak(rv)));
+
+        // ---------------------------------------------------------------- 4 · reverbs
+        System.out.println("== 4 · reverbs");
+        for (String id : new String[] { "reverb_sala", "placa", "shimmer", "muelle" }) {
+            float[] o = run(fx(id), impulse(8));
+            double l1 = rms(o, 0.05, 0.25), l2 = rms(o, 1.0, 1.2), l3 = rms(o, 7.5, 8);
+            check(id + ": cola que se apaga", l1 > -60 && l2 < l1 && l3 < l1 - 40, "0,05 s " + f1(l1) + " · 1 s " + f1(l2) + " · 7,5 s " + f1(l3) + " dB");
+        }
+        // tiempo de reverb (RT60) de la sala: de -5 a -35 dB en la integral de Schroeder
+        {
+            NovaFx.Efecto e = fx("reverb_sala", "tamano", 0.5, "oscuro", 0.2, "antes", 0);
+            float[] o = run(e, impulse(10));
+            int n = o.length / 2; double[] sch = new double[n]; double acc = 0;
+            for (int i = n - 1; i >= 0; i--) { acc += o[2 * i] * o[2 * i] + o[2 * i + 1] * o[2 * i + 1]; sch[i] = acc; }
+            double t5 = -1, t35 = -1;
+            for (int i = 0; i < n; i++) { double d = 10 * Math.log10(sch[i] / sch[0]); if (t5 < 0 && d <= -5) t5 = i / (double) SR; if (t35 < 0 && d <= -35) { t35 = i / (double) SR; break; } }
+            double rt = (t35 - t5) * 2, want = 1.2 + Math.pow(0.5, 1.5) * 5.5;
+            check("sala: se apaga en su tiempo (RT60)", rt > want * 0.6 && rt < want * 1.4, "medido " + f1(rt) + " s · buscado " + f1(want) + " s");
+        }
+        // en envío: al bajar su mezcla a cero, la cola sigue
+        {
+            NovaFx.Reloj r = c -> c * 4 * BEAT;   // (un compás = 2 s)
+            float[] in = noise(0.2, 4); for (int i = (int) (1.0 * SR); i < 4 * SR; i++) { in[2 * i] = 0; in[2 * i + 1] = 0; }
+            float[] o = run(fx("reverb_sala", r, "m", 0.5f, "m", new float[] { 0, 0.5f, 0.5f, 0 }), in);
+            check("en envío, la cola sigue aunque la mezcla baje a cero", rms(o, 1.1, 1.4) > -70, "de 1,1 a 1,4 s: " + f1(rms(o, 1.1, 1.4)) + " dB");
+        }
+        float[] rrIn = noise(0.2, 4), rr = minus(run(fx("reverb_reversa", "cada", 2), rrIn), rrIn);
+        double up = rms(rr, 1.75, 1.95) - rms(rr, 1.05, 1.25);
+        check("reverb al revés: crece hacia el golpe", up > 6, "final del ciclo frente al principio: " + f1(up) + " dB");
+
+        // lo que suena el efecto (mojado) frente al original, con la mezcla al máximo: ni perdido ni por encima
+        {
+            float[] in = noise(0.2, 6); StringBuilder sb = new StringBuilder(); boolean ok = true;
+            for (String id : new String[] { "ping_pong", "dub", "cinta", "eco_reverso", "reverb_sala", "placa", "muelle", "shimmer", "reverb_reversa" }) {
+                double w = rms(minus(run(fx(id), in), in), 2, 6) - rms(in, 2, 6);
+                sb.append(id).append(' ').append(f1(w)).append(" · ");
+                if (w < -14 || w > 3) ok = false;
+            }
+            check("nivel de ecos y reverbs (mezcla al máximo) frente al original, entre -14 y +3 dB", ok, sb.toString());
+        }
+
+        // ---------------------------------------------------------------- 5 · distorsión
+        System.out.println("== 5 · distorsión");
+        float[] sat = run(fx("saturacion", "empuje", 18, "tono", 20000), sine(200, 0.5, 1));
+        double h3 = goertzel(sat, 600, 0.3, 1) - goertzel(sat, 200, 0.3, 1);
+        check("saturación: añade armónicos", h3 > -30, "3.º armónico " + f1(h3) + " dB");
+        float[] tub = run(fx("valvula", "empuje", 18, "calidez", 1), sine(200, 0.5, 1));
+        double h2 = goertzel(tub, 400, 0.3, 1) - goertzel(tub, 200, 0.3, 1), dcv = 0; for (int i = SR / 2; i < SR; i++) dcv += tub[2 * i]; dcv /= SR / 2;
+        check("válvula: armónicos pares y sin continua", h2 > -35 && Math.abs(dcv) < 0.01, "2.º armónico " + f1(h2) + " dB · continua " + f3(dcv));
+        float[] bc = run(fx("bitcrusher", "bits", 4, "muestreo", 44100), sine(100, 0.9, 0.5));
+        boolean q = true; for (int i = 0; i < bc.length; i++) { double v = bc[i] * 8; if (Math.abs(v - Math.round(v)) > 1e-4) { q = false; break; } }
+        check("bitcrusher a 4 bits: solo 16 niveles", q, "");
+        float[] lf = run(fx("lofi", "edad", 1, "ruido", 0), sine(8000, 0.5, 1));
+        check("lo-fi viejo: se va el brillo", rms(lf, 0.3, 1) - rms(sine(8000, 0.5, 1), 0.3, 1) < -12, "8 kHz " + f1(rms(lf, 0.3, 1) - rms(sine(8000, 0.5, 1), 0.3, 1)) + " dB");
+        float[] ws = run(fx("waveshaper", "forma", 1, "empuje", 12, "salida", 0), sine(200, 0.5, 1));
+        check("waveshaper doblando: sigue acotado", peak(ws) <= 1.01, "pico " + f3(peak(ws)));
+
+        // ---------------------------------------------------------------- 6 · dinámica
+        System.out.println("== 6 · dinámica");
+        double eqLo = rms(run(fx("eq", "graves", 6), sine(50, 0.2, 1)), 0.3, 1) - rms(sine(50, 0.2, 1), 0.3, 1);
+        double eqHi = rms(run(fx("eq", "agudos", 6), sine(15000, 0.2, 1)), 0.3, 1) - rms(sine(15000, 0.2, 1), 0.3, 1);
+        double eqMid = rms(run(fx("eq", "medios", -9, "fmedios", 1000), sine(1000, 0.2, 1)), 0.3, 1) - rms(sine(1000, 0.2, 1), 0.3, 1);
+        check("ecualizador: graves +6, agudos +6, medios -9", Math.abs(eqLo - 6) < 1 && Math.abs(eqHi - 6) < 1 && Math.abs(eqMid + 9) < 1, "50 Hz " + f1(eqLo) + " · 15 kHz " + f1(eqHi) + " · 1 kHz " + f1(eqMid) + " dB");
+        float[] cin = sine(1000, 0.5, 2);
+        double cOut = 20 * Math.log10(peakAt(run(fx("compresor", "umbral", -18, "ratio", 4, "ataque", 1, "relaj", 100), cin), 1, 2)), cIn = 20 * Math.log10(0.5);
+        double cWant = -18 + (cIn + 18) / 4;
+        check("compresor -18 dB, 4:1", Math.abs(cOut - cWant) < 1.5, "entra " + f1(cIn) + " · sale " + f1(cOut) + " · esperado " + f1(cWant) + " dB");
+        float[] lm = run(fx("limitador", "techo", -3, "entrada", 6), noise(0.9, 2));
+        check("limitador a -3 dB con +6 de entrada: nunca pasa del techo", 20 * Math.log10(peak(lm)) <= -3 + 0.01, "pico " + f1(20 * Math.log10(peak(lm))) + " dB");
+
+        // ---------------------------------------------------------------- 7 · creativos
+        System.out.println("== 7 · creativos");
+        float[] dc = new float[2 * SR * 4]; Arrays.fill(dc, 0.5f);
+        float[] sl = run(fx("slicer", "trozo", 0.25, "patron", 1, "fondo", 1), dc);
+        // patrón 1 (x.x.x.…): el 2.º trozo (de 0,125 a 0,25 s) en silencio y el 3.º sonando
+        check("slicer: corta al ritmo", rms(sl, 0.14, 0.24) < -40 && rms(sl, 0.26, 0.32) > -8, "trozo apagado " + f1(rms(sl, 0.14, 0.24)) + " dB · encendido " + f1(rms(sl, 0.26, 0.32)) + " dB");
+        float[] pu = run(fx("puerta", "cada", 1, "fondo", 1, "forma", 0), dc);
+        check("puerta rítmica: cae con cada golpe y vuelve", rms(pu, 0.505, 0.53) < rms(pu, 0.9, 0.99) - 10, "justo tras el golpe " + f1(rms(pu, 0.505, 0.53)) + " dB · al final " + f1(rms(pu, 0.9, 0.99)) + " dB");
+        float[] st = run(fx("stutter", "largo", 0.125, "cuanto", 0.25), ramp);
+        int s0 = (int) (1.5 * SR), sl2 = (int) (0.125 * 0.5 * SR);
+        double sd = 0; for (int i = 200; i < sl2 * 0.7; i++) sd = Math.max(sd, Math.abs(st[2 * (s0 + sl2 + i)] - st[2 * (s0 + 2 * sl2 + i)]));
+        check("stutter: repite el trocito en el último cuarto del compás", sd < 1e-6, "diferencia " + f3(sd));
+        for (String id : new String[] { "frenazo_cinta", "frenazo_vinilo" }) {
+            NovaFx.Reloj r = c -> c * 4 * BEAT;
+            float[] o = run(fx(id, r, "dura", 2, "activo", new float[] { 0, 0, 0.5f, 0, 0.5001f, 1 }), sine(440, 0.5, 4));
+            // frena desde 1 s, en 2 golpes (1 s): antes suena igual, a mitad más grave, y después silencio
+            double before = rms(o, 0.5, 0.95) - rms(sine(440, 0.5, 1), 0.5, 0.95), after = rms(o, 2.1, 3.5);
+            double fMid = zeroCross(o, 1.3, 1.5);
+            check(id + ": suena, se va poniendo grave y se para", Math.abs(before) < 0.1 && fMid < 400 && after < -80, "antes " + f1(before) + " dB · a mitad " + f1(fMid) + " Hz · después " + f1(after) + " dB");
+        }
+
+        // ---------------------------------------------------------------- 8 · curvas, mezcla y partitura
+        System.out.println("== 8 · curvas, mezcla y partitura");
+        {
+            NovaFx.Reloj r = c -> c * 4 * BEAT;
+            NovaFx.Efecto e = fx("paso_bajo", r, "frec", new float[] { 0, 20000, 1, 300 });
+            float[] o = run(e, sine(3000, 0.3, 2.5));
+            double early = rms(o, 0.05, 0.25) - rms(sine(3000, 0.3, 1), 0.05, 0.25), late = rms(o, 2.1, 2.4) - rms(sine(3000, 0.3, 1), 0.05, 0.25);
+            check("curva: el filtro se cierra a lo largo de un compás", Math.abs(early) < 2 && late < -30, "al principio " + f1(early) + " dB · al final " + f1(late) + " dB");
+            float[] o2 = run(fx("bitcrusher", "bits", 3, "m", 0.0f), sine(300, 0.4, 0.5));
+            check("mezcla 0 en serie: pasa tal cual", maxDiff(o2, sine(300, 0.4, 0.5)) < 1e-6, "");
+        }
+        {
+            List<NovaFx.Spec> l = new ArrayList<>();
+            l.add(new NovaFx.Spec("reverb_sala").m(0.3f).p("tamano", 0.7f).c("m", 0, 0, 2.5f, 0.35f).nova());
+            l.add(new NovaFx.Spec("eq").p("graves", -2.5f).p("agudos", 1.5f));
+            NovaFx.Spec off = new NovaFx.Spec("bitcrusher"); off.on = false; l.add(off);
+            String j1 = NovaFx.Spec.json(l), j2 = NovaFx.Spec.json(NovaFx.Spec.lista(j1));
+            check("partitura de efectos: se escribe y se lee igual", j1.equals(j2) && NovaFx.Spec.lista(j1).size() == 3, j1);
+            check("partitura rota o vacía: lista vacía, sin cerrarse", NovaFx.Spec.lista("[{\"t\":\"reverb_sala\",").isEmpty() && NovaFx.Spec.lista(null).isEmpty() && NovaFx.Spec.lista("[{\"t\":\"no_existe\"}]").isEmpty(), "");
+            NovaFx.Par fr = NovaFx.tipo("paso_bajo").p[0], tm = NovaFx.tipo("ping_pong").p[0];
+            check("mandos: escala de notas y textos", Math.abs(fr.valor(fr.pos(1000)) - 1000) < 0.5 && fr.texto(1200).equals("1,2 kHz") && tm.texto(0.25f).equals("1/4 de golpe") && NovaFx.tipo("eq").p[0].texto(-3).equals("−3,0 dB"),
+                fr.texto(1200) + " · " + tm.texto(0.25f) + " · " + NovaFx.tipo("eq").p[0].texto(-3) + " · " + NovaFx.tipo("formante").p[0].texto(2));
+        }
+
+        // ---------------------------------------------------------------- 9 · la revisión (LUFS)
+        System.out.println("== 9 · la revisión");
+        {
+            NovaFx.Medidor m = new NovaFx.Medidor();
+            float[] s = sine(1000, 0.1, 10);
+            for (int i = 0; i < s.length / 2; i++) { m.antes(s[2 * i], s[2 * i + 1]); m.sale(s[2 * i], s[2 * i + 1]); }
+            double l = m.lufs();
+            check("seno de 1 kHz a -20 dB en los dos lados: -20 LUFS", Math.abs(l + 20) < 0.3, f1(l) + " LUFS");
+            NovaFx.Medidor m2 = new NovaFx.Medidor();
+            float[] s2 = sine(1000, 0.1, 10), s3 = sine(1000, 0.4, 10);
+            for (int i = 0; i < s2.length / 2; i++) m2.sale(s2[2 * i], s2[2 * i + 1]);
+            for (int i = 0; i < s3.length / 2; i++) { m2.antes(s3[2 * i] * 3, s3[2 * i + 1] * 3); m2.sale(s3[2 * i], s3[2 * i + 1]); }
+            double a1 = m2.lufs(m2.at(1), m2.at(9)), a2 = m2.lufs(m2.at(11), m2.at(19));
+            check("tramos: un salto de 12 dB se ve", Math.abs((a2 - a1) - 12) < 0.5 && m2.satura > 0 && m2.aplasta > 0, "primer tramo " + f1(a1) + " · segundo " + f1(a2) + " LUFS · satura " + m2.satura + " · aplasta " + m2.aplasta);
+            NovaFx.Medidor m3 = new NovaFx.Medidor();
+            for (int i = 0; i < SR * 5; i++) m3.sale(0, 0);
+            check("silencio: -70", m3.lufs() <= -70, f1(m3.lufs()));
+        }
+
+        // ---------------------------------------------------------------- 10 · lo que tarda (el móvil va unas 3 o 4 veces más despacio)
+        System.out.println("== 10 · lo que tarda");
+        {
+            float[] big = noise(0.3, 60);
+            StringBuilder sb = new StringBuilder(); double worst = 0; String wn = "";
+            for (NovaFx.Tipo t : NovaFx.TIPOS) {
+                NovaFx.Spec s = new NovaFx.Spec(t.id);
+                if (t.id.startsWith("frenazo")) s.c("activo", 0, 1, 1000, 1);
+                NovaFx.Efecto e = NovaFx.crear(s, BEAT, 0, c -> c * 2);
+                long a0 = System.nanoTime(); run(e, big); double x = (System.nanoTime() - a0) / 1e6;
+                sb.append(t.id).append(' ').append(String.format(Locale.US, "%.0f", x)).append(" ms · ");
+                if (x > worst) { worst = x; wn = t.id; }
+            }
+            System.out.println("      por minuto de sonido: " + sb);
+            check("el más lento, por minuto de sonido", worst < 3000, wn + " " + String.format(Locale.US, "%.0f ms", worst));
+        }
+        System.out.println();
+        System.out.println(oks + " de " + (oks + fails) + " bien");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+
+    static double peakAt(float[] b, double a, double z) { double p = 0; for (int i = (int) (a * SR); i < Math.min(b.length / 2, (int) (z * SR)); i++) p = Math.max(p, Math.abs(b[2 * i])); return p; }
+    static float[] minus(float[] x, float[] y) { float[] o = new float[x.length]; for (int i = 0; i < x.length; i++) o[i] = x[i] - y[i]; return o; }
+    static double maxDiff(float[] x, float[] y) { double d = 0; for (int i = 0; i < Math.min(x.length, y.length); i++) d = Math.max(d, Math.abs(x[i] - y[i])); return d; }
+    /** Nivel (dB) de una frecuencia en [a, b) s del canal izquierdo. */
+    static double goertzel(float[] b, double f, double a, double z) {
+        int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); double w = 2 * Math.PI * f / SR, c = 2 * Math.cos(w), s1 = 0, s2 = 0;
+        for (int i = i0; i < i1; i++) { double s = b[2 * i] + c * s1 - s2; s2 = s1; s1 = s; }
+        double pw = s1 * s1 + s2 * s2 - c * s1 * s2; return 10 * Math.log10(pw / ((i1 - i0) * (double) (i1 - i0)) + 1e-30);
+    }
+    /** Frecuencia (Hz) por los cruces por cero del canal izquierdo en [a, b) s. */
+    static double zeroCross(float[] b, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); int k = 0; for (int i = i0 + 1; i < i1; i++) if ((b[2 * i - 2] < 0) != (b[2 * i] < 0)) k++; return k / 2.0 / (z - a); }
+}

@@ -1712,6 +1712,116 @@ try {
     } catch (e) { check('la prueba del pulido terminó', false, e && e.stack || e); }
   };
 
+  // ================= 8.0 beta 1 · el Estudio de DJ y los efectos =================
+  const estudio = async () => {
+    log('\n== 8.0 · el Estudio de DJ y los efectos');
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
+      const C = async () => { const s = await js(NI).catch(() => null); return s && s.cabina; };
+      const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
+      const see = async (n, top = 320) => {
+        for (let k = 0; k < 5; k++) {
+          const r = rect(await js(NI), n); if (!r) return false;
+          const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
+          const d = Math.max(-1300, Math.min(1300, dy));
+          sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+        }
+        return true;
+      };
+      const pj = (c) => (c && c.plan) || {};
+      const fxl = (c, id) => { try { return JSON.parse(((c && c.fx) || {})[id] || '[]'); } catch (e) { return null; } };
+      const ftl = (c) => { try { return c && c.fxTotal ? JSON.parse(c.fxTotal) : null; } catch (e) { return null; } };
+      const READY = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
+      await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixClose'); await sleep(600);
+      // abrirlo con tres canciones: Nova pone sus efectos (en el total, al menos ecualizador y compresor)
+      await U('remixPick', { n: 3 }); await U('cabOpen');
+      const up = await until(READY, 150000); await sleep(1200);
+      const c0 = await C(); const ids = (c0 && c0.ids) || []; const id0 = ids[0] || '';
+      log('  estudio: ' + JSON.stringify(c0 && { ids, novaFx: c0.novaFx, fxN: c0.fxN, fxTotalN: c0.fxTotalN, efectos: pj(c0).efectos }));
+      await see('cab-efectos', 300); await sleep(600); shot('estudio-efectos');
+      // «Efectos de DJ Nova»: «No» (tocándolo) y otra vez «Sí»
+      const rn = rect(await js(NI), 'cab-novafx'); let tappedNo = false;
+      if (rn && rn[1] > 80 && rn[1] < 2330) { tap(Math.round(rn[0] + rn[2] * 0.78), Math.round(rn[1] + rn[3] / 2)); tappedNo = true; await sleep(1500); }
+      if (!tappedNo) { await U('cabNovaFx', { on: false }); await sleep(1500); }
+      const c1 = await C();
+      await U('cabNovaFx', { on: true }); await sleep(1200);
+      check('en el Estudio, Nova pone sus efectos (en el total, ecualizador y compresor) y se apagan con «No»',
+        up && !!c0 && c0.novaFx === true && pj(c0).novaFx === true && c0.fxTotalN >= 2 && pj(c0).efectos >= 2 && !!c1 && c1.novaFx === false && pj(c1).efectos === 0,
+        JSON.stringify({ up, tappedNo, c0: c0 && { novaFx: c0.novaFx, fxTotalN: c0.fxTotalN, efectos: pj(c0).efectos }, c1: c1 && { novaFx: c1.novaFx, efectos: pj(c1).efectos } }));
+      // un efecto tuyo en la primera canción: «Añadir efecto» → «Paso bajo», y su frecuencia a 600 Hz
+      await U('cabSel', { sel: 's:' + id0 }); await sleep(900);
+      await see('cab-fx', 300); await sleep(500);
+      const ta = await tapAt('cab-fx-anadir'); await sleep(900);
+      if (!ta) { await U('cabFxPick', { where: 's:' + id0, fam: 'filtros' }); await sleep(600); }
+      await see('cab-fx-lista', 400); await sleep(500); shot('estudio-lista');
+      const tb = await tapAt('cab-fx-tipo-paso_bajo'); await sleep(1200);
+      if (!tb) { await U('cabFxAdd', { where: 's:' + id0, t: 'paso_bajo' }); await sleep(900); }
+      await U('cabFxSet', { where: 's:' + id0, k: 0, p: 'frec', v: 600 }); await sleep(900);
+      await see('cab-fx-0', 400); await sleep(600); shot('estudio-cancion');
+      const c2 = await C(); const f2 = fxl(c2, id0) || [];
+      check('a una canción se le añade un efecto tuyo («Paso bajo») y se cambia su mando (600 Hz)',
+        f2.length === 1 && f2[0].t === 'paso_bajo' && Math.abs((f2[0].p || {}).frec - 600) < 1 && !f2[0].de && ((c2.fxN || [])[0] || 0) >= 1 && pj(c2).efectos > pj(c0).efectos,
+        JSON.stringify({ ta, tb, fx: f2, fxN: c2 && c2.fxN, efectos: pj(c2).efectos }));
+      // el total: «Efectos del total» → «Añadir efecto» → «Creativos» → «Frenazo de vinilo» (empieza desde los de Nova)
+      await U('cabSel', { sel: '' }); await sleep(500);
+      await see('cab-total', 400); const tt = await tapAt('cab-total'); await sleep(900);
+      if (!tt) { await U('cabSel', { sel: 'fx:total' }); await sleep(600); }
+      await see('cab-fx', 300); await sleep(400);
+      const tc = await tapAt('cab-fx-anadir'); await sleep(900);
+      if (!tc) { await U('cabFxPick', { where: 'total', fam: 'creativos' }); await sleep(600); }
+      await see('cab-fx-lista', 400); await tapAt('cab-fx-fam-creativos'); await sleep(900);
+      const td = await tapAt('cab-fx-tipo-frenazo_vinilo'); await sleep(1200);
+      if (!td) { await U('cabFxAdd', { where: 'total', t: 'frenazo_vinilo' }); await sleep(900); }
+      await see('cab-fx', 300); await sleep(600); shot('estudio-total');
+      const c3 = await C(); const t3 = ftl(c3) || [];
+      check('en los efectos del total se añade uno («Frenazo de vinilo»), y los de Nova pasan a ser tuyos',
+        t3.length >= 3 && t3[t3.length - 1].t === 'frenazo_vinilo' && t3.some(x => x.t === 'compresor' || x.t === 'eq') && t3.every(x => !x.de) && c3.fxTotalN === t3.length,
+        JSON.stringify({ tt, tc, td, total: t3.map(x => x.t), fxTotalN: c3 && c3.fxTotalN }));
+      // guardar, cerrar y volver a abrirlo: los efectos siguen
+      await U('cabSave'); await sleep(700); await U('cabClose'); await sleep(700);
+      await U('cabLoad', {});
+      const back = await until(READY, 60000); await sleep(800);
+      const c4 = await C(); const f4 = fxl(c4, id0) || [], t4 = ftl(c4) || [];
+      check('el proyecto guarda los efectos: al volver a abrirlo siguen («Paso bajo» a 600 Hz y el frenazo en el total)',
+        back && f4.length === 1 && f4[0].t === 'paso_bajo' && Math.abs((f4[0].p || {}).frec - 600) < 1 && t4.map(x => x.t).join() === t3.map(x => x.t).join() && c4.novaFx === true,
+        JSON.stringify({ back, fx: f4, total: t4.map(x => x.t), novaFx: c4 && c4.novaFx }));
+      // hacer el remix: suena con los efectos, Nova lo revisa y deja la partitura
+      await U('cabMake'); await sleep(2500);
+      const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+      await sleep(1500);
+      const s5 = await js(NI).catch(() => ({})); const r5 = s5.remix || {};
+      let rv = {}, pt = {}, ri = {}; try { rv = JSON.parse(r5.rev || '{}'); } catch (e) { } try { pt = JSON.parse(r5.partitura || '{}'); } catch (e) { } try { ri = JSON.parse(r5.info || '{}'); } catch (e) { }
+      await see('remix-revision', 900); await sleep(600); shot('estudio-remix-listo');
+      log('  remix del Estudio: ' + JSON.stringify({ result: r5.result, dur: r5.dur, err: r5.err, ms: r5.ms, efectos: ri.efectos }) + ' · revisión: ' + (r5.rev || '') + ' · ' + (r5.revText || ''));
+      log('  partitura: ' + (r5.partitura || '').slice(0, 1500));
+      const p0 = (pt.pistas || [])[0] || {}, mae = (pt.maestro || {}).efectos || [];
+      check('«Hacer el remix» lo hace con tus efectos y los de Nova; la partitura los lleva',
+        done && !!r5.result && !r5.err && pt.partitura === 1 && (p0.efectos || []).some(x => x.t === 'paso_bajo') && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
+        JSON.stringify({ done, err: r5.err, pista0: p0.efectos, maestro: mae.map(x => x.t), efectos: ri.efectos }));
+      check('Nova revisa el remix (volumen, picos, saltos) y lo cuenta en una frase',
+        typeof rv.lufs === 'number' && rv.lufs < -3 && rv.lufs > -40 && typeof rv.pico === 'number' && rv.pico <= 0.5 && /^(bien|saltos|fuerte|flojo)$/.test(rv.nota || '') && /Revisado por/.test(r5.revText || '') && !!at(await js(NI), 'remix-revision'),
+        JSON.stringify({ rev: rv, txt: r5.revText }));
+      // pedírselo a Nova con palabras nuevas
+      await U('remixClose'); await sleep(500); await U('cabClose'); await sleep(400);
+      await U('hAsk', { text: 'llévame al estudio' }); await sleep(2500);
+      const sn = await js(NI).catch(() => null);
+      check('«llévame al estudio» a Nova abre el Estudio', !!sn && (sn.wins || []).includes('cabina'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));
+      // «Retocar en el Estudio»: tus efectos siguen (los de Nova los vuelve a poner ella)
+      await U('cabClose'); await sleep(400); await U('cabRetocar');
+      const rt = await until(READY, 60000); await sleep(600);
+      const c6 = await C(); const f6 = fxl(c6, id0) || [], t6 = ftl(c6) || [];
+      check('«Retocar en el Estudio» abre el remix hecho con tus efectos', rt && f6.length === 1 && f6[0].t === 'paso_bajo' && t6.some(x => x.t === 'frenazo_vinilo'),
+        JSON.stringify({ rt, fx: f6, total: t6.map(x => x.t) }));
+      // borrar el proyecto de la prueba
+      await U('cabClose'); await sleep(400);
+      const pr = ((await C()) || {}).projects || [];
+      await U('cabDel', { id: (pr[0] || {}).id || '' }); await sleep(400);
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      check('sin cierres por error en el Estudio', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('la prueba del Estudio terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -1734,6 +1844,7 @@ try {
   await voces();
   await saber();
   await pulido();
+  await estudio();
   await disenos();
   await uso();
   await columnas();
