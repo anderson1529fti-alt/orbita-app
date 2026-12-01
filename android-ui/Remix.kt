@@ -461,6 +461,7 @@ internal object Remix {
             "remixPlay" -> play()
             "remixClose" -> Ventanas.gone("remix")
             "remixAgain" -> again()
+            "remixCancel" -> cancel()
             else -> return false
         }
         return true

@@ -1131,6 +1131,20 @@ try {
     const C = async () => (await all()).cabina;
     const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
     const ids = ((before && before.ids) || []).slice(0, 3);
+    // (en la ventana del remix solo se desliza hacia arriba: hacia abajo se cierra)
+    const seeUp = async (n, top = 700) => {
+      for (let k = 0; k < 3; k++) {
+        const r = rect(await js(NI), n); if (!r) return false;
+        const dy = Math.round(r[1] - top); if (dy < 120) return true;
+        const d = Math.min(1100, dy);
+        sh(`input swipe 540 1950 540 ${1950 - d} 900`); await sleep(1100);
+      }
+      return true;
+    };
+    // (si el remix no acaba a tiempo, se para: que no siga ocupando el emulador en lo de después)
+    const stopRemix = async () => { await U('remixCancel'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!s.remix && !s.remix.busy;`, 60000); };
+    // (el reproductor, cerrado: la ventana del remix va encima de todo)
+    if (((await all()).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
     // (mientras hace un remix: la memoria más alta, cada 2 s)
     const busyMem = async (ms) => {
       const t0 = Date.now(); let top = -1, ok = false;
@@ -1144,16 +1158,18 @@ try {
     // «Crear un remix»: sin el separador, la tarjeta para descargarlo
     await U('remixAgain'); await U('remixOpen'); await sleep(900);
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
-    await see('remix-voces', 700); await sleep(700); shot('remix-voces-descargar');
+    await seeUp('remix-voces'); await sleep(700); shot('remix-voces-descargar');
     const v0 = await V();
     log('  antes: ' + JSON.stringify(v0));
     // descargarlo desde la app (de GitHub; si el emulador no tiene internet, se pone a mano para seguir probando)
-    const tb = await tapAt('remix-voces-bajar'); if (!tb) await U('vocesBajar');
+    const tb = await tapAt('remix-voces-bajar');
+    const st0 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const v = s.voces; return !!v && v.state !== '';`, 5000);
+    if (!st0) { log('  (el botón no se ha tocado bien: se descarga con la orden)'); await U('vocesBajar'); }
     const t0 = Date.now();
     await sleep(4000); shot('remix-voces-bajando');
     const got = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const v = s.voces; return !!v && (v.ready === true || (v.state === '' && !!v.err));`, 360000);
     const v1 = await V(); const dls = Math.round((Date.now() - t0) / 1000);
-    log('  descarga: ' + JSON.stringify({ tocado: tb, got, s: dls, v1 }));
+    log('  descarga: ' + JSON.stringify({ tocado: tb, empezo: st0, got, s: dls, v1 }));
     meter.vocesBajar = { s: dls, ok: !!v1 && v1.ready };
     check('el separador de voces se descarga desde la app (30 MB, de GitHub) y se comprueba que está entero',
       got && !!v1 && v1.ready === true && v1.state === 'lista' && v1.bytes > 29000000 && /github\.com/.test(v1.from || ''), JSON.stringify({ tb, got, s: dls, v1 }));
@@ -1170,12 +1186,12 @@ try {
     const v2 = await V();
     if (!(v2 && v2.ready)) { check('voces separadas: hay separador para seguir probando', false, JSON.stringify(v2)); return; }
     await U('vocesOn', { on: true }); await sleep(800);
-    await see('remix-voces', 700); await sleep(700); shot('remix-voces');
+    await seeUp('remix-voces'); await sleep(700); shot('remix-voces');
     // un remix de Nova con voces separadas (la fiesta: quita la voz de la que se va en algún paso o hace un mashup)
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true }); await sleep(500);
     const m0 = pss();
     await U('remixStart'); await sleep(1500);
-    const b1 = await busyMem(420000);
+    const b1 = await busyMem(600000); if (!b1.ok) await stopRemix();
     await sleep(1200); shot('remix-voces-listo');
     const r1 = (await all()).remix || {}; const i1 = pj(r1.info); const vr1 = await V();
     log('  remix con voces: ' + JSON.stringify({ result: r1.result, err: r1.err, dur: r1.dur, ms: r1.ms, step: r1.step, mem: [m0, b1.top], s: b1.s, voces: vr1 }));
@@ -1192,7 +1208,7 @@ try {
     await sleep(1200); shot('cabina-voces-arriba');
     const c0 = await C();
     // (las dos últimas, desde el compás 4: así caben un mashup y un fundido de varios compases)
-    await U('cabSeg', { i: 1, body: 4, len: 12 }); await U('cabSeg', { i: 2, body: 4, len: 12 }); await sleep(500);
+    await U('cabSeg', { i: 1, body: 4, len: 12 }); await U('cabSeg', { i: 2, body: 4, len: 8 }); await sleep(500);
     await U('cabTrans', { i: 0, t: 'mashup' }); await sleep(700);
     await U('cabSel', { sel: 't:0' }); await sleep(900);
     await see('cab-paso', 300); await sleep(700); shot('cabina-mashup');
@@ -1226,7 +1242,8 @@ try {
     check('«Escuchar el paso» del mashup separa las voces y lo pone', pv && !!c5 && c5.pvSep === true && c5.pv.dur > 8 && c5.pv.pos > 0.5, JSON.stringify({ pv, pvSep: c5 && c5.pvSep, p: c5 && c5.pv }));
     // hacer el remix con todo eso
     await U('cabMake'); await sleep(1500);
-    const b2 = await busyMem(480000);
+    // (en el emulador separar es muy lento: unos 40 s por cada 6 s de sonido; en un móvil, unos pocos segundos)
+    const b2 = await busyMem(1080000); if (!b2.ok) await stopRemix();
     await sleep(1200); shot('cabina-voces-remix');
     const r2 = (await all()).remix || {}; const i2 = pj(r2.info); const vr2 = await V();
     log('  remix de la cabina con voces: ' + JSON.stringify({ result: r2.result, err: r2.err, dur: r2.dur, ms: r2.ms, mem: b2.top, s: b2.s, voces: vr2 }));
@@ -1237,6 +1254,7 @@ try {
       JSON.stringify({ b2, r: { result: r2.result, err: r2.err }, trans: i2.trans, voces: vr2 }));
     // apagarlo: los remix vuelven a ser como siempre
     await U('remixClose'); await sleep(400);
+    if (((await all()).wins || []).includes('np')) { await U('np-close'); await sleep(1000); }
     await U('vocesOn', { on: false }); await sleep(500);
     const v9 = await V();
     check('«Voces separadas: No» lo apaga (y se recuerda)', !!v9 && v9.on === false && v9.ready === true, JSON.stringify(v9));
