@@ -113,6 +113,10 @@ internal object Cabina {
     /** (8.0) dónde está abierta la lista para añadir un efecto («s:<id>» o «total»; vacío: cerrada) y qué familia enseña */
     var fxAdd by mutableStateOf("")
     var fxFam by mutableStateOf("filtros")
+    /** (8.0 fase 2) el mando que se mueve con el tiempo: «where|k|mando» (vacío: ninguno) */
+    var fxAuto by mutableStateOf("")
+    /** (8.0 fase 2) los puntos de una curva dibujada */
+    const val NPTS = 33
     /** (7.0 beta 3) lo que hay que separar en el remix (s de sonido) */
     var sepSecs by mutableDoubleStateOf(0.0); private set
     var plan by mutableStateOf<NovaRemix.Plan?>(null); private set
@@ -149,7 +153,7 @@ internal object Cabina {
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
         if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
         ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
-        fx.clear(); fxTotal = null; novaFx = true; fxAdd = ""
+        fx.clear(); fxTotal = null; novaFx = true; fxAdd = ""; fxAuto = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
             Json.obj(project["seg"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 2) seg[id] = doubleArrayOf(Json.d(a[0]), Json.d(a[1])) }
@@ -372,12 +376,13 @@ internal object Cabina {
         fxAdd = ""
         putFx(where, base + s); Toque.tick()
     }
-    fun fxDel(where: String, k: Int) { val l = fxOf(where).toMutableList(); if (k !in l.indices) return; l.removeAt(k); putFx(where, l); Toque.tick() }
+    fun fxDel(where: String, k: Int) { val l = fxOf(where).toMutableList(); if (k !in l.indices) return; l.removeAt(k); fxAuto = ""; putFx(where, l); Toque.tick() }
     fun fxOn(where: String, k: Int, on: Boolean) { val l = fxOf(where).map { it.copia() }; if (k !in l.indices) return; l[k].on = on; putFx(where, l); Toque.tick() }
     fun fxMove(where: String, k: Int, d: Int) {
         val l = fxOf(where).toMutableList(); val j = k + d
         if (k !in l.indices || j !in l.indices) return
         val x = l[k]; l[k] = l[j]; l[j] = x
+        fxAuto = ""
         putFx(where, l); Toque.tick()
     }
     /** Mueve un mando (par: su id, o «m» para la mezcla). done: al soltarlo (y entonces vuelve a hacer el plan). */
@@ -390,7 +395,75 @@ internal object Cabina {
     }
     fun ponNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
     /** Los del total, otra vez los de Nova. */
-    fun fxTotalNova() { fxTotal = null; Toque.tick(); replan() }
+    fun fxTotalNova() { fxTotal = null; fxAuto = ""; Toque.tick(); replan() }
+
+    // ---------------------------------------------------------------- 8.0 fase 2 · mover un mando con el tiempo
+    /** Lo que miden las curvas, en compases: en una canción, su trozo; en el total, todo el remix. */
+    fun fxRange(where: String): Float {
+        val pl = plan ?: return 16f
+        if (where == "total") return max(4.0, total / (240.0 / pl.T)).toFloat()
+        val s = pl.order.firstOrNull { "s:" + it.id == where } ?: return 16f
+        return max(1, s.len).toFloat()
+    }
+    private fun parOf(s: NovaFx.Spec, par: String): NovaFx.Par? = if (par == "m") null else NovaFx.tipo(s.t)?.let { t -> t.idx(par).takeIf { it >= 0 }?.let { t.p[it] } }
+    /** La curva de un mando en NPTS puntos (de 0 a 1, en la escala de su mando), o null si no tiene. */
+    fun fxCurvePts(where: String, k: Int, par: String): FloatArray? {
+        val s = fxOf(where).getOrNull(k) ?: return null
+        val xv = s.c[par] ?: return null
+        val pp = parOf(s, par)
+        val cv = NovaFx.Curva.de(xv, NovaFx.Reloj { it }, pp) ?: return null
+        val len = fxRange(where)
+        return FloatArray(NPTS) { j -> val v = cv.at((len * j / (NPTS - 1f)).toDouble()); if (pp == null) v.coerceIn(0f, 1f) else pp.pos(v) }
+    }
+    /** Pone la curva de un mando (pts: de 0 a 1 en la escala del mando, de principio a fin; null: la quita). */
+    fun fxCurve(where: String, k: Int, par: String, pts: FloatArray?, done: Boolean = true) {
+        val l = fxOf(where).map { it.copia() }
+        if (k !in l.indices) return
+        val s = l[k]
+        if (par != "m" && parOf(s, par) == null) return
+        if (pts == null || pts.size < 2) s.c.remove(par) else {
+            val pp = parOf(s, par); val len = fxRange(where)
+            val xv = FloatArray(pts.size * 2)
+            for (j in pts.indices) { val u = pts[j].coerceIn(0f, 1f); xv[2 * j] = len * j / (pts.size - 1f); xv[2 * j + 1] = if (pp == null) u else pp.valor(u) }
+            s.c[par] = xv
+        }
+        putFx(where, l, done)
+    }
+    /** Las rampas hechas: «sube», «baja», «subebaja» y «final» (se queda abajo y sube en el último cuarto). */
+    fun fxRamp(where: String, k: Int, par: String, kind: String) {
+        val n = NPTS
+        val pts = FloatArray(n) { j ->
+            val u = j / (n - 1f)
+            when (kind) { "baja" -> 1 - u; "subebaja" -> 1 - abs(2 * u - 1); "final" -> if (u < 0.75f) 0f else (u - 0.75f) / 0.25f; else -> u }
+        }
+        fxCurve(where, k, par, pts); Toque.tick()
+    }
+    /** Pone el vaivén de un mando: forma (0 a 5), cada (golpes) y cuánto (0 a 1). */
+    fun fxVaiven(where: String, k: Int, par: String, forma: Int, cada: Float, cuanto: Float, done: Boolean = true) {
+        val l = fxOf(where).map { it.copia() }
+        if (k !in l.indices) return
+        if (par != "m" && parOf(l[k], par) == null) return
+        l[k].v[par] = floatArrayOf(forma.coerceIn(0, NovaFx.FORMAS.size - 1).toFloat(), cada, cuanto.coerceIn(0f, 1f), 0f)
+        putFx(where, l, done)
+    }
+    /** Cómo se mueve un mando: «fijo», «curva» o «vaiven». */
+    fun fxModeOf(where: String, k: Int, par: String): String {
+        val s = fxOf(where).getOrNull(k) ?: return "fijo"
+        return if (s.c.containsKey(par)) "curva" else if (s.v.containsKey(par)) "vaiven" else "fijo"
+    }
+    /** Cambia cómo se mueve: quieto, con una curva (empieza con una rampa que sube) o con un vaivén (una ola cada compás). */
+    fun fxMode(where: String, k: Int, par: String, mode: String) {
+        val l = fxOf(where).map { it.copia() }
+        if (k !in l.indices) return
+        val s = l[k]
+        if (par != "m" && parOf(s, par) == null) return
+        when (mode) {
+            "curva" -> { s.v.remove(par); if (!s.c.containsKey(par)) { putFx(where, l, false); fxRamp(where, k, par, "sube"); return } }
+            "vaiven" -> { s.c.remove(par); if (!s.v.containsKey(par)) s.v[par] = floatArrayOf(0f, 4f, 0.5f, 0f) }
+            else -> { s.c.remove(par); s.v.remove(par) }
+        }
+        putFx(where, l); Toque.tick()
+    }
 
     // ---------------------------------------------------------------- hacer el remix
     fun make() {
@@ -590,6 +663,10 @@ internal object Cabina {
             "cabNovaFx" -> ponNovaFx(o.optBoolean("on", true))
             "cabFxNova" -> fxTotalNova()
             "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
+            "cabFxAuto" -> fxAuto = o.optString("a")
+            "cabFxModo" -> fxMode(o.optString("where"), o.optInt("k"), o.optString("p"), o.optString("modo"))
+            "cabFxRampa" -> fxRamp(o.optString("where"), o.optInt("k"), o.optString("p"), o.optString("kind"))
+            "cabFxVaiven" -> fxVaiven(o.optString("where"), o.optInt("k"), o.optString("p"), o.optInt("forma"), o.optDouble("cada", 4.0).toFloat(), o.optDouble("cuanto", 0.5).toFloat())
             else -> return false
         }
         return true
@@ -604,7 +681,7 @@ internal object Cabina {
             .put("own", JSONArray(pasos.keys.toList())).put("segs", JSONArray(seg.keys.toList()))
             .put("noVoz", JSONArray(noVoz.keys.toList())).put("sepSecs", sepSecs).put("pvSep", pvSep).put("curveKind", curveKind)
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
-            .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam)
+            .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam).put("fxAuto", fxAuto)
         if (pl != null) {
             o.put("plan", JSONObject(pl.info()))
             o.put("marks", JSONArray((0 until pl.order.size - 1).map { NovaRemix.match(pl.order[it], pl.order[it + 1]) }))
@@ -1109,7 +1186,7 @@ private fun CabFxRow(sk: Skin, pl: NovaRemix.Plan) {
             Lbl("Efectos de ${Nova.djName()}", sk, Modifier.weight(1f))
             Box(Modifier.spot("cab-novafx")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.novaFx) "si" else "no", sk, padH = 12.dp) { Cabina.ponNovaFx(it == "si") } }
         }
-        Note(if (Cabina.novaFx) "${Nova.djName()} pone los suyos: una sala que crece en los fundidos, ecos en los filtros, bombeo en los bucles y, en el total, ecualizador y compresor según el estilo. Los tuyos van detrás."
+        Note(if (Cabina.novaFx) "${Nova.djName()} pone los suyos y los mueve con el tiempo: un filtro que se abre al empezar, una sala que crece en los fundidos, subidas antes de los cortes, ecos que se van, bombeo en los bucles y, en el total, ecualizador y compresor según el estilo. Los tuyos van detrás."
              else "Sin los efectos de ${Nova.djName()}: solo suenan los tuyos.", sk)
         val tot = Cabina.fxTotal
         val names = (tot ?: pl.fxTotal).filter { it.on }.mapNotNull { NovaFx.tipo(it.t)?.nombre }
@@ -1136,7 +1213,7 @@ private fun CabFx(sk: Skin, where: String, title: String, nova: List<NovaFx.Spec
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(shape).background(p.panelBg).border(sk.b, p.accent.copy(alpha = .45f), shape).padding(14.dp).spot("cab-fx"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T(title, 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 2)
-        if (nova.isNotEmpty()) Note("${Nova.djName()} pone: " + nova.joinToString(", ") { s -> (NovaFx.tipo(s.t)?.nombre ?: s.t) + (if (s.c.isNotEmpty()) " (en el paso)" else "") } +
+        if (nova.isNotEmpty()) Note("${Nova.djName()} pone: " + nova.joinToString(", ") { s -> (NovaFx.tipo(s.t)?.nombre ?: s.t) + (if (s.c.isNotEmpty() || s.v.isNotEmpty()) " (se mueve)" else "") } +
             (if (where == "total") ". Si añades uno, empiezas desde estos y pasan a ser tuyos." else ". Van antes que los tuyos."), sk)
         if (mine.isEmpty()) Note(if (where == "total") "Aún no has cambiado los efectos del total." else "Aún no tiene efectos tuyos.", sk)
         for ((k, s) in mine.withIndex()) key(where + "/" + k + "/" + s.t) { CabFxCard(sk, where, k, s, mine.size) }
@@ -1166,20 +1243,147 @@ private fun CabFxCard(sk: Skin, where: String, k: Int, s: NovaFx.Spec, n: Int) {
             Box(Modifier.spot("cab-fx-on-$k")) { Seg(listOf("si" to "Sí", "no" to "No"), if (s.on) "si" else "no", sk, padH = 10.dp) { Cabina.fxOn(where, k, it == "si") } }
         }
         if (open && s.on) {
-            Slider("Mezcla", NovaFx.fmt("%.0f %%", s.m * 100.0), s.m, 0f, 1f, 0.01f, sk,
+            // (8.0 fase 2 · si el mando va con curva, la curva manda; con vaivén, se mueve alrededor de donde lo pongas)
+            fun how(id: String, txt: String) = if (s.c.containsKey(id)) "con curva" else if (s.v.containsKey(id)) "$txt ± vaivén" else txt
+            Slider("Mezcla", how("m", NovaFx.fmt("%.0f %%", s.m * 100.0)), s.m, 0f, 1f, 0.01f, sk,
                 onChange = { Cabina.fxSet(where, k, "m", it, done = false) }, onDone = { Cabina.fxSet(where, k, "m", it) })
             for (par in t.p) if (!par.oculto) {
                 val v = s.p[par.id] ?: par.def
-                Slider(par.nombre, par.texto(v), par.pos(v), 0f, 1f, 0.01f, sk,
+                Slider(par.nombre, how(par.id, par.texto(v)), par.pos(v), 0f, 1f, 0.01f, sk,
                     onChange = { Cabina.fxSet(where, k, par.id, par.valor(it), done = false) }, onDone = { Cabina.fxSet(where, k, par.id, par.valor(it)) })
             }
             if (t.id.startsWith("frenazo")) Note("Frena al final de su trozo (en el total, al final de la última canción).", sk)
+            CabFxAuto(sk, where, k, s, t)
         }
         HFlow(8.dp, 6.dp, Modifier.fillMaxWidth()) {
             if (k > 0) SmallBtn(sk, "Antes") { Cabina.fxMove(where, k, -1) }
             if (k < n - 1) SmallBtn(sk, "Después") { Cabina.fxMove(where, k, 1) }
             Box(Modifier.spot("cab-fx-quitar-$k")) { SmallBtn(sk, "Quitar") { Cabina.fxDel(where, k) } }
         }
+    }
+}
+
+/** 8.0 fase 2 · Mover un mando con el tiempo: cuál, y cómo (quieto, con una curva dibujada o con un vaivén al ritmo). */
+@Composable
+private fun CabFxAuto(sk: Skin, where: String, k: Int, s: NovaFx.Spec, t: NovaFx.Tipo) {
+    val pars = listOf("m" to "Mezcla") + t.p.filter { !it.oculto }.map { it.id to it.nombre }
+    val key0 = "$where|$k|"
+    val cur = Cabina.fxAuto.takeIf { it.startsWith(key0) }?.removePrefix(key0) ?: ""
+    Column(Modifier.fillMaxWidth().spot("cab-fxa-$k"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Lbl("Mover con el tiempo", sk)
+        HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+            for ((id, nm) in pars) {
+                val mark = if (s.c.containsKey(id)) " · curva" else if (s.v.containsKey(id)) " · vaivén" else ""
+                Box(Modifier.spot("cab-fxa-$k-$id")) { Chip(nm + mark, cur == id, sk, padV = 6.dp, padH = 11.dp) { Cabina.fxAuto = if (cur == id) "" else key0 + id; Toque.tick() } }
+            }
+        }
+        if (cur.isNotEmpty() && pars.any { it.first == cur }) CabFxAutoPanel(sk, where, k, s, t, cur)
+    }
+}
+
+@Composable
+private fun CabFxAutoPanel(sk: Skin, where: String, k: Int, s: NovaFx.Spec, t: NovaFx.Tipo, par: String) {
+    val p = sk.pal
+    val pi = t.idx(par); val pp = if (pi >= 0) t.p[pi] else null
+    val mode = Cabina.fxModeOf(where, k, par)
+    val shape = sk.r(12f)
+    val bars = Cabina.fxRange(where)
+    val nb = bars.roundToInt()
+    val span = if (where == "total") "todo el remix ($nb compases)" else "su trozo ($nb compases)"
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(10.dp).spot("cab-fxa-panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.spot("cab-fxa-modo")) {
+            Seg(listOf("fijo" to "Quieto", "curva" to "Curva", "vaiven" to "Vaivén"), mode, sk, padH = 12.dp) { Cabina.fxMode(where, k, par, it) }
+        }
+        when (mode) {
+            "curva" -> {
+                CabFxLienzo(sk, where, k, par, pp, bars)
+                Note("Dibuja con el dedo: de izquierda a derecha es $span; arriba, " + (if (pp != null) pp.texto(pp.valor(1f)) else "100 %") + "; abajo, " + (if (pp != null) pp.texto(pp.valor(0f)) else "0 %") + ".", sk)
+                HFlow(8.dp, 6.dp, Modifier.fillMaxWidth().spot("cab-fxa-rampas")) {
+                    SmallBtn(sk, "Sube") { Cabina.fxRamp(where, k, par, "sube") }
+                    SmallBtn(sk, "Baja") { Cabina.fxRamp(where, k, par, "baja") }
+                    SmallBtn(sk, "Sube y baja") { Cabina.fxRamp(where, k, par, "subebaja") }
+                    SmallBtn(sk, "Sube al final") { Cabina.fxRamp(where, k, par, "final") }
+                }
+            }
+            "vaiven" -> {
+                val w = s.v[par] ?: floatArrayOf(0f, 4f, 0.5f, 0f)
+                val forma = w[0].roundToInt().coerceIn(0, NovaFx.FORMAS.size - 1)
+                var ci = NovaFx.CADA.indices.minByOrNull { abs(NovaFx.CADA[it] - w[1]) } ?: 4
+                HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+                    for (i in NovaFx.FORMAS.indices) Box(Modifier.spot("cab-fxa-forma-$i")) {
+                        Chip(NovaFx.FORMAS[i], i == forma, sk, padV = 6.dp, padH = 11.dp) { Cabina.fxVaiven(where, k, par, i, w[1], w[2]); Toque.tick() }
+                    }
+                }
+                CabVaivenDibujo(sk, forma, w[1], w[2])
+                Slider("Cada", NovaFx.CADA_NOMBRE[ci], ci.toFloat(), 0f, (NovaFx.CADA.size - 1).toFloat(), 1f, sk,
+                    onChange = { ci = it.roundToInt().coerceIn(0, NovaFx.CADA.size - 1); Cabina.fxVaiven(where, k, par, forma, NovaFx.CADA[ci], w[2], done = false) },
+                    onDone = { val j = it.roundToInt().coerceIn(0, NovaFx.CADA.size - 1); Cabina.fxVaiven(where, k, par, forma, NovaFx.CADA[j], w[2]) })
+                Slider("Cuánto", NovaFx.fmt("%.0f %%", w[2] * 100.0), w[2], 0f, 1f, 0.01f, sk,
+                    onChange = { Cabina.fxVaiven(where, k, par, forma, w[1], it, done = false) }, onDone = { Cabina.fxVaiven(where, k, par, forma, w[1], it) })
+                Note("Sube y baja al ritmo de la canción, alrededor de donde lo pongas arriba.", sk)
+            }
+            else -> Note("Quieto: se queda donde lo pongas arriba todo el rato.", sk)
+        }
+    }
+}
+
+/** El lienzo de una curva: se dibuja con el dedo (y los compases, de fondo). */
+@Composable
+private fun CabFxLienzo(sk: Skin, where: String, k: Int, par: String, pp: NovaFx.Par?, bars: Float) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val vv = Cabina.ver
+    val n = Cabina.NPTS
+    var live by remember(where, k, par) { mutableStateOf<FloatArray?>(null) }
+    val pts = live ?: Cabina.fxCurvePts(where, k, par) ?: FloatArray(n) { 0.5f }
+    val cs = sk.r(10f)
+    val drag = Modifier.pointerInput(where, k, par) {
+        val pad = 10.dp.toPx()
+        var last = -1
+        fun jAt(px: Float): Int = (((px - pad) / max(1f, size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+        fun vAt(py: Float): Float = (1f - (py - pad) / max(1f, size.height - 2 * pad)).coerceIn(0f, 1f)
+        fun paint(px: Float, py: Float) {
+            val b = (live ?: Cabina.fxCurvePts(where, k, par) ?: FloatArray(n) { 0.5f }).copyOf()
+            val j = jAt(px); val v = vAt(py)
+            if (last < 0 || last == j) b[j] = v
+            else { val lv = b[last]; val d = if (j > last) 1 else -1; var q = last; while (q != j) { q += d; b[q] = lv + (v - lv) * (q - last).toFloat() / (j - last).toFloat() } }
+            last = j; live = b
+            Cabina.fxCurve(where, k, par, b, done = false)
+        }
+        fun end() { val b = live; last = -1; if (b != null) Cabina.fxCurve(where, k, par, b); live = null }
+        detectDragGestures(onDragStart = { o -> last = -1; paint(o.x, o.y) }, onDragEnd = { end() }, onDragCancel = { end() }, onDrag = { ch, _ -> paint(ch.position.x, ch.position.y) })
+    }
+    Canvas(Modifier.fillMaxWidth().height(112.dp).clip(cs).background(hole(.25f)).border(sk.b, p.line, cs).then(drag).spot("cab-fxa-lienzo")) {
+        val pad = 10.dp.toPx()
+        val w = size.width - 2 * pad; val h = size.height - 2 * pad
+        // los compases (en el total, de cuatro en cuatro)
+        val every = if (bars > 48) 4 else 1
+        var bb = 0
+        while (bb <= bars + 0.01f) { val xx = pad + w * bb / bars; drawLine(if (bb % 4 == 0) p.line2 else p.line, Offset(xx, 0f), Offset(xx, size.height), if (bb % 4 == 0) 1.5f else 1f); bb += every }
+        drawLine(p.line, Offset(0f, pad), Offset(size.width, pad), 1f); drawLine(p.line, Offset(0f, pad + h), Offset(size.width, pad + h), 1f)
+        val path = Path()
+        for (j in 0 until n) { val px = pad + w * j / (n - 1); val py = pad + h * (1f - pts[j]); if (j == 0) path.moveTo(px, py) else path.lineTo(px, py) }
+        drawPath(path, p.accent, style = Stroke(3.dp.toPx()))
+    }
+}
+
+/** Cómo sube y baja un vaivén, dibujado (dos compases). */
+@Composable
+private fun CabVaivenDibujo(sk: Skin, forma: Int, cada: Float, cuanto: Float) {
+    val p = sk.pal
+    val cs = sk.r(10f)
+    val vz = remember(forma, cada, cuanto) { NovaFx.Vaiven(floatArrayOf(forma.toFloat(), cada, cuanto, 0f)) }
+    Canvas(Modifier.fillMaxWidth().height(56.dp).clip(cs).background(hole(.25f)).border(sk.b, p.line, cs).spot("cab-fxa-ola")) {
+        val pad = 8.dp.toPx()
+        val w = size.width - 2 * pad; val h = size.height - 2 * pad
+        for (g in 0..8) { val xx = pad + w * g / 8f; drawLine(if (g % 4 == 0) p.line2 else p.line, Offset(xx, 0f), Offset(xx, size.height), 1f) }
+        val path = Path(); val m = 160
+        for (j in 0..m) {
+            val g = 8.0 * j / m
+            val y = 0.5 + 0.5 * cuanto * vz.onda(g)
+            val px = pad + w * j / m; val py = pad + h * (1f - y.toFloat())
+            if (j == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(path, p.accent, style = Stroke(2.4f.dp.toPx()))
     }
 }
 

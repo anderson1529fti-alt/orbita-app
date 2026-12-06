@@ -1763,6 +1763,40 @@ try {
       check('a una canción se le añade un efecto tuyo («Paso bajo») y se cambia su mando (600 Hz)',
         f2.length === 1 && f2[0].t === 'paso_bajo' && Math.abs((f2[0].p || {}).frec - 600) < 1 && !f2[0].de && ((c2.fxN || [])[0] || 0) >= 1 && pj(c2).efectos > pj(c0).efectos,
         JSON.stringify({ ta, tb, fx: f2, fxN: c2 && c2.fxN, efectos: pj(c2).efectos }));
+      // (8.0 beta 2 · fase 2) mover un mando con el tiempo: la frecuencia del paso bajo con una curva dibujada con el dedo
+      const W = 's:' + id0;
+      const segTap = async (n, frac) => { const r = rect(await js(NI), n); if (!r || r[1] < 80 || r[1] > 2330) return false; tap(Math.round(r[0] + r[2] * frac), Math.round(r[1] + r[3] / 2)); return true; };
+      await see('cab-fxa-0', 500); await sleep(500);
+      const ta1 = await tapAt('cab-fxa-0-frec'); await sleep(900);
+      if (!ta1) { await U('cabFxAuto', { a: W + '|0|frec' }); await sleep(600); }
+      await see('cab-fxa-panel', 500); await sleep(400);
+      const ta2 = await segTap('cab-fxa-modo', 0.5); await sleep(1000);
+      let ca = await C(); if (!((fxl(ca, id0) || [])[0] || {}).c) { await U('cabFxModo', { where: W, k: 0, p: 'frec', modo: 'curva' }); await sleep(800); }
+      await see('cab-fxa-lienzo', 700); await sleep(500);
+      const rl = rect(await js(NI), 'cab-fxa-lienzo'); let drew = false;
+      if (rl && rl[1] > 80 && rl[1] + rl[3] < 2330) {
+        const pad = 10 * ((await js(NI)).dens || 2.625);
+        sh(`input swipe ${Math.round(rl[0] + pad + 2)} ${Math.round(rl[1] + rl[3] - pad - 2)} ${Math.round(rl[0] + rl[2] - pad - 2)} ${Math.round(rl[1] + pad + 2)} 1200`); drew = true; await sleep(1500);
+      }
+      shot('estudio-curva');
+      const cc = await C(); const fc = ((fxl(cc, id0) || [])[0] || {}); const cf = (fc.c || {}).frec || [];
+      check('un mando se mueve con una curva dibujada con el dedo (la frecuencia del paso bajo, de abajo arriba a lo largo de su trozo)',
+        drew && cf.length === 66 && cf[1] < 300 && cf[65] > 6000 && cf[64] > 4,
+        JSON.stringify({ ta1, ta2, drew, lienzo: rl, puntos: cf.length, primero: cf.slice(0, 2), ultimo: cf.slice(-2) }));
+      // y la resonancia con un vaivén en triángulo
+      const tv1 = await tapAt('cab-fxa-0-reso'); await sleep(900);
+      if (!tv1) { await U('cabFxAuto', { a: W + '|0|reso' }); await sleep(600); }
+      await see('cab-fxa-panel', 500); await sleep(400);
+      const tv2 = await segTap('cab-fxa-modo', 0.84); await sleep(1000);
+      ca = await C(); if (!(((fxl(ca, id0) || [])[0] || {}).v || {}).reso) { await U('cabFxModo', { where: W, k: 0, p: 'reso', modo: 'vaiven' }); await sleep(800); }
+      await see('cab-fxa-ola', 600); await sleep(400);
+      const tv3 = await tapAt('cab-fxa-forma-1'); await sleep(1000);
+      if (!tv3) { await U('cabFxVaiven', { where: W, k: 0, p: 'reso', forma: 1, cada: 4, cuanto: 0.5 }); await sleep(700); }
+      shot('estudio-vaiven');
+      const cv = await C(); const fv = ((fxl(cv, id0) || [])[0] || {}); const vr = (fv.v || {}).reso || [];
+      check('otro mando sube y baja al ritmo con un vaivén (la resonancia, en triángulo, cada compás)', vr[0] === 1 && vr[1] === 4 && vr[2] > 0 && ((fv.c || {}).frec || []).length === 66,
+        JSON.stringify({ tv1, tv2, tv3, v: fv.v }));
+      await U('cabFxAuto', { a: '' }); await sleep(400);
       // el total: «Efectos del total» → «Añadir efecto» → «Creativos» → «Frenazo de vinilo» (empieza desde los de Nova)
       await U('cabSel', { sel: '' }); await sleep(500);
       await see('cab-total', 400); const tt = await tapAt('cab-total'); await sleep(900);
@@ -1783,8 +1817,9 @@ try {
       await U('cabLoad', {});
       const back = await until(READY, 60000); await sleep(800);
       const c4 = await C(); const f4 = fxl(c4, id0) || [], t4 = ftl(c4) || [];
-      check('el proyecto guarda los efectos: al volver a abrirlo siguen («Paso bajo» a 600 Hz y el frenazo en el total)',
-        back && f4.length === 1 && f4[0].t === 'paso_bajo' && Math.abs((f4[0].p || {}).frec - 600) < 1 && t4.map(x => x.t).join() === t3.map(x => x.t).join() && c4.novaFx === true,
+      check('el proyecto guarda los efectos: al volver a abrirlo siguen («Paso bajo» a 600 Hz, con su curva y su vaivén, y el frenazo en el total)',
+        back && f4.length === 1 && f4[0].t === 'paso_bajo' && Math.abs((f4[0].p || {}).frec - 600) < 1 && ((f4[0].c || {}).frec || []).length === 66 && ((f4[0].v || {}).reso || [])[0] === 1
+          && t4.map(x => x.t).join() === t3.map(x => x.t).join() && c4.novaFx === true,
         JSON.stringify({ back, fx: f4, total: t4.map(x => x.t), novaFx: c4 && c4.novaFx }));
       // hacer el remix: suena con los efectos, Nova lo revisa y deja la partitura
       await U('cabMake'); await sleep(2500);
@@ -1796,9 +1831,15 @@ try {
       log('  remix del Estudio: ' + JSON.stringify({ result: r5.result, dur: r5.dur, err: r5.err, ms: r5.ms, efectos: ri.efectos }) + ' · revisión: ' + (r5.rev || '') + ' · ' + (r5.revText || ''));
       log('  partitura: ' + (r5.partitura || '').slice(0, 1500));
       const p0 = (pt.pistas || [])[0] || {}, mae = (pt.maestro || {}).efectos || [];
-      check('«Hacer el remix» lo hace con tus efectos y los de Nova; la partitura los lleva',
-        done && !!r5.result && !r5.err && pt.partitura === 1 && (p0.efectos || []).some(x => x.t === 'paso_bajo') && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
+      const mio = (p0.efectos || []).find(x => x.t === 'paso_bajo' && !x.de) || {};
+      check('«Hacer el remix» lo hace con tus efectos y los de Nova; la partitura los lleva, con tus curvas y vaivenes',
+        done && !!r5.result && !r5.err && pt.partitura === 1 && ((mio.c || {}).frec || []).length === 66 && ((mio.v || {}).reso || [])[0] === 1 && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
         JSON.stringify({ done, err: r5.err, pista0: p0.efectos, maestro: mae.map(x => x.t), efectos: ri.efectos }));
+      // (fase 2) lo que mueve Nova: si la primera tiene entrada, entra sorda y su filtro se abre
+      const ent = (p0.secciones || []).some(x => x.n === 'entrada');
+      const abre = (p0.efectos || []).find(x => x.t === 'paso_bajo' && x.de === 'nova' && (x.c || {}).frec);
+      check('Nova mueve sus efectos con el tiempo: la primera entra sorda y su filtro se abre (si tiene entrada)', !ent || (!!abre && abre.c.frec[1] < 400 && abre.c.frec[3] > 19000),
+        JSON.stringify({ entrada: ent, filtro: abre || null }));
       check('Nova revisa el remix (volumen, picos, saltos) y lo cuenta en una frase',
         typeof rv.lufs === 'number' && rv.lufs < -3 && rv.lufs > -40 && typeof rv.pico === 'number' && rv.pico <= 0.5 && /^(bien|saltos|fuerte|flojo)$/.test(rv.nota || '') && /Revisado por/.test(r5.revText || '') && !!at(await js(NI), 'remix-revision'),
         JSON.stringify({ rev: rv, txt: r5.revText }));
@@ -1818,6 +1859,11 @@ try {
       const pr = ((await C()) || {}).projects || [];
       await U('cabDel', { id: (pr[0] || {}).id || '' }); await sleep(400);
       await U('remixAgain'); await U('remixClose'); await sleep(500);
+      // (8.0 beta 2) los cerebros: el diagnóstico dice la memoria y los tamaños que se ofrecen
+      const cgd = ((await js(NI).catch(() => ({}))) || {}).cg || '';
+      log('  cerebros: ' + cgd);
+      const memMb = +((cgd.match(/memoria (\d+) MB/) || [])[1] || 0);
+      check('los cerebros: el diagnóstico dice la memoria y ofrece todos los tamaños que pueden arrancar', memMb > 1000 && /se ofrecen: ligero/.test(cgd) && (memMb < 3500 || /grande/.test(cgd)), cgd);
       check('sin cierres por error en el Estudio', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('la prueba del Estudio terminó', false, e && e.stack || e); }
   };

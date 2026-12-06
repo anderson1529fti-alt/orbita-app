@@ -29,20 +29,29 @@ import java.util.concurrent.TimeUnit
  */
 object CerebroGrande {
     const val FILE = "cerebro-grande.gguf"
-    /** Un tamaño de cerebro: de dónde se descarga, cuánto ocupa, cuánta memoria pide el móvil y si es de los que «piensan». */
-    class Mdl(val id: String, val label: String, val name: String, val gb: String, val repos: List<String>, val fallback: String, val minRam: Long, val think: Boolean, val desc: String)
+    /**
+     * Un tamaño de cerebro: de dónde se descarga, cuánto ocupa, desde cuánta memoria va bien (minRam, en MB de los que
+     * dice Android) y desde cuánta se puede probar (hardRam), y si es de los que «piensan».
+     */
+    class Mdl(val id: String, val label: String, val name: String, val gb: String, val repos: List<String>, val fallback: String, val minRam: Long, val think: Boolean, val desc: String, val hardRam: Long = 0)
     val MODELS = listOf(
         Mdl("ligero", "Ligero", "Qwen3 1.7B", "1,1 GB", listOf("unsloth/Qwen3-1.7B-GGUF", "bartowski/Qwen_Qwen3-1.7B-GGUF", "Qwen/Qwen3-1.7B-GGUF", "ggml-org/Qwen3-1.7B-GGUF"),
             "Qwen3-1.7B-Q4_K_M.gguf", 0, true, "El más rápido y el que menos ocupa."),
         Mdl("grande", "Grande", "Qwen3 4B Instruct 2507", "2,5 GB", listOf("unsloth/Qwen3-4B-Instruct-2507-GGUF", "bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF", "lmstudio-community/Qwen3-4B-Instruct-2507-GGUF"),
-            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 7000, false, "Mucho más listo: entiende mejor lo que le pides y charla mejor. Para móviles de 8 GB o más."),
+            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 6000, false, "Mucho más listo: entiende mejor lo que le pides y charla mejor. Para móviles de 8 GB o más.", 3500),
         Mdl("enorme", "Muy grande", "Qwen3 8B", "5 GB", listOf("unsloth/Qwen3-8B-GGUF", "bartowski/Qwen_Qwen3-8B-GGUF", "Qwen/Qwen3-8B-GGUF", "ggml-org/Qwen3-8B-GGUF"),
-            "Qwen3-8B-Q4_K_M.gguf", 10500, true, "El más listo, pero más lento y ocupa mucho. Solo para móviles de 12 GB: si tarda en contestar, vuelve al grande.")
+            "Qwen3-8B-Q4_K_M.gguf", 10000, true, "El más listo, pero más lento y ocupa mucho. Para móviles de 12 GB: si tarda en contestar, vuelve al grande.", 6600)
     )
     /** Los que caben en este móvil (por su memoria). */
-    fun fits(): List<Mdl> { val r = ramMb(); return if (r <= 0) MODELS.take(1) else MODELS.filter { r >= it.minRam } }
+    // (8.0 beta 2 · Android dice algo menos memoria de la que pone en la caja —un móvil de 8 GB, unos 7—: antes, con menos
+    //  de 7000 MB, solo se ofrecía el ligero. Ahora se ofrecen todos los que pueden arrancar, y se avisa si van justos)
+    fun fits(): List<Mdl> { val r = ramMb(); return if (r <= 0) MODELS else MODELS.filter { r >= it.hardRam } }
+    /** Si va bien en este móvil (si no, se puede probar, avisando). */
+    fun goesWell(m: Mdl): Boolean { val r = ramMb(); return r <= 0 || r >= m.minRam }
     /** El que le va mejor a este móvil (el muy grande no: ese, si lo eliges tú). */
-    fun recommended(): Mdl = fits().lastOrNull { it.id != "enorme" } ?: MODELS[0]
+    fun recommended(): Mdl { val r = ramMb(); return if (r <= 0) MODELS[0] else MODELS.lastOrNull { it.id != "enorme" && r >= it.minRam } ?: MODELS[0] }
+    /** La memoria del móvil como la pone en la caja (2, 3, 4, 6, 8, 12, 16… GB), desde lo que dice Android. */
+    fun boxGb(): Int { val g = ramMb() / 1024.0; if (g <= 0) return 0; return listOf(2, 3, 4, 6, 8, 10, 12, 16, 18, 24, 32).firstOrNull { it >= g - 0.05 } ?: Math.round(g).toInt() }
     /** El que hay descargado (los de antes de la 7.0 beta 4, el ligero). */
     fun current(): Mdl? { val s = st() ?: return null; val id = Json.s(s["model"]); val repo = Json.s(s["repo"])
         return MODELS.firstOrNull { it.id == id } ?: MODELS.firstOrNull { m -> repo in m.repos } ?: MODELS[0] }
@@ -83,7 +92,18 @@ object CerebroGrande {
         val arm64 = Build.SUPPORTED_ABIS.isNotEmpty() && Build.SUPPORTED_ABIS[0] == "arm64-v8a"
         return arm64 && f.contains(" asimddp ") && (f.contains(" asimdhp ") || f.contains(" fphp "))
     }
-    fun ramMb(): Long = try { val am = Nativo.act?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager; val mi = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mi); mi.totalMem / 1048576 } catch (t: Throwable) { 0 }
+    @Volatile private var ramCache = 0L
+    /** La memoria del móvil en MB (la que dice Android; si no la dice, la de /proc/meminfo). */
+    fun ramMb(): Long {
+        if (ramCache > 0) return ramCache
+        var r = try { val am = Nativo.act?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager; val mi = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mi); mi.totalMem / 1048576 } catch (t: Throwable) { 0L }
+        if (r <= 0) r = try { File("/proc/meminfo").useLines { ls -> ls.firstOrNull { it.startsWith("MemTotal:") }?.replace(Regex("[^0-9]"), "")?.toLongOrNull() ?: 0L } / 1024 } catch (t: Throwable) { 0L }
+        if (r > 0) ramCache = r
+        return r
+    }
+    /** (para «Copiar diagnóstico») la memoria, el procesador y los tamaños que se ofrecen. */
+    fun diag(): String = "memoria ${ramMb()} MB (unos ${boxGb()} GB) · procesador ${if (cpuOk()) "compatible" else "no compatible"} · motor ${if (hasClass() && included()) "sí" else "no"} · " +
+        "cerebro grande: ${current()?.id ?: "ninguno"} · se ofrecen: ${fits().joinToString(", ") { it.id }} · recomendado: ${recommended().id}"
     fun freeMb(): Long = try { dir().usableSpace / 1048576 } catch (t: Throwable) { 0 }
     fun partMb(id: String? = null): Long { if (id != null && Prefs.str("bbPart", "ligero") != id) return 0; val p = File(dir(), "$FILE.part"); return if (p.isFile) p.length() / 1048576 else 0 }
 
@@ -132,7 +152,7 @@ object CerebroGrande {
                 if (handle == 0L) {
                     val cores = Runtime.getRuntime().availableProcessors()
                     // (7.0 beta 4 · más sitio: ahora también lee lo que sabe de ti)
-                    val h = Jni.load(f.absolutePath, if (ramMb() >= 7000) 2560 else 2048, maxOf(2, minOf(4, cores / 2)))
+                    val h = Jni.load(f.absolutePath, if (ramMb() >= 6000) 2560 else 2048, maxOf(2, minOf(4, cores / 2)))
                     if (h == 0L) throw IllegalStateException(Jni.lastError())
                     handle = h
                 }

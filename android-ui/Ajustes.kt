@@ -181,6 +181,7 @@ object Ajustes {
         sb.append("Ahora: ${if (t != null) t.title + " — " + t.artist else "nada"} · ${if (Player.playing) "sonando" else "en pausa"} · mezcla ${Mezcla.Aud.mix} ${Mezcla.Aud.mixLen.toInt()}s${if (Mezcla.Aud.long) " largas" else ""} · igualar ${Mezcla.Aud.level} · directo ${Mezcla.Aud.direct}\n")
         sb.append("Canciones: ${Lib.tracks.count { !it.demo }} · listas: ${Lib.playlists.size} · escuchas guardadas: ${Memoria.events.size}\n")
         sb.append("Descubre: ${if (Prefs.bool("recOn", true)) "encendido" else "apagado"} · ${Recos.count()} recomendaciones\n")
+        sb.append("Cerebros: ${try { CerebroGrande.diag() } catch (e: Throwable) { "?" }}\n")
         sb.append("Pantalla: ${UiState.screen}${if (Ventanas.stack.isNotEmpty()) " · ventanas: " + Ventanas.stack.joinToString(" + ") else ""}\n\n")
         synchronized(Nativo) { for (l in Nativo.log.takeLast(80)) sb.append(l).append('\n') }
         try {

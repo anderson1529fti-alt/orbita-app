@@ -480,6 +480,35 @@ public class PruebaRemix {
             if (nova < 1 || p.fxTotal.isEmpty() || p.fx.size() != p.order.size()) nfOk = false;
         }
         check("efectos: Nova pone los suyos en los pasos y en el total, en cada estilo", nfOk, sb.toString());
+        // 1b · (8.0 fase 2) lo que Nova mueve con el tiempo: forzando cada paso en cada estilo
+        {
+            StringBuilder ab = new StringBuilder(); boolean open = true, sub = false, eco = false, resp = false, acel = false, subChill = false;
+            int[] tts = { NovaRemix.CORTE, NovaRemix.ECO, NovaRemix.BLEND, NovaRemix.ROLL };
+            for (int sty = 0; sty < 4; sty++) for (int tt : tts) {
+                NovaRemix.Opts o = new NovaRemix.Opts(); o.style = sty; o.order = new int[] { 0, 1, 2 }; o.tType = new int[] { tt, tt }; o.tBars = new int[] { 4, 4 };
+                NovaRemix.Plan q = NovaRemix.plan(copies(b3), o);
+                NovaFx.Spec f0 = null; for (NovaFx.Spec x : q.fx.get(0)) if (x.t.equals("paso_bajo") && x.quien.equals("nova") && x.c.containsKey("frec")) f0 = x;
+                if (q.order.get(0).pre > 0 && (f0 == null || f0.c.get("frec")[1] > 400 || f0.c.get("frec")[3] < 19000)) open = false;
+                for (int i = 0; i + 1 < q.order.size(); i++) {
+                    if (q.trans[i] != tt) continue;
+                    for (NovaFx.Spec x : q.fx.get(i)) {
+                        if (tt == NovaRemix.CORTE && x.t.equals("paso_alto") && x.c.containsKey("frec")) { if (sty == NovaRemix.CHILL) subChill = true; else sub = true; }
+                        if (tt == NovaRemix.ECO && x.t.equals("ping_pong") && x.c.containsKey("realim") && x.c.containsKey("tono")) eco = true;
+                        if (tt == NovaRemix.BLEND && sty == NovaRemix.CHILL && x.t.equals("paso_bajo") && x.v.containsKey("frec")) resp = true;
+                        if (tt == NovaRemix.ROLL && x.t.equals("puerta") && x.c.containsKey("cada")) acel = true;
+                    }
+                }
+            }
+            ab.append("filtro que se abre al empezar: ").append(open).append(" · subida antes del corte: ").append(sub).append(" (en chill no: ").append(!subChill)
+              .append(") · eco que se va: ").append(eco).append(" · filtro que respira en chill: ").append(resp).append(" · puerta que acelera en el bucle: ").append(acel);
+            check("automatización: Nova abre el filtro al empezar, hace subidas, ecos que se van y vaivenes", open && sub && !subChill && eco && resp && acel, ab.toString());
+            // y todo eso suena sin pasarse: un remix con cortes y ecos
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.order = new int[] { 0, 1, 2 }; o.tType = new int[] { NovaRemix.CORTE, NovaRemix.ECO }; o.tBars = new int[] { 4, 4 };
+            renderR(NovaRemix.plan(copies(b3), o), st);
+            Map<String, Object> ra = (Map<String, Object>) NovaFx.leer(lastR.revision());
+            check("automatización: el remix con subida y eco que se va suena sin pasarse ni romperse", st[2] == 0 && st[3] == 1 && st[1] <= 0.892 && !"fuerte".equals(ra.get("nota")),
+                String.format(Locale.US, "%.0f s, pico %.3f · ", st[0], st[1]) + lastR.revision());
+        }
         NovaRemix.Opts off = new NovaRemix.Opts(); off.novaFx = false;
         NovaRemix.Plan pOff = NovaRemix.plan(copies(b3), off);
         int cnt = pOff.fxTotal.size(); for (List<NovaFx.Spec> l : pOff.fx) cnt += l.size();

@@ -234,6 +234,46 @@ public class PruebaEfectos {
                 fr.texto(1200) + " · " + tm.texto(0.25f) + " · " + NovaFx.tipo("eq").p[0].texto(-3) + " · " + NovaFx.tipo("formante").p[0].texto(2));
         }
 
+        // ---------------------------------------------------------------- 8b · (8.0 fase 2) vaivenes y curvas dibujadas
+        System.out.println("== 8b · vaivenes y curvas dibujadas");
+        {
+            // un paso bajo con su frecuencia en vaivén (ola, cada compás): el tono de 2 kHz sube y baja con el compás
+            NovaFx.Spec s = new NovaFx.Spec("paso_bajo").p("frec", 2000).v("frec", 0, 4, 0.8f);
+            NovaFx.Efecto e = NovaFx.crear(s, BEAT, 0, c -> c * 4 * BEAT);
+            float[] o = run(e, sine(2000, 0.3, 4.5));
+            // (golpe 0: el centro; golpe 1: arriba, más abierto; golpe 3: abajo, más cerrado)
+            double vUp = rms(o, 0.45, 0.55), vDn = rms(o, 1.45, 1.55), vUp2 = rms(o, 2.45, 2.55), vDn2 = rms(o, 3.45, 3.55);
+            check("vaivén (ola, cada compás): el filtro se abre y se cierra al ritmo, una y otra vez", vUp - vDn > 12 && vUp2 - vDn2 > 12 && Math.abs(vUp - vUp2) < 1.5 && finite(o),
+                "arriba " + f1(vUp) + " dB · abajo " + f1(vDn) + " dB · arriba otra vez " + f1(vUp2) + " dB · abajo " + f1(vDn2) + " dB");
+            // la mezcla en vaivén cuadrado (cada 2 golpes): medio golpe sonando el efecto y medio golpe sin él
+            NovaFx.Spec sq = new NovaFx.Spec("bitcrusher").p("bits", 3).m(0.5f).v("m", 2, 2, 1);
+            float[] in = sine(300, 0.4, 2.2), o2 = run(NovaFx.crear(sq, BEAT, 0, null), in);
+            double wet = rms(minus(o2, in), 0.1, 0.4), dry = rms(minus(o2, in), 0.6, 0.9);
+            check("vaivén de la mezcla (cuadrado): entra y sale al ritmo", wet > -25 && dry < -80, "con efecto " + f1(wet) + " dB · sin efecto " + f1(dry) + " dB");
+            // al azar: cambia en cada vuelta, pero siempre igual (el mismo remix suena igual dos veces)
+            NovaFx.Vaiven az = new NovaFx.Vaiven(new float[] { 5, 1, 1, 0 });
+            boolean igual = true, moves = false; double prev = az.onda(0.1);
+            for (int k = 1; k < 16; k++) { double v = az.onda(k + 0.1); if (Math.abs(v - prev) > 0.05) moves = true; prev = v; if (v != new NovaFx.Vaiven(new float[] { 5, 1, 1, 0 }).onda(k + 0.6) || v < -1 || v > 1) igual = false; }
+            check("vaivén al azar: un valor por vuelta, entre −1 y 1, y siempre el mismo", igual && moves, "");
+            // en la partitura
+            List<NovaFx.Spec> l = new ArrayList<>();
+            l.add(new NovaFx.Spec("resonante").p("frec", 900).v("frec", 1, 8, 0.5f).v("m", 0, 2, 0.3f).c("reso", 0, 0.2f, 4, 0.9f));
+            String j1 = NovaFx.Spec.json(l), j2 = NovaFx.Spec.json(NovaFx.Spec.lista(j1));
+            NovaFx.Spec back = NovaFx.Spec.lista(j1).get(0);
+            check("vaivenes en la partitura: se escriben y se leen igual", j1.equals(j2) && back.v.size() == 2 && back.v.get("frec")[1] == 8 && back.copia().v.get("m")[2] == 0.3f, j1);
+            check("vaivén roto (forma o cada raros): se arregla al leerlo", NovaFx.Spec.lista("[{\"t\":\"paso_bajo\",\"v\":{\"frec\":[9,0,7]}}]").get(0).v.get("frec")[0] == 5
+                && NovaFx.Spec.lista("[{\"t\":\"paso_bajo\",\"v\":{\"frec\":[9,0,7]}}]").get(0).v.get("frec")[1] == 4, "");
+            // una curva dibujada (33 puntos, como las del Estudio) con un vaivén encima: el vaivén va alrededor de la curva
+            float[] pts = new float[66];
+            NovaFx.Par fr = NovaFx.tipo("paso_bajo").p[0];
+            for (int k = 0; k < 33; k++) { pts[2 * k] = k * 2 / 32f; pts[2 * k + 1] = fr.valor(0.3f + 0.6f * k / 32f); }
+            NovaFx.Spec dib = new NovaFx.Spec("paso_bajo").c("frec", pts).v("frec", 0, 1, 0.1f);
+            NovaFx.Efecto eDib = NovaFx.crear(dib, BEAT, 0, c -> c * 4 * BEAT);
+            float[] o3 = run(eDib, sine(1500, 0.3, 4.2));
+            check("curva dibujada con vaivén: se abre a lo largo de dos compases", rms(o3, 3.6, 4.0) - rms(o3, 0.05, 0.45) > 10 && finite(o3),
+                "al principio " + f1(rms(o3, 0.05, 0.45)) + " dB · al final " + f1(rms(o3, 3.6, 4.0)) + " dB");
+        }
+
         // ---------------------------------------------------------------- 9 · la revisión (LUFS)
         System.out.println("== 9 · la revisión");
         {

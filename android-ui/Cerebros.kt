@@ -228,6 +228,18 @@ private fun NbTry(taught: List<Map<String, Any?>>, sk: Skin) {
     }
 }
 
+/** (8.0 beta 2) Lo que se dice de un tamaño: para qué es, y si a tu móvil le va bien, justo o es el que te recomiendo. */
+private fun cgNote(sel: CerebroGrande.Mdl, fits: Int): String {
+    val gb = CerebroGrande.boxGb()
+    val mem = "Tu móvil tiene unos $gb GB de memoria"
+    return sel.desc + when {
+        gb <= 0 -> ""
+        !CerebroGrande.goesWell(sel) -> " $mem: puede ir lento o no arrancar. Puedes probarlo; si no va bien, vuelve al ligero."
+        sel == CerebroGrande.recommended() && fits > 1 -> " Es el que te recomiendo: $mem."
+        else -> " $mem."
+    }
+}
+
 /** Los tamaños del cerebro grande que caben en este móvil. */
 @Composable
 private fun CgSizes(fits: List<CerebroGrande.Mdl>, sel: CerebroGrande.Mdl, sk: Skin, onPick: (String) -> Unit) {
@@ -262,13 +274,13 @@ internal fun CerebroGrandeCard(sk: Skin) {
             T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
         }
         val st = CerebroGrande.st()
-        val ram = Math.round(CerebroGrande.ramMb() / 1024.0)
+        val ram = CerebroGrande.boxGb()
         val fits = CerebroGrande.fits()
         if (st == null) {
             val part = CerebroGrande.partMb(sel.id)
             CardText("Cerebro grande de $n", "Un modelo de lenguaje de verdad dentro de tu móvil: charla contigo con sus propias palabras, entiende peticiones raras, recuerda lo que le cuentas y puede ponerte una canción de tu música, hacerte un remix o apuntarse algo. No se inventa canciones ni datos: eso lo siguen haciendo tu biblioteca y Wikipedia. Funciona sin internet una vez descargado.", sk)
             if (fits.size > 1) CgSizes(fits, sel, sk) { pick = it }
-            Note(sel.desc + (if (sel == CerebroGrande.recommended() && fits.size > 1) " Es el que te recomiendo para tu móvil ($ram GB de memoria)." else ""), sk)
+            Note(cgNote(sel, fits.size), sk)
             RowWrap { HBtn(if (part > 0) "Seguir la descarga ($part MB ya bajados)" else "Descargar (${sel.gb})", sk, Modifier.spot("cg-bajar"), primary = true, kind = 1) { CerebroGrande.install(sel.id) } }
             Note("Mejor con wifi." + (if (ram in 1..5) " Tu móvil tiene $ram GB de memoria: puede ir lento, y conviene cerrar otras apps." else "") + " Va mejor junto con el cerebro de comprensión.", sk)
             T(credits, 11.84f * sk.tk, sk.pal.muted); return@NvCard
@@ -280,7 +292,7 @@ internal fun CerebroGrandeCard(sk: Skin) {
         if (fits.size > 1) {
             CgSizes(fits, sel, sk) { pick = it }
             if (sel != cur) {
-                Note(sel.desc, sk)
+                Note(cgNote(sel, fits.size), sk)
                 RowWrap { HBtn("Cambiar al ${sel.label.lowercase()} (${sel.gb})", sk, Modifier.spot("cg-cambiar"), primary = true, kind = 1) { CerebroGrande.install(sel.id) } }
             }
             val ms = Json.d(CerebroGrande.check()?.get("ms"))

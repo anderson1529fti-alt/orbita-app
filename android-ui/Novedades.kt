@@ -11,6 +11,9 @@ object Novedades {
             "**Los remix de Nova, con efectos:** una sala que crece en los fundidos, ecos en los filtros, bombeo o sonido de consola en los bucles, una despedida con reverb y, en el total, ecualizador y compresor según el estilo.",
             "**El Estudio:** la Cabina de DJ crece y pasa a ser el Estudio. Toca una canción para ponerle tus efectos (con sus mandos), toca «Efectos del total» para los de todo el remix, y elige si Nova pone los suyos. Se guarda con el proyecto. Pídeselo a Nova: «abre el estudio».",
             "**La revisión de Nova:** al acabar un remix, Nova mide su volumen (como las plataformas), los picos y si una canción suena mucho más fuerte que otra, y te lo dice.",
+            "**Efectos que se mueven (fase 2):** cualquier mando de un efecto se mueve con el tiempo. En el Estudio, abre un efecto tuyo y toca «Mover con el tiempo»: dibuja su curva con el dedo, usa una rampa hecha (sube, baja, sube y baja o sube al final) o ponle un vaivén al ritmo (ola, triángulo, cuadrada, sierra o al azar; de un cuarto de golpe a 8 compases).",
+            "**Nova también los mueve:** la primera canción entra sorda y su filtro se abre; antes de un corte, la música pierde los graves y se llena de sala; en los bucles, la puerta bombea cada vez más deprisa; los ecos se van rebotando y oscureciéndose; y en chill la que se va respira con un filtro que va y viene.",
+            "**Cerebros:** en Ajustes › Cerebros salen los tamaños nuevos (grande y muy grande) aunque Android diga algo menos de memoria de la que pone la caja de tu móvil. Si uno va justo para tu móvil, te lo dice.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

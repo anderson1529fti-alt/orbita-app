@@ -604,6 +604,8 @@ final class NovaRemix {
                 switch (p.trans[i]) {
                     case BLEND:
                         p.fx.get(i).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.72f).p("oscuro", 0.5f).p("antes", 24).m(0).c("m", end - half, 0, end, 0.38f).nova());
+                        // (8.0 fase 2 · en chill, la que se va respira: un filtro que se cierra y se abre despacio, cada dos compases)
+                        if (p.style == CHILL) p.fx.get(i).add(new NovaFx.Spec("paso_bajo").p("frec", 3500).p("reso", 0.25f).v("frec", 0, 8, 0.3f).m(0).c("m", end - x, 0, end - half, 1).nova());
                         break;
                     case FILTRO:
                         p.fx.get(i).add(new NovaFx.Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.5f).p("tono", 5000).m(0).c("m", end - half, 0, end, 0.42f).nova());
@@ -611,15 +613,38 @@ final class NovaRemix {
                     case ROLL:
                         if (p.style == ELECTRO) p.fx.get(i).add(new NovaFx.Spec("bitcrusher").p("bits", 16).p("muestreo", 44100)
                             .c("bits", end - x, 16, end, 5).c("muestreo", end - x, 44100, end, 7000).nova());
-                        else p.fx.get(i).add(new NovaFx.Spec("puerta").p("cada", 0.5f).p("forma", 0.2f).p("fondo", 0).c("fondo", end - x, 0, end, 0.75f).nova());
+                        else {
+                            // (8.0 fase 2 · la subida: la puerta bombea cada vez más deprisa, de medio golpe a un cuarto, en compás entero)
+                            NovaFx.Spec g = new NovaFx.Spec("puerta").p("cada", 0.5f).p("forma", 0.2f).p("fondo", 0).c("fondo", end - x, 0, end, 0.75f).nova();
+                            float q = end - Math.max(1, Math.round(x / 2f));
+                            if (x >= 2) g.c("cada", end - x, 0.5f, q - 0.001f, 0.5f, q, 0.25f);
+                            p.fx.get(i).add(g);
+                        }
                         break;
                     case ECO:
                         if (p.style == CHILL) p.fx.get(i).add(new NovaFx.Spec("shimmer").p("tamano", 0.7f).p("brillo", 0.45f).m(0).c("m", end - x, 0, end, 0.45f).nova());
-                        else p.fx.get(i).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.55f).p("oscuro", 0.55f).m(0).c("m", end - 1, 0, end, 0.3f).nova());
+                        else {
+                            // (8.0 fase 2 · el eco que se va: rebota de un lado a otro, se repite cada vez más y se oscurece al irse)
+                            float e0 = end - Math.max(1, Math.min(2, x));
+                            p.fx.get(i).add(new NovaFx.Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.4f).p("tono", 8000).m(0)
+                                .c("m", e0, 0, end, 0.5f).c("realim", e0, 0.4f, end, 0.72f).c("tono", e0, 8000, end + 2, 2200).nova());
+                        }
                         break;
-                    default:   // (corte, mashup y personal: el paso ya lo dice todo)
+                    case CORTE:
+                        // (8.0 fase 2 · la subida antes del corte: la que se va pierde los graves poco a poco y se llena de sala,
+                        // y la nueva entra de golpe, entera; en chill, no)
+                        if (p.style != CHILL) {
+                            float L = Math.max(2, Math.min(4, a.len / 2f));
+                            p.fx.get(i).add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.3f).c("frec", end - L, 20, end, p.style == ELECTRO ? 900 : 600).nova());
+                            p.fx.get(i).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.6f).p("oscuro", 0.4f).m(0).c("m", end - L, 0, end, 0.28f).nova());
+                        }
+                        break;
+                    default:   // (mashup y personal: el paso ya lo dice todo)
                 }
             }
+            // (8.0 fase 2 · el filtro que se abre: la primera entra sorda en su entrada y se abre justo cuando empieza su trozo)
+            Song s0 = p.order.get(0);
+            if (s0.pre > 0) p.fx.get(0).add(0, new NovaFx.Spec("paso_bajo").p("frec", 20000).p("reso", 0.35f).c("frec", -s0.pre, 260, -0.05f, 20000).c("m", 0, 1, 0.25f, 0).nova());
             // la despedida: la última se va con una sala que crece
             Song ls = p.order.get(n - 1);
             float e0 = ls.len, e1 = ls.len + Math.max(1, p.outro);
