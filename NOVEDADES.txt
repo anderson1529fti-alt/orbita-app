@@ -1,3 +1,11 @@
+Órbita 8.0 beta 5: las personalidades y los arreglos de Nova (Nova DJ Studio, fase 5).
+
+- Las personalidades de Nova: Techno, House, EDM, Hip-Hop y Ambient. Se eligen en «Crear un remix» y en el Estudio, debajo del estilo. Cada una pincha a su manera: techno con fundidos largos, ecos dub y su ritmo (a 124–132 BPM si tus canciones llegan); house con fundidos y filtros que respiran y colchones de acordes; EDM con subidas, parones y drops; hip-hop con cortes secos, ecos de cinta y su boom bap con un toque lo-fi; ambient con fundidos muy largos, colchones y reverb que brilla, sin golpes.
+- La caja de ritmos de Nova: ritmos de techno, house, EDM, hip-hop, dembow y fiesta, hechos con su sintetizador.
+- Los arreglos de Nova: abre el remix con su caja de ritmos mientras la primera canción entra sorda y lo cierra igual, con un golpe al final; hace un silencio de un golpe antes de algunos cortes (en EDM, en todos); en los trozos largos sin drop hace una rotura (se queda sin graves, sube y vuelve con un golpe); y, con personalidad, un redoble de la propia canción al acabar algunas frases.
+- Pídeselo con tus palabras: en «Crear un remix», escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo o la personalidad, «melódico» (más arpegios y colchones), con la voz o sin ella, largo o corto, sin sus efectos o sin sus sonidos. También en el chat: «hazme un remix de house melódico y largo».
+- En el Estudio, «Sonidos de Nova» tiene también su caja de ritmos para escucharla, y la tarjeta del estilo dice los arreglos de ese remix.
+
 Órbita 8.0 beta 4: el sintetizador de Nova (Nova DJ Studio, fase 4).
 
 - Nova tiene su propio sintetizador, hecho desde cero: osciladores de sierra y cuadrada (sin pitidos falsos en las notas agudas), triángulo, seno, FM y wavetable (cuatro formas que se funden), un segundo oscilador, unison de hasta 9 voces abiertas en estéreo, ruido, filtro con resonancia, envolventes, LFO y arpegiador. Y una batería: bombo, caja, charles y palmas.

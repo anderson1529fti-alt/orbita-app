@@ -63,6 +63,20 @@ public class PruebaSinte {
     }
     static double rms(float[] st, int a, int b) { double s = 0; int n = 0; for (int i = Math.max(0, a); i < b && 2 * i + 1 < st.length; i++) { s += st[2 * i] * st[2 * i] + st[2 * i + 1] * st[2 * i + 1]; n += 2; } return n > 0 ? Math.sqrt(s / n) : 0; }
     static double db(double v) { return 20 * Math.log10(Math.max(1e-9, v)); }
+    /** La energía (rms) de a a b tramas: solo los graves (por debajo de ~120 Hz) o solo los agudos (por encima de ~5 kHz). */
+    static double banda(float[] st, int a, int b, boolean graves) {
+        NovaFx.Svf sv = new NovaFx.Svf(); sv.set(graves ? 120 : 5000, 0.7);
+        double e = 0; int n = 0;
+        for (int i = 0; i < b && 2 * i < st.length; i++) { double y = sv.run(st[2 * i]); if (!graves) y = sv.hp; if (i >= a) { e += y * y; n++; } }
+        return n > 0 ? Math.sqrt(e / n) : 0;
+    }
+    /** Dónde empieza lo agudo (s) entre a y b tramas: el primer milisegundo que pasa de la mitad del más fuerte. */
+    static double onsetAgudo(float[] st, int a, int b) {
+        int w = fr(0.001); double mx = 0; double[] e = new double[(b - a) / w];
+        for (int k = 0; k < e.length; k++) { e[k] = banda(st, a + k * w, a + (k + 1) * w, false); mx = Math.max(mx, e[k]); }
+        for (int k = 0; k < e.length; k++) if (e[k] > mx * 0.5) return (a + k * w) / (double) SR;
+        return -1;
+    }
     static boolean sano(float[] x) { for (float v : x) if (Float.isNaN(v) || Float.isInfinite(v)) return false; return true; }
     static int fr(double s) { return (int) Math.round(s * SR); }
 
@@ -223,6 +237,33 @@ public class PruebaSinte {
         check("acordes y raíces: Do mayor, La menor, Fa# menor", Arrays.equals(NovaSynth.acorde(0, 57), new int[] { 60, 64, 67 }) && Arrays.equals(NovaSynth.acorde(21, 57), new int[] { 57, 60, 64 })
             && Arrays.equals(NovaSynth.acorde(18, 57), new int[] { 66, 69, 73 }) && NovaSynth.raiz(-1, 45) == 45, "");
         // todos los sonidos de la partitura y sus muestras
+        // ---------------------------------------------------------------- 8.0 fase 5 · la caja de ritmos
+        System.out.println("== la caja de ritmos (8.0 fase 5)");
+        double paso = 0.5 / 4;
+        float[] tk = NovaSynth.ritmo("techno", 32, 0.5, false, 1), hp = NovaSynth.ritmo("hiphop", 32, 0.5, false, 1);
+        // (lo que sube lo grave al llegar cada paso: el bombo sube de golpe; entre bombos, lo grave solo se apaga)
+        double[] lt = new double[16], lh = new double[16];
+        for (int k = 0; k < 16; k++) {
+            double ta = k * paso, th = k * paso + (k % 4 == 2 ? 0.34 * paso : 0);   // (el hip-hop, con su swing)
+            lt[k] = banda(tk, fr(ta), fr(ta + 0.03), true) - banda(tk, fr(ta - 0.03), fr(ta), true);
+            lh[k] = banda(hp, fr(th), fr(th + 0.03), true) - banda(hp, fr(th - 0.03), fr(th), true);
+        }
+        double kMin = Math.min(Math.min(lt[0], lt[4]), Math.min(lt[8], lt[12])), offMax = -1;
+        for (int k = 0; k < 16; k++) if (k % 4 != 0) offMax = Math.max(offMax, lt[k]);
+        check("techno: el bombo en cada golpe (cuatro por compás) y nada grave entre medias", kMin > 0.05 && offMax < kMin * 0.3, "sube " + f(kMin) + " con el bombo · como mucho " + f(offMax) + " entre medias");
+        double hMin = Math.min(lh[0], Math.min(lh[7], lh[10])), hOff = -1;
+        for (int k : new int[] { 2, 4, 6, 8, 12, 14 }) hOff = Math.max(hOff, lh[k]);
+        check("hip-hop: el bombo del boom bap (en el 1, en la «y» del 2 y en el 3 adelantado) y no en cada golpe", hMin > 0.03 && hOff < hMin * 0.5,
+            "sube " + f(lh[0]) + " " + f(lh[7]) + " " + f(lh[10]) + " con el bombo · como mucho " + f(hOff) + " en los demás");
+        double swH = onsetAgudo(hp, fr(2 * paso - 0.03), fr(2 * paso + 0.08)) - 2 * paso, swT = onsetAgudo(tk, fr(2 * paso - 0.03), fr(2 * paso + 0.08)) - 2 * paso;
+        check("hip-hop con swing (el charles de en medio, retrasado) y techno recto", swH > 0.03 && swH < 0.055 && Math.abs(swT) < 0.006, "hip-hop +" + f(swH * 1000) + " ms · techno " + f(swT * 1000) + " ms");
+        float[] cr = NovaSynth.ritmo("house", 64, 0.5, true, 2), nc = NovaSynth.ritmo("house", 64, 0.5, false, 2);
+        double hi1 = banda(cr, 0, fr(16 * paso), false), hn1 = banda(nc, 0, fr(16 * paso), false), hi4 = banda(cr, fr(48 * paso), fr(64 * paso), false);
+        check("al crecer, el primer compás es solo el bombo (sin charles) y al final suena todo", hi1 < hn1 * 0.5 && hi4 > hi1 * 2, "agudos en el 1.º " + f(hi1) + " (sin crecer " + f(hn1) + ") · en el 4.º " + f(hi4));
+        boolean rtOk = true; StringBuilder rtx = new StringBuilder();
+        for (String pt : NovaSynth.RITMOS) { float[] x = NovaSynth.ritmo(pt, 32, 0.5, false, 3); double pkx = NovaSynth.pico(x); if (!sano(x) || pkx > 0.81 || rms(x, 0, x.length / 2) < 0.02) rtOk = false; rtx.append(pt).append(' ').append(f(pkx)).append(" · "); }
+        check("cada ritmo (techno, house, EDM, hip-hop, dembow y fiesta) suena sin saturar", rtOk, rtx.toString());
+
         boolean allOk = true; StringBuilder pk2 = new StringBuilder();
         for (String t : NovaSynth.TIPOS) {
             float[] x = NovaSynth.toca(new NovaSynth.Sonido(t, 0, 0, 2, 1, 21), 0.5, 7);

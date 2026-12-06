@@ -973,7 +973,23 @@ try {
     shot('remix-pedido-a-nova');
     check('«hazme un remix chill» a Nova abre «Crear un remix» con el estilo «Chill» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result) && sn.remix.opts && sn.remix.opts.style === 'chill',
       JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, opts: sn.remix && sn.remix.opts, chat: (sn.chat || []).slice(-2) }));
-    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true });
+    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '' });
+    await U('remixClose'); await sleep(600);
+    // (8.0 fase 5) pedírselo con tus palabras: «convierte esta pop en techno melódico y mantén la voz»
+    try {
+      await U('hAsk', { text: 'convierte esta pop en techno melódico y mantén la voz' }); await sleep(2500);
+      const sp5 = await js(NI).catch(() => null);
+      await sleep(600); shot('remix-pide-techno');
+      const o5 = sp5 && sp5.remix && sp5.remix.opts || {};
+      check('«convierte esta pop en techno melódico y mantén la voz»: Nova abre «Crear un remix» con Techno y entiende «melódico» y «con la voz»',
+        !!sp5 && (sp5.wins || []).includes('remix') && o5.perso === 'techno' && /Techno melódico/.test(o5.entiende || '') && /con la voz/.test(o5.entiende || ''),
+        JSON.stringify(sp5 && { wins: sp5.wins, opts: o5, chat: (sp5.chat || []).slice(-2) }));
+      await U('remixOpts', { perso: 'hiphop' }); await sleep(600);
+      const o6 = ((await R()) || {}).opts || {};
+      await sleep(500); shot('remix-personalidad');
+      check('en «Crear un remix» se elige la personalidad de Nova (Hip-Hop)', o6.perso === 'hiphop', JSON.stringify(o6));
+    } catch (e) { check('la prueba de pedirlo con tus palabras terminó', false, e && e.stack || e); }
+    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '' });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
     await U('tab', { view: 'inicio' }); await sleep(1500);
@@ -1839,7 +1855,7 @@ try {
         done && !!r5.result && !r5.err && pt.partitura === 1 && ((mio.c || {}).frec || []).length === 66 && ((mio.v || {}).reso || [])[0] === 1 && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
         JSON.stringify({ done, err: r5.err, pista0: p0.efectos, maestro: mae.map(x => x.t), efectos: ri.efectos }));
       // (fase 4) la partitura lleva los sonidos de Nova (los mismos que dice el plan)
-      const TSON = /^(subida|golpe|caida|bajada|redoble|arpegio|colchon|bombo|caja|charles|palmas)$/;
+      const TSON = /^(subida|golpe|caida|bajada|redoble|arpegio|colchon|ritmo|bombo|caja|charles|palmas)$/;
       check('la partitura del remix lleva los sonidos de Nova (qué, en qué canción, en qué compás y en qué tono)',
         pt.sonidosDeNova === true && Array.isArray(pt.sonidos) && pt.sonidos.length === (ri.sonidos || 0) && pt.sonidos.every(x => TSON.test(x.t) && typeof x.compas === 'number' && x.pista >= 0 && !!x.tono),
         JSON.stringify({ sonidosDeNova: pt.sonidosDeNova, sonidos: (pt.sonidos || []).slice(0, 6), plan: ri.sonidos }));
@@ -1954,6 +1970,18 @@ try {
           const cs4 = await C(); const ps4 = pj(cs4);
           check('«Sonidos de Nova» se apaga (ninguno) y se vuelve a encender', ps3.novaSynth === false && (ps3.sonidos || 0) === 0 && ps4.novaSynth === true && (ps4.sonidos || 0) === (ps1.sonidos || 0),
             JSON.stringify({ apagado: [ps3.novaSynth, ps3.sonidos], encendido: [ps4.novaSynth, ps4.sonidos] }));
+          // (8.0 fase 5) su personalidad en el Estudio: EDM pone un parón antes del corte; y su caja de ritmos se escucha
+          await U('cabPerso', { perso: 'edm' }); await sleep(1800);
+          const cs5 = await C(); const ps5 = pj(cs5);
+          await see('cab-perso-edm', 420); await sleep(600); shot('estudio-personalidad');
+          check('en el Estudio, con la personalidad EDM: un parón antes del corte, sus arreglos y la partitura lo dice',
+            cs5.perso === 'edm' && ps5.perso === 'edm' && (ps5.parones || 0) >= 1 && (ps5.arreglos || 0) >= 1,
+            JSON.stringify({ perso: [cs5.perso, ps5.perso], parones: ps5.parones, arreglos: ps5.arreglos, trans: ps5.trans }));
+          await U('cabSon', { t: 'ritmo' });
+          const rit = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'ritmo' && c.pv && c.pv.state === 'sonando';`, 20000);
+          check('en el Estudio se escucha la caja de ritmos de Nova', rit, JSON.stringify((await C() || {}).pv));
+          await U('cabStop'); await sleep(400);
+          await U('cabPerso', { perso: '' }); await sleep(1200);
           await U('cabClose'); await sleep(400);
         } catch (e) { check('la prueba de los sonidos de Nova terminó', false, e && e.stack || e); }
         const pr2 = ((await C()) || {}).projects || [];

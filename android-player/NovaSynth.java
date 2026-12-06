@@ -16,6 +16,8 @@ import java.util.Locale;
  *    nota; envolventes ADSR de volumen y de filtro; LFO (seno, triángulo, cuadrada, sierra o al azar) al tono, al
  *    filtro y al volumen; el arpegiador (sube, baja, sube y baja o al azar, en varias octavas).
  *  - La batería: bombo, caja, charles (cerrado y abierto) y palmas.
+ *  - (8.0 fase 5) La caja de ritmos: los ritmos de techno, house, EDM, hip-hop, dembow y fiesta, para sus intros y
+ *    finales de DJ.
  *  - Los sonidos de DJ: subidas, golpes, caídas de graves, bajadas, redobles, arpegios y colchones.
  *  - Sonido: un sonido de Nova tal como lo escribe la partitura (qué es, en qué canción, en qué compás, cuánto dura,
  *    su volumen y su tono). toca() lo convierte en sonido.
@@ -461,6 +463,55 @@ final class NovaSynth {
         return o;
     }
 
+    // ======================================================================================== 3b · la caja de ritmos
+    /**
+     * 8.0 fase 5 · Los ritmos de la caja de ritmos de Nova (para sus intros y finales de DJ): 16 pasos por compás de
+     * bombo, caja, palmas, charles cerrado y charles abierto («X» fuerte, «x» normal, «o» flojo, «.» nada) y el swing
+     * (cuánto se retrasan las semicorcheas de en medio de cada tiempo, en pasos).
+     */
+    static final String[] RITMOS = { "techno", "house", "edm", "hiphop", "dembow", "fiesta" };
+    private static final String[][] PAT = {
+        // bombo               caja                  palmas                charles cerrado       charles abierto
+        { "X...X...X...X...", "................", "....x.......x...", "oooooooooooooooo", "..x...x...x...x." },   // techno
+        { "X...X...X...X...", "................", "....X.......X...", "o.o.o.o.o.o.o.o.", "..x...x...x...x." },   // house
+        { "X...X...X...X...", "....x.......x...", "....X.......X...", "..x...x...x...x.", "..............x." },   // edm
+        { "X......x..x.....", "....X.......X...", "................", "x.x.x.x.x.x.x.x.", "................" },   // hip-hop (boom bap)
+        { "X...x...X...x...", "...x..x....x..x.", "................", "o.o.o.o.o.o.o.o.", "................" },   // dembow
+        { "X...X...X...X...", "................", "....x.......x...", "x.x.x.x.x.x.x.x.", "..o...o...o...o." },   // fiesta
+    };
+    private static final double[] SWING = { 0, 0.12, 0, 0.34, 0.1, 0 };
+    static int ritmoIdx(String patron) { for (int i = 0; i < RITMOS.length; i++) if (RITMOS[i].equals(patron)) return i; return RITMOS.length - 1; }
+    private static double vel(char c) { return c == 'X' ? 1 : c == 'x' ? 0.72 : c == 'o' ? 0.4 : 0; }
+
+    /**
+     * El ritmo patron durante pasos semicorcheas (beat: un golpe, s). crece: el primer cuarto, solo el bombo; luego
+     * entran los charles y, en la segunda mitad, todo (como un DJ que va subiendo los canales de su caja de ritmos).
+     */
+    static float[] ritmo(String patron, int pasos, double beat, boolean crece, long seed) {
+        int pi = ritmoIdx(patron);
+        String[] pt = PAT[pi];
+        double paso = beat / 4;
+        int n = (int) Math.round((pasos * paso + 0.7) * SR);
+        float[] out = new float[n * 2];
+        double tono = pi == 0 ? 46 : pi == 3 ? 55 : 50;
+        float[][] g = { bombo(tono, seed), caja(seed + 1), palmas(seed + 2), charles(false, seed + 3), charles(true, seed + 4) };
+        final double[] mix = { 1, 0.62, 0.55, 0.42, 0.36 };
+        Azar az = new Azar(seed + 5);
+        for (int k = 0; k < pasos; k++) {
+            int st = k % 16;
+            double u = k / (double) Math.max(1, pasos);
+            double t = k * paso + (st % 4 == 2 ? SWING[pi] * paso : 0);
+            for (int v = 0; v < 5; v++) {
+                double a = vel(pt[v].charAt(st));
+                if (a <= 0) continue;
+                if (crece && pasos >= 32 && ((v > 0 && u < 0.25) || ((v == 1 || v == 2 || v == 4) && u < 0.5))) continue;
+                a *= mix[v] * (0.92 + 0.08 * az.u());
+                suma(out, g[v], (int) Math.round(t * SR), a);
+            }
+        }
+        return pico(out, 0.8);
+    }
+
     /** Las tres notas del acorde del tono k (0-11 mayor, 12-23 menor), con la raíz en la octava de base (midi). */
     static int[] acorde(int k, int base) {
         int pc = ((k % 12) + 12) % 12; boolean menor = k >= 12;
@@ -501,8 +552,8 @@ final class NovaSynth {
     }
 
     // ======================================================================================== 4 · los sonidos de la partitura
-    static final String[] TIPOS = { "subida", "golpe", "caida", "bajada", "redoble", "arpegio", "colchon", "bombo", "caja", "charles", "palmas" };
-    static final String[] NOMBRES = { "Subida", "Golpe", "Caída de graves", "Bajada", "Redoble", "Arpegio", "Colchón", "Bombo", "Caja", "Charles", "Palmas" };
+    static final String[] TIPOS = { "subida", "golpe", "caida", "bajada", "redoble", "arpegio", "colchon", "ritmo", "bombo", "caja", "charles", "palmas" };
+    static final String[] NOMBRES = { "Subida", "Golpe", "Caída de graves", "Bajada", "Redoble", "Arpegio", "Colchón", "Ritmo", "Bombo", "Caja", "Charles", "Palmas" };
     static String nombre(String t) { for (int i = 0; i < TIPOS.length; i++) if (TIPOS[i].equals(t)) return NOMBRES[i]; return t; }
 
     /** Un sonido de Nova en el remix: qué es, en qué canción (del orden), en qué compás de su trozo, cuánto dura, su volumen y su tono. */
@@ -530,6 +581,7 @@ final class NovaSynth {
             case "redoble": out = redoble(Math.max(1, (int) Math.round(dur / beat)), beat, seed); break;
             case "arpegio": out = pico(arpegio(patchArpegio("fm".equals(s.forma)), acorde(s.tono < 0 ? 21 : s.tono, 57), beat / 4, 0.7, ARP_SUBE, 2, dur, seed), 0.6); break;
             case "colchon": out = colchon(acorde(s.tono < 0 ? 21 : s.tono, 52), dur, seed); break;
+            case "ritmo": out = ritmo(s.forma, Math.max(1, (int) Math.round(dur / beat * 4)), beat, s.compases >= 4, seed); break;
             case "bombo": out = bombo(48, seed); break;
             case "caja": out = caja(seed); break;
             case "charles": out = charles("abierto".equals(s.forma), seed); break;
@@ -544,10 +596,13 @@ final class NovaSynth {
      * Para escucharlos en el Estudio: unos segundos de cada sonido, en el tono k y a bpm. La batería suena con un ritmo
      * de dos compases; la subida y el redoble acaban en su golpe; la caída de graves empieza con el suyo.
      */
-    static float[] demo(String t, int k, double bpm) { return pico(demo0(t, k, bpm), 0.9); }
-    private static float[] demo0(String t, int k, double bpm) {
+    static float[] demo(String t, int k, double bpm) { return demo(t, k, bpm, ""); }
+    /** (8.0 fase 5) patron: el ritmo de la caja de ritmos para «ritmo» (el del estilo o la personalidad del remix). */
+    static float[] demo(String t, int k, double bpm, String patron) { return pico(demo0(t, k, bpm, patron), 0.9); }
+    private static float[] demo0(String t, int k, double bpm, String patron) {
         double b = 60 / bpm; int bt = (int) Math.round(b * SR);
         switch (t) {
+            case "ritmo": return ritmo(patron, 32, b, false, 21);
             case "bombo": case "caja": case "charles": case "palmas": {
                 float[] out = new float[(int) ((8 * b + 0.7) * SR) * 2];
                 float[] kk = bombo(48, 1), sn = caja(2), hh = charles(false, 3), ho = charles(true, 4), cl = palmas(5);
@@ -578,6 +633,17 @@ final class NovaSynth {
             case "golpe": return golpe(12);
             case "bajada": return bajada(8 * b, 15);
             default: return new float[2];
+        }
+    }
+
+    /** (8.0 fase 5) Lo que dura el sonido s, más o menos (s), con el tiempo de un golpe beat (s): para saber dónde acaba. */
+    static double largo(Sonido s, double beat) {
+        double dur = Math.max(beat, s.compases * 4 * beat);
+        switch (s.t) {
+            case "golpe": return 3.5;
+            case "caida": return Math.max(1.2, Math.min(3.5, dur));
+            case "bombo": case "caja": case "charles": case "palmas": return 0.6;
+            default: return dur + 0.7;
         }
     }
 

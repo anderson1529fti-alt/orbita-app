@@ -19,6 +19,9 @@ object Novedades {
             "**Más rápido la segunda vez:** lo que Nova aprende al escuchar una canción se guarda, así que no la vuelve a escuchar en el siguiente remix.",
             "**El sintetizador de Nova (fase 4):** Nova toca sus propios sonidos en los momentos fuertes de sus remix, en el tono de cada canción: subidas antes de los cortes y de los drops, redobles, golpes y caídas de graves al entrar, bajadas en los ecos, arpegios en las subidas largas y, en chill, colchones suaves en los fundidos.",
             "**Sus sonidos, en el Estudio:** en «Sonidos de Nova» los enciendes o los apagas y escuchas cada uno: subida, golpe, caída de graves, bajada, redoble, arpegio, colchón, bombo, caja, charles y palmas.",
+            "**Las personalidades de Nova (fase 5):** en «Crear un remix» y en el Estudio eliges cómo pincha: Techno, House, EDM, Hip-Hop o Ambient. Cada una con sus pasos, sus efectos, sus sonidos y su caja de ritmos.",
+            "**Sus arreglos:** Nova abre el remix con su caja de ritmos mientras la primera canción entra, lo cierra igual con un golpe final, hace un silencio antes de algunos cortes, rompe los trozos largos (se quedan sin graves, suben y vuelven) y añade algún redoble al acabar las frases.",
+            "**Pídeselo con tus palabras:** escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo, «melódico», con o sin voz, largo o corto. También se lo puedes decir en el chat.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

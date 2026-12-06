@@ -79,14 +79,52 @@ internal object Remix {
     val STYLES = listOf("fiesta" to "Fiesta", "chill" to "Chill", "regueton" to "Reguetón", "electro" to "Electrónica")
     fun perSong(d: String = dur): Double = when (d) { "corta" -> 35.0; "larga" -> 90.0; else -> 60.0 }
     internal fun styleIdx(): Int = when (style) { "chill" -> NovaRemix.CHILL; "regueton" -> NovaRemix.REGUETON; "electro" -> NovaRemix.ELECTRO; else -> NovaRemix.FIESTA }
+    // 8.0 fase 5 · su personalidad (techno, house, EDM, hip-hop o ambient: encima del estilo) y lo que le pides con tus palabras
+    var perso by mutableStateOf("")          // "" ninguna | techno | house | edm | hiphop | ambient
+    var pide by mutableStateOf("")
+    val PERSOS = listOf("" to "Ninguna", "techno" to "Techno", "house" to "House", "edm" to "EDM", "hiphop" to "Hip-Hop", "ambient" to "Ambient")
+    internal fun persoIdx(): Int = NovaRemix.persoDe(perso)
     private fun loadOpts() {
         dur = Prefs.str("rxDur", "normal").takeIf { d -> DURS.any { it.first == d } } ?: "normal"
         style = Prefs.str("rxStyle", "fiesta").takeIf { d -> STYLES.any { it.first == d } } ?: "fiesta"
         names = Prefs.bool("rxNames", true)
+        perso = Prefs.str("rxPerso", "").takeIf { d -> PERSOS.any { it.first == d } } ?: ""
+        pide = Prefs.str("rxPide", "")
     }
     fun pickDur(d: String) { dur = d; Prefs.set("rxDur", d) }
     fun pickStyle(d: String) { style = d; Prefs.set("rxStyle", d) }
     fun pickNames(on: Boolean) { names = on; Prefs.set("rxNames", on) }
+    fun pickPerso(d: String) { perso = if (PERSOS.any { it.first == d }) d else ""; Prefs.set("rxPerso", perso) }
+    /**
+     * 8.0 fase 5 · Lo que le pides con tus palabras: lo que se ve (personalidad, estilo y lo que dura) se pone al momento
+     * en sus botones; lo demás («melódico», la voz, sin efectos o sin sonidos) se aplica al hacer el remix ([pideOpts]).
+     */
+    fun ponPide(t: String) {
+        pide = t.take(200); Prefs.set("rxPide", pide)
+        val q = NovaRemix.Pide.de(pide)
+        if (q.perso >= 0) pickPerso(NovaRemix.PNAME[q.perso])
+        if (q.style >= 0) { pickStyle(NovaRemix.SNAME[q.style]); pickPerso("") }
+        if (q.perSong > 0) pickDur(if (q.perSong >= 85) "larga" else "corta")
+    }
+    fun pideTexto(): String = NovaRemix.Pide.de(pide).texto()
+    /** Lo que se aplica al hacer el remix de lo que has pedido con tus palabras (cabina: sin tocar sus efectos ni sus sonidos). */
+    fun pideOpts(op: NovaRemix.Opts, cabina: Boolean = false) {
+        val q = NovaRemix.Pide.de(pide)
+        if (q.melodico) op.melodico = true
+        if (cabina) return
+        if (q.voz >= 0) op.voz = q.voz
+        if (q.sinEfectos) op.novaFx = false
+        if (q.sinSonidos) op.novaSynth = false
+    }
+    /** Cómo pincha con cada personalidad. */
+    fun persoNote(d: String = perso): String = when (d) {
+        "techno" -> "Techno: fundidos largos cambiando los graves, ecos dub y su caja de ritmos. Si tus canciones llegan, las lleva a 124–132 BPM."
+        "house" -> "House: fundidos y filtros que respiran, colchones de acordes y su caja de ritmos de house."
+        "edm" -> "EDM: subidas, parones y drops con golpes y caídas de graves, como en un festival."
+        "hiphop" -> "Hip-Hop: cortes secos, ecos de cinta, redobles cortos y su boom bap, con un toque lo-fi."
+        "ambient" -> "Ambient: fundidos muy largos con colchones y una reverb que brilla, sin golpes ni ritmos."
+        else -> ""
+    }
     /** Lo que durará, más o menos (minutos), con n canciones. */
     fun estMin(n: Int): Int = max(1, (max(n, MIN) * perSong() * 0.95 / 60).roundToInt())
     // lo ya escuchado (para «otra versión» y para no volver a escuchar las mismas): el análisis tal cual salió
@@ -196,7 +234,7 @@ internal object Remix {
         val act = Nativo.act ?: return
         busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""
         Toque.tick()
-        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.seed = seed; it.stems = Voces.usable() }
+        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.perso = persoIdx(); it.seed = seed; it.stems = Voces.usable(); pideOpts(it) }
         val sayNames = names
         val again = seed != 0L
         val th = Thread({
@@ -493,6 +531,8 @@ internal object Remix {
                 o.optString("dur").takeIf { d -> DURS.any { it.first == d } }?.let { pickDur(it) }
                 o.optString("style").takeIf { d -> STYLES.any { it.first == d } }?.let { pickStyle(it) }
                 if (o.has("names")) pickNames(o.optBoolean("names"))
+                if (o.has("perso")) pickPerso(o.optString("perso"))
+                if (o.has("pide")) ponPide(o.optString("pide"))
             }
             "remixPlay" -> play()
             "remixClose" -> Ventanas.gone("remix")
@@ -508,7 +548,7 @@ internal object Remix {
         .put("rev", rev).put("revText", revText()).put("partitura", partitura)
         .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
         .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
-        .put("opts", org.json.JSONObject().put("dur", dur).put("style", style).put("names", names).put("max", MAX)).put("seed", lastSeed).put("heard", synchronized(heard) { heard.size })
+        .put("opts", org.json.JSONObject().put("dur", dur).put("style", style).put("names", names).put("max", MAX).put("perso", perso).put("pide", pide).put("entiende", pideTexto())).put("seed", lastSeed).put("heard", synchronized(heard) { heard.size })
         .put("anaHits", anaHits).put("anaSaved", anaCount())
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
@@ -631,13 +671,21 @@ private fun RemixOpts(sk: Skin, n: Int) {
         }
         Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it) }
         Lbl("Estilo", sk)
-        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it) }
-        Note(when (Remix.style) {
+        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it); Remix.pickPerso("") }
+        // 8.0 fase 5 · o su personalidad (si eliges una, pincha a su manera)
+        Lbl("Personalidad de ${Nova.djName()}", sk)
+        Chips { for ((id, nm) in Remix.PERSOS) Chip(nm, Remix.perso == id, sk, Modifier.spot("remix-perso-" + id.ifEmpty { "ninguna" }), padV = 7.dp, padH = 12.dp) { Remix.pickPerso(id) } }
+        Note(if (Remix.perso.isNotEmpty()) Remix.persoNote() else when (Remix.style) {
             "chill" -> "Pasos largos y suaves, sin golpes ni gritos: para relajarse."
             "regueton" -> "Cortes a golpe con frenazo de disco, pasos cortos y más voz de ${Nova.djName()}."
             "electro" -> "Fundidos largos cambiando los graves y subidones antes de lo más fuerte."
             else -> "De todo un poco: fundidos, bucles que suben, filtros y algún corte. La energía sube hasta casi el final."
         }, sk)
+        // 8.0 fase 5 · o pídeselo con tus palabras
+        Lbl("Pídeselo con tus palabras", sk)
+        Field(Remix.pide, { Remix.ponPide(it) }, sk, Modifier.fillMaxWidth().spot("remix-pide"), placeholder = "Ej.: techno melódico y mantén la voz", mono = false)
+        val ent = Remix.pideTexto()
+        if (Remix.pide.isNotBlank()) Note(if (ent.isNotEmpty()) "Entiendo: $ent." else "No lo entiendo del todo. Prueba con un estilo (techno, house, chill…), «melódico», «con la voz» o «sin voz», «largo» o «corto».", sk, color = if (ent.isNotEmpty()) sk.pal.accent else null)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lbl("Dice el nombre de cada canción", sk, Modifier.weight(1f))
             Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.names) "si" else "no", sk, padH = 12.dp) { Remix.pickNames(it == "si") }

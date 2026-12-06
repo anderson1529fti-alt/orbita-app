@@ -211,7 +211,7 @@ internal object Cabina {
                 var order = want.filter { id -> got.any { it.id == id } }
                 // (Nova las ordena: el orden de su mejor plan)
                 if (auto && got.size >= 2) {
-                    val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+                    val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx(); op.perso = Remix.persoIdx()
                     order = NovaRemix.plan(got.map { it.copy() }, op).order.map { it.id }
                 }
                 main.post {
@@ -238,6 +238,8 @@ internal object Cabina {
     fun opts(): NovaRemix.Opts {
         val n = ids.size
         val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+        // (8.0 fase 5 · su personalidad y, de lo que le has pedido con tus palabras, «melódico»)
+        op.perso = Remix.persoIdx(); Remix.pideOpts(op, cabina = true)
         op.order = IntArray(n) { it }
         val sg = arrayOfNulls<DoubleArray>(n); for (i in 0 until n) sg[i] = seg[ids[i]]
         op.segT = sg
@@ -296,7 +298,7 @@ internal object Cabina {
     fun autoOrder() {
         val list = ids.mapNotNull { id -> songs[id]?.copy() }
         if (busy || list.size < 2) return
-        val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx()
+        val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx(); op.perso = Remix.persoIdx()
         val order = NovaRemix.plan(list, op).order.map { it.id }
         ids.clear(); ids.addAll(order); sel = ""
         Toque.tick(); replan()
@@ -516,7 +518,7 @@ internal object Cabina {
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
             "fx" to fx.filterKeys { it in ids }.mapValues { NovaFx.Spec.json(it.value) },
-            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth)
+            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth, "perso" to Remix.perso)
         val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
         list.add(0, m)
         Prefs.set("cabProjects", list.take(20))
@@ -529,6 +531,7 @@ internal object Cabina {
         Json.s(m["style"]).takeIf { d -> Remix.STYLES.any { it.first == d } }?.let { Remix.pickStyle(it) }
         Json.s(m["dur"]).takeIf { d -> Remix.DURS.any { it.first == d } }?.let { Remix.pickDur(it) }
         (m["names"] as? Boolean)?.let { Remix.pickNames(it) }
+        Remix.pickPerso(Json.s(m["perso"]))   // (8.0 fase 5; los proyectos de antes, sin personalidad)
         val list = Json.list(m["ids"])?.map { Json.s(it) } ?: return
         open(list, keep = true, project = m)
     }
@@ -597,9 +600,10 @@ internal object Cabina {
         Toque.tick()
         val key = plan?.order?.firstOrNull()?.keyOut ?: -1
         val bpm = plan?.T?.takeIf { it in 70.0..180.0 } ?: 120.0
+        val pat = plan?.let { NovaRemix.patron(it) } ?: "fiesta"   // (8.0 fase 5 · el ritmo de su caja de ritmos en este remix)
         val th = Thread({
             try {
-                val x = NovaSynth.demo(t, if (key >= 0) key else 21, bpm)
+                val x = NovaSynth.demo(t, if (key >= 0) key else 21, bpm, pat)
                 val f = File(act.cacheDir, "estudio-sonido.wav")
                 val dur = wavDe(x, f)
                 main.post {
@@ -648,9 +652,25 @@ internal object Cabina {
                 "subida" -> if (n == 1) "subida" else "subidas"; "golpe" -> if (n == 1) "golpe" else "golpes"
                 "caida" -> if (n == 1) "caída de graves" else "caídas de graves"; "bajada" -> if (n == 1) "bajada" else "bajadas"
                 "redoble" -> if (n == 1) "redoble" else "redobles"; "arpegio" -> if (n == 1) "arpegio" else "arpegios"
-                "colchon" -> if (n == 1) "colchón" else "colchones"; else -> NovaSynth.nombre(t).lowercase()
+                "colchon" -> if (n == 1) "colchón" else "colchones"; "ritmo" -> if (n == 1) "ritmo" else "ritmos"
+                else -> NovaSynth.nombre(t).lowercase()
             }
             "$n $w"
+        }
+        return when (parts.size) { 0 -> ""; 1 -> parts[0]; else -> parts.dropLast(1).joinToString(", ") + " y " + parts.last() }
+    }
+
+    /** 8.0 fase 5 · Sus arreglos en el remix: «intro y final de DJ, 2 parones y 1 rotura». */
+    fun arreglosText(pl: NovaRemix.Plan): String {
+        val cnt = LinkedHashMap<String, Int>()
+        for (a in pl.arreglos) cnt[a.t] = (cnt[a.t] ?: 0) + 1
+        val parts = ArrayList<String>()
+        val ini = cnt.containsKey("intro"); val fin = cnt.containsKey("final")
+        if (ini && fin) parts.add("intro y final de DJ") else if (ini) parts.add("intro de DJ") else if (fin) parts.add("final de DJ")
+        for ((t, n) in cnt) when (t) {
+            "paron" -> parts.add(if (n == 1) "1 parón" else "$n parones")
+            "rotura" -> parts.add(if (n == 1) "1 rotura" else "$n roturas")
+            "variacion" -> parts.add(if (n == 1) "1 variación" else "$n variaciones")
         }
         return when (parts.size) { 0 -> ""; 1 -> parts[0]; else -> parts.dropLast(1).joinToString(", ") + " y " + parts.last() }
     }
@@ -755,6 +775,7 @@ internal object Cabina {
             "cabNovaFx" -> ponNovaFx(o.optBoolean("on", true))
             "cabSynth" -> ponNovaSynth(o.optBoolean("on", true))
             "cabSon" -> listenSon(o.optString("t"))
+            "cabPerso" -> { Remix.pickPerso(o.optString("perso")); replan() }
             "cabFxNova" -> fxTotalNova()
             "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
             "cabFxAuto" -> fxAuto = o.optString("a")
@@ -776,6 +797,7 @@ internal object Cabina {
             .put("noVoz", JSONArray(noVoz.keys.toList())).put("sepSecs", sepSecs).put("pvSep", pvSep).put("curveKind", curveKind)
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
             .put("novaSynth", novaSynth).put("sonPv", sonPv)
+            .put("perso", Remix.perso).put("arreglos", plan?.arreglos?.size ?: 0).put("parones", plan?.nParon() ?: 0)
             .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam).put("fxAuto", fxAuto)
         if (pl != null) {
             o.put("plan", JSONObject(pl.info()))
@@ -881,7 +903,12 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     // el estilo y lo que dura cada una (lo que no eliges tú)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Lbl("Estilo", sk)
-        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it); Cabina.replan() }
+        Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it); Remix.pickPerso(""); Cabina.replan() }
+        // (8.0 fase 5) o su personalidad
+        Lbl("Personalidad de ${Nova.djName()}", sk)
+        Chips { for ((id, nm) in Remix.PERSOS) Chip(nm, Remix.perso == id, sk, Modifier.spot("cab-perso-" + id.ifEmpty { "ninguna" }), padV = 7.dp, padH = 12.dp) { Remix.pickPerso(id); Cabina.replan() } }
+        if (Remix.perso.isNotEmpty()) Note(Remix.persoNote() + if (pl.arreglos.isNotEmpty()) " En este remix: ${Cabina.arreglosText(pl)}." else "", sk)
+        else if (pl.arreglos.isNotEmpty()) Note("Sus arreglos en este remix: ${Cabina.arreglosText(pl)}.", sk)
         Lbl("Duración de cada canción (si no eliges su trozo)", sk)
         Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it); Cabina.replan() }
     }

@@ -449,6 +449,7 @@ object Charla {
     // ---------------------------------------------------------------- 3.4 · lo que le acabas de pedir, y sus detalles
     // 6.2 b4 · «hazme un remix», «DJ Nova remix»: la ventana para elegir las canciones (con la que suena ya elegida)
     private val REMIX_RE = Regex("(^| )(hazme|haz|hacer|hagamos|crea|creame|crear|monta|montame|montar|prepara|preparame|quiero|me haces|puedes hacer|podrias hacer|un) (un |una |otro |el )?(remix|remezcla)( |$)|^(dj )?nova remix$|^remix$")
+    private val PIDE_RE = Regex("^(convierte|conviertela|conviertelo|conviertelas|transforma|transformala|transformalo|transformalas|remezcla|remezclala|remezclalo|remezclalas|versiona|versionala)( esta| esa| estas| esas| la| el| las| mi| mis)?( cancion| canciones| tema| temas| musica| pop| rock| balada| mezcla)? (en|a|al|como|estilo|version|a lo|al estilo) ")
     fun follow(q: String): Boolean {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
         // 7.0 b2 · «abre la cabina», «la cabina de DJ»: la Cabina como la dejaste, o elegir las canciones para abrirla
@@ -459,19 +460,16 @@ object Charla {
             else { say(pick(listOf("En el Estudio montas tú el remix, con efectos, y yo te ayudo. Elige al menos tres canciones y toca «Abrir el Estudio».", "¡Vamos! Elige las canciones del remix y toca «Abrir el Estudio»."))); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600) }
             return true
         }
-        if (REMIX_RE.containsMatchIn(q)) {
+        // (8.0 fase 5 · «convierte esta pop en techno melódico y mantén la voz»: también es pedir un remix, si dice cómo)
+        val pd = NovaRemix.Pide.de(q)
+        if (REMIX_RE.containsMatchIn(q) || (PIDE_RE.containsMatchIn(q) && (pd.perso >= 0 || pd.style >= 0))) {
             if (Remix.busy) { say(pick(listOf("Ya estoy en ello: el remix va por la mitad. Te aviso al acabar.", "Estoy terminando tu remix. ¡Un momento!"))); Remix.open(); return true }
-            // 7.0 · «hazme un remix de reguetón», «un remix chill»…: con ese estilo ya elegido
-            val sty = when {
-                Regex("reggaeton|regueton|reguetón|perreo|dembow").containsMatchIn(q) -> "regueton"
-                Regex("chill|relajad|tranquil|suave").containsMatchIn(q) -> "chill"
-                Regex("electro|house|techno|tecno|edm").containsMatchIn(q) -> "electro"
-                Regex("fiesta|party").containsMatchIn(q) -> "fiesta"
-                else -> null
-            }
-            val styName = when (sty) { "regueton" -> " de reguetón"; "chill" -> " chill"; "electro" -> " de electrónica"; "fiesta" -> " de fiesta"; else -> "" }
-            say(pick(listOf("¡Vamos a montar un remix$styName! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix$styName: al menos tres.")))
-            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (sty != null) Remix.pickStyle(sty) }, 600)
+            // 7.0 · «hazme un remix de reguetón», «un remix chill»…: con ese estilo ya elegido. 8.0 fase 5: y con su
+            // personalidad, «melódico», la voz, lo largo… (lo que entiende de tus palabras, que se quedan en «Pídeselo»)
+            val ent = pd.texto()
+            if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
+            else say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
+            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
