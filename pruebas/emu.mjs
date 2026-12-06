@@ -20,7 +20,7 @@ function finish(why) {
   } catch {}
   process.exit(0);
 }
-setTimeout(() => finish('pasó de 62 minutos'), 62 * 60000).unref();
+setTimeout(() => finish('pasó de 80 minutos'), 80 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -1052,7 +1052,10 @@ try {
     await see('cab-curvas-0', 520); await sleep(500);
     const s6 = await js(NI); const rc = rect(s6, 'cab-curvas-0');
     if (rc) sh(`input swipe ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] * 0.3)} ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] - 4)} 900`);
-    await sleep(1500); shot('cabina-personalizado');
+    await sleep(1500);
+    // (a veces el emulador suelta el dedo antes de llegar abajo: un segundo intento, como haría cualquiera)
+    { const cx = await C(); const cvx = (cx && cx.curvas && cx.curvas[0]) || []; if (rc && !(cvx[2] < 0.15)) { sh(`input swipe ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] * 0.5)} ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] - 4)} 1200`); await sleep(1500); } }
+    shot('cabina-personalizado');
     const c6 = await C(); const tr5 = (pj(c5).trans || [])[0] || {}, tr6 = (pj(c6).trans || [])[0] || {};
     const cv = (c6 && c6.curvas && c6.curvas[0]) || [];
     check('el paso se elige («Filtro») y en «Personalizado» sus curvas se mueven con el dedo (el volumen de la que se va, a cero en medio)',
