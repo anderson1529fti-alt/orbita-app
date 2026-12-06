@@ -1838,6 +1838,11 @@ try {
       check('«Hacer el remix» lo hace con tus efectos y los de Nova; la partitura los lleva, con tus curvas y vaivenes',
         done && !!r5.result && !r5.err && pt.partitura === 1 && ((mio.c || {}).frec || []).length === 66 && ((mio.v || {}).reso || [])[0] === 1 && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
         JSON.stringify({ done, err: r5.err, pista0: p0.efectos, maestro: mae.map(x => x.t), efectos: ri.efectos }));
+      // (fase 4) la partitura lleva los sonidos de Nova (los mismos que dice el plan)
+      const TSON = /^(subida|golpe|caida|bajada|redoble|arpegio|colchon|bombo|caja|charles|palmas)$/;
+      check('la partitura del remix lleva los sonidos de Nova (qué, en qué canción, en qué compás y en qué tono)',
+        pt.sonidosDeNova === true && Array.isArray(pt.sonidos) && pt.sonidos.length === (ri.sonidos || 0) && pt.sonidos.every(x => TSON.test(x.t) && typeof x.compas === 'number' && x.pista >= 0 && !!x.tono),
+        JSON.stringify({ sonidosDeNova: pt.sonidosDeNova, sonidos: (pt.sonidos || []).slice(0, 6), plan: ri.sonidos }));
       // (fase 2) lo que mueve Nova: si la primera tiene entrada, entra sorda y su filtro se abre
       const ent = (p0.secciones || []).some(x => (x.parte || x.n) === 'entrada');
       const abre = (p0.efectos || []).find(x => x.t === 'paso_bajo' && x.de === 'nova' && (x.c || {}).frec);
@@ -1925,6 +1930,32 @@ try {
           up9 && (rb.anaSaved || 0) >= 3 && (rc.anaHits || 0) - (rb.anaHits || 0) >= ids7.length,
           JSON.stringify({ antes: { guardados: ra.anaSaved, leidos: ra.anaHits }, luego: { guardados: rb.anaSaved, leidos: rb.anaHits }, alFinal: { guardados: rc.anaSaved, leidos: rc.anaHits } }));
         await U('cabClose'); await sleep(400);
+        // (8.0 fase 4) los sonidos de Nova: con un corte, una subida, un redoble y un golpe; en el Estudio se encienden,
+        // se apagan y se escuchan
+        try {
+          await U('cabOpen', { ids: ids7 });
+          const upS = await until(READY, 150000); await sleep(800);
+          await U('cabTrans', { i: 0, t: 'corte', x: 1 }); await sleep(1500);
+          const cs1 = await C(); const ps1 = pj(cs1);
+          const tr0 = ((ps1.trans || [])[0] || {}).t;
+          check('Nova pone sus sonidos en el remix (con un corte: subida, redoble y golpe)', upS && tr0 === 'corte' && ps1.novaSynth === true && (ps1.sonidos || 0) >= 3 && cs1.novaSynth === true,
+            JSON.stringify({ paso: tr0, sonidos: ps1.sonidos, novaSynth: ps1.novaSynth }));
+          await see('cab-sonidos', 520); await sleep(700); shot('estudio-sonidos');
+          const tg = await tapAt('cab-son-golpe');
+          let sonando = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'golpe' && c.pv && c.pv.state === 'sonando';`, 20000);
+          if (!sonando) { await U('cabSon', { t: 'golpe' }); sonando = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'golpe' && c.pv && c.pv.state === 'sonando';`, 20000); }
+          await sleep(500); shot('estudio-sonido-sonando');
+          const cs2 = await C();
+          check('en el Estudio se escucha cada sonido de Nova (el golpe suena)', sonando, JSON.stringify({ tocado: tg, sonPv: cs2 && cs2.sonPv, pv: cs2 && cs2.pv }));
+          await U('cabStop'); await sleep(400);
+          await U('cabSynth', { on: false }); await sleep(1500);
+          const cs3 = await C(); const ps3 = pj(cs3);
+          await U('cabSynth', { on: true }); await sleep(1500);
+          const cs4 = await C(); const ps4 = pj(cs4);
+          check('«Sonidos de Nova» se apaga (ninguno) y se vuelve a encender', ps3.novaSynth === false && (ps3.sonidos || 0) === 0 && ps4.novaSynth === true && (ps4.sonidos || 0) === (ps1.sonidos || 0),
+            JSON.stringify({ apagado: [ps3.novaSynth, ps3.sonidos], encendido: [ps4.novaSynth, ps4.sonidos] }));
+          await U('cabClose'); await sleep(400);
+        } catch (e) { check('la prueba de los sonidos de Nova terminó', false, e && e.stack || e); }
         const pr2 = ((await C()) || {}).projects || [];
         for (const q of pr2) await U('cabDel', { id: q.id || '' });
         await U('remixAgain'); await U('remixClose'); await sleep(500);

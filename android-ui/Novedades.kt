@@ -17,6 +17,8 @@ object Novedades {
             "**Nova entiende tus canciones (fase 3):** al escuchar una canción, Nova encuentra sus partes (intro, estrofa, estribillo, subida, drop, puente y final) y dónde empiezan sus frases. En sus remix elige el trozo de cada una desde el estribillo o el drop y pasa a la siguiente justo donde acaba una parte.",
             "**Las partes, en el Estudio:** toca una canción y, debajo de su onda, salen sus partes en colores. Toca una y su trozo pasa a ser esa parte.",
             "**Más rápido la segunda vez:** lo que Nova aprende al escuchar una canción se guarda, así que no la vuelve a escuchar en el siguiente remix.",
+            "**El sintetizador de Nova (fase 4):** Nova toca sus propios sonidos en los momentos fuertes de sus remix, en el tono de cada canción: subidas antes de los cortes y de los drops, redobles, golpes y caídas de graves al entrar, bajadas en los ecos, arpegios en las subidas largas y, en chill, colchones suaves en los fundidos.",
+            "**Sus sonidos, en el Estudio:** en «Sonidos de Nova» los enciendes o los apagas y escuchas cada uno: subida, golpe, caída de graves, bajada, redoble, arpegio, colchón, bombo, caja, charles y palmas.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

@@ -110,6 +110,10 @@ internal object Cabina {
     var fxTotal by mutableStateOf<List<NovaFx.Spec>?>(null); private set
     /** (8.0) Nova pone sus efectos (en los pasos y en el total) */
     var novaFx by mutableStateOf(true); private set
+    /** (8.0 fase 4) Nova toca su sintetizador (subidas, golpes, caídas de graves, redobles…) */
+    var novaSynth by mutableStateOf(true); private set
+    /** (8.0 fase 4) el sonido de Nova que se está escuchando en el Estudio (vacío: ninguno) */
+    var sonPv by mutableStateOf(""); private set
     /** (8.0) dónde está abierta la lista para añadir un efecto («s:<id>» o «total»; vacío: cerrada) y qué familia enseña */
     var fxAdd by mutableStateOf("")
     var fxFam by mutableStateOf("filtros")
@@ -153,7 +157,7 @@ internal object Cabina {
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
         if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
         ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
-        fx.clear(); fxTotal = null; novaFx = true; fxAdd = ""; fxAuto = ""
+        fx.clear(); fxTotal = null; novaFx = true; novaSynth = true; fxAdd = ""; fxAuto = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
             Json.obj(project["seg"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 2) seg[id] = doubleArrayOf(Json.d(a[0]), Json.d(a[1])) }
@@ -167,6 +171,7 @@ internal object Cabina {
             Json.obj(project["fx"])?.forEach { (id, v) -> val l = NovaFx.Spec.lista(Json.s(v)); if (l.isNotEmpty()) fx[id] = l }
             if (project["fxTotal"] != null) fxTotal = NovaFx.Spec.lista(Json.s(project["fxTotal"]))
             (project["novaFx"] as? Boolean)?.let { novaFx = it }
+            (project["novaSynth"] as? Boolean)?.let { novaSynth = it }
         }
         if (from != null) {
             for (s in from.order) if (s.barT.isNotEmpty()) seg[s.id] = doubleArrayOf(s.barT[min(s.body, s.barT.size - 1)], s.barT[min(s.body + s.len, s.barT.size - 1)])
@@ -179,6 +184,7 @@ internal object Cabina {
             // (8.0 · los efectos tuyos de cada una y del total; los de Nova los vuelve a poner ella)
             for ((i, s) in from.order.withIndex()) { val mine = from.fxDe(i).filter { it.quien != "nova" }.map { it.copia() }; if (mine.isNotEmpty()) fx[s.id] = mine }
             novaFx = from.novaFx
+            novaSynth = from.novaSynth
             if (from.fxTotal.any { it.quien != "nova" }) fxTotal = from.fxTotal.map { it.copia() }
         }
         Toque.tick(); Ventanas.open("cabina")
@@ -239,6 +245,7 @@ internal object Cabina {
         op.noVoz = BooleanArray(n) { noVoz[ids[it]] == true }
         // (8.0 · los efectos)
         op.novaFx = novaFx
+        op.novaSynth = novaSynth
         op.fx = Array(n) { i -> fx[ids[i]]?.let { NovaFx.Spec.json(it) } }
         op.fxTotal = fxTotal?.let { NovaFx.Spec.json(it) }
         if (n >= 2) {
@@ -407,6 +414,7 @@ internal object Cabina {
         putFx(where, l, done)
     }
     fun ponNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
+    fun ponNovaSynth(on: Boolean) { novaSynth = on; Toque.tick(); replan() }
     /** Los del total, otra vez los de Nova. */
     fun fxTotalNova() { fxTotal = null; fxAuto = ""; Toque.tick(); replan() }
 
@@ -508,7 +516,7 @@ internal object Cabina {
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
             "fx" to fx.filterKeys { it in ids }.mapValues { NovaFx.Spec.json(it.value) },
-            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx)
+            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth)
         val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
         list.add(0, m)
         Prefs.set("cabProjects", list.take(20))
@@ -577,11 +585,81 @@ internal object Cabina {
         th.start()
     }
 
+    /** 8.0 fase 4 · Pone unos segundos de un sonido de Nova (en el tono de la primera canción y al ritmo del remix). Otra vez: lo para. */
+    fun listenSon(t: String) {
+        if (t !in NovaSynth.TIPOS) return
+        if (sonPv == t) { stopPv(); return }
+        val act = Nativo.act ?: return
+        stopPv()
+        val my = ++pvGen
+        sonPv = t; pvState = "haciendo"
+        if (Player.playing) Player.toggle()
+        Toque.tick()
+        val key = plan?.order?.firstOrNull()?.keyOut ?: -1
+        val bpm = plan?.T?.takeIf { it in 70.0..180.0 } ?: 120.0
+        val th = Thread({
+            try {
+                val x = NovaSynth.demo(t, if (key >= 0) key else 21, bpm)
+                val f = File(act.cacheDir, "estudio-sonido.wav")
+                val dur = wavDe(x, f)
+                main.post {
+                    if (my != pvGen) return@post
+                    val m = MediaPlayer()
+                    try {
+                        m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        m.setDataSource(f.absolutePath)
+                        m.prepare()
+                        m.setOnCompletionListener { if (my == pvGen) stopPv() }
+                        m.start()
+                        mp = m; pvDur = dur; pvState = "sonando"
+                    } catch (e: Throwable) {
+                        try { m.release() } catch (ignored: Throwable) { }
+                        pvState = ""; sonPv = ""
+                        Nativo.toast("No he podido poner el sonido")
+                    }
+                }
+            } catch (e: Throwable) {
+                Nativo.note("estudio: sonido: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { if (my == pvGen) { pvState = ""; sonPv = ""; Nativo.toast("No he podido preparar el sonido") } }
+            }
+        }, "orbita-estudio-sonido")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
+
+    /** Un sonido ya hecho (estéreo intercalado) a un WAV de 16 bits: lo que dura (s). */
+    private fun wavDe(x: FloatArray, f: File): Double {
+        val frames = x.size / 2
+        val bb = ByteBuffer.allocate(44 + frames * 4).order(ByteOrder.LITTLE_ENDIAN)
+        bb.putInt(0x46464952); bb.putInt(36 + frames * 4); bb.putInt(0x45564157); bb.putInt(0x20746d66); bb.putInt(16)
+        bb.putShort(1); bb.putShort(2); bb.putInt(NovaRemix.SR); bb.putInt(NovaRemix.SR * 4); bb.putShort(4); bb.putShort(16)
+        bb.putInt(0x61746164); bb.putInt(frames * 4)
+        for (v in x) bb.putShort((v.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
+        java.io.FileOutputStream(f).use { it.write(bb.array()) }
+        return frames / NovaRemix.SR.toDouble()
+    }
+
+    /** Lo que Nova pone en este remix, contado: «2 subidas, 3 golpes y 1 caída de graves». */
+    fun sonidosText(pl: NovaRemix.Plan): String {
+        val cnt = LinkedHashMap<String, Int>()
+        for (s in pl.sonidos) cnt[s.t] = (cnt[s.t] ?: 0) + 1
+        val parts = cnt.map { (t, n) ->
+            val w = when (t) {
+                "subida" -> if (n == 1) "subida" else "subidas"; "golpe" -> if (n == 1) "golpe" else "golpes"
+                "caida" -> if (n == 1) "caída de graves" else "caídas de graves"; "bajada" -> if (n == 1) "bajada" else "bajadas"
+                "redoble" -> if (n == 1) "redoble" else "redobles"; "arpegio" -> if (n == 1) "arpegio" else "arpegios"
+                "colchon" -> if (n == 1) "colchón" else "colchones"; else -> NovaSynth.nombre(t).lowercase()
+            }
+            "$n $w"
+        }
+        return when (parts.size) { 0 -> ""; 1 -> parts[0]; else -> parts.dropLast(1).joinToString(", ") + " y " + parts.last() }
+    }
+
     fun stopPv() {
         pvGen++
         val m = mp; mp = null
         if (m != null) { try { m.stop() } catch (ignored: Throwable) { }; try { m.release() } catch (ignored: Throwable) { } }
-        pvState = ""; pvIdx = -1
+        pvState = ""; pvIdx = -1; sonPv = ""
     }
     fun pvPos(): Double = try { (mp?.currentPosition ?: 0) / 1000.0 } catch (e: Throwable) { 0.0 }
 
@@ -675,6 +753,8 @@ internal object Cabina {
             "cabFxDel" -> fxDel(o.optString("where"), o.optInt("k"))
             "cabFxOn" -> fxOn(o.optString("where"), o.optInt("k"), o.optBoolean("on", true))
             "cabNovaFx" -> ponNovaFx(o.optBoolean("on", true))
+            "cabSynth" -> ponNovaSynth(o.optBoolean("on", true))
+            "cabSon" -> listenSon(o.optString("t"))
             "cabFxNova" -> fxTotalNova()
             "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
             "cabFxAuto" -> fxAuto = o.optString("a")
@@ -695,6 +775,7 @@ internal object Cabina {
             .put("own", JSONArray(pasos.keys.toList())).put("segs", JSONArray(seg.keys.toList()))
             .put("noVoz", JSONArray(noVoz.keys.toList())).put("sepSecs", sepSecs).put("pvSep", pvSep).put("curveKind", curveKind)
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
+            .put("novaSynth", novaSynth).put("sonPv", sonPv)
             .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam).put("fxAuto", fxAuto)
         if (pl != null) {
             o.put("plan", JSONObject(pl.info()))
@@ -810,6 +891,8 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
         Note("En este remix hay ${mmss(Cabina.sepSecs)} de sonido con voces separadas: tardará unos ${Voces.estSecs(Cabina.sepSecs)} s más en hacerse.", sk)
     // (8.0) los efectos: los de Nova y los del total
     CabFxRow(sk, pl)
+    // (8.0 fase 4) los sonidos de Nova: su sintetizador
+    CabSonRow(sk, pl)
     CabWheel(sk, pl)
     // las canciones y los pasos
     Column(Modifier.fillMaxWidth().spot("cab-lista"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1218,6 +1301,39 @@ private fun CabWheel(sk: Skin, pl: NovaRemix.Plan) {
             for (m in 0..2) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(markColor(p, m)))
                 T(Cabina.markWord(m), Tipo.DETALLE * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 8.0 fase 4 · los sonidos de Nova
+/** Si Nova toca su sintetizador, lo que pone en este remix y cada sonido para escucharlo. */
+@Composable
+private fun CabSonRow(sk: Skin, pl: NovaRemix.Plan) {
+    val p = sk.pal
+    val shape = sk.r(14f)
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("cab-sonidos"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lbl("Sonidos de ${Nova.djName()}", sk, Modifier.weight(1f))
+            Box(Modifier.spot("cab-synth")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.novaSynth) "si" else "no", sk, padH = 12.dp) { Cabina.ponNovaSynth(it == "si") } }
+        }
+        val txt = Cabina.sonidosText(pl)
+        Note(when {
+            !Cabina.novaSynth -> "Sin sus sonidos: solo tus canciones y los efectos."
+            txt.isEmpty() -> "${Nova.djName()} toca su sintetizador en los momentos fuertes (subidas, golpes, caídas de graves…). En este remix no le toca ninguno."
+            else -> "${Nova.djName()} toca su sintetizador en los momentos fuertes, en el tono de cada canción. En este remix: $txt."
+        }, sk)
+        Lbl("Escúchalos", sk)
+        HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
+            for (t in NovaSynth.TIPOS) {
+                val on = Cabina.sonPv == t
+                val cs2 = CircleShape
+                Row(Modifier.clip(cs2).background(if (on) p.wash else Color.Transparent).border(sk.b, if (on) p.accent.copy(alpha = .7f) else p.line, cs2)
+                    .press(0.96f) { Cabina.listenSon(t) }.spot("cab-son-$t").semantics { contentDescription = "Escuchar ${NovaSynth.nombre(t)}" }
+                    .padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    T(if (on) (if (Cabina.pvState == "haciendo") "…" else "■") else "▶", Tipo.DETALLE * sk.tk, if (on) p.accent else p.faint, maxLines = 1)
+                    T(NovaSynth.nombre(t), Tipo.DETALLE * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
     }

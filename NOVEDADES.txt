@@ -1,3 +1,10 @@
+Órbita 8.0 beta 4: el sintetizador de Nova (Nova DJ Studio, fase 4).
+
+- Nova tiene su propio sintetizador, hecho desde cero: osciladores de sierra y cuadrada (sin pitidos falsos en las notas agudas), triángulo, seno, FM y wavetable (cuatro formas que se funden), un segundo oscilador, unison de hasta 9 voces abiertas en estéreo, ruido, filtro con resonancia, envolventes, LFO y arpegiador. Y una batería: bombo, caja, charles y palmas.
+- Sus sonidos en los remix, en el tono de cada canción: antes de un corte, una subida que crece y un redoble; al entrar la siguiente, un golpe, y si entra en un drop, una caída de graves; antes de los bucles, una subida; en los ecos, una bajada; dentro de una canción, en sus drops, subida, golpe y caída; en las subidas largas, un arpegio (de sierras en electrónica, de campanitas en lo demás); y en chill, nada de golpes: un colchón suave en los fundidos entre tonos que casan. Sustituyen al ruido y al golpe sencillos de antes.
+- En el Estudio, «Sonidos de Nova»: los enciendes o los apagas (se guarda con el proyecto), ves cuántos pone en ese remix y escuchas cada uno.
+- La partitura del remix lleva los sonidos de Nova: qué es cada uno, en qué compás, cuánto dura, su volumen y su tono.
+
 Órbita 8.0 beta 3: Nova entiende las partes de tus canciones (Nova DJ Studio, fase 3).
 
 - Las partes de cada canción: al escucharla, Nova encuentra su intro, sus estrofas, sus estribillos, las subidas, los drops, el puente y el final, y dónde empiezan sus frases de 8 y de 16 compases. Para eso compara cada compás con todos los demás (sus notas, su fuerza, sus graves y sus golpes) y mira dónde cambia la música y qué se repite.

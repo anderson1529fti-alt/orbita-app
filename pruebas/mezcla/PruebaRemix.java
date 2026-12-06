@@ -292,7 +292,7 @@ public class PruebaRemix {
         float[] all = keep ? new float[(int) (r.total + SR) * 2] : null; float[] buf = new float[4096 * 2];
         int n = 0; float pk = 0; boolean nan = false;
         while (true) { int k = r.read(buf, 4096); if (k < 0) break; for (int i = 0; i < k * 2; i++) { float v = buf[i]; if (Float.isNaN(v)) nan = true; pk = Math.max(pk, Math.abs(v)); } if (keep) System.arraycopy(buf, 0, all, n * 2, k * 2); n += k; }
-        stats[0] = n / (double) SR; stats[1] = pk; stats[2] = nan ? 1 : 0; stats[3] = n == r.total ? 1 : 0; stats[4] = r.voices.size(); stats[5] = r.fx.size();
+        stats[0] = n / (double) SR; stats[1] = pk; stats[2] = nan ? 1 : 0; stats[3] = n == r.total ? 1 : 0; stats[4] = r.voices.size(); stats[5] = r.son.size(); stats[7] = 0; for (NovaRemix.Son e : r.son) if (!e.s.t.equals("colchon")) stats[7]++;
         // (las voces no se pisan)
         int clash = 0; for (NovaRemix.Voice a : r.voices) for (NovaRemix.Voice b : r.voices) if (a != b && a.at < b.at && b.at < a.at + a.c.dryEnd - SR / 50) clash++;
         stats[6] = clash;
@@ -343,9 +343,9 @@ public class PruebaRemix {
             writeWav(dir + "/remix-" + sn[sty] + ".wav", wav, (int) Math.round(st[0] * SR)); wav = null;
             System.out.println("  " + sn[sty] + ": " + p.info());
             StringBuilder tb = new StringBuilder(); for (int i = 0; i < p.trans.length; i++) tb.append(NovaRemix.TNAME[p.trans[i]]).append(p.xBars[i]).append(' ');
-            sb.append(String.format(Locale.US, "%s: %s(%.0f s, pico %.3f, %d voces, %d efectos, %d choques) · ", sn[sty], tb, st[0], st[1], (int) st[4], (int) st[5], (int) st[6]));
+            sb.append(String.format(Locale.US, "%s: %s(%.0f s, pico %.3f, %d voces, %d sonidos, %d choques) · ", sn[sty], tb, st[0], st[1], (int) st[4], (int) st[5], (int) st[6]));
             if (st[2] != 0 || st[3] != 1 || st[1] > 0.892 || st[6] > 0) stOk = false;
-            if (sty == NovaRemix.CHILL && st[5] > 0) stOk = false;
+            if (sty == NovaRemix.CHILL ? st[7] > 0 : st[5] < 2) stOk = false;   // (8.0 fase 4: en chill, solo colchones; en lo demás, sus sonidos)
         }
         check("remix 2.0: los cuatro estilos suenan sin pasarse, sin romperse y sin voces pisadas", stOk, sb.toString());
         boolean chillOk = true; for (int t : byStyle.get(NovaRemix.CHILL).trans) if (t == NovaRemix.ROLL || t == NovaRemix.CORTE) chillOk = false;
