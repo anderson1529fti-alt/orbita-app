@@ -14,6 +14,9 @@ object Novedades {
             "**Efectos que se mueven (fase 2):** cualquier mando de un efecto se mueve con el tiempo. En el Estudio, abre un efecto tuyo y toca «Mover con el tiempo»: dibuja su curva con el dedo, usa una rampa hecha (sube, baja, sube y baja o sube al final) o ponle un vaivén al ritmo (ola, triángulo, cuadrada, sierra o al azar; de un cuarto de golpe a 8 compases).",
             "**Nova también los mueve:** la primera canción entra sorda y su filtro se abre; antes de un corte, la música pierde los graves y se llena de sala; en los bucles, la puerta bombea cada vez más deprisa; los ecos se van rebotando y oscureciéndose; y en chill la que se va respira con un filtro que va y viene.",
             "**Cerebros:** en Ajustes › Cerebros salen los tamaños nuevos (grande y muy grande) aunque Android diga algo menos de memoria de la que pone la caja de tu móvil. Si uno va justo para tu móvil, te lo dice.",
+            "**Nova entiende tus canciones (fase 3):** al escuchar una canción, Nova encuentra sus partes (intro, estrofa, estribillo, subida, drop, puente y final) y dónde empiezan sus frases. En sus remix elige el trozo de cada una desde el estribillo o el drop y pasa a la siguiente justo donde acaba una parte.",
+            "**Las partes, en el Estudio:** toca una canción y, debajo de su onda, salen sus partes en colores. Toca una y su trozo pasa a ser esa parte.",
+            "**Más rápido la segunda vez:** lo que Nova aprende al escuchar una canción se guarda, así que no la vuelve a escuchar en el siguiente remix.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

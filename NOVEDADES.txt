@@ -1,3 +1,11 @@
+Órbita 8.0 beta 3: Nova entiende las partes de tus canciones (Nova DJ Studio, fase 3).
+
+- Las partes de cada canción: al escucharla, Nova encuentra su intro, sus estrofas, sus estribillos, las subidas, los drops, el puente y el final, y dónde empiezan sus frases de 8 y de 16 compases. Para eso compara cada compás con todos los demás (sus notas, su fuerza, sus graves y sus golpes) y mira dónde cambia la música y qué se repite.
+- Nova pasa de una canción a otra justo donde acaba una parte: en sus remix elige el trozo de cada canción desde el estribillo o el drop, y lo acaba donde acaba una parte o una frase, así el paso a la siguiente cae en su sitio. Si hace falta, el trozo es algo más corto de lo pedido para no cortar una parte por la mitad.
+- En el Estudio: toca una canción y, debajo de su onda, salen sus partes en colores, con su nombre y dónde empieza cada una. Toca una y el trozo pasa a ser esa parte.
+- Lo que aprende se guarda: el análisis de cada canción (su ritmo, sus compases, sus partes y sus frases) se guarda en el móvil, así que en el siguiente remix no la vuelve a escuchar y empieza antes.
+- La partitura del remix lleva ya las partes de verdad de cada canción.
+
 Órbita 8.0 beta 2: los efectos se mueven con el tiempo (Nova DJ Studio, fase 2).
 
 - Efectos que se mueven: cualquier mando de cualquier efecto (y cuánto se oye) se mueve a lo largo del remix. En el Estudio, abre un efecto tuyo y toca «Mover con el tiempo»: elige el mando y cómo se mueve. «Curva»: la dibujas con el dedo sobre el trozo de la canción (o sobre todo el remix, en los efectos del total), o usas una rampa hecha: sube, baja, sube y baja, o sube al final. «Vaivén»: sube y baja al ritmo de la canción, con la forma que elijas (ola, triángulo, cuadrada, sierra que sube o que baja, o al azar), cada cuarto de golpe hasta cada 8 compases, y cuánto. Se guarda con el proyecto y va en la partitura.

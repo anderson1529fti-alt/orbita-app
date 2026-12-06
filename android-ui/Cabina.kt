@@ -359,6 +359,19 @@ internal object Cabina {
         replan()
     }
     fun resetSeg(id: String) { seg.remove(id); Toque.tick(); replan() }
+    /** (8.0 fase 3) El trozo de la canción i pasa a ser su parte j (la que ha encontrado Nova al escucharla). */
+    fun setPart(i: Int, j: Int) {
+        val s = plan?.order?.getOrNull(i) ?: return
+        val sb = s.secBars(); if (j !in sb.indices) return
+        val to = if (j + 1 < sb.size) sb[j + 1] else s.bars()
+        Toque.tick(); setSegBars(i, sb[j], max(4, to - sb[j]))
+    }
+    /** (8.0 fase 3) Los nombres de las partes de s: «Intro», «Estrofa 1», «Estribillo 2»… (con número si hay más de una). */
+    fun partNames(s: NovaRemix.Song): List<String> {
+        val k = s.secK.map { it.toInt().coerceIn(0, NovaRemix.Frases.NOMBRE.size - 1) }
+        val tot = k.groupingBy { it }.eachCount(); val seen = HashMap<Int, Int>()
+        return k.map { kk -> val n = (seen[kk] ?: 0) + 1; seen[kk] = n; NovaRemix.Frases.NOMBRE[kk] + if ((tot[kk] ?: 0) > 1) " $n" else "" }
+    }
 
     // ---------------------------------------------------------------- 8.0 · los efectos
     /** Los efectos tuyos de una canción («s:<id>») o del total («total»). */
@@ -645,6 +658,7 @@ internal object Cabina {
             "cabCurve" -> { setCurve(o.optInt("i"), o.optInt("c"), o.optInt("k"), o.optDouble("v", 0.5).toFloat()); replan() }
             "cabSeg" -> setSegBars(o.optInt("i"), o.optInt("body"), o.optInt("len", 8))
             "cabSegReset" -> plan?.order?.getOrNull(o.optInt("i"))?.let { resetSeg(it.id) }
+            "cabParte" -> setPart(o.optInt("i"), o.optInt("j"))
             "cabRemove" -> remove(o.optInt("i"))
             "cabListen" -> listenPaso(o.optInt("i"))
             "cabStop" -> stopPv()
@@ -688,6 +702,7 @@ internal object Cabina {
             o.put("trozos", JSONArray(pl.order.map { s -> JSONArray().put(s.body).put(s.len).put(s.bars()) }))
             o.put("curvas", JSONArray((0 until pl.trans.size).map { i -> JSONArray(curvesOf(i).map { it.toDouble() }) }))
             o.put("fxN", JSONArray(pl.order.indices.map { pl.fxDe(it).size })).put("fxTotalN", pl.fxTotal.size)
+            o.put("partes", JSONArray(pl.order.map { s -> val sb = s.secBars(); JSONArray(sb.indices.map { j -> JSONArray().put(NovaRemix.Frases.KIND[s.secK[j].toInt()]).put(sb[j]) }) }))
         }
         return o
     }
@@ -705,6 +720,13 @@ internal const val I_CABINA = "M4 7h16v10H4zM8 12a1.6 1.6 0 1 0 0.01 0M16 12a1.6
 
 private fun mmss(s: Double): String { val r = max(0, s.roundToInt()); return "${r / 60}:${Momento.pad(r % 60)}" }
 internal fun markColor(p: Pal, m: Int): Color = when (m) { 0 -> p.good; 1 -> if (p.light) Color(0xFFB7791F) else Color(0xFFFFC857); else -> p.bad }
+/** (8.0 fase 3) El color de cada parte de una canción (intro, estrofa, estribillo, subida, drop, puente, final). */
+internal fun partColor(p: Pal, k: Int): Color {
+    val hue = when (k) { NovaRemix.Frases.INTRO -> 205f; NovaRemix.Frases.ESTROFA -> 165f; NovaRemix.Frases.ESTRIBILLO -> 330f; NovaRemix.Frases.SUBIDA -> 38f
+        NovaRemix.Frases.DROP -> 355f; NovaRemix.Frases.PUENTE -> 270f; else -> 220f }
+    val soft = k == NovaRemix.Frases.INTRO || k == NovaRemix.Frases.FINAL
+    return hsl(hue, if (soft) .35f else .75f, if (p.light) .48f else .64f)
+}
 /** Los colores de las curvas: volumen, graves, filtro y (7.0 beta 3) voz. */
 private fun curveColor(p: Pal, k: Int): Color = when (k) { 0 -> p.fg; 1 -> if (p.light) Color(0xFF1673B8) else Color(0xFF5EC8FF); 2 -> if (p.light) Color(0xFFC4601C) else Color(0xFFFF9F5A); else -> if (p.light) Color(0xFF8A3FD1) else Color(0xFFC79BFF) }
 private fun songHue(id: String): Float { val t = Lib.byId(id); return ((t?.coverHue ?: Momento.hashHue(t?.title ?: id).toDouble()).toFloat()) }
@@ -1042,6 +1064,7 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
             if (hi <= lo) { lo = -60f; hi = 0f }
             val tail = if (i == pl.order.size - 1) 2 else 1
             val cs = sk.r(10f)
+            val parts = remember(s) { s.secBars() }
             Canvas(Modifier.fillMaxWidth().height(100.dp).clip(cs).background(hole(.25f)).border(sk.b, p.line, cs).spot("cab-onda")
                 .pointerInput(s.id, nb, s.body, s.len, i) {
                     val pad = 8.dp.toPx()
@@ -1070,6 +1093,12 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
                     val col = when { k in a until b -> p.accent; k in (a - pre) until a -> p.accent2.copy(alpha = .45f); else -> p.faint.copy(alpha = .45f) }
                     drawRect(col, Offset(pad + k * bw + bw * 0.12f, pad + (h - bh) / 2), Size(max(1f, bw * 0.76f), bh))
                 }
+                // (8.0 fase 3) sus partes, en una franja de colores abajo
+                if (parts.size >= 2) for (j in parts.indices) {
+                    val from = parts[j]; val to = if (j + 1 < parts.size) parts[j + 1] else nb
+                    if (to <= from) continue
+                    drawRect(partColor(p, s.secK[j].toInt()), Offset(pad + from * bw + 1f, size.height - pad + 2.dp.toPx()), Size(max(1f, (to - from) * bw - 2f), 3.dp.toPx()))
+                }
                 for ((hx, nm) in listOf(a to 0, b to 1)) {
                     val xx = pad + hx * bw
                     drawLine(p.fg, Offset(xx, 0f), Offset(xx, size.height), 2.5.dp.toPx())
@@ -1077,6 +1106,26 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
                 }
             }
             Note("Arrastra las marcas blancas: dónde empieza y dónde acaba. Lo de color suave de delante es por donde entra en el paso.", sk)
+            // (8.0 fase 3) sus partes: tocando una, el trozo es esa parte
+            if (parts.size >= 2) {
+                Lbl("Sus partes", sk)
+                val names = Cabina.partNames(s)
+                HFlow(6.dp, 6.dp, Modifier.fillMaxWidth().spot("cab-partes")) {
+                    for (j in parts.indices) {
+                        val from = parts[j]; val to = if (j + 1 < parts.size) parts[j + 1] else nb
+                        val on = a == from && b == to
+                        val cs2 = CircleShape
+                        Row(Modifier.clip(cs2).background(if (on) p.wash else Color.Transparent).border(sk.b, if (on) p.accent.copy(alpha = .7f) else p.line, cs2)
+                            .press(0.96f) { Cabina.setPart(i, j) }.spot("cab-parte-$j").semantics { contentDescription = "${names[j]}, desde ${mmss(s.barT.getOrElse(from) { 0.0 })}" }
+                            .padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(partColor(p, s.secK[j].toInt())))
+                            T(names[j], Tipo.DETALLE * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+                            T(mmss(s.barT.getOrElse(from) { 0.0 }), Tipo.DETALLE * sk.tk, p.faint, family = Mono, maxLines = 1)
+                        }
+                    }
+                }
+                Note("Las ha encontrado ${Nova.djName()} al escucharla. Toca una para que el trozo sea esa parte.", sk)
+            }
         } else Note("Esta canción es muy corta para elegir su trozo.", sk)
         // (7.0 beta 3) con el separador de voces: esta canción con su voz o solo su música
         if (Voces.canUi()) {

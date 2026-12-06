@@ -94,6 +94,12 @@ final class NovaRemix {
         double gain = 1;
         int shift, keyOut = -1;            // medio tono arriba (1) o abajo (-1) para que case con las de al lado, y su tono así
         boolean inst;                      // (7.0 beta 3) sin su voz: solo la música
+        // 8.0 fase 3 · sus partes (intro, estrofa, estribillo…), en segundos para que valgan aunque se rehaga su rejilla,
+        // y dónde empiezan sus frases de 16 compases (phT, en segundos; -1 si no se sabe)
+        double[] secT = new double[0];     // dónde empieza cada parte (s)
+        byte[] secK = new byte[0];         // qué es cada parte (Frases.INTRO…)
+        int phase16;                       // en qué compás empiezan sus frases de 16
+        double phT = -1;
         Song(String id, String src, String title) { this.id = id; this.src = src; this.title = title; }
         /** Una copia tal como salió del análisis (el plan la cambia: así se puede volver a planear sin escucharla otra vez). */
         Song copy() {
@@ -101,6 +107,7 @@ final class NovaRemix {
             c.dur = dur; c.bpm = bpm; c.energy = energy; c.key = key; c.beats = beats.clone(); c.down = down;
             c.barT = barT.clone(); c.barE = barE.clone(); c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf;
             c.ms = ms; c.fps = fps; c.keyOut = key;
+            c.secT = secT.clone(); c.secK = secK.clone(); c.phase16 = phase16; c.phT = phT;
             return c;
         }
         /** 7.0 beta 2 · Una copia tal como está en el plan (para escuchar un paso suelto con otro trozo). */
@@ -109,13 +116,60 @@ final class NovaRemix {
             c.dur = dur; c.bpm = bpm; c.energy = energy; c.key = key; c.beats = beats; c.down = down; c.barT = barT; c.barE = barE;
             c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf; c.ms = ms; c.fps = fps; c.m = m; c.fit = fit; c.ratio = ratio;
             c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst;
+            c.secT = secT; c.secK = secK; c.phase16 = phase16; c.phT = phT;
             return c;
         }
         int bars() { return Math.max(0, barT.length - 1); }
         /** El compás que empieza más cerca de t (s). */
         int barAt(double t) { int b = 0; double bd = 1e18; for (int k = 0; k < barT.length; k++) { double d = Math.abs(barT[k] - t); if (d < bd) { bd = d; b = k; } } return b; }
         double bodyE() { double s = 0; int n = 0; for (int k = body; k < Math.min(barE.length, body + len); k++) { s += barE[k]; n++; } return n > 0 ? s / n : -60; }
+        /** 8.0 fase 3 · Dónde empieza cada parte, en compases de su rejilla de ahora (la primera, en el 0). */
+        int[] secBars() {
+            int n = secT.length; int[] r = new int[n];
+            for (int j = 0; j < n; j++) r[j] = j == 0 ? 0 : Math.max(r[j - 1], barAt(secT[j]));
+            return r;
+        }
+        /** La parte que suena en el compás k (su índice en secT), o -1 si no se sabe. */
+        int secAt(int k) { int[] sb = secBars(); int r = -1; for (int j = 0; j < sb.length; j++) if (sb[j] <= k) r = j; return r; }
+
+        /** 8.0 fase 3 · El análisis, guardado (para no escucharla otra vez otro día). Lo que el plan cambia no se guarda. */
+        void write(java.io.File f) throws java.io.IOException {
+            java.io.File tmp = new java.io.File(f.getPath() + ".tmp");
+            try (java.io.DataOutputStream o = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp)))) {
+                o.writeInt(ANA_VER); o.writeUTF(id); o.writeUTF(src);
+                o.writeDouble(dur); o.writeDouble(bpm); o.writeDouble(conf); o.writeBoolean(grid); o.writeDouble(loud); o.writeDouble(fps);
+                o.writeInt(down); o.writeDouble(phT);
+                o.writeInt(beats.length); for (double v : beats) o.writeDouble(v);
+                float[] e = ms == null ? new float[0] : ms;
+                o.writeInt(e.length); for (float v : e) o.writeFloat(v);
+                o.writeInt(secT.length); for (int j = 0; j < secT.length; j++) { o.writeDouble(secT[j]); o.writeByte(secK[j]); }
+            }
+            if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) throw new java.io.IOException("no se puede guardar"); }
+        }
+        /** El análisis guardado de esta canción (null si no es de ella, es de otra versión o está roto). key y energy, los de ahora. */
+        static Song read(java.io.File f, String id, String src, String title, int key, double energy) {
+            if (f == null || !f.isFile()) return null;
+            try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
+                if (in.readInt() != ANA_VER || !in.readUTF().equals(id) || !in.readUTF().equals(src)) return null;
+                Song s = new Song(id, src, title);
+                s.key = key; s.keyOut = key; s.energy = energy;
+                s.dur = in.readDouble(); s.bpm = in.readDouble(); s.conf = in.readDouble(); s.grid = in.readBoolean(); s.loud = in.readDouble(); s.fps = in.readDouble();
+                s.down = in.readInt(); s.phT = in.readDouble();
+                int n = in.readInt(); if (n < 0 || n > 200000) return null;
+                s.beats = new double[n]; for (int j = 0; j < n; j++) s.beats[j] = in.readDouble();
+                n = in.readInt(); if (n < 0 || n > 5000000) return null;
+                s.ms = new float[n]; for (int j = 0; j < n; j++) s.ms[j] = in.readFloat();
+                n = in.readInt(); if (n < 0 || n > 10000) return null;
+                s.secT = new double[n]; s.secK = new byte[n];
+                for (int j = 0; j < n; j++) { s.secT[j] = in.readDouble(); s.secK[j] = in.readByte(); }
+                if (s.beats.length < 8 || s.bpm <= 0 || s.fps <= 0 || s.down < 0 || s.down > 3) return null;
+                makeBars(s);
+                return s;
+            } catch (Exception e) { return null; }
+        }
     }
+    /** (la versión del análisis guardado: si cambia cómo se analiza, se vuelve a escuchar) */
+    static final int ANA_VER = 1;
 
     /**
      * Analiza una canción: x = sus muestras (un canal) a sr (11 025, como el análisis de siempre). bpmHint, downHint y
@@ -179,8 +233,12 @@ final class NovaRemix {
             for (int j = 0; j < n; j++) s.beats[j] = j * 0.5;
         }
         s.bpm = bpm;
-        s.down = downbeat(s, lon, fps, downHint, x, sr);
+        // las notas que suenan en cada golpe (para el «uno» y para las partes de la canción)
+        double[][] chroma = chromas(x, sr, s.beats);
+        s.down = downbeat(s, lon, fps, downHint, chroma);
         makeBars(s);
+        // 8.0 fase 3 · sus partes y sus frases
+        Frases.analiza(s, chroma, on, lo);
         // lo fuerte que suena (la mitad más fuerte de sus compases)
         float[] e = s.barE.clone(); Arrays.sort(e);
         double p = 0; int n = 0;
@@ -270,11 +328,10 @@ final class NovaRemix {
      * El «uno» de cada compás: de cada 4 golpes, el que más a menudo trae acorde nuevo (las notas que suenan cambian), el
      * de más ataque de graves y donde cambia de golpe la fuerza de compás a compás (las partes de la canción empiezan ahí).
      */
-    static int downbeat(Song s, float[] lon, double fps, double hint, float[] x, int sr) {
+    static int downbeat(Song s, float[] lon, double fps, double hint, double[][] chroma) {
         double[] low = new double[4], nov = new double[4], chg = new double[4];
         double[] bt = s.beats;
-        // las notas de cada golpe (lo que suena entre un golpe y el siguiente)
-        double[][] chroma = chromas(x, sr, bt);
+        // (chroma: las notas de cada golpe, lo que suena entre un golpe y el siguiente)
         int[] cn = new int[4];
         for (int j = 1; j < bt.length; j++) {
             double[] a = chroma[j - 1], b = chroma[j];
@@ -375,7 +432,9 @@ final class NovaRemix {
         double[] ph = new double[8];
         for (int k = 1; k < nb; k++) ph[k % 8] += Math.max(0, s.barE[k] - s.barE[k - 1]);
         int bp = 0; for (int r = 1; r < 8; r++) if (ph[r] > ph[bp]) bp = r;
-        s.phase8 = bp;
+        s.phase8 = bp; s.phase16 = bp;
+        // 8.0 fase 3 · si ya se sabe dónde empiezan sus frases de 16 (de sus partes), de ahí
+        if (s.phT >= 0 && nb > 0) { int b = s.barAt(s.phT); s.phase8 = b % 8; s.phase16 = b % 16; }
     }
 
     /** La rejilla al doble (m = 2: un golpe más entre cada dos) o a la mitad (m = 0,5: uno de cada dos, desde el «uno»). */
@@ -395,6 +454,232 @@ final class NovaRemix {
         }
         s.bpm *= m; s.m = m;
         makeBars(s);
+    }
+
+    // ======================================================================================== 1b · sus partes y sus frases
+    /**
+     * 8.0 fase 3 · Las partes de una canción (intro, estrofa, estribillo, subida, drop, puente y final) y dónde empiezan
+     * sus frases de 8 y de 16 compases. Cada compás se describe por sus notas (las de sus 4 golpes), su fuerza, cuántos
+     * graves lleva y cuántos golpes suenan, y se mira cuánto se parece a cada uno de los demás. Empieza una parte donde lo
+     * de antes se parece entre sí y lo de después también, pero no lo uno a lo otro (como los análisis de estructura de
+     * los programas de DJ), mejor si cae donde empiezan sus frases. Luego cada parte se nombra: las fuertes que se repiten
+     * son el estribillo (o el drop, si llegan de golpe tras una subida o un parón y con más graves); la que crece justo
+     * antes, la subida; la primera floja, la intro; la última floja, el final; una floja nueva tras el primer estribillo,
+     * el puente; el resto, estrofas.
+     */
+    static final class Frases {
+        static final int INTRO = 0, ESTROFA = 1, ESTRIBILLO = 2, SUBIDA = 3, DROP = 4, PUENTE = 5, FINAL = 6;
+        static final String[] KIND = { "intro", "estrofa", "estribillo", "subida", "drop", "puente", "final" };
+        static final String[] NOMBRE = { "Intro", "Estrofa", "Estribillo", "Subida", "Drop", "Puente", "Final" };
+        static boolean fuerte(int k) { return k == ESTRIBILLO || k == DROP; }
+        // (para las pruebas: lo que salió en la última)
+        static double[] lastN = new double[0];
+
+        static void analiza(Song s, double[][] chroma, float[] on, float[] lo) {
+            int nb = s.bars();
+            if (nb < 8) {
+                s.secT = new double[] { nb > 0 ? s.barT[0] : 0 }; s.secK = new byte[] { (byte) ESTRIBILLO };
+                s.phT = nb > 0 ? s.barT[0] : -1; s.phase8 = 0; s.phase16 = 0; lastN = new double[0];
+                return;
+            }
+            // --- cada compás: su fuerza (E), sus graves frente a todo (B), cuántos golpes (O) y sus notas (C)
+            double fps = s.fps;
+            double[] E = new double[nb], B = new double[nb], O = new double[nb];
+            double[][] C = new double[nb][];
+            for (int k = 0; k < nb; k++) {
+                E[k] = Math.max(-70, s.barE[k]);
+                int fa = Math.max(0, (int) Math.floor(s.barT[k] * fps)), fb = Math.min(on.length, (int) Math.ceil(s.barT[k + 1] * fps));
+                double ls = 0, os = 0; int n = 0;
+                for (int f = fa; f < fb; f++) { ls += lo[f]; os += on[f]; n++; }
+                B[k] = n > 0 ? Math.max(-40, 10 * Math.log10(ls / n + 1e-10) - s.barE[k]) : -40;
+                O[k] = n > 0 ? os / n : 0;
+                double[] c = new double[12]; boolean any = false;
+                for (int q = 0; q < 4; q++) { int j = s.down + 4 * k + q; if (j < chroma.length && chroma[j] != null) { for (int t = 0; t < 12; t++) c[t] += chroma[j][t]; any = true; } }
+                if (any) { double nn = 0; for (double v : c) nn += v * v; nn = Math.sqrt(nn); if (nn > 1e-9) { for (int t = 0; t < 12; t++) c[t] /= nn; C[k] = c; } }
+            }
+            double om = median(O) + 1e-9;
+            // --- cuánto se parecen dos compases (de 0 a 1): la mitad por sus notas y la mitad por cómo suenan
+            double[][] S = new double[nb][nb];
+            for (int i = 0; i < nb; i++) for (int j = i; j < nb; j++) {
+                double cc;
+                if (C[i] != null && C[j] != null) { cc = 0; for (int t = 0; t < 12; t++) cc += C[i][t] * C[j][t]; }
+                else cc = C[i] == null && C[j] == null ? 1 : 0.4;
+                double de = (E[i] - E[j]) / 6, db = (B[i] - B[j]) / 8, dO = 0.5 * Math.log((O[i] + 0.05 * om) / (O[j] + 0.05 * om)) / Math.log(2);
+                double v = 0.5 * cc + 0.5 * Math.exp(-Math.sqrt(de * de + db * db + dO * dO));
+                S[i][j] = v; S[j][i] = v;
+            }
+            // --- dónde cambia: lo de antes frente a lo de después (4 y 8 compases a cada lado)
+            double[] N = new double[nb + 1];
+            for (int k = 2; k <= nb - 2; k++) {
+                double v4 = foote(S, k, 4, nb), v8 = foote(S, k, 8, nb);
+                N[k] = Double.isNaN(v8) ? v4 : 0.5 * v4 + 0.5 * v8;
+            }
+            lastN = N;
+            // --- sus frases: donde más cambia, cada 8 compases (y cada 4, a medias), con algo de las subidas de fuerza
+            double[] sc = new double[8], up = new double[8];
+            for (int k = 2; k <= nb - 2; k++) { sc[k % 8] += N[k]; sc[(k + 4) % 8] += 0.5 * N[k]; }
+            for (int k = 1; k < nb; k++) up[k % 8] += Math.max(0, E[k] - E[k - 1]);
+            double ms = 1e-12, mu = 1e-12; for (int r = 0; r < 8; r++) { ms = Math.max(ms, sc[r]); mu = Math.max(mu, up[r]); }
+            int r8 = 0; double best = -1;
+            for (int r = 0; r < 8; r++) { double v = sc[r] / ms + 0.35 * up[r] / mu; if (v > best) { best = v; r8 = r; } }
+            double h0 = 0, h1 = 0;
+            for (int k = 1; k < nb; k++) {
+                double v = N[k] + 0.05 * Math.max(0, E[k] - E[k - 1]);
+                if (((k - r8) % 16 + 16) % 16 == 0) h0 += v; else if (((k - r8 - 8) % 16 + 16) % 16 == 0) h1 += v;
+            }
+            int r16 = h1 > h0 * 1.1 ? (r8 + 8) % 16 : r8;
+            // --- dónde empieza cada parte: los cambios más claros (mejor donde empiezan las frases), a 4 compases o más
+            double[] W = new double[nb + 1]; double mw = 0;
+            for (int k = 2; k <= nb - 2; k++) {
+                int ph = ((k - r8) % 8 + 8) % 8;
+                W[k] = N[k] * (ph == 0 ? 1 : ph == 4 ? 0.85 : ph % 2 == 0 ? 0.6 : 0.45);
+                mw = Math.max(mw, W[k]);
+            }
+            double thr = Math.max(0.045, 0.3 * mw);
+            Integer[] ord = new Integer[Math.max(0, nb - 3)];
+            for (int k = 2; k <= nb - 2; k++) ord[k - 2] = k;
+            Arrays.sort(ord, (u, v) -> Double.compare(W[v], W[u]));
+            ArrayList<Integer> cuts = new ArrayList<>();
+            for (int k : ord) {
+                if (W[k] < thr || cuts.size() >= nb / 4) break;
+                boolean peak = true;
+                for (int d = -2; d <= 2; d++) if (d != 0 && k + d >= 2 && k + d <= nb - 2 && W[k + d] > W[k]) peak = false;
+                if (!peak) continue;
+                boolean far = true; for (int c : cuts) if (Math.abs(c - k) < 4) far = false;
+                if (far) cuts.add(k);
+            }
+            cuts.sort(null);
+            ArrayList<int[]> secs = new ArrayList<>();   // {desde, hasta (sin incluir)}
+            int st = 0; for (int c : cuts) { secs.add(new int[] { st, c }); st = c; }
+            secs.add(new int[] { st, nb });
+            // --- cómo es cada parte
+            int ns = secs.size();
+            double[] Es = new double[ns], Bs = new double[ns], Os = new double[ns];
+            for (int j = 0; j < ns; j++) { int a = secs.get(j)[0], b = secs.get(j)[1]; Es[j] = powMean(E, a, b); Bs[j] = mean(B, a, b); Os[j] = mean(O, a, b); }
+            // (las que se repiten: compás a compás, desde su principio, se parecen mucho)
+            int[] cl = new int[ns]; for (int j = 0; j < ns; j++) cl[j] = j;
+            for (int i = 0; i < ns; i++) for (int j = i + 1; j < ns; j++) if (same(S, secs.get(i), secs.get(j))) { int ci = root(cl, i), cj = root(cl, j); if (ci != cj) cl[Math.max(ci, cj)] = Math.min(ci, cj); }
+            for (int j = 0; j < ns; j++) cl[j] = root(cl, j);
+            double emax = -1e9, emin = 1e9;
+            for (int j = 0; j < ns; j++) if (len(secs, j) >= 4 || ns == 1) { emax = Math.max(emax, Es[j]); emin = Math.min(emin, Es[j]); }
+            if (emax < -1e8) for (int j = 0; j < ns; j++) { emax = Math.max(emax, Es[j]); emin = Math.min(emin, Es[j]); }
+            // (las fuertes: el grupo que más suena y más se repite, y cualquier otra casi igual de fuerte)
+            int main = -1; double mbest = -1e9;
+            boolean flat = emax - emin < 2.5;
+            for (int j = 0; j < ns; j++) {
+                if (cl[j] != j) continue;
+                int cnt = 0; double se = 0, mx = -1e9;
+                for (int q = 0; q < ns; q++) if (cl[q] == j) { cnt++; se += Es[q]; mx = Math.max(mx, Es[q]); }
+                double me = se / cnt;
+                if (!flat && mx < emax - 3) continue;
+                double v = flat ? cnt * 10 + me * 0.1 : me + 1.2 * (cnt - 1);
+                if (v > mbest) { mbest = v; main = j; }
+            }
+            int[] K = new int[ns]; Arrays.fill(K, -1);
+            for (int j = 0; j < ns; j++) {
+                boolean inMain = cl[j] == main && (flat || Es[j] >= emax - 4);
+                boolean loud = !flat && Es[j] >= emax - 1.5 && len(secs, j) >= 4;
+                if (inMain || loud) K[j] = ESTRIBILLO;
+            }
+            // (la primera floja: la intro; la última floja, o que se apaga: el final)
+            if (K[0] < 0) K[0] = INTRO;
+            int last = ns - 1;
+            if (last > 0) {
+                double sl = slope(E, secs.get(last)[0], secs.get(last)[1]);
+                if (K[last] < 0 || (len(secs, last) <= 16 && (sl <= -1.0 || Es[last] < emax - 3))) K[last] = FINAL;
+            }
+            // (justo antes de una fuerte, la que crece: la subida; si es larga y solo crece al final, su final)
+            for (int j = ns - 1; j >= 1; j--) {
+                if (!fuerte(K[j]) || K[j - 1] >= 0) continue;
+                int a = secs.get(j - 1)[0], b = secs.get(j - 1)[1], L = b - a;
+                boolean grows = slope(E, a, b) >= 0.35 || E[b - 1] - E[a] >= 3 || ratioLate(O, a, b) >= 1.3;
+                boolean endGrows = L >= 12 && (slope(E, b - 4, b) >= 0.6 || mean(O, b - 4, b) >= 1.3 * mean(O, a, b - 4) || E[b - 1] - E[b - 4] >= 3);
+                if (endGrows) {
+                    secs.add(j, new int[] { b - 4, b }); secs.get(j - 1)[1] = b - 4;
+                    K = insert(K, j, SUBIDA); Es = insertD(Es, j, powMean(E, b - 4, b)); Bs = insertD(Bs, j, mean(B, b - 4, b)); Os = insertD(Os, j, mean(O, b - 4, b));
+                    cl = insert(cl, j, -1 - j); ns++;
+                } else if (grows && L <= 16) K[j - 1] = SUBIDA;
+            }
+            // (¿drop o estribillo? drop si las fuertes llegan de golpe tras una subida o un parón, y con más graves)
+            int drops = 0, tot = 0;
+            for (int j = 1; j < ns; j++) {
+                if (!fuerte(K[j])) continue;
+                tot++;
+                int p = j - 1;
+                boolean before = K[p] == SUBIDA || Es[p] <= Es[j] - 6;
+                double pE = Es[p], pB = Bs[p];
+                if (K[p] == SUBIDA && p >= 1 && !fuerte(K[p - 1])) { pE = Math.min(pE, Es[p - 1]); pB = Math.min(pB, Bs[p - 1]); }
+                if (before && Es[j] - pE >= 4.5 && Bs[j] >= pB + 1.5) drops++;
+            }
+            if (tot > 0 && drops * 2 >= tot && drops >= 1) for (int j = 0; j < ns; j++) if (K[j] == ESTRIBILLO) K[j] = DROP;
+            // (las flojas de después del primer estribillo: un parón entre dos fuertes, o algo nuevo, es el puente)
+            int firstLoud = -1; for (int j = 0; j < ns; j++) if (fuerte(K[j])) { firstLoud = j; break; }
+            for (int j = 0; j < ns; j++) {
+                if (K[j] >= 0) continue;
+                boolean puente = false;
+                if (firstLoud >= 0 && j > firstLoud) {
+                    boolean loudAfter = false; for (int q = j + 1; q < ns; q++) if (fuerte(K[q])) loudAfter = true;
+                    boolean seenBefore = false; for (int q = 0; q < firstLoud; q++) if (cl[q] == cl[j]) seenBefore = true;
+                    int cnt = 0; for (int q = 0; q < ns; q++) if (cl[q] == cl[j]) cnt++;
+                    puente = loudAfter && (Es[j] <= emax - 6 || (!seenBefore && cnt == 1));
+                }
+                K[j] = puente ? PUENTE : ESTROFA;
+            }
+            // (lo que queda tras la última fuerte, si es corto —16 compases o menos—, es todo el final)
+            int lastLoud = -1; for (int j = 0; j < ns; j++) if (fuerte(K[j])) lastLoud = j;
+            if (lastLoud >= 0 && lastLoud < ns - 1 && nb - secs.get(lastLoud + 1)[0] <= 16) for (int j = lastLoud + 1; j < ns; j++) K[j] = FINAL;
+            // (dos seguidas con el mismo nombre son la misma parte)
+            ArrayList<int[]> fin = new ArrayList<>();
+            for (int j = 0; j < ns; j++) {
+                if (!fin.isEmpty() && fin.get(fin.size() - 1)[2] == K[j]) fin.get(fin.size() - 1)[1] = secs.get(j)[1];
+                else fin.add(new int[] { secs.get(j)[0], secs.get(j)[1], K[j] });
+            }
+            s.secT = new double[fin.size()]; s.secK = new byte[fin.size()];
+            for (int j = 0; j < fin.size(); j++) { s.secT[j] = s.barT[fin.get(j)[0]]; s.secK[j] = (byte) fin.get(j)[2]; }
+            int k16 = r16 < nb ? r16 : r8;
+            s.phT = s.barT[k16]; s.phase8 = k16 % 8; s.phase16 = k16 % 16;
+        }
+
+        /** Lo de antes de k frente a lo de después (w compases a cada lado): se parece entre sí y no a lo del otro lado. */
+        static double foote(double[][] S, int k, int w, int nb) {
+            int l = Math.min(w, k), r = Math.min(w, nb - k);
+            if (l < Math.max(2, w - 2) || r < Math.max(2, w - 2)) return Double.NaN;
+            double ll = 0, rr = 0, lr = 0;
+            for (int a = k - l; a < k; a++) { for (int b = k - l; b < k; b++) ll += S[a][b]; for (int b = k; b < k + r; b++) lr += S[a][b]; }
+            for (int a = k; a < k + r; a++) for (int b = k; b < k + r; b++) rr += S[a][b];
+            return Math.max(0, 0.5 * (ll / (l * l) + rr / (r * r)) - lr / (l * r));
+        }
+        /** Dos partes son la misma (repetida): compás a compás desde su principio se parecen mucho. */
+        static boolean same(double[][] S, int[] u, int[] v) {
+            int n = Math.min(u[1] - u[0], v[1] - v[0]);
+            if (n < 2) return false;
+            double m = 0; for (int t = 0; t < n; t++) m += S[u[0] + t][v[0] + t];
+            return m / n >= 0.8;
+        }
+        static int root(int[] cl, int j) { while (cl[j] != j) j = cl[j]; return j; }
+        static int len(List<int[]> secs, int j) { return secs.get(j)[1] - secs.get(j)[0]; }
+        static double mean(double[] x, int a, int b) { double m = 0; int n = 0; for (int k = Math.max(0, a); k < Math.min(x.length, b); k++) { m += x[k]; n++; } return n > 0 ? m / n : 0; }
+        static double powMean(double[] x, int a, int b) { double m = 0; int n = 0; for (int k = Math.max(0, a); k < Math.min(x.length, b); k++) { m += Math.pow(10, x[k] / 10); n++; } return n > 0 ? 10 * Math.log10(m / n + 1e-12) : -70; }
+        static double median(double[] x) { double[] y = x.clone(); Arrays.sort(y); return y.length > 0 ? y[y.length / 2] : 0; }
+        /** Lo que sube su fuerza por compás (dB), una recta por sus compases. */
+        static double slope(double[] x, int a, int b) {
+            a = Math.max(0, a); b = Math.min(x.length, b);
+            int n = b - a; if (n < 3) return 0;
+            double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            for (int k = a; k < b; k++) { double t = k - a; sx += t; sy += x[k]; sxx += t * t; sxy += t * x[k]; }
+            double den = n * sxx - sx * sx; return den == 0 ? 0 : (n * sxy - sx * sy) / den;
+        }
+        /** Cuántos más golpes suenan en su segunda mitad que en la primera. */
+        static double ratioLate(double[] O, int a, int b) { int h = (a + b) / 2; return (mean(O, h, b) + 1e-9) / (mean(O, a, h) + 1e-9); }
+        static int[] insert(int[] x, int at, int v) { int[] y = new int[x.length + 1]; System.arraycopy(x, 0, y, 0, at); y[at] = v; System.arraycopy(x, at, y, at + 1, x.length - at); return y; }
+        static double[] insertD(double[] x, int at, double v) { double[] y = new double[x.length + 1]; System.arraycopy(x, 0, y, 0, at); y[at] = v; System.arraycopy(x, at, y, at + 1, x.length - at); return y; }
+
+        /** Las partes de s, para leer: «intro 0 · estrofa 8 · estribillo 24…» (en compases de su rejilla de ahora). */
+        static String text(Song s) {
+            int[] sb = s.secBars(); StringBuilder b = new StringBuilder();
+            for (int j = 0; j < sb.length; j++) { if (j > 0) b.append(" · "); b.append(KIND[s.secK[j]]).append(' ').append(sb[j]); }
+            return b.toString();
+        }
     }
 
     // ======================================================================================== 2 · el plan
@@ -427,12 +712,36 @@ final class NovaRemix {
                     .append(",\"pre\":").append(s.pre).append(",\"bodyAt\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
                     .append(",\"down\":").append(s.down).append(",\"grid\":").append(s.grid).append(",\"conf\":").append(r2(s.conf))
                     .append(",\"gain\":").append(r2(20 * Math.log10(s.gain))).append(",\"key\":\"").append(keyCode(s.key)).append("\",\"shift\":").append(s.shift)
-                    .append(",\"keyOut\":\"").append(keyCode(s.keyOut)).append("\",\"secs\":").append(r2(s.len * 4 * 60 / (s.fit ? T : s.bpm))).append(",\"inst\":").append(s.inst).append('}');
+                    .append(",\"keyOut\":\"").append(keyCode(s.keyOut)).append("\",\"secs\":").append(r2(s.len * 4 * 60 / (s.fit ? T : s.bpm))).append(",\"inst\":").append(s.inst)
+                    .append(",\"ph\":").append(s.phase8).append(",\"partes\":\"").append(Frases.text(s)).append("\"}");
             }
             b.append("],\"trans\":[");
             for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append(",\"curvas\":").append(i < curves.length && curves[i] != null).append(",\"quita\":").append(i < vz.length && vz[i] == 1).append(",\"sep\":").append(sepStep(this, i)).append('}'); }
             int nf = fxTotal.size(); for (List<NovaFx.Spec> l : fx) nf += l.size();
             b.append("],\"stems\":").append(stems).append(",\"warn\":").append(warn.size()).append(",\"efectos\":").append(nf).append(",\"novaFx\":").append(novaFx).append('}');
+            return b.toString();
+        }
+
+        /** 8.0 fase 3 · Las partes de s que suenan (con «parte»: entrada, trozo o final), en compases, para la partitura. */
+        static String secciones(Song s, int outro) {
+            int a0 = s.body - s.pre, a1 = s.body, a2 = s.body + s.len, a3 = a2 + outro;
+            int[] sb = s.secBars(); int ns = sb.length;
+            ArrayList<Integer> cut = new ArrayList<>();
+            for (int k : new int[] { a0, a1, a2, a3 }) if (!cut.contains(k)) cut.add(k);
+            for (int k : sb) if (k > a0 && k < a3 && !cut.contains(k)) cut.add(k);
+            cut.sort(null);
+            StringBuilder b = new StringBuilder(); String pn = null, pk = null; int pc = 0;
+            for (int q = 0; q + 1 < cut.size(); q++) {
+                int from = cut.get(q), to = cut.get(q + 1);
+                if (to <= from) continue;
+                String parte = from < a1 ? "entrada" : from < a2 ? "trozo" : "final";
+                int j = -1; for (int t = 0; t < ns; t++) if (sb[t] <= from) j = t;
+                String kind = j >= 0 ? Frases.KIND[s.secK[j]] : parte;
+                if (kind.equals(pk) && parte.equals(pn)) { pc += to - from; continue; }
+                if (pk != null) b.append(b.length() > 0 ? "," : "").append("{\"n\":\"").append(pk).append("\",\"compases\":").append(pc).append(",\"parte\":\"").append(pn).append("\"}");
+                pk = kind; pn = parte; pc = to - from;
+            }
+            if (pk != null) b.append(b.length() > 0 ? "," : "").append("{\"n\":\"").append(pk).append("\",\"compases\":").append(pc).append(",\"parte\":\"").append(pn).append("\"}");
             return b.toString();
         }
 
@@ -455,12 +764,9 @@ final class NovaRemix {
                 b.append("{\"id\":\"").append(esc(s.id)).append("\",\"titulo\":\"").append(esc(s.title)).append("\",\"desde\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
                     .append(",\"compas\":").append(r2(bar)).append(",\"alRitmo\":").append(s.fit).append(",\"tono\":\"").append(keyCode(s.keyOut)).append("\",\"semitono\":").append(s.shift)
                     .append(",\"sinVoz\":").append(s.inst).append(",\"volumen\":").append(r2(20 * Math.log10(s.gain))).append(",\"secciones\":[");
-                // (fase 3: intro, estrofa, estribillo… de verdad; de momento, lo que ya sabe el plan)
-                boolean f = true;
-                if (s.pre > 0) { b.append("{\"n\":\"entrada\",\"compases\":").append(s.pre).append('}'); f = false; }
-                if (!f) b.append(',');
-                b.append("{\"n\":\"trozo\",\"compases\":").append(s.len).append('}');
-                if (i == order.size() - 1 && outro > 0) b.append(",{\"n\":\"final\",\"compases\":").append(outro).append('}');
+                // (8.0 fase 3: sus partes de verdad —intro, estrofa, estribillo…— en lo que suena de ella: por dónde
+                // entra, su trozo y, en la última, su final)
+                b.append(secciones(s, i == order.size() - 1 ? outro : 0));
                 b.append("],\"efectos\":").append(NovaFx.Spec.json(fxDe(i))).append('}');
             }
             b.append("],\"pasos\":[");
@@ -1011,10 +1317,21 @@ final class NovaRemix {
     static void pick(Song s, int target, boolean last, int maxPre) {
         int nb = s.bars(); float[] E = s.barE;
         int tail = last ? 2 : 1;
+        // 8.0 fase 3 · sus partes: mejor empezar donde empieza una (sobre todo el estribillo o el drop) y acabar donde acaba
+        int[] sb = s.secBars(); int ns = sb.length;
+        int[] startK = new int[nb + 1]; Arrays.fill(startK, -1);
+        boolean[] secEnd = new boolean[nb + 1]; secEnd[nb] = true;
+        for (int j = 0; j < ns; j++) if (sb[j] <= nb) { startK[sb[j]] = s.secK[j]; secEnd[sb[j]] = j > 0; }
+        int[] kindAt = new int[Math.max(1, nb)]; Arrays.fill(kindAt, -1);
+        for (int j = 0; j < ns; j++) for (int k = Math.max(0, sb[j]); k < Math.min(nb, j + 1 < ns ? sb[j + 1] : nb); k++) kindAt[k] = s.secK[j];
+        boolean parts = ns >= 2;
         int lo = Math.max(4, (int) Math.floor(target * 0.7 / 4) * 4), hi = Math.max(lo, (int) Math.ceil(target * 1.35 / 4) * 4);
         double best = -1e9; int bb = -1, bL = 0;
-        for (int L = lo; L <= hi; L += 4) {
+        // (8.0 fase 3 · más corto, hasta la mitad de lo pedido, solo si así acaba justo donde acaba una de sus partes)
+        int lo2 = parts ? Math.max(4, (int) Math.floor(target * 0.5 / 4) * 4) : lo;
+        for (int L = Math.min(lo, lo2); L <= hi; L += 4) {
             for (int b = 0; b + L + tail <= nb; b++) {
+                if (L < lo && !secEnd[b + L]) continue;
                 double m = 0; for (int k = b; k < b + L; k++) m += E[k];
                 m /= L;
                 double before;
@@ -1032,7 +1349,13 @@ final class NovaRemix {
                 int e = b + L;
                 double endIn = (E[e - 1] + E[Math.max(b, e - 2)]) / 2, endOut = e < nb ? (E[e] + E[Math.min(nb - 1, e + 1)]) / 2 : endIn - 4;
                 double end = 0.25 * Math.max(-6, Math.min(8, endIn - endOut)) + (((e - s.phase8) % 8 + 8) % 8 == 0 ? 0.6 : 0);
-                double sc = 0.6 * first + 0.4 * m + 0.3 * jump + phr + end - 0.35 * Math.abs(L - target) / 4.0
+                double part = 0;
+                if (parts) {
+                    int k0 = startK[b];
+                    part += k0 == Frases.DROP ? 1.8 : k0 == Frases.ESTRIBILLO ? 1.6 : k0 >= 0 && k0 != Frases.FINAL ? 0.5 : -0.3;
+                    if (secEnd[e]) { part += 0.9; if (Frases.fuerte(kindAt[e - 1])) part += 0.3; }
+                }
+                double sc = 0.6 * first + 0.4 * m + 0.3 * jump + phr + end + part - 0.35 * Math.abs(L - target) / 4.0
                     - (b < 8 ? (8 - b) * 0.35 : 0) - (b > nb * 0.75 ? 2 : 0);
                 if (sc > best) { best = sc; bb = b; bL = L; }
             }

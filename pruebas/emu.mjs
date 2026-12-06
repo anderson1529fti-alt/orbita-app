@@ -1836,7 +1836,7 @@ try {
         done && !!r5.result && !r5.err && pt.partitura === 1 && ((mio.c || {}).frec || []).length === 66 && ((mio.v || {}).reso || [])[0] === 1 && mae.some(x => x.t === 'frenazo_vinilo') && (ri.efectos || 0) >= 4,
         JSON.stringify({ done, err: r5.err, pista0: p0.efectos, maestro: mae.map(x => x.t), efectos: ri.efectos }));
       // (fase 2) lo que mueve Nova: si la primera tiene entrada, entra sorda y su filtro se abre
-      const ent = (p0.secciones || []).some(x => x.n === 'entrada');
+      const ent = (p0.secciones || []).some(x => (x.parte || x.n) === 'entrada');
       const abre = (p0.efectos || []).find(x => x.t === 'paso_bajo' && x.de === 'nova' && (x.c || {}).frec);
       check('Nova mueve sus efectos con el tiempo: la primera entra sorda y su filtro se abre (si tiene entrada)', !ent || (!!abre && abre.c.frec[1] < 400 && abre.c.frec[3] > 19000),
         JSON.stringify({ entrada: ent, filtro: abre || null }));
@@ -1859,6 +1859,73 @@ try {
       const pr = ((await C()) || {}).projects || [];
       await U('cabDel', { id: (pr[0] || {}).id || '' }); await sleep(400);
       await U('remixAgain'); await U('remixClose'); await sleep(500);
+      // (8.0 fase 3) las partes de cada canción: una canción de prueba con partes (intro 8 · estrofa 16 · estribillo 16 ·
+      // final 8, a 120), compartida con Órbita; Nova las encuentra, elige su trozo desde el estribillo, y en el Estudio
+      // se elige el trozo tocando una parte. Y el análisis se guarda: al volver a abrirlas no se escuchan otra vez
+      try {
+        const pad = (a, b, c, v) => `${v}*(sin(2*PI*${a}*t)+sin(2*PI*${b}*t)+sin(2*PI*${c}*t))`;
+        const kick = (v) => `${v}*sin(2*PI*55*mod(t,0.5))*exp(-14*mod(t,0.5))`;
+        const segs = [
+          [16, pad(220, 261.63, 329.63, 0.05)],
+          [32, pad(220, 261.63, 329.63, 0.05) + '+' + kick(0.5)],
+          [32, pad(174.61, 220, 261.63, 0.08) + '+' + kick(0.9) + '+0.2*sgn(sin(2*PI*87.31*t))*exp(-6*mod(t,0.5))+0.15*(2*random(0)-1)*exp(-60*mod(t+0.25,0.5))'],
+          [16, '(1-t/16)*(' + pad(220, 261.63, 329.63, 0.05) + ')'],
+        ];
+        execSync(`ffmpeg -loglevel error -y ${segs.map(([d, e]) => `-f lavfi -i "aevalsrc='${e}':s=44100:d=${d}"`).join(' ')} -filter_complex "[0][1][2][3]concat=n=4:v=0:a=1,volume=0.9" -ac 2 -ar 44100 -b:a 128k -metadata title="Partes de prueba" -metadata artist="Prueba" -metadata album="Estudio" musica/partes.mp3`);
+        sh('mkdir -p /sdcard/Download'); adb('push musica/partes.mp3 /sdcard/Download/partes.mp3');
+        sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/partes.mp3');
+        let pmid = null;
+        for (let k = 0; k < 6 && !pmid; k++) {
+          pmid = (sh('content query --uri content://media/external/audio/media --projection _id:title').match(/_id=(\d+), title=Partes de prueba/) || [])[1];
+          if (!pmid) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(4000); }
+        }
+        const own1 = (await js(NI)).own;
+        if (pmid) {
+          sh(`am start -a android.intent.action.SEND -t audio/mpeg --eu android.intent.extra.STREAM content://media/external/audio/media/${pmid} --grant-read-uri-permission -n ${PKG}/.MainActivity`);
+          await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${own1 + 1};`, 30000); await sleep(1500);
+        }
+        await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixClose'); await sleep(600);
+        const ra = ((await js(NI).catch(() => ({}))) || {}).remix || {};
+        await U('remixPick', { titles: ['Partes de prueba'], n: 3 }); await U('cabOpen');
+        const up7 = await until(READY, 150000); await sleep(1200);
+        const c7 = await C(); const ids7 = (c7 && c7.ids) || []; const partes = (c7 && c7.partes) || [];
+        const pl7 = pj(c7); const songs7 = pl7.songs || [];
+        log('  partes: ' + JSON.stringify(partes) + ' · trozos: ' + JSON.stringify(c7 && c7.trozos));
+        const pi = partes.reduce((b, l, i) => (l.length > ((partes[b] || []).length) ? i : b), 0);
+        const pl = partes[pi] || [];
+        const fi = pl.findIndex(q => q[0] === 'estribillo' || q[0] === 'drop');
+        const kinds = pl.map(q => q[0]).join(' ');
+        check('Nova encuentra las partes de una canción (intro, estrofa, estribillo y final) y dónde empieza cada una',
+          up7 && !!pmid && pl.length >= 3 && pl[0][1] === 0 && fi >= 1 && partes.every(l => l.length >= 1 && l[0][1] === 0 && l.every(q => /^(intro|estrofa|estribillo|subida|drop|puente|final)$/.test(q[0]))),
+          JSON.stringify({ subida: !!pmid, partes: pl, todas: partes.map(l => l.length) }));
+        const tz = ((c7 && c7.trozos) || [])[pi] || [];
+        check('Nova elige su trozo desde el estribillo', fi >= 1 && tz[0] === pl[fi][1], JSON.stringify({ trozo: tz, estribillo: fi >= 1 ? pl[fi] : null, kinds }));
+        // en el Estudio: sus partes, en colores; tocando la primera, el trozo pasa a ser esa parte
+        const pid = ids7[pi] || '';
+        await U('cabSel', { sel: 's:' + pid }); await sleep(900);
+        await see('cab-partes', 520); await sleep(700); shot('estudio-partes');
+        const tq = await tapAt('cab-parte-0'); await sleep(1500);
+        let c8 = await C(); let tz8 = ((c8 && c8.trozos) || [])[pi] || [];
+        const want = [pl[0] ? pl[0][1] : -1, pl[1] ? Math.max(4, pl[1][1] - pl[0][1]) : -1];
+        if (!(tz8[0] === want[0] && tz8[1] === want[1])) { await U('cabParte', { i: pi, j: 0 }); await sleep(1200); c8 = await C(); tz8 = ((c8 && c8.trozos) || [])[pi] || []; }
+        shot('estudio-parte-elegida');
+        check('en el Estudio se ven sus partes y, tocando una, el trozo pasa a ser esa parte', tq && tz8[0] === want[0] && tz8[1] === want[1] && (c8.segs || []).includes(pid),
+          JSON.stringify({ tocada: tq, trozo: tz8, quiero: want }));
+        // el análisis guardado: olvidar lo escuchado en memoria y volver a abrirlas → se leen de lo guardado
+        await U('cabClose'); await sleep(400);
+        const rb = ((await js(NI).catch(() => ({}))) || {}).remix || {};
+        await U('remixOlvida'); await sleep(300);
+        await U('cabOpen', { ids: ids7 });
+        const up9 = await until(READY, 150000); await sleep(800);
+        const rc = ((await js(NI).catch(() => ({}))) || {}).remix || {};
+        check('el análisis de cada canción se guarda: al volver a abrirlas, no se escuchan otra vez',
+          up9 && (rb.anaSaved || 0) >= 3 && (rc.anaHits || 0) - (rb.anaHits || 0) >= ids7.length,
+          JSON.stringify({ antes: { guardados: ra.anaSaved, leidos: ra.anaHits }, luego: { guardados: rb.anaSaved, leidos: rb.anaHits }, alFinal: { guardados: rc.anaSaved, leidos: rc.anaHits } }));
+        await U('cabClose'); await sleep(400);
+        const pr2 = ((await C()) || {}).projects || [];
+        for (const q of pr2) await U('cabDel', { id: q.id || '' });
+        await U('remixAgain'); await U('remixClose'); await sleep(500);
+      } catch (e) { check('la prueba de las partes terminó', false, e && e.stack || e); }
       // (8.0 beta 2) los cerebros: el diagnóstico dice la memoria y los tamaños que se ofrecen
       const cgd = ((await js(NI).catch(() => ({}))) || {}).cg || '';
       log('  cerebros: ' + cgd);

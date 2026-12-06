@@ -153,17 +153,40 @@ internal object Remix {
         // (ya escuchada: su análisis, tal cual)
         val known = synchronized(heard) { heard[id]?.takeIf { it.src == src } }
         if (known != null) return known.copy()
+        val a = Analizador.get(t)
+        // (8.0 fase 3) ya escuchada otro día: su análisis guardado (ritmo, compases, partes y frases), sin escucharla otra vez
+        val f = try { anaFile(id, src) } catch (e: Throwable) { null }
+        val saved = if (f != null) NovaRemix.Song.read(f, t.id, src, t.title, Mezcla.anaKey(a), a?.energy ?: 0.5) else null
+        if (saved != null) {
+            try { f?.setLastModified(System.currentTimeMillis()) } catch (e: Throwable) {}
+            anaHits++
+            synchronized(heard) { heard.remove(id); heard[id] = saved.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
+            return saved
+        }
         onListen(t.title)
         val pcm = Analizador.decode(src, 8.0) ?: throw IllegalStateException("No he podido leer «${t.title}»")
         val l = pcm.first; val r = pcm.second
         val mono = if (r == null) l else FloatArray(l.size) { (l[it] + r[it]) * 0.5f }
-        val a = Analizador.get(t)
         val hint = if (a != null && a.bpm > 0 && a.conf >= 1.2) a.bpm else 0.0
         val down = if (a != null && a.barSure >= 0.25 && a.downIn.isFinite()) a.downIn else Double.NaN
         val an = NovaRemix.analyze(t.id, src, t.title, mono, Analizador.SR, hint, down, Mezcla.anaKey(a), a?.energy ?: 0.5)
+        if (f != null) try { an.write(f); anaPrune() } catch (e: Throwable) { Nativo.note("remix: el análisis no se guarda: ${e.message}") }
         synchronized(heard) { heard.remove(id); heard[id] = an.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
         return an
     }
+
+    // (8.0 fase 3) los análisis guardados: uno por canción, los 300 últimos usados (unos 80 KB cada uno)
+    @Volatile var anaHits = 0
+    private fun anaDir(): File = File(Store.root.parentFile, "nova-analisis").also { it.mkdirs() }
+    private fun anaFile(id: String, src: String): File {
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest("$id|$src".toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(anaDir(), h.take(24) + ".ana")
+    }
+    private fun anaPrune() {
+        val fs = anaDir().listFiles()?.filter { it.name.endsWith(".ana") } ?: return
+        if (fs.size > 300) fs.sortedBy { it.lastModified() }.take(fs.size - 300).forEach { it.delete() }
+    }
+    fun anaCount(): Int = try { anaDir().listFiles()?.count { it.name.endsWith(".ana") } ?: 0 } catch (e: Throwable) { 0 }
 
     /** Hacer el remix (en su hilo: tarda un rato). seed ≠ 0: otra versión. cab: con lo elegido en la Cabina. */
     fun start(seed: Long = 0L, cab: Boolean = false) {
@@ -456,8 +479,11 @@ internal object Remix {
             "remixOpen" -> open(o.optString("id").ifEmpty { null })
             "remixPick" -> {
                 val a = o.optJSONArray("ids")
+                // (8.0 fase 3) titles: primero las de esos títulos y luego otras, hasta n
+                val tt = o.optJSONArray("titles")?.let { j -> (0 until j.length()).map { j.getString(it) } } ?: emptyList()
+                val first = tt.mapNotNull { ti -> Lib.tracks.firstOrNull { usable(it) && it.title == ti }?.id }
                 val ids = if (a != null && a.length() > 0) (0 until a.length()).map { a.getString(it) }.filter { Lib.byId(it) != null }
-                    else Lib.tracks.filter { usable(it) }.take(o.optInt("n", MIN)).map { it.id }
+                    else (first + Lib.tracks.filter { usable(it) && it.id !in first }.map { it.id }).take(o.optInt("n", MIN))
                 picked.clear(); picked.addAll(ids.take(MAX))
             }
             "remixStart" -> start()
@@ -472,6 +498,7 @@ internal object Remix {
             "remixClose" -> Ventanas.gone("remix")
             "remixAgain" -> again()
             "remixCancel" -> cancel()
+            "remixOlvida" -> synchronized(heard) { heard.clear() }   // (pruebas) olvidar lo escuchado en memoria: queda lo guardado
             else -> return false
         }
         return true
@@ -482,6 +509,7 @@ internal object Remix {
         .put("dur", Lib.byId(result)?.duration ?: 0.0).put("title", Lib.byId(result)?.title ?: "").put("open", "remix" in Ventanas.stack)
         .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
         .put("opts", org.json.JSONObject().put("dur", dur).put("style", style).put("names", names).put("max", MAX)).put("seed", lastSeed).put("heard", synchronized(heard) { heard.size })
+        .put("anaHits", anaHits).put("anaSaved", anaCount())
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
         val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
