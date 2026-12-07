@@ -316,6 +316,7 @@ object Nativo {
                 Thread { for (t in texts) { val r = try { Comprension.classify(t) } catch (e: Throwable) { null }; nbOut.add(org.json.JSONObject().put("t", t).put("i", r?.intent ?: "").put("ok", r?.ok == true).put("conf", r?.conf ?: 0.0).put("ms", r?.ms ?: 0)) } }.start() }
             // (las pruebas: la voz propia que se ha puesto en su carpeta, lo que dice y sus fonemas)
             "nvSet" -> { Prefs.set("nv", Json.obj(Json.parse(o.optJSONObject("st")?.toString() ?: "null"))); Prefs.set("nvOn", true); VozPropia.fails = 0; VozPropia.reset(); VozPropia.init() }
+            "nvInstall" -> VozPropia.installKey(o.optString("key"), o.optInt("speaker", 0))
             "nvSay" -> Voz.speak(o.optString("text"), o.optString("kind", ""), o.optString("estilo", "").ifEmpty { null }, o.optString("cortinilla", "").ifEmpty { null })
             // NOVA Voice Studio: el estilo de voz, y una muestra de un estilo en un WAV (para escucharla fuera)
             "vozEstilo" -> VozEstudio.elige(o.optString("id"))

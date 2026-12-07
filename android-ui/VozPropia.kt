@@ -38,6 +38,57 @@ object VozPropia {
         Triple("es_AR-daniela-high", 114.0, null), Triple("es_MX-claude-high", 63.0, null), Triple("es_ES-carlfm-x_low", 28.0, null))
     private fun pathOf(key: String): String { val p = key.split('-'); return "${p[0].split('_')[0]}/${p[0]}/${p[1]}/${p[2]}/$key.onnx" }
 
+    // ---------------------------------------------------------------- 8.1 · NOVA Voice Studio fase C: la voz HD
+    // Kokoro-82M (Apache 2.0): más natural y se entiende mejor que las de Piper, pero pesa más y va más lenta. El modelo y
+    // sus voces salen de las versiones publicadas de kokoro-onnx (MIT) en GitHub; de su paquete de voces se guardan solo
+    // las tres en español. Habla con los mismos fonemas (Fonemas.kt) que las de Piper.
+    private const val KGH = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+    private const val KMODEL = "kokoro-v1.0.fp16.onnx"
+    private const val KVOICES = "voices-v1.0.bin"
+    private const val KMODEL_B = 177464787L
+    private const val KVOICES_B = 28214398L
+    private const val KSTYLE_B = 510L * 256 * 4
+    private val HD = listOf(Triple("ef_dora", "Dora", "mujer"), Triple("em_alex", "Álex", "hombre"), Triple("em_santa", "Santa", "hombre"))
+    fun isHd(k: String) = k.startsWith("kokoro-")
+    /** Los símbolos que entiende Kokoro y su número (los de su config.json, en orden). */
+    private val KVOCAB: Map<String, IntArray> by lazy {
+        val c = ";:,.!?\u2014\u2026\"()\u201c\u201d \u0303\u02a3\u02a5\u02a6\u02a8\u1d5d\uab67AIOQSTWY\u1d4aabcdefhijklmnopqrstuvwxyz\u0251\u0250\u0252\u00e6\u03b2\u0254\u0255\u00e7\u0256\u00f0\u02a4\u0259\u025a\u025b\u025c\u025f\u0261\u0265\u0268\u026a\u029d\u026f\u0270\u014b\u0273\u0272\u0274\u00f8\u0278\u03b8\u0153\u0279\u027e\u027b\u0281\u027d\u0282\u0283\u0288\u02a7\u028a\u028b\u028c\u0263\u0264\u03c7\u028e\u0292\u0294\u02c8\u02cc\u02d0\u02b0\u02b2\u2193\u2192\u2197\u2198\u1d7b"
+        val n = intArrayOf(1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,31,33,35,36,39,41,42,43,44,45,46,47,48,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,75,76,77,78,80,81,82,83,85,86,87,90,92,99,101,102,103,110,111,112,113,114,115,116,118,119,120,123,125,126,128,129,130,131,132,133,135,136,138,139,140,142,143,147,148,156,157,158,162,164,169,171,172,173,177)
+        HashMap<String, IntArray>().also { m -> for (i in c.indices) m[c[i].toString()] = intArrayOf(n[i]) }
+    }
+    /** Un trozo → los números de Kokoro: un 0, sus fonemas (la «ch» como un solo sonido, como la aprendió) y otro 0. */
+    private fun hdIds(text: String): IntArray {
+        val ps = Fonemas.sentences(text, false).joinToString(" ") { it.joinToString("") }.trim().replace("tʃ", "ʧ").replace("dʒ", "ʤ")
+        val out = ArrayList<Int>(); out.add(0)
+        for (ch in ps) { val m = KVOCAB[ch.toString()] ?: continue; if (out.size > 510) break; out.add(m[0]) }
+        out.add(0)
+        return out.toIntArray()
+    }
+    /** De su paquete de voces (un .npz: un zip con un .npy por voz) se sacan las tres en español: 510 × 256 números. */
+    private fun hdVoces(vf: File) {
+        java.util.zip.ZipFile(vf).use { z ->
+            for ((v, _, _) in HD) {
+                val en = z.getEntry("$v.npy") ?: continue
+                val b = z.getInputStream(en).use { it.readBytes() }
+                // (un .npy: «\x93NUMPY», su versión, lo que ocupa la cabecera, la cabecera y los números en float32)
+                if (b.size < 16 || b[0] != 0x93.toByte() || String(b, 1, 5, Charsets.ISO_8859_1) != "NUMPY") continue
+                val v1 = b[6].toInt() == 1
+                val hl = if (v1) (b[8].toInt() and 255) or ((b[9].toInt() and 255) shl 8) else ByteBuffer.wrap(b, 8, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                val at = (if (v1) 10 else 12) + hl
+                val head = String(b, if (v1) 10 else 12, hl, Charsets.ISO_8859_1)
+                if (!head.contains("<f4") || head.contains("True") || b.size - at != KSTYLE_B.toInt()) continue
+                File(dir(), "kokoro-$v.bin.part").writeBytes(b.copyOfRange(at, b.size))
+            }
+        }
+    }
+    private fun leeEstilo(f: File): FloatArray {
+        val b = f.readBytes()
+        if (b.size.toLong() != KSTYLE_B) throw IllegalStateException("falta la voz")
+        val fb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        return FloatArray(fb.remaining()).also { fb.get(it) }
+    }
+    @Volatile private var hdStyle: FloatArray? = null
+
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz").apply { priority = Thread.NORM_PRIORITY } }
     private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz-descarga") }
@@ -54,7 +105,7 @@ object VozPropia {
     private fun rate(): Double = Prefs.num("vRate", 1.0)
 
     // ---------------------------------------------------------------- la tarjeta
-    class Opt(val key: String, val path: String, val mb: Long, val accent: String, val quality: String, val heavy: Boolean, val name: String, val speaker: Int, val label: String)
+    class Opt(val key: String, val path: String, val mb: Long, val accent: String, val quality: String, val heavy: Boolean, val name: String, val speaker: Int, val label: String, val hd: Boolean = false)
     class Dl(val opt: Opt?, val done: Long, val total: Long)
     var dl by mutableStateOf<Dl?>(null); private set
     var list by mutableStateOf<List<Opt>?>(null); private set
@@ -73,8 +124,13 @@ object VozPropia {
             else out.add(Opt(k, path, Math.round(mb), acc, q, p[2] == "high", name, 0, name))
         }
         fun rank(o: Opt) = (if (o.key == "es_ES-sharvard-medium" && o.speaker == 1) -10 else 0) + (if (o.accent == "España") -2 else 0) - (mapOf("muy buena" to 3, "buena" to 2, "normal" to 1)[o.quality] ?: 0)
-        return out.sortedBy { rank(it) }
+        val l = out.sortedBy { rank(it) }.toMutableList()
+        // (las HD, detrás de la recomendada)
+        l.addAll(minOf(1, l.size), HD.map { (v, n, g) -> Opt("kokoro-$v", v, (KMODEL_B + KVOICES_B) / 1048576, "España", "HD", true, n, 0, "$n · voz HD ($g)", hd = true) })
+        return l
     }
+    /** (para las pruebas) descargar una voz por su clave. */
+    fun installKey(k: String, sp: Int): Boolean { val o = options(KNOWN).firstOrNull { it.key == k && it.speaker == sp } ?: return false; install(o); return true }
     /** El catálogo de voces en español de Piper (o, sin internet, las de siempre). */
     fun showList() {
         if (list != null) { return }
@@ -99,7 +155,7 @@ object VozPropia {
     fun hideList() { list = null }
 
     // ---------------------------------------------------------------- la voz: su configuración y su archivo
-    private class Cfg(val sr: Int, val noise: Double, val length: Double, val noiseW: Double, val latam: Boolean, val map: Map<String, IntArray>)
+    private class Cfg(val sr: Int, val noise: Double, val length: Double, val noiseW: Double, val latam: Boolean, val map: Map<String, IntArray>, val hd: Boolean = false)
     private fun parseCfg(f: File): Cfg? = try {
         val j = Json.obj(Json.parse(f.readText())) ?: throw IllegalStateException()
         val audio = Json.obj(j["audio"]) ?: throw IllegalStateException(); val esp = Json.obj(j["espeak"]) ?: throw IllegalStateException()
@@ -119,6 +175,7 @@ object VozPropia {
         try { if (!mf.isFile && mo.isFile && mo.length() > 100000) { if (!mo.renameTo(mf)) { mo.copyTo(mf, true); mo.delete() } } } catch (ignored: Throwable) { }
     }
     private fun ensureCfg(k: String, path: String?): Cfg {
+        if (isHd(k)) return Cfg(24000, 0.0, 1.0, 0.0, false, KVOCAB, true)
         fromWeb(k)
         val cf = File(dir(), "$k.onnx.json")
         parseCfg(cf)?.let { return it }
@@ -151,8 +208,9 @@ object VozPropia {
             try {
                 val k = key()
                 val c = ensureCfg(k, null)
-                val mf = File(dir(), "$k.onnx")
+                val mf = if (c.hd) File(dir(), KMODEL) else File(dir(), "$k.onnx")
                 if (!mf.isFile || mf.length() < 100000) throw IllegalStateException("falta la voz")
+                hdStyle = if (c.hd) leeEstilo(File(dir(), "$k.bin")) else null
                 if (session == null || loadedKey != k) {
                     closeSession()
                     val e = env ?: OrtEnvironment.getEnvironment().also { env = it }
@@ -191,29 +249,40 @@ object VozPropia {
     }
 
     private fun hash(s: String): String { var h = 2166136261L.toInt(); for (ch in s) { h = h xor ch.code; h *= 16777619 }; return java.lang.Long.toString(h.toLong() and 0xFFFFFFFFL, 36) }
-    private fun phraseKey(text: String, rateMul: Double = 1.0) = "f" + hash("${key()}|${speaker()}|${String.format(java.util.Locale.US, "%.2f", rate())}|" +
-        (if (rateMul == 1.0) "" else String.format(java.util.Locale.US, "%.3f|", rateMul)) + text) + "-" + text.length
+    private fun phraseKey(text: String, rateMul: Double = 1.0, ex: String = "") = "f" + hash("${key()}|${speaker()}|${String.format(java.util.Locale.US, "%.2f", rate())}|" +
+        (if (rateMul == 1.0) "" else String.format(java.util.Locale.US, "%.3f|", rateMul)) + ex + text) + "-" + text.length
+    /** (la expresividad de un estilo, en la clave: nada si es la de siempre o si la voz es HD, que no la usa) */
+    private fun exKey(ns: Double, nw: Double) = if ((ns == 1.0 && nw == 1.0) || isHd(key())) "" else String.format(java.util.Locale.US, "x%.2f,%.2f|", ns, nw)
 
     /** Un trozo dicho: su sonido (WAV), lo que tardó y lo que dura. */
     class Item(val file: File, val ms: Long, val dur: Double, val cached: Boolean)
     /** Un trozo → sonido (en el hilo de la voz). */
-    private fun synthNow(text: String, warm: Boolean, rateMul: Double = 1.0): Item {
+    private fun synthNow(text: String, warm: Boolean, rateMul: Double = 1.0, ns: Double = 1.0, nw: Double = 1.0): Item {
         val c = cfg ?: throw IllegalStateException("la voz no está cargada")
         val s = session ?: throw IllegalStateException("la voz no está cargada")
-        val k = if (warm) null else phraseKey(text, rateMul)
+        val k = if (warm) null else phraseKey(text, rateMul, exKey(ns, nw))
         val out = File(phraseDir(), (k ?: "tmp-${System.nanoTime()}") + ".wav")
         if (k != null && out.isFile && out.length() > 44) { out.setLastModified(System.currentTimeMillis()); return Item(out, 0, (out.length() - 44) / 2.0 / c.sr, true) }
-        val ids = Fonemas.ids(text, c.latam, c.map)
+        val ids = if (c.hd) hdIds(text) else Fonemas.ids(text, c.latam, c.map)
         if (ids.size < 3) throw IllegalStateException("sin fonemas")
         val e = env!!
-        val ls = 1 / (rate() * rateMul).coerceIn(0.6, 1.6)
+        val sp = (rate() * rateMul).coerceIn(0.6, 1.6)
         val n = ids.size
-        val tIn = OnnxTensor.createTensor(e, LongBuffer.wrap(LongArray(n) { ids[it].toLong() }), longArrayOf(1, n.toLong()))
-        val tLen = OnnxTensor.createTensor(e, LongBuffer.wrap(longArrayOf(n.toLong())), longArrayOf(1))
-        val tSc = OnnxTensor.createTensor(e, FloatBuffer.wrap(floatArrayOf(c.noise.toFloat(), (c.length * ls).toFloat(), c.noiseW.toFloat())), longArrayOf(3))
-        val tSid = if (hasSid) OnnxTensor.createTensor(e, LongBuffer.wrap(longArrayOf(speaker().toLong())), longArrayOf(1)) else null
+        val ts = ArrayList<OnnxTensor>(); val feeds = HashMap<String, OnnxTensor>()
+        fun put(name: String, t: OnnxTensor) { ts.add(t); feeds[name] = t }
         try {
-            val feeds = HashMap<String, OnnxTensor>(); feeds["input"] = tIn; feeds["input_lengths"] = tLen; feeds["scales"] = tSc; if (tSid != null) feeds["sid"] = tSid
+            put(if (c.hd) "tokens" else "input", OnnxTensor.createTensor(e, LongBuffer.wrap(LongArray(n) { ids[it].toLong() }), longArrayOf(1, n.toLong())))
+            if (c.hd) {
+                // (Kokoro: el estilo de la voz según lo largo que es el trozo, y su velocidad)
+                val st = hdStyle ?: throw IllegalStateException("la voz no está cargada")
+                val row = (n - 2).coerceIn(0, st.size / 256 - 1) * 256
+                put("style", OnnxTensor.createTensor(e, FloatBuffer.wrap(st.copyOfRange(row, row + 256)), longArrayOf(1, 256)))
+                put("speed", OnnxTensor.createTensor(e, FloatBuffer.wrap(floatArrayOf(sp.toFloat())), longArrayOf(1)))
+            } else {
+                put("input_lengths", OnnxTensor.createTensor(e, LongBuffer.wrap(longArrayOf(n.toLong())), longArrayOf(1)))
+                put("scales", OnnxTensor.createTensor(e, FloatBuffer.wrap(floatArrayOf((c.noise * ns).toFloat(), (c.length / sp).toFloat(), (c.noiseW * nw).toFloat())), longArrayOf(3)))
+                if (hasSid) put("sid", OnnxTensor.createTensor(e, LongBuffer.wrap(longArrayOf(speaker().toLong())), longArrayOf(1)))
+            }
             val t0 = System.currentTimeMillis()
             s.run(feeds).use { res ->
                 val fb = (res.get(0) as OnnxTensor).floatBuffer ?: throw IllegalStateException("salida vacía")
@@ -223,7 +292,7 @@ object VozPropia {
                 if (!warm) { speedFrom(ms, samples.toDouble() / c.sr); trimPhrases() }
                 return Item(out, ms, samples.toDouble() / c.sr, false)
             }
-        } finally { tIn.close(); tLen.close(); tSc.close(); tSid?.close() }
+        } finally { ts.forEach { it.close() } }
     }
     private fun writeWav(out: File, pcm: FloatBuffer, n: Int, sr: Int) {
         val b = ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -262,6 +331,7 @@ object VozPropia {
         if (n % 4 == 1) Prefs.set("nvSpeed", next)
     }
     private fun rtf(): Double { val s = speedMem ?: speed() ?: return 0.0; return if (Json.s(s["key"]) == key() && Json.s(s["eng"]) == "nativo") Json.d(s["rtf"]) else 0.0 }
+    fun rtfNow(): Double = rtf()
     fun speedLabel(): String { val r = rtf(); if (r <= 0) return ""; return if (r < 0.3) "responde rápido" else if (r < 0.75) "velocidad normal" else "**va lenta en este móvil**" }
 
     // ---------------------------------------------------------------- una cola con prioridades
@@ -284,10 +354,10 @@ object VozPropia {
         }
     }
     /** NOVA Voice Studio · un trozo dicho con su voz y su velocidad (×rateMul): un canal y su frecuencia; null si no puede. */
-    fun pcm(text: String, rateMul: Double, prio: Int, ms: Long): Pair<FloatArray, Int>? {
+    fun pcm(text: String, rateMul: Double, prio: Int, ms: Long, ns: Double = 1.0, nw: Double = 1.0): Pair<FloatArray, Int>? {
         if (!usable()) return null
         return try {
-            val it = synth(text, prio, rateMul).get(ms, TimeUnit.MILLISECONDS)
+            val it = synth(text, prio, rateMul, ns, nw).get(ms, TimeUnit.MILLISECONDS)
             Remix.readWav(it.file, 0)
         } catch (t: Throwable) { null }
     }
@@ -298,8 +368,9 @@ object VozPropia {
         if (!usable()) return null
         return try { synth(text, 0).get(ms, TimeUnit.MILLISECONDS).file.takeIf { it.isFile && it.length() > 44 } } catch (t: Throwable) { null }
     }
-    private fun synth(text: String, prio: Int, rateMul: Double = 1.0): Future<Item> {
-        val k = text + "|" + rate() + "|" + rateMul
+    private fun synth(text: String, prio: Int, rateMul: Double = 1.0, ns0: Double = 1.0, nw0: Double = 1.0): Future<Item> {
+        val ex = exKey(ns0, nw0); val ns = if (ex.isEmpty()) 1.0 else ns0; val nw = if (ex.isEmpty()) 1.0 else nw0
+        val k = text + "|" + rate() + "|" + rateMul + "|" + ex
         synchronized(queue) {
             cache.remove(k)?.let { j ->
                 if (!j.isCancelled) {
@@ -308,7 +379,7 @@ object VozPropia {
                     return j
                 }
             }
-            val j = Job(k, text, prio, System.currentTimeMillis(), seqN.incrementAndGet()) { synthNow(text, false, rateMul) }
+            val j = Job(k, text, prio, System.currentTimeMillis(), seqN.incrementAndGet()) { synthNow(text, false, rateMul, ns, nw) }
             cache[k] = j; while (cache.size > 30) cache.remove(cache.keys.first())
             queue.add(j)
             return j
@@ -433,20 +504,42 @@ object VozPropia {
         dl = Dl(o, 0, (o.mb + 0.01).toLong() * 1048576)
         net.execute {
             try {
-                var done = 0L; var last = 0L; val total = o.mb * 1048576
-                val tick = { n: Long -> done += n; val now = System.currentTimeMillis(); if (now - last > 250) { last = now; val dd = done; main.post { dl = Dl(o, dd, total) } } }
-                val cj = File(dir(), "${o.key}.onnx.json.part")
-                Bajar.file(HF + o.path + ".json", cj, false, { dlStop }, tick)
-                if (parseCfg(cj) == null) throw IllegalStateException("config")
-                val mf = File(dir(), "${o.key}.onnx.part")
-                Bajar.file(HF + o.path, mf, false, { dlStop }, tick)
-                if (mf.length() < 100000) throw IllegalStateException("voz")
-                reset()
-                // (las otras voces, fuera)
-                dir().listFiles()?.filter { !it.name.endsWith(".part") }?.forEach { it.delete() }
-                cj.renameTo(File(dir(), "${o.key}.onnx.json")); mf.renameTo(File(dir(), "${o.key}.onnx"))
+                var done = 0L; var last = 0L; var total = o.mb * 1048576
+                val tick = { n: Long -> done += n; val now = System.currentTimeMillis(); if (now - last > 250) { last = now; val dd = done; val tt = total; main.post { dl = Dl(o, dd, tt) } } }
+                if (o.hd) {
+                    // la voz HD: el modelo (una vez, vale para las tres) y su paquete de voces, del que se guardan las de español
+                    val mfin = File(dir(), KMODEL); val vfin = File(dir(), "${o.key}.bin")
+                    val needModel = !(mfin.isFile && mfin.length() > 100000000L)
+                    val needVoice = !(vfin.isFile && vfin.length() == KSTYLE_B)
+                    total = (if (needModel) KMODEL_B else 0L) + (if (needVoice) KVOICES_B else 0L)
+                    val mf = File(dir(), "$KMODEL.part")
+                    if (needModel) { Bajar.file(KGH + KMODEL, mf, false, { dlStop }, tick); if (mf.length() < 100000000L) throw IllegalStateException("voz") }
+                    if (needVoice) {
+                        val vf = File(dir(), "$KVOICES.part")
+                        Bajar.file(KGH + KVOICES, vf, false, { dlStop }, tick)
+                        try { hdVoces(vf) } finally { vf.delete() }
+                        if (!File(dir(), "${o.key}.bin.part").isFile) throw IllegalStateException("voz")
+                    }
+                    reset()
+                    // (las de Piper, fuera; lo de la HD se queda)
+                    dir().listFiles()?.filter { !it.name.endsWith(".part") && !it.name.startsWith("kokoro-") }?.forEach { it.delete() }
+                    if (needModel) mf.renameTo(mfin)
+                    for (f in dir().listFiles() ?: emptyArray()) if (f.name.startsWith("kokoro-") && f.name.endsWith(".bin.part")) f.renameTo(File(dir(), f.name.removeSuffix(".part")))
+                    if (!vfin.isFile) throw IllegalStateException("voz")
+                } else {
+                    val cj = File(dir(), "${o.key}.onnx.json.part")
+                    Bajar.file(HF + o.path + ".json", cj, false, { dlStop }, tick)
+                    if (parseCfg(cj) == null) throw IllegalStateException("config")
+                    val mf = File(dir(), "${o.key}.onnx.part")
+                    Bajar.file(HF + o.path, mf, false, { dlStop }, tick)
+                    if (mf.length() < 100000) throw IllegalStateException("voz")
+                    reset()
+                    // (las otras voces, fuera)
+                    dir().listFiles()?.filter { !it.name.endsWith(".part") }?.forEach { it.delete() }
+                    cj.renameTo(File(dir(), "${o.key}.onnx.json")); mf.renameTo(File(dir(), "${o.key}.onnx"))
+                }
                 val old = st(); val changed = old == null || Json.s(old["key"]) != o.key || Json.d(old["speaker"]).toInt() != o.speaker
-                Prefs.set("nv", linkedMapOf("key" to o.key, "speaker" to o.speaker, "label" to o.label, "accent" to o.accent, "mb" to o.mb, "heavy" to o.heavy, "ts" to System.currentTimeMillis()))
+                Prefs.set("nv", linkedMapOf("key" to o.key, "speaker" to o.speaker, "label" to o.label, "accent" to o.accent, "mb" to o.mb, "heavy" to o.heavy, "hd" to o.hd, "ts" to System.currentTimeMillis()))
                 Prefs.set("nvOn", true); fails = 0; slow = 0; slowSaid = false
                 if (changed) clearPhrases()
                 main.post { dl = null; list = null; ver++ }

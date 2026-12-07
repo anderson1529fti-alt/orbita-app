@@ -37,6 +37,8 @@ public class PruebaVozEstudio {
         deEsser(voz, sr);
         System.out.println("== NOVA Voice Studio · fase B (la firma de sonido)");
         firma(voz, sr, dir);
+        System.out.println("== NOVA Voice Studio · fase C (la expresividad de cada estilo)");
+        expresividad();
         System.out.println(fails == 0 ? "TODO BIEN" : ("FALLOS: " + fails));
         if (fails > 0) System.exit(1);
     }
@@ -129,6 +131,24 @@ public class PruebaVozEstudio {
     }
 
     // ---------------------------------------------------------------- 4 · los estilos
+    /**
+     * Fase C · la expresividad de la voz Piper en cada estilo (× noise_scale y × noise_w): dentro de lo que se midió con
+     * Whisper sin que se entienda peor (de 0,5 a 0,85 y de 0,6 a 1,1 sobre 0,667 y 0,8: pruebas/voz-hd/), DJ la más viva,
+     * Cinematic y Signature las más estables, y «Sin efectos» y Studio como siempre (así su caché sigue valiendo).
+     */
+    static void expresividad() {
+        StringBuilder s = new StringBuilder(); boolean dentro = true;
+        for (NovaVozStudio.Estilo e : NovaVozStudio.ESTILOS) {
+            double ns = 0.667 * e.ruido, nw = 0.8 * e.ritmo;
+            dentro &= ns >= 0.49 && ns <= 0.86 && nw >= 0.59 && nw <= 1.11;
+            s.append(e.id).append(' ').append(f(ns)).append('/').append(f(nw)).append("  ");
+        }
+        check("la expresividad de cada estilo, dentro de lo medido", dentro, s.toString());
+        check("DJ la más viva; Cinematic y Signature, más estables que Studio", NovaVozStudio.DJ.ritmo > NovaVozStudio.RADIO.ritmo && NovaVozStudio.RADIO.ritmo > NovaVozStudio.STUDIO.ritmo
+            && NovaVozStudio.CINE.ruido < NovaVozStudio.STUDIO.ruido && NovaVozStudio.FIRMA.ruido < NovaVozStudio.STUDIO.ruido, s.toString());
+        check("«Sin efectos» y Studio, como siempre", NovaVozStudio.NATURAL.ruido == 1 && NovaVozStudio.NATURAL.ritmo == 1 && NovaVozStudio.STUDIO.ruido == 1 && NovaVozStudio.STUDIO.ritmo == 1, "");
+    }
+
     static void estilos(float[] voz, int sr, File dir) throws Exception {
         StringBuilder s = new StringBuilder();
         double[] cen = new double[5], niv = new double[5], pk = new double[5], f0s = new double[5];

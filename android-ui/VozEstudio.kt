@@ -72,13 +72,13 @@ object VozEstudio {
     /** Un trozo dicho por la voz que toque (un canal y su frecuencia). */
     private fun dice(t: NovaVozStudio.Trozo, e: NovaVozStudio.Estilo, own: Boolean, prio: Int): Pair<FloatArray, Int>? {
         val txt = NovaVozStudio.pronuncia(t.texto)
-        return if (own) VozPropia.pcm(txt, e.vel * t.vel, prio, 30000L)
+        return if (own) VozPropia.pcm(txt, e.vel * t.vel, prio, 30000L, e.ruido, e.ritmo)
         else Voz.pcm(txt, e.vel * t.vel, Math.pow(2.0, (e.semis + t.semis) / 12), 15000L)
     }
 
     /** Una pieza dicha y pasada por la cadena del estilo → su WAV (estéreo, 44,1 kHz). */
     private fun render(p: List<NovaVozStudio.Trozo>, e: NovaVozStudio.Estilo, own: Boolean, ultima: Boolean, prio: Int): File? {
-        val key = "e" + hash(listOf(e.id, vozId(own), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), ultima.toString(), p.joinToString("/") { it.desc() }).joinToString("|"))
+        val key = "e" + hash(listOf(e.id, vozId(own), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), ultima.toString(), p.joinToString("/") { it.desc() }, "c1").joinToString("|"))
         val f = File(dir(), "$key.wav")
         if (f.isFile && f.length() > 44) { f.setLastModified(System.currentTimeMillis()); return f }
         val dichos = ArrayList<FloatArray>(); var sr = 0
@@ -251,7 +251,7 @@ object VozEstudio {
     /** La sintonía, la cortinilla o el cierre con su voz encima (en el tono de Nova), hecha una vez y guardada. */
     private fun jingle(tipo: String, prio: Int): File? {
         val own = VozPropia.usable()
-        val key = "j" + hash(listOf(tipo, vozId(own), firmaTexto(tipo), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), "b1").joinToString("|"))
+        val key = "j" + hash(listOf(tipo, vozId(own), firmaTexto(tipo), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), "c1").joinToString("|"))
         val f = File(dir(), "$key.wav")
         if (f.isFile && f.length() > 44) { f.setLastModified(System.currentTimeMillis()); return f }
         val voz = firmaSt(firmaTexto(tipo), prio) ?: return null

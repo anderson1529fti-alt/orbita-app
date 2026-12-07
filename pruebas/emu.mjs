@@ -20,7 +20,7 @@ function finish(why) {
   } catch {}
   process.exit(0);
 }
-setTimeout(() => finish('pasó de 86 minutos'), 86 * 60000).unref();
+setTimeout(() => finish('pasó de 92 minutos'), 92 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -739,6 +739,59 @@ try {
       }
     } else log('  (sin la referencia de los fonemas)');
     check('sin cierres por error con la voz propia', crashes() === 0, crashText().slice(0, 1500));
+  };
+
+  // ================= NOVA Voice Studio fase C · la voz HD (Kokoro): la app se la baja sola, habla con ella y sus muestras =================
+  const vozHD = async () => {
+    log('\n== NOVA Voice Studio (fase C): la voz HD');
+    const NV = async () => { const s = await js(NI).catch(() => null); return s && s.nv; };
+    const VE = async () => { const s = await js(NI).catch(() => null); return s && s.ve; };
+    const t0 = Date.now();
+    await U('nvInstall', { key: 'kokoro-ef_dora', speaker: 0 });
+    // (se baja el modelo y el paquete de voces de GitHub, unos 196 MB; luego la carga y mide lo rápida que va)
+    const got = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nv && s.nv.key === 'kokoro-ef_dora' && !s.nv.dl && (s.nv.ready || s.nv.fails > 0));`, 420000);
+    await sleep(4000);
+    const nv = await NV();
+    const files = sh(`run-as ${PKG} ls -l files/nova-voz`);
+    meter.vozHD = { s: Math.round((Date.now() - t0) / 1000), rtf: nv && nv.rtf, threads: nv && nv.threads };
+    log('  voz HD: ' + meter.vozHD.s + ' s · ' + JSON.stringify(nv) + '\n' + files);
+    check('la voz HD (Kokoro, Dora) se baja sola desde «Cambiar de voz», se carga y se queda puesta', got && !!nv && nv.hd === true && nv.ready === true && nv.fails === 0, JSON.stringify(nv));
+    check('se guardan el modelo y las 3 voces HD en español, sin la de Piper ni el paquete entero', /kokoro-v1\.0\.fp16\.onnx/.test(files) && /kokoro-ef_dora\.bin/.test(files) && /kokoro-em_alex\.bin/.test(files) && /kokoro-em_santa\.bin/.test(files) && !/\.part|voices-v1|sharvard/.test(files), files.slice(0, 800));
+    if (!(nv && nv.ready)) return;
+    // hablar con ella, con música: con un estilo, entera y sin pasarse a la voz del sistema (y el estilo, en «Automático»)
+    await U('vozEstilo', { id: 'auto' }); await sleep(500);
+    await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(2500);
+    const say = async (o) => {
+      const n0 = ((await VE()) || {}).said || 0; const t1 = Date.now();
+      await U('nvSay', o);
+      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.said >= ${n0 + 1});`, 150000);
+      const v = await VE();
+      return { ok, last: v && v.last, s: Math.round((Date.now() - t1) / 100) / 10 };
+    };
+    const a1 = await say({ text: 'Hola, soy Nova, y esta es mi voz HD. Ahora suena «Marea lenta», de Los Rayos.', kind: 'siguiente', estilo: 'radio' });
+    shot('voz-hd-hablando');
+    check('Nova habla con la voz HD y un estilo (Radio): a trozos, entera y sin pasarse a la voz de antes', a1.ok && !!a1.last && a1.last.estilo === 'radio' && a1.last.fb === '' && a1.last.trozos >= 3, JSON.stringify(a1));
+    const a2 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
+    log('  con la voz HD, en el chat: empieza en ' + (a2.last && a2.last.firstMs) + ' ms');
+    check('y en el chat (Studio), también', a2.ok && !!a2.last && a2.last.estilo === 'studio' && a2.last.fb === '', JSON.stringify(a2));
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    if (((await js(NI).catch(() => ({}))).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
+    // las muestras: la misma frase de la fase A con cada estilo y sin efectos, con la voz HD
+    const FR = 'Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!';
+    const ids = ['studio', 'radio', 'dj', 'cine', 'firma', 'natural'];
+    const tm = Date.now();
+    for (const id of ids) await U('vozMuestra', { text: FR, estilo: id, name: 'nova-hd-' + id });
+    const listo = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.muestras && s.ve.muestras.filter(m => /^nova-hd-/.test(m.name)).length >= ${ids.length});`, 420000);
+    const ms = (((await VE()) || {}).muestras || []).filter(m => /^nova-hd-/.test(m.name));
+    const by = Object.fromEntries(ms.map(m => [m.estilo, m]));
+    meter.vozHD.muestras = Math.round((Date.now() - tm) / 1000);
+    log('  muestras HD (' + meter.vozHD.muestras + ' s): ' + JSON.stringify(ms));
+    check('las muestras con la voz HD salen (los 5 estilos y sin efectos) y ninguna pasa del techo', listo && ids.every(i => by[i] && by[i].ok && by[i].own && by[i].pico <= -0.9), JSON.stringify(ids.map(i => by[i] && [i, by[i].ok, by[i].err || '', by[i].pico, by[i].dur, by[i].ms])));
+    fs.mkdirSync(`${OUT}/voz-estudio`, { recursive: true });
+    for (const id of ids) { try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-hd-${id}.wav ${OUT}/voz-estudio/nova-hd-${id}.wav`, { timeout: 60000 }); } catch (e) { } }
+    meter.vozHD.mb = memDump('voz-hd');
+    log('  memoria con la voz HD cargada: ' + meter.vozHD.mb + ' MB · ' + JSON.stringify(meter.vozHD));
+    check('sin cierres por error con la voz HD', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= 5 · lo que llega de fuera: compartir, el widget, «atrás» y una ventana nueva =================
@@ -2300,6 +2353,7 @@ try {
   await uso();
   await columnas();
   await claro();
+  await vozHD();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
   log('\nmedidas (emulador): ' + JSON.stringify(meter));

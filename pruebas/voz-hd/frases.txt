@@ -1,0 +1,18 @@
+# muestra: la misma frase de la fase A, con cada estilo
+m|radio|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+m|dj|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+m|cine|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+m|studio|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+m|firma|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+m|natural|Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!
+# para medir si se entiende (las escucha Whisper): sin efectos
+a1|natural|Buenas noches. Ahora suena «Marea lenta», de Los Rayos.
+a2|natural|Esto es Órbita, y yo soy Nova. Te acompaño toda la tarde.
+a3|natural|¿Te apetece algo más tranquilo? Te dejo con una canción que me encanta.
+a4|natural|Hoy hace sol en Madrid, con veinte grados. Perfecto para salir a correr.
+a5|natural|Seguimos con un remix de house, con el bajo bien arriba.
+a6|natural|Llevas tres días escuchando a Rosalía. Me gusta tu gusto.
+a7|natural|Cierra los ojos un momento y déjate llevar por la música.
+a8|natural|Son las ocho y media. Buenos días, arriba esas manos.
+a9|natural|Te he preparado una mezcla de cuarenta minutos para el gimnasio.
+a10|natural|La próxima canción es una sorpresa. Escucha con atención el principio.
