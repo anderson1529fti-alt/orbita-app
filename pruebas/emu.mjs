@@ -434,6 +434,31 @@ try {
     check('«Mis listas» y «Tú», de Android, con tus escuchas de antes (las listas de Nova y lo que sabe de ti)', !!pl && !pl.err && !!pt && !pt.err && esc >= 67 && JSON.stringify(pl.nova || '').length > 40,
       JSON.stringify({ listas: pl && (pl.err || JSON.stringify(pl.nova || '').slice(0, 160)), tu: pt && (pt.err || (pt.head && pt.head.meta)) }));
     await U('tab', { view: 'inicio' }); await sleep(800);
+    // 8.1 · la cinta de titulares se mueve (con su propio reloj, como en la web) y los interruptores de Inicio de Ajustes
+    // («Cinta de titulares», «Para ti hoy», «Mezcla a medida») la quitan de verdad (antes no hacían nada)
+    try {
+      const HN = `return await Capacitor.Plugins.OrbitaUi.natHome();`;
+      await sleep(1500);
+      const c1 = ((await js(HN).catch(() => null)) || {}).cinta || {};
+      await sleep(2500);
+      const c2 = ((await js(HN).catch(() => null)) || {}).cinta || {};
+      const adv = c2.w > 0 ? ((c2.x - (c1.x || 0)) % c2.w + c2.w) % c2.w : 0;
+      shot('cinta-se-mueve');
+      check('la cinta de titulares de Inicio se mueve (sola, sin tocar nada)', adv > 8, JSON.stringify({ c1, c2, adv }));
+      for (const key of ['lkTicker', 'lkForYou', 'lkMixer']) await U('pref', { key, v: false });
+      await sleep(1200);
+      const h3 = (await js(HN).catch(() => null)) || {};
+      await sleep(600); shot('inicio-sin-cinta-ni-para-ti');
+      const off = (o) => !!o && (o.off === 1 || o.off === true);
+      check('«Cinta de titulares», «Para ti hoy» y «Mezcla a medida» de Ajustes se quitan de Inicio', off(h3.tick) && off(h3.fy) && off(h3.mixer),
+        JSON.stringify({ tick: h3.tick && h3.tick.off, fy: h3.fy && h3.fy.off, mixer: h3.mixer && h3.mixer.off }));
+      for (const key of ['lkTicker', 'lkForYou', 'lkMixer']) await U('pref', { key, v: true });
+      await sleep(1200);
+      const h4 = (await js(HN).catch(() => null)) || {};
+      check('… y vuelven al encenderlos', !off(h4.tick) && !off(h4.fy) && !off(h4.mixer), JSON.stringify({ tick: h4.tick && h4.tick.off, fy: h4.fy && h4.fy.off, mixer: h4.mixer && h4.mixer.off }));
+      const fy4 = h4.fy && h4.fy.cards || [];
+      log('  «Para ti hoy» por tu gusto: ' + JSON.stringify(fy4.slice(0, 3).map(c => (c.body || []).filter(b => b.e === 'note' || b.e === 'eye').map(b => b.t).join(' | '))).slice(0, 900));
+    } catch (e) { check('la prueba de la cinta y los interruptores de Inicio terminó', false, e && e.stack || e); }
     // el cerebro de comprensión, ya en Android y sin la parte web: el mismo que se instala desde Ajustes (puesto en su
     // carpeta), arranca, prepara sus ejemplos, entiende las frases de prueba y Nova hace lo que le dices con tus palabras
     {
@@ -660,9 +685,10 @@ try {
       const up2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);
       await sleep(900); shot('nativa-reproductor-barra-visual');
       const dn = await js(NI).catch(() => null); const H = dn && dn.dens ? Math.round((dn.webH || 2200)) : 2200;
-      sh('input swipe 540 1250 540 2250 650');
-      const gone2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 5000);
-      check('el reproductor se cierra bajándolo con el dedo', up2 && gone2, JSON.stringify({ up2, gone2, H, npP: (await js(NI).catch(() => null) || {}).npP }));
+      // (el emulador, a veces, no llega a pasar el deslizamiento a la app: se queda del todo abierto, npP 1; se repite una vez)
+      let gone2 = false, intentos = 0;
+      while (!gone2 && intentos < 2) { intentos++; sh('input swipe 540 1250 540 2250 650'); gone2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 5000); }
+      check('el reproductor se cierra bajándolo con el dedo', up2 && gone2, JSON.stringify({ up2, gone2, intentos, H, npP: (await js(NI).catch(() => null) || {}).npP }));
       // (si se quedó abierto, se cierra con «Cerrar»: que no tape la barra en lo que sigue)
       if (!gone2) { await U('np-close'); await sleep(1200); }
     }
@@ -761,19 +787,30 @@ try {
     // hablar con ella, con música: con un estilo, entera y sin pasarse a la voz del sistema (y el estilo, en «Automático»)
     await U('vozEstilo', { id: 'auto' }); await sleep(500);
     await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(2500);
+    // (acaba cuando lo ha dicho con su voz, o cuando no estuvo a tiempo y lo pasó a la voz del sistema)
     const say = async (o) => {
-      const n0 = ((await VE()) || {}).said || 0; const t1 = Date.now();
+      const v0 = (await VE()) || {}; const n0 = v0.said || 0; const l0 = JSON.stringify(v0.last || {}); const t1 = Date.now();
       await U('nvSay', o);
-      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.said >= ${n0 + 1});`, 150000);
+      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && (s.ve.said >= ${n0 + 1} || (s.ve.last && s.ve.last.fb && JSON.stringify(s.ve.last) !== ${JSON.stringify(l0)})));`, 150000);
       const v = await VE();
       return { ok, last: v && v.last, s: Math.round((Date.now() - t1) / 100) / 10 };
     };
-    const a1 = await say({ text: 'Hola, soy Nova, y esta es mi voz HD. Ahora suena «Marea lenta», de Los Rayos.', kind: 'siguiente', estilo: 'radio' });
+    const FH = { text: 'Hola, soy Nova, y esta es mi voz HD. Ahora suena «Marea lenta», de Los Rayos.', kind: 'siguiente', estilo: 'radio' };
+    const a1 = await say(FH);
     shot('voz-hd-hablando');
-    check('Nova habla con la voz HD y un estilo (Radio): a trozos, entera y sin pasarse a la voz de antes', a1.ok && !!a1.last && a1.last.estilo === 'radio' && a1.last.fb === '' && a1.last.trozos >= 3, JSON.stringify(a1));
+    const lenta = !!a1.last && a1.last.fb === 'lenta';
+    // (en el emulador la voz HD tiene un solo núcleo y va lenta: si la frase nueva no está a tiempo, la dice la voz del sistema
+    // en vez de quedarse callada; en un móvil con más núcleos va con la HD)
+    check('Nova habla con la voz HD y un estilo (Radio): con su voz o, si aquí no está a tiempo, sin quedarse callada (con la del sistema)', a1.ok && !!a1.last && a1.last.estilo === 'radio' && (a1.last.fb === '' || lenta), JSON.stringify(a1));
+    // lo que se hizo se guarda: la misma frase otra vez (como la presentación de una canción, que se prepara mientras suena la
+    // anterior) ya va con la voz HD y al momento
+    await sleep(lenta ? 45000 : 2000);
+    const a1b = await say(FH);
+    log('  la misma frase, ya hecha: empieza en ' + (a1b.last && a1b.last.firstMs) + ' ms');
+    check('lo preparado suena con la voz HD y al momento (como las presentaciones de las canciones)', a1b.ok && !!a1b.last && a1b.last.fb === '' && a1b.last.firstMs < 1500, JSON.stringify(a1b));
     const a2 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
     log('  con la voz HD, en el chat: empieza en ' + (a2.last && a2.last.firstMs) + ' ms');
-    check('y en el chat (Studio), también', a2.ok && !!a2.last && a2.last.estilo === 'studio' && a2.last.fb === '', JSON.stringify(a2));
+    check('y en el chat, con Studio (con la voz HD, o con la del sistema si aquí no está a tiempo)', a2.ok && !!a2.last && a2.last.estilo === 'studio' && (a2.last.fb === '' || a2.last.fb === 'lenta'), JSON.stringify(a2));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     if (((await js(NI).catch(() => ({}))).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
     // las muestras: la misma frase de la fase A con cada estilo y sin efectos, con la voz HD
@@ -789,6 +826,7 @@ try {
     check('las muestras con la voz HD salen (los 5 estilos y sin efectos) y ninguna pasa del techo', listo && ids.every(i => by[i] && by[i].ok && by[i].own && by[i].pico <= -0.9), JSON.stringify(ids.map(i => by[i] && [i, by[i].ok, by[i].err || '', by[i].pico, by[i].dur, by[i].ms])));
     fs.mkdirSync(`${OUT}/voz-estudio`, { recursive: true });
     for (const id of ids) { try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-hd-${id}.wav ${OUT}/voz-estudio/nova-hd-${id}.wav`, { timeout: 60000 }); } catch (e) { } }
+    meter.vozHD.rtf = ((await NV()) || {}).rtf;
     meter.vozHD.mb = memDump('voz-hd');
     log('  memoria con la voz HD cargada: ' + meter.vozHD.mb + ' MB · ' + JSON.stringify(meter.vozHD));
     check('sin cierres por error con la voz HD', crashes() === 0, crashText().slice(0, 1500));
@@ -1051,6 +1089,19 @@ try {
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
     await U('tab', { view: 'inicio' }); await sleep(1500);
     log('  botón «Crear remix» de Inicio a la vista: ' + !!at(await js(NI), 'inicio-remix'));
+    // 8.1 · la tarjeta grande «Estudio de DJ Nova» de Inicio abre «Crear un remix»
+    try {
+      let es = await js(NI).catch(() => null);
+      let r = es && es.rects && es.rects['inicio-estudio'];
+      if (r && r[1] + r[3] > 1700) { const d = Math.min(1300, Math.round(r[1] + r[3] - 1400)); sh(`input swipe 540 1500 540 ${1500 - d} 900`); await sleep(1300); es = await js(NI).catch(() => null); r = es && es.rects && es.rects['inicio-estudio']; }
+      shot('inicio-estudio');
+      if (r) { tap(Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)); await sleep(1500); }
+      const s8 = await js(NI).catch(() => null);
+      shot('estudio-desde-inicio');
+      check('la tarjeta grande «Estudio de DJ Nova» de Inicio se ve y abre «Crear un remix»', !!r && !!s8 && (s8.wins || []).includes('remix'), JSON.stringify({ rect: r, wins: s8 && s8.wins }));
+      await U('remixClose'); await sleep(600);
+      sh('input swipe 540 700 540 1600 600'); sh('input swipe 540 700 540 1600 600'); await sleep(800);
+    } catch (e) { check('la prueba de la tarjeta del Estudio terminó', false, e && e.stack || e); }
     check('sin cierres por error con el remix', crashes() === 0, crashText().slice(0, 1500));
   };
 

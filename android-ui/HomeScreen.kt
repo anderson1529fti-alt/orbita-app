@@ -558,8 +558,10 @@ fun HomeScreen() {
                 items(bans.size, key = { "#ban$it" }) { i -> Banner(bans[i], sk) }
                 if (ds == "minimal") item(key = "#hero") { HeroMini(top, sk, lite) }
                 else if (ds != "portada") item(key = "#hero") { Hero(top, sk, vw, lite) }
-                if (ds == "clasico" && tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk, lite) }
+                if (ds == "clasico" && tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk) }
                 item(key = "#dj") { DjPanel(sk, lite) }
+                // 8.1 · la entrada grande al Estudio de DJ Nova (los remix), que antes era solo un botón pequeño del panel
+                item(key = "#estudio") { EstudioCard(sk) }
                 if (ds != "minimal" && fy != null && !fy.on("off")) item(key = "#fy") { ForYou(fy, sk) }
                 if (mixer != null && !mixer.on("off")) item(key = "#mixer") { Mixer(mixer, sk) }
                 item(key = "#out") { MixOut(UiState.hOut, sk) }
@@ -810,16 +812,35 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
 }
 
 // ---------------------------------------------------------------- la cinta
+/** (8.1 · para las pruebas y el diagnóstico: por dónde va la cinta, en px, y lo que mide la mitad de su texto) */
+internal object Cinta { @Volatile var x = 0f; @Volatile var w = 0 }
+
 @Composable
-private fun Ticker(o: JSONObject, sk: Skin, lite: Boolean) {
+private fun Ticker(o: JSONObject, sk: Skin) {
     val p = sk.pal
     val items = remember(o) { o.strs("items") }
     var half by remember { mutableStateOf(0) }
-    val ph = if (lite) null else rememberInfiniteTransition(label = "cinta").animateFloat(0f, 1f, infiniteRepeatable(tween(38000, easing = LinearEasing)), label = "x")
+    // 8.1 · Se mueve con su propio reloj: antes se paraba si el móvil tenía quitadas (o en «ahorro») sus animaciones, y
+    // es una cinta de texto, no un adorno. Solo se queda quieta con «Animaciones: Ninguna» de Ajustes. Va a la misma
+    // velocidad que la web (todo el texto en 38 s) y, mientras el reproductor la tapa entero en el móvil, espera.
+    val still = Uso.anim() == "lite"
+    val pos = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    if (!still) LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            if (!Dos.on && Ventanas.npP.value >= 0.999f) { last = 0L; delay(400); continue }
+            withFrameNanos { n ->
+                val w = half
+                if (last != 0L && w > 0) pos.floatValue = (pos.floatValue + ((n - last) / 1e9f).coerceAtMost(0.1f) * w / 38f) % w
+                last = n; Cinta.x = pos.floatValue; Cinta.w = w
+            }
+        }
+    }
     val look = UiState.look
     Box(Modifier.layout { m, c ->
-        // (sobresale 6 por cada lado, como en la web)
-        val extra = 12.dp.roundToPx()
+        // 8.1 · de borde a borde de la pantalla (o de su columna, con dos): sobresale lo que Inicio deja a cada lado (16)
+        // y 8 más, para que con el giro no se vea el hueco de las esquinas (en la web sobresalía 6 y no llegaba)
+        val extra = (2 * (16 + 8)).dp.roundToPx()
         val pl = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
         layout(c.maxWidth, pl.height) { pl.place(-extra / 2, 0) }
     }.graphicsLayer { rotationZ = -1.2f }
@@ -828,7 +849,7 @@ private fun Ticker(o: JSONObject, sk: Skin, lite: Boolean) {
             val w = sk.b.toPx()
             drawRect(p.line2, Offset.Zero, Size(size.width, w)); drawRect(p.line2, Offset(0f, size.height - w), Size(size.width, w))
         }.clipToBounds().padding(vertical = 10.dp + sk.b)) {
-        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { half = it.width / 2 }.graphicsLayer { translationX = -(ph?.value ?: 0f) * half }) {
+        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { half = it.width / 2 }.graphicsLayer { translationX = -pos.floatValue }) {
             for (k in 0..1) for (t in items) {
                 T(t.uppercase(), 14.72f * sk.tk, p.fg, Modifier.padding(end = 28.dp), family = sk.display, weight = sk.displayBold, ls = 0.02f, maxLines = 1)
                 T("✦", 14.72f * sk.tk, p.accent, Modifier.padding(end = 28.dp), family = sk.display, weight = sk.displayBold, ls = 0.02f, maxLines = 1)
@@ -879,6 +900,34 @@ private fun Avatar(sk: Skin, mine: Boolean, talk: Boolean, lite: Boolean) {
             val hp = hh.dp.toPx()
             drawRoundRect(if (bars < 0f) p.fg else p.accent, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
             x += w + g
+        }
+    }
+}
+
+/**
+ * 8.1 · «Estudio de DJ Nova»: una tarjeta grande para entrar a crear un remix (con la canción que suena ya elegida, si
+ * vale). Mientras Nova lo hace, dice por dónde va; tocarla abre la ventana del remix para verlo.
+ */
+@Composable
+private fun EstudioCard(sk: Skin) {
+    val p = sk.pal
+    val busy = Remix.busy
+    val r = (20f * sk.round).dp
+    Row(Modifier.fillMaxWidth().spot("inicio-estudio").semantics { contentDescription = "Entrar al Estudio de ${Nova.djName()} para crear un remix" }
+        .press(0.97f, feel = true) { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
+        .glow(p.glow, r, 40.dp, 0.dp, (-14).dp).clip(RoundedCornerShape(r))
+        .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.28f), p.accent2.copy(alpha = 0.16f), p.panelLit)))
+        .border(sk.b * 1.5f, p.accent.copy(alpha = 0.7f), RoundedCornerShape(r)).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 32f, p.onAccent, sw = 2.2f) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T("ESTUDIO DE ${Nova.djName().uppercase()}", 11.2f * sk.tk, p.accent, family = Mono, weight = FontWeight.SemiBold, ls = 0.14f, maxLines = 1)
+            T(if (busy) "Creando tu remix…" else "Crea tu remix", 22f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.01f, maxLines = 1)
+            T(if (busy) Remix.step.ifEmpty { "Nova está escuchando tus canciones" } else "Elige tus canciones y Nova las mezcla con su voz, sus efectos y su sintetizador.",
+                13.12f * sk.tk, p.muted, maxLines = 2)
+        }
+        Box(Modifier.clip(CircleShape).background(p.grad).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            T(if (busy) "Ver" else "Entrar", 14f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }

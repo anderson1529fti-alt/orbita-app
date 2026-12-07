@@ -321,6 +321,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
                 Inicio.sync(false)
                 val r = JSObject()
                 r.put("top", UiState.hTop); r.put("dj", UiState.hDj); r.put("mixer", UiState.hMixer); r.put("out", UiState.hOut); r.put("fy", UiState.hFy); r.put("tick", UiState.hTick)
+                r.put("cinta", org.json.JSONObject().put("x", Cinta.x.toDouble()).put("w", Cinta.w))
                 r.put("bub", UiState.hBub); r.put("slot", UiState.hSlot); r.put("vin", UiState.hVin)
                 call.resolve(r)
             } catch (t: Throwable) { call.reject(t.message ?: "error") }

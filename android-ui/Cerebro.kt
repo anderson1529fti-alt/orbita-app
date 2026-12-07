@@ -391,7 +391,7 @@ object Cerebro {
     // ---------------------------------------------------------------- la mezcla del día
     class Song(val id: String, val why: String)
     class Daily(val key: String, val pool: Int, val ids: List<String>, var name: String, var desc: String, var greeting: String, var intros: Map<String, String>, val song: Song?, var ai: Boolean, var aiTried: Boolean) {
-        fun toMap(): Map<String, Any?> = linkedMapOf("key" to key, "pool" to pool, "ids" to ids, "name" to name, "desc" to desc, "greeting" to greeting, "intros" to intros,
+        fun toMap(): Map<String, Any?> = linkedMapOf("v" to DAILY_V, "key" to key, "pool" to pool, "ids" to ids, "name" to name, "desc" to desc, "greeting" to greeting, "intros" to intros,
             "song" to song?.let { linkedMapOf("id" to it.id, "why" to it.why) }, "ai" to ai, "aiTried" to aiTried)
         companion object {
             fun from(m: Map<String, Any?>?): Daily? {
@@ -403,12 +403,56 @@ object Cerebro {
         }
     }
 
+    // ---------------------------------------------------------------- 8.1 · tu gusto
+    /**
+     * 8.1 · Lo que te gusta, para que «Para ti hoy» elija por parecido y no casi al azar: el peso de cada estilo (de lo
+     * que escuchas entero, tus favoritas y los estilos que le dijiste a Nova) y el sonido medio de lo que más escuchas
+     * (energía, brillo, ritmo y lo cargada que va, como en [vec]). [n]: cuánto se sabe (0 = nada).
+     */
+    class Gusto(val genres: Map<String, Double>, val sound: DoubleArray?, val n: Double) {
+        val top: List<String> = genres.entries.filter { it.value >= 0.3 }.sortedByDescending { it.value }.map { it.key }.take(3)
+        /** De 0 a 1: cuánto se parece una canción a lo tuyo, por su estilo y por cómo suena. */
+        fun of(t: Track): Double {
+            val gs = trackGenres(t)
+            val g = if (gs.isEmpty() || genres.isEmpty()) -1.0 else gs.maxOf { genres[it] ?: 0.0 }
+            val v = sound?.let { s -> vec(t)?.let { 1 - min(1.0, vdist(it, s) / 0.6) } } ?: -1.0
+            return when { g >= 0 && v >= 0 -> 0.6 * g + 0.4 * v; g >= 0 -> g; v >= 0 -> v; else -> 0.35 }
+        }
+        /** El estilo tuyo que lleva [t] (el que más escuchas de los suyos), si lo lleva. */
+        fun genreOf(t: Track): String? = trackGenres(t).filter { (genres[it] ?: 0.0) >= 0.3 }.maxByOrNull { genres[it] ?: 0.0 }
+    }
+    fun gusto(pool: List<Track>, st: Memoria.Stats = Memoria.stats(90)): Gusto {
+        val rec = st.all.associateBy { it.id }
+        val gw = HashMap<String, Double>(); val sv = DoubleArray(4); var sw = 0.0; var n = 0.0
+        for (t in pool) {
+            if (t.demo || t.net) continue
+            val r = rec[t.id]; val p = (r?.plays ?: 0).toDouble(); val sk = (r?.skips ?: 0).toDouble()
+            val w = ln(1 + p) + min(1.0, (r?.sec ?: 0.0) / 900) + (if (Biblio.liked(t)) 1.2 else 0.0) - 1.5 * sk / max(1.0, p + sk)
+            if (w <= 0.05) continue
+            n += w
+            for (g in trackGenres(t)) gw[g] = (gw[g] ?: 0.0) + w
+            val v = vec(t) ?: continue
+            for (i in 0 until 4) sv[i] += v[i] * w
+            sw += w
+        }
+        // (los estilos que le dijiste a Nova —en la bienvenida o con «me gusta el…»— cuentan como mucho de lo que escuchas)
+        val said = prefList().filter { Json.s(it["kind"]) == "boost" && Json.s(Json.obj(it["target"])?.get("type")) == "genre" }.map { Json.s(Json.obj(it["target"])?.get("value")) }.filter { it.isNotEmpty() }
+        val mx0 = gw.values.maxOrNull() ?: 0.0
+        for (g in said) gw[g] = (gw[g] ?: 0.0) + max(mx0 * 0.6, 2.0)
+        val mx = gw.values.maxOrNull() ?: 0.0
+        return Gusto(if (mx > 0) gw.mapValues { it.value / mx } else emptyMap(), if (sw >= 3) DoubleArray(4) { sv[it] / sw } else null, n + said.size * 2.0)
+    }
+
+    /** (8.1: la mezcla del día ya elige por tu gusto; la de antes se rehace) */
+    private const val DAILY_V = 2
+
     fun buildDaily(force: Boolean = false): Daily? {
         if (!Nativo.ready) return null
         val key = Memoria.dayKey()
         var pool = pool()
         if (pool.count { !it.demo } >= 6) pool = pool.filter { !it.demo }
-        val cached = Daily.from(Json.obj(Prefs.get("daily")))
+        val raw = Json.obj(Prefs.get("daily"))
+        val cached = if (Json.l(raw?.get("v")) >= DAILY_V) Daily.from(raw) else null
         if (!force && cached != null && cached.key == key && cached.ids.isNotEmpty() && cached.ids.count { Lib.byId(it) != null } >= min(4, cached.ids.size) && abs(cached.pool - pool.size) <= max(3.0, pool.size * 0.2)) return cached
         if (pool.size < 3) return null
         val salt = if (force) java.lang.Long.toString((Math.random() * 1e9).toLong(), 36).take(5) else ""
@@ -417,6 +461,9 @@ object Cerebro {
         val artistRank = st.artists.take(12).mapIndexed { i, a -> a.key to 1 - i / 12.0 }.toMap()
         val bc = ctx(null)
         val rec = st.all.associateBy { it.id }
+        // 8.1 · por parecido a lo tuyo (estilo y sonido) y lo que le dijiste a Nova; con eso, el azar pesa menos
+        val gu = gusto(pool); val gk = 1.8 * min(1.0, gu.n / 6); val luck = 1.1 - 0.5 * min(1.0, gu.n / 6)
+        val gs = HashMap<String, Double>()
         class Sc(val t: Track, val s: Double, val fresh: Boolean)
         val scored = pool.map { t ->
             val r = rec[t.id]; val p = (r?.plays ?: 0).toDouble(); val sk = (r?.skips ?: 0).toDouble()
@@ -427,7 +474,9 @@ object Cerebro {
             val ago = if (t.lastPlayed > 0) (now - t.lastPlayed) / 864e5 else 999.0
             if (ago < 1) s -= 1.6 else if (ago < 3) s -= 0.6 else if (ago > 20 && Biblio.plays(t) >= 3) s += 0.5
             s -= pSkip(t, bc) * 1.4
-            s += seeded(seed + t.id) * 1.1
+            val g = gu.of(t); gs[t.id] = g
+            s += g * gk + prefBoost(t) * 0.5
+            s += seeded(seed + t.id) * luck
             Sc(t, s, Biblio.plays(t) <= 1)
         }.sortedByDescending { it.s }
         val n = min(20, max(6, Math.round(pool.size * 0.35).toInt()))
@@ -454,16 +503,20 @@ object Cerebro {
             val why = if (r != null && r.plays >= 5) "La has escuchado ${r.plays} veces este mes."
                 else if (Biblio.liked(t) && ago > 6) "Es de tus favoritas y hace $ago días que no suena."
                 else if (top) "${t.artist} es lo que más escuchas últimamente."
+                else if (x.fresh && (gs[t.id] ?: 0.0) >= 0.6) gu.genreOf(t).let { g -> if (g != null) "Apenas la has escuchado y va con lo tuyo: ${g}." else "Apenas la has escuchado, pero suena como lo que más te gusta." }
                 else if (x.fresh) "Apenas la has escuchado: dale una oportunidad."
                 else if (ago > 14) "Hace $ago días que no la pones." else "Encaja con tu día de hoy."
             song = Song(t.id, why)
         }
         val d = Daily(key, pool.size, ids, "Tu mezcla del ${m.day}",
-            if (Memoria.events.size > 20) "Lo que más te gusta, lo que te pega a esta hora y alguna que casi no escuchas." else "Tus favoritas y canciones que aún no has escuchado mucho. Cuanto más escuches, mejor te conoceré.",
+            if (Memoria.events.size > 20) "Lo que más te gusta${if (gu.top.isNotEmpty()) " (sobre todo " + joinY(gu.top) + ")" else ""}, lo que te pega a esta hora y alguna que casi no escuchas pero va con lo tuyo."
+            else if (gu.top.isNotEmpty()) "Tus favoritas y canciones de lo que te gusta (${joinY(gu.top)}). Cuanto más escuches, mejor te conoceré."
+            else "Tus favoritas y canciones que aún no has escuchado mucho. Cuanto más escuches, mejor te conoceré.",
             "", emptyMap(), song, false, false)
         Prefs.set("daily", d.toMap()); return d
     }
 
+    private fun joinY(l: List<String>): String = if (l.size <= 1) l.joinToString("") else l.dropLast(1).joinToString(", ") + " y " + l.last()
     fun rediscover(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && Biblio.plays(it) >= 4 && it.lastPlayed > 0 && now - it.lastPlayed > 21 * 864e5 && !Memoria.skipProne(it) }.sortedByDescending { Biblio.plays(it) }.take(nmax) }
     fun newArrivals(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && it.addedAt > 0 && now - it.addedAt < 14 * 864e5 && Biblio.plays(it) <= 1 }.sortedByDescending { it.addedAt }.take(nmax) }
 

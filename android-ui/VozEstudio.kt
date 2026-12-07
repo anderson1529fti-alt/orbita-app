@@ -147,11 +147,15 @@ object VozEstudio {
         val jf: Future<File?>? = if (cortinilla != null && firmaOn()) firmaEx.submit<File?> { try { jingle(cortinilla, 0) } catch (t: Throwable) { null } } else null
         val fs: List<Future<File?>> = ps.mapIndexed { i, p -> ahora.submit<File?> { if (my()) render(p, e, own, i == ps.size - 1, if (i == 0) 0 else 1) else null } }
         talk.execute {
-            val first = try { fs[0].get(if (own) 6000L else 4000L, TimeUnit.MILLISECONDS) } catch (x: TimeoutException) { null } catch (x: Throwable) { null }
+            // (lo que espera a la primera pieza; si la voz propia va lenta en este móvil, como la HD en uno modesto, espera menos:
+            // lo preparado por adelantado ya está hecho y suena con ella, y lo demás lo dice la voz del sistema sin un silencio largo)
+            val espera = if (!own) 4000L else if (VozPropia.rtfNow() > 1.5) 2500L else 6000L
+            val first = try { fs[0].get(espera, TimeUnit.MILLISECONDS) } catch (x: TimeoutException) { null } catch (x: Throwable) { null }
             if (!my()) return@execute
             if (first == null) {
                 fails++
                 last = mapOf("estilo" to e.id, "own" to own, "trozos" to tr.size, "piezas" to ps.size, "fb" to (if (fs[0].isDone) "error" else "lenta"), "firstMs" to (SystemClock.uptimeMillis() - t0))
+                if (own && !fs[0].isDone) VozPropia.lenta()
                 main.post { fallback(!fs[0].isDone) }; return@execute
             }
             val firstMs = SystemClock.uptimeMillis() - t0

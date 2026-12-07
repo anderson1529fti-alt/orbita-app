@@ -14,6 +14,9 @@ object Novedades {
             "**La firma de Nova:** su sintonía, hecha con su propio sintetizador, con «NOVA» al empezar los remix y el modo radio, «Remixed by NOVA» al acabar los remix y una cortinilla cada 4 canciones en la radio. Se quita en Ajustes › Tu DJ › «Sintonía de Nova».",
             "**La voz HD de Nova:** tres voces nuevas (Dora, Álex y Santa), de Kokoro: más naturales y se entienden mejor. Pesan más (unos 196 MB) y van mejor en móviles potentes. En Ajustes › Tu DJ › Voz propia › Cambiar de voz.",
             "**Cada estilo, con su expresividad:** con la voz propia de siempre, DJ suena más viva, Cinematic más pausada y Signature más sintética.",
+            "**«Para ti hoy», por tu gusto:** la mezcla y la canción del día miran los estilos que más escuchas, tus artistas y cómo suenan tus canciones; las que casi no has escuchado salen si se parecen a lo tuyo.",
+            "**El Estudio de DJ Nova, a la vista:** una tarjeta grande en Inicio para crear tu remix.",
+            "**Arreglos:** la cinta de titulares vuelve a moverse y llega de borde a borde (también en la tablet); «Cinta de titulares», «Para ti hoy» y «Mezcla a medida» de Ajustes ya se quitan al apagarlas; y un título largo pasa de lado a lado en la barra de la canción.",
         ),
         "8.0" to listOf(
             "**Órbita 8.0: Nova DJ Studio.** Nova ya no solo mezcla: produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.",
