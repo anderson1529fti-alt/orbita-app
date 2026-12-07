@@ -1,3 +1,21 @@
+Órbita 8.0: Nova DJ Studio. La primera versión final desde la 6.1.
+
+Lo nuevo para quien viene de la 6.1 (el detalle de cada paso, más abajo, de la 6.2 beta a la 8.0 beta 7)
+- Nova DJ Studio: Nova ya no solo mezcla, también produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.
+- El Estudio (antes, la Cabina de DJ): haces el remix tú, con la ayuda de Nova. El orden, el trozo de cada canción (tocando una de sus partes), el paso entre dos con sus curvas, tus efectos y cómo se mueven con el tiempo, sus pistas y el mastering. Se guarda como proyecto. Pídeselo a Nova: «abre el estudio».
+- Nova entiende tus canciones: encuentra sus partes (intro, estrofa, estribillo, drop, final…) y sus frases, y pasa a la siguiente justo donde acaba una parte. Lo que aprende se guarda.
+- Las personalidades de Nova (Techno, House, EDM, Hip-Hop y Ambient), sus arreglos (intro y final con su caja de ritmos, silencios, roturas y redobles) y pedirle el remix con tus palabras: «convierte esta pop en techno melódico y mantén la voz».
+- Las 4 pistas: Nova separa en tu móvil la voz, la batería, el bajo y lo demás de cada canción, y mezcla con ellas.
+- Revisado y masterizado: Nova escucha cada remix entero antes de dártelo, corrige lo que suena mal y lo deja a -14 LUFS, como Spotify o YouTube. Y lo guardas sin pérdida, en WAV o FLAC.
+- Remix 2.0 (de la 7.0): según las canciones que elijas (hasta 15), ordenadas para que sus tonos casen, con estilos, voces separadas y mashups, y «Otra versión».
+- Lo que sé de ti y cerebros más listos (de la 7.0): Nova recuerda tu nombre y lo que le cuentas, y todo lo ves y lo cambias en «Tú». Todo se queda en tu móvil.
+- Tu Órbita (de la 6.2): modo claro, temas enteros (y los tuyos), diseños de Inicio y del reproductor, dos columnas en tablet y en horizontal, y «Tu forma de usarla»: pestañas, gestos, tamaño de los botones, información y animaciones.
+- Mezclas mejor ordenadas y mezclas largas, al mismo ritmo sin cambiar el tono (de la 6.2).
+
+Arreglos sobre la 8.0 beta 7
+- Los remix que guardas en WAV o FLAC (en Descargas › Orbita) ya no salen repetidos en tu biblioteca.
+- Si cierras Órbita justo después de hacer un remix, el archivo que guardaba para el WAV y el FLAC (puede ocupar cientos de MB) se borra la próxima vez que abres «Crear un remix».
+
 Órbita 8.0 beta 7: revisado, masterizado y en WAV o FLAC (Nova DJ Studio, fase 7).
 
 - Revisado entero: Nova escucha cada remix de principio a fin antes de dártelo y mide el volumen de cada canción y de cada paso, los graves, la fase entre los dos canales y los picos. Si una canción suena mucho más fuerte o más floja que las demás, la iguala; si en un paso se amontonan las dos, lo baja; si se juntan dos bajos, quita los de sobra; los graves van al centro (como en los clubs) y, si el estéreo se anula al oírlo en mono, lo cierra un poco. Del ritmo y del tono ya se encarga al planearlo, y te lo cuenta.

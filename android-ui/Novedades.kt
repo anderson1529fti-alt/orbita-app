@@ -7,25 +7,15 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.0" to listOf(
-            "**Nova DJ Studio (fase 1): efectos.** Órbita tiene su propio motor de efectos, con 30: filtros (paso bajo, alto y banda, notch, resonante, peine y formante), ecos (ping-pong, dub, de cinta, beat repeat y al revés), reverbs (sala, placa, muelle, shimmer y al revés), distorsión (saturación, válvula, bitcrusher, lo-fi y waveshaper), dinámica (ecualizador, compresor y limitador) y creativos (stutter, slicer, puerta rítmica y frenazos de cinta y de vinilo).",
-            "**Los remix de Nova, con efectos:** una sala que crece en los fundidos, ecos en los filtros, bombeo o sonido de consola en los bucles, una despedida con reverb y, en el total, ecualizador y compresor según el estilo.",
-            "**El Estudio:** la Cabina de DJ crece y pasa a ser el Estudio. Toca una canción para ponerle tus efectos (con sus mandos), toca «Efectos del total» para los de todo el remix, y elige si Nova pone los suyos. Se guarda con el proyecto. Pídeselo a Nova: «abre el estudio».",
-            "**La revisión de Nova:** al acabar un remix, Nova mide su volumen (como las plataformas), los picos y si una canción suena mucho más fuerte que otra, y te lo dice.",
-            "**Efectos que se mueven (fase 2):** cualquier mando de un efecto se mueve con el tiempo. En el Estudio, abre un efecto tuyo y toca «Mover con el tiempo»: dibuja su curva con el dedo, usa una rampa hecha (sube, baja, sube y baja o sube al final) o ponle un vaivén al ritmo (ola, triángulo, cuadrada, sierra o al azar; de un cuarto de golpe a 8 compases).",
-            "**Nova también los mueve:** la primera canción entra sorda y su filtro se abre; antes de un corte, la música pierde los graves y se llena de sala; en los bucles, la puerta bombea cada vez más deprisa; los ecos se van rebotando y oscureciéndose; y en chill la que se va respira con un filtro que va y viene.",
-            "**Cerebros:** en Ajustes › Cerebros salen los tamaños nuevos (grande y muy grande) aunque Android diga algo menos de memoria de la que pone la caja de tu móvil. Si uno va justo para tu móvil, te lo dice.",
-            "**Nova entiende tus canciones (fase 3):** al escuchar una canción, Nova encuentra sus partes (intro, estrofa, estribillo, subida, drop, puente y final) y dónde empiezan sus frases. En sus remix elige el trozo de cada una desde el estribillo o el drop y pasa a la siguiente justo donde acaba una parte.",
-            "**Las partes, en el Estudio:** toca una canción y, debajo de su onda, salen sus partes en colores. Toca una y su trozo pasa a ser esa parte.",
-            "**Más rápido la segunda vez:** lo que Nova aprende al escuchar una canción se guarda, así que no la vuelve a escuchar en el siguiente remix.",
-            "**El sintetizador de Nova (fase 4):** Nova toca sus propios sonidos en los momentos fuertes de sus remix, en el tono de cada canción: subidas antes de los cortes y de los drops, redobles, golpes y caídas de graves al entrar, bajadas en los ecos, arpegios en las subidas largas y, en chill, colchones suaves en los fundidos.",
-            "**Sus sonidos, en el Estudio:** en «Sonidos de Nova» los enciendes o los apagas y escuchas cada uno: subida, golpe, caída de graves, bajada, redoble, arpegio, colchón, bombo, caja, charles y palmas.",
-            "**Las personalidades de Nova (fase 5):** en «Crear un remix» y en el Estudio eliges cómo pincha: Techno, House, EDM, Hip-Hop o Ambient. Cada una con sus pasos, sus efectos, sus sonidos y su caja de ritmos.",
-            "**Sus arreglos:** Nova abre el remix con su caja de ritmos mientras la primera canción entra, lo cierra igual con un golpe final, hace un silencio antes de algunos cortes, rompe los trozos largos (se quedan sin graves, suben y vuelven) y añade algún redoble al acabar las frases.",
-            "**Pídeselo con tus palabras:** escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo, «melódico», con o sin voz, largo o corto. También se lo puedes decir en el chat.",
-            "**Las 4 pistas (fase 6):** con el separador de pistas (se descarga una vez, 60 MB, y funciona en tu móvil junto al de voces), Nova separa cada canción en voz, batería, bajo y lo demás. En algunos fundidos mezcla por pistas: la nueva entra solo con su batería, a mitad se cambian los bajos de verdad y la que se va acaba en su batería. Y sus roturas se quedan sin batería ni bajo de verdad.",
-            "**Tus pistas, en el Estudio:** toca una canción y, en «Sus pistas», baja o quita su voz, su batería, su bajo o lo demás (por ejemplo, solo su batería y su voz). En «Escúchalas», oye cada pista sola.",
-            "**Revisado y masterizado (fase 7):** Nova escucha cada remix entero antes de dártelo: iguala las canciones que se salen de volumen, baja los pasos que se amontonan, quita los graves de sobra, lleva los graves al centro y lo deja a -14 LUFS con los picos por debajo de -1 dB, como piden las plataformas. En el Estudio eliges «Plataformas» o «Fuerte».",
-            "**WAV y FLAC:** al acabar el remix, «Guardar en WAV» o «Guardar en FLAC» lo deja sin pérdida en Descargas › Orbita, listo para compartir.",
+            "**Órbita 8.0: Nova DJ Studio.** Nova ya no solo mezcla: produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.",
+            "**El Estudio:** la Cabina de DJ crece y pasa a ser el Estudio. Toca una canción para ponerle tus efectos y moverlos con el tiempo (con una curva que dibujas o un vaivén al ritmo), elegir su trozo tocando una de sus partes o bajar sus pistas. Se guarda con el proyecto. Pídeselo a Nova: «abre el estudio».",
+            "**Nova entiende tus canciones:** encuentra sus partes (intro, estrofa, estribillo, drop, final…) y sus frases, elige el trozo de cada una desde el estribillo y pasa a la siguiente justo donde acaba una parte. Lo que aprende se guarda: la segunda vez empieza antes.",
+            "**Las personalidades de Nova:** Techno, House, EDM, Hip-Hop o Ambient, cada una con sus pasos, sus efectos, sus sonidos y sus arreglos: intro y final con su caja de ritmos, silencios antes de los cortes, roturas y redobles.",
+            "**Pídeselo con tus palabras:** «convierte esta pop en techno melódico y mantén la voz», «para el club», «sin mastering»… en «Crear un remix» o en el chat.",
+            "**Las 4 pistas:** con el separador de pistas (se descarga una vez, 60 MB, y funciona en tu móvil junto al de voces), Nova separa cada canción en voz, batería, bajo y lo demás: la nueva entra con su batería y los bajos se cambian de verdad. En el Estudio bajas o quitas cada pista y la escuchas sola.",
+            "**Revisado y masterizado:** Nova escucha cada remix entero antes de dártelo, iguala las canciones que se salen de volumen, quita los graves de sobra y lo masteriza a -14 LUFS, como Spotify o YouTube (o «Fuerte», de club, en el Estudio). Y te cuenta qué ha corregido.",
+            "**WAV y FLAC:** al acabar el remix, guárdalo sin pérdida en Descargas › Orbita y compártelo.",
+            "**Cerebros:** en Ajustes › Cerebros salen el grande y el muy grande aunque Android diga algo menos de memoria de la que pone la caja de tu móvil.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",
@@ -84,8 +74,9 @@ object Novedades {
         if (mm == "6.2" && seen != "6.1") list = list + NEWS.getValue("6.1") + (if (seen != "6.0") NEWS.getValue("6.0") else emptyList())
         // (y quien llega a la 7.0 sin la 6.2 ve también lo de la 6.2)
         if (mm == "7.0" && seen != "6.2") list = list + NEWS.getValue("6.2")
-        // (y quien llega a la 8.0 sin la 7.0 ve también lo de la 7.0)
-        if (mm == "8.0" && seen != "7.0") list = list + NEWS.getValue("7.0")
+        // (y quien llega a la 8.0 sin la 7.0 ve también lo de la 7.0, y lo de la 6.2 si tampoco la tuvo: la 8.0 es la primera
+        // versión final desde la 6.1)
+        if (mm == "8.0" && seen != "7.0") list = list + NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList())
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")
