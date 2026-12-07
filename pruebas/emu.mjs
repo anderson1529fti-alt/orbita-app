@@ -1251,10 +1251,10 @@ try {
     await see('cab-trozo', 330); await sleep(700); shot('cabina-sinvoz');
     const c4 = await C(); const s4 = (pj(c4 && c4.plan).songs || [])[2] || {};
     check('una canción se queda sin su voz (solo su música)', s4.inst === true && (c4.noVoz || []).includes(id2), JSON.stringify({ song: s4, noVoz: c4 && c4.noVoz }));
-    // escuchar el mashup (se separa también al escucharlo)
+    // escuchar el mashup (se separa también al escucharlo; en el emulador, unas 6 tandas de 35–40 s)
     await U('cabSel', { sel: 't:0' }); await sleep(600);
     await U('cabListen', { i: 0 }); await sleep(1200); shot('cabina-mashup-preparando');
-    const pv = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!s.cabina && s.cabina.pv.state === 'sonando';`, 180000);
+    const pv = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!s.cabina && s.cabina.pv.state === 'sonando';`, 360000);
     await sleep(2500); shot('cabina-mashup-sonando');
     const c5 = await C();
     await U('cabStop'); await sleep(600);
