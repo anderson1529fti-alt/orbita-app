@@ -1,3 +1,12 @@
+Órbita 8.1 beta 2: la firma de sonido de Nova (NOVA Voice Studio, fase B). Lleva dentro la 8.1 beta 1.
+
+- La sintonía de Nova: unos 3 segundos hechos con su propio sintetizador (sin sonidos de nadie más), siempre con el mismo motivo de 4 notas que sube y se queda abierto, para que se reconozca. En los remix va en el tono y al ritmo de la canción.
+- Al empezar un remix: su sintonía con «NOVA» encima, dicho con el estilo Signature (en lugar de «Diyéi Nova presenta»). Si el remix entra muy pronto en su estribillo y no cabe, sigue el «Diyéi Nova presenta» de siempre.
+- Al acabar un remix: «Remixed by NOVA» sobre su cierre (el motivo al revés, que baja y se resuelve), cuando la música ya se va. Va en lugar de «Esto ha sido Diyéi Nova Remix».
+- En el modo radio (Órbita FM): su sintonía antes del saludo y una cortinilla corta cada 4 presentaciones.
+- Mientras habla Nova encima, la sintonía baja un poco para que se la entienda. Si le cambias el nombre a tu DJ, dice el suyo.
+- Se quita en Ajustes › Tu DJ › «Sintonía de Nova». En la radio va con los estilos de voz (no con «Sin efectos»).
+
 Órbita 8.1 beta 1: NOVA Voice Studio, la voz de Nova más viva (fase A). Lleva dentro toda la 8.0 final.
 
 - Cómo lo dice: Nova ya no lo dice todo de un tirón. Parte cada frase en trozos y hace sus pausas (más largas al acabar una frase o en unos puntos suspensivos, cortas en las comas y antes del nombre de una canción), dice los títulos y los artistas con énfasis, sube el tono en las preguntas, lo baja al acabar y va un poco más deprisa en las frases de paso («ahora suena», «te dejo con», «seguimos con»…).

@@ -525,10 +525,14 @@ private fun DjPanel(sk: Skin) {
             }
         }
         // NOVA Voice Studio · fase A: cómo lo dice (pausas, énfasis) y cómo suena (la cadena de estudio de cada estilo)
-        Eyebrow("Estilo de voz", sk)
+        Eyebrow("Estilo de voz", sk, Modifier.ajMark("voz-estilo"))
         val ve = VozEstudio.elegido()
         Chips { for (id in VozEstudio.IDS) Chip(VozEstudio.nombre(id), ve == id, sk, Modifier.spot("ve-$id")) { VozEstudio.elige(id); Ver.bump(); VozEstudio.prueba(id) } }
         Note(VozEstudio.explica(ve), sk)
+        // (fase B: su firma de sonido)
+        val fo = VozEstudio.firmaOn()
+        Box(Modifier.spot("ve-firma")) { Toggle("Sintonía de $name", fo, sk) { VozEstudio.pon(!fo); Ver.bump() } }
+        Note("Su sintonía con «${name.uppercase()}» al empezar los remix y el modo radio, «Remixed by ${name.uppercase()}» al acabar los remix y una cortinilla cada 4 canciones en la radio.", sk)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val rate = Prefs.num("vRate", 1.0).toFloat(); val pitch = Prefs.num("vPitch", 1.0).toFloat()
             Slider("Velocidad", "×" + String.format(java.util.Locale.US, "%.2f", rate), rate, 0.75f, 1.3f, 0.01f, sk,

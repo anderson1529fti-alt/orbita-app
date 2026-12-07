@@ -110,7 +110,7 @@ object Nova {
         var talk = talk0
         if (talk?.first == "@yt") talk = Tubo.intro(t) to talk.second
         if (talk == null && !again && shouldTalk(t)) talk = if (t.net) (Online.netIntro(t) to "siguiente") else (introFor(t) to (if (Biblio.liked(t)) "favorita" else "siguiente"))
-        if (talk != null) djTalk(talk.first, talk.second)
+        if (talk != null) djTalk(talk.first, talk.second, cortinilla = cortinillaPara(talk.second))
         Cerebro.onBegin(t)
         if (Online.on()) main.postDelayed({ Player.queue.getOrNull(Player.qi + 1)?.let { Lib.byId(it) }?.let { Online.artistFact(it.artist) } }, 2500)
         val nx = Player.queue.getOrNull(Player.qi + 1)
@@ -127,11 +127,20 @@ object Nova {
     fun onLike(t: Track) {}
 
     /** «djTalk»: con su voz (o con tus grabaciones, si toca), o solo escrito si la voz está apagada. */
-    fun djTalk(text: String, kind: String = "siguiente", forceTTS: Boolean = false) {
+    fun djTalk(text: String, kind: String = "siguiente", forceTTS: Boolean = false, cortinilla: String? = null) {
         if (!voiceOn()) { setBubble(text); return }
         val clip = if (forceTTS) null else Grabaciones.choose(kind)
         if (clip != null) { Grabaciones.play(clip, text); return }
-        Voz.speak(text, if (forceTTS) "chat" else kind)
+        Voz.speak(text, if (forceTTS) "chat" else kind, null, cortinilla)
+    }
+    /** NOVA Voice Studio · fase B: en el modo radio, su sintonía al empezar y su cortinilla cada 4 presentaciones. */
+    private var radioTalks = 0
+    private fun cortinillaPara(kind: String): String? {
+        if (Player.source != "radio" || !VozEstudio.firmaOn()) return null
+        if (kind == "saludo") { radioTalks = 0; return NovaFirma.SINTONIA }
+        if (!Radio.on) return null
+        radioTalks++
+        return if (radioTalks % 4 == 0) NovaFirma.CORTINILLA else null
     }
     fun say(text: String, kind: String = "siguiente") = djTalk(text, kind)
     fun stopTalk() = Voz.stop()
@@ -296,7 +305,7 @@ object Voz {
      * estilo: uno concreto (si no, el de Ajustes). NOVA Voice Studio: con un estilo, lo dice a trozos y con su cadena;
      * «Sin efectos» (o si eso falla), como antes.
      */
-    fun speak(text: String, kind: String = "", estilo: String? = null) {
+    fun speak(text: String, kind: String = "", estilo: String? = null, cortinilla: String? = null) {
         ensure()
         stop()
         val my = ++gen
@@ -308,7 +317,7 @@ object Voz {
             VozEstudio.speak(text.replace(" · ", ", "), kind, estilo, nombres, { my == gen },
                 onStart = { if (my == gen) { speaking = true; if (Player.playing) duckTo(0.3f, 380); Nova.setBubble(clean, Nova.name(), 15 * rate) } },
                 onEnd = { if (my == gen) finish() },
-                fallback = { _ -> if (my == gen) { styleSkip = true; speak(text, kind, estilo) } })
+                fallback = { _ -> if (my == gen) { styleSkip = true; speak(text, kind, estilo) } }, cortinilla = cortinilla)
             return
         }
         styleSkip = false
