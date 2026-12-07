@@ -33,7 +33,7 @@ object VozEstudio {
     fun elige(id: String) { if (id in IDS) Ajustes.set("vozEstilo", id) }
     private fun hora(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     /** El estilo que toca para lo que va a decir (kind: «chat», «siguiente», «noche»…), o el que se pida. */
-    fun estiloPara(kind: String, pedido: String? = null): NovaVozStudio.Estilo {
+    private fun estiloPara(kind: String, pedido: String? = null): NovaVozStudio.Estilo {
         val e = pedido ?: elegido()
         return NovaVozStudio.estilo(if (e == "auto") NovaVozStudio.auto(kind, hora(), Nova.persona()) else e)
     }
@@ -53,7 +53,7 @@ object VozEstudio {
 
     // ---------------------------------------------------------------- las piezas
     /** Las piezas de una frase: la primera corta (hasta su primer final de frase, o unas 45 letras), las otras, por frases. */
-    fun piezas(tr: List<NovaVozStudio.Trozo>): List<List<NovaVozStudio.Trozo>> {
+    private fun piezas(tr: List<NovaVozStudio.Trozo>): List<List<NovaVozStudio.Trozo>> {
         val out = ArrayList<List<NovaVozStudio.Trozo>>(); var cur = ArrayList<NovaVozStudio.Trozo>(); var len = 0
         for (t in tr) {
             cur.add(t); len += t.texto.length
@@ -75,7 +75,7 @@ object VozEstudio {
     }
 
     /** Una pieza dicha y pasada por la cadena del estilo → su WAV (estéreo, 44,1 kHz). */
-    fun render(p: List<NovaVozStudio.Trozo>, e: NovaVozStudio.Estilo, own: Boolean, ultima: Boolean, prio: Int): File? {
+    private fun render(p: List<NovaVozStudio.Trozo>, e: NovaVozStudio.Estilo, own: Boolean, ultima: Boolean, prio: Int): File? {
         val key = "e" + hash(listOf(e.id, vozId(own), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), ultima.toString(), p.joinToString("/") { it.desc() }).joinToString("|"))
         val f = File(dir(), "$key.wav")
         if (f.isFile && f.length() > 44) { f.setLastModified(System.currentTimeMillis()); return f }
