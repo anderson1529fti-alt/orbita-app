@@ -390,7 +390,7 @@ internal object Remix {
             val w = speak(act, text) ?: return null
             var x = NovaRemix.trim(w.first, w.second)
             if (head > 0) x = NovaRemix.head(x, head, w.second)
-            said.add(text)
+            said.add(text.replace("«", "").replace("»", ""))
             return NovaRemix.voiceFx(x, w.second, beat, echo)
         }
         v.tag = clip("${dj()} Remix")
@@ -414,7 +414,7 @@ internal object Remix {
             for (i in 1 until plan.order.size) {
                 if (stop) break
                 set("Preparando la voz de ${Nova.djName()} (${i} de ${plan.order.size - 1})", 0.4f + 0.05f * i / plan.order.size)
-                arr[i] = clip(intro[(i - 1) % intro.size] + ": " + spokenTitle(plan.order[i].title))
+                arr[i] = clip(intro[(i - 1) % intro.size] + ": «" + spokenTitle(plan.order[i].title) + "»")
             }
             v.names = arr
         }
@@ -424,13 +424,16 @@ internal object Remix {
 
     /** Una frase dicha (con su voz propia o con la del sistema): las muestras (un canal) y su frecuencia. */
     private fun speak(act: android.app.Activity, text: String): Pair<FloatArray, Int>? {
-        try { VozPropia.wavFor(text, 30000)?.let { f -> readWav(f)?.let { return it } } } catch (ignored: Throwable) { }
+        // NOVA Voice Studio: a trozos, con su pausa antes del nombre y el nombre dicho con énfasis (y el inglés mejor dicho)
+        if (!VozEstudio.natural("remix")) try { VozEstudio.dirigida(text, 40000)?.let { return it } } catch (ignored: Throwable) { }
+        val plain = NovaVozStudio.pronuncia(text.replace("«", "").replace("»", ""))
+        try { VozPropia.wavFor(plain, 30000)?.let { f -> readWav(f)?.let { return it } } } catch (ignored: Throwable) { }
         val f = File(act.cacheDir, "remix-voz.wav")
-        return try { if (Voz.toFile(text, f, 15000)) readWav(f) else null } catch (e: Throwable) { null } finally { f.delete() }
+        return try { if (Voz.toFile(plain, f, 15000)) readWav(f) else null } catch (e: Throwable) { null } finally { f.delete() }
     }
 
     /** Un WAV (16 bits o coma flotante, uno o dos canales) → un canal. */
-    fun readWav(f: File): Pair<FloatArray, Int>? {
+    fun readWav(f: File, minFrames: Int = -1): Pair<FloatArray, Int>? {
         val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         if (b.limit() < 44 || b.getInt(0) != 0x46464952) return null
         var pos = 12; var ch = 1; var rate = 22050; var bits = 16; var fmt = 1
@@ -446,7 +449,7 @@ internal object Remix {
                     for (c in 0 until ch) { val at = start + (i * ch + c) * bps; s += if (fmt == 3 && bits == 32) b.getFloat(at) else if (bits == 16) b.getShort(at) / 32768f else 0f }
                     out[i] = s / ch
                 }
-                return if (n > rate / 10) out to rate else null
+                return if (n > (if (minFrames >= 0) minFrames else rate / 10)) out to rate else null
             }
             pos += 8 + sz + (sz and 1)
         }

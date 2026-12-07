@@ -61,8 +61,6 @@ private val EQ_ICON = mapOf(
     "voces" to listOf("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3"),
     "agudos" to listOf("M10 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M14 14a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", "M4 8a10 10 0 0 0 0 8M20 8a10 10 0 0 1 0 8")
 )
-private val VSTYLES = listOf(Triple("natural", "Natural", 1.0 to 1.0), Triple("radio", "Locutora de radio", 1.07 to 1.04), Triple("calma", "Tranquila", 0.92 to 0.97),
-    Triple("noche", "Voz de noche", 0.88 to 0.9), Triple("energia", "Con energía", 1.15 to 1.08))
 internal val LOOK_OPTS = mapOf(
     "lkBg" to listOf("aurora" to "Aurora", "quieto" to "Quieto", "portada" to "Portada", "negro" to "Negro"),
     "lkRound" to listOf("redondo" to "Redondas", "suave" to "Suaves", "recto" to "Rectas"),
@@ -526,9 +524,11 @@ private fun DjPanel(sk: Skin) {
                 }
             }
         }
-        Eyebrow("Estilo", sk)
-        val style = Prefs.str("vStyle", "natural")
-        Chips { for ((id, nm2, rp) in VSTYLES) Chip(nm2, style == id, sk) { Ajustes.set("vStyle", id); Prefs.set("vRate", rp.first); Prefs.set("vPitch", rp.second); Ver.bump(); Voz.speak("Así sueno en modo ${nm2.lowercase()}. Te presento la siguiente canción.") } }
+        // NOVA Voice Studio · fase A: cómo lo dice (pausas, énfasis) y cómo suena (la cadena de estudio de cada estilo)
+        Eyebrow("Estilo de voz", sk)
+        val ve = VozEstudio.elegido()
+        Chips { for (id in VozEstudio.IDS) Chip(VozEstudio.nombre(id), ve == id, sk, Modifier.spot("ve-$id")) { VozEstudio.elige(id); Ver.bump(); VozEstudio.prueba(id) } }
+        Note(VozEstudio.explica(ve), sk)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val rate = Prefs.num("vRate", 1.0).toFloat(); val pitch = Prefs.num("vPitch", 1.0).toFloat()
             Slider("Velocidad", "×" + String.format(java.util.Locale.US, "%.2f", rate), rate, 0.75f, 1.3f, 0.01f, sk,

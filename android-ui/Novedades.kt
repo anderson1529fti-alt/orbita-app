@@ -6,6 +6,12 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "8.1" to listOf(
+            "**NOVA Voice Studio: la voz de Nova, más viva.** Nova ya no lo dice todo de un tirón: hace sus pausas (más largas al acabar una frase, una corta antes del nombre de la canción), dice los títulos con énfasis, sube el tono en las preguntas y lo baja al acabar, y va más deprisa en las frases de paso («ahora suena», «te dejo con»…).",
+            "**Cinco estilos de voz** (Ajustes › Tu DJ › Estilo de voz), cada uno con su cadena de estudio: Radio (cálida, de locutora), DJ (con energía, presencia y eco al compás), Cinematic (profunda, lenta y con sala), Studio (cercana y limpia) y Signature (sintética, con su armonía y su vocoder). Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.",
+            "**Las palabras en inglés, mejor dichas:** «DJ», «remix», «feat.», «night», «house»… con la misma voz española.",
+            "**En los remix,** la voz de Nova hace su pausa antes del nombre de cada canción y ya no le pitan las «s».",
+        ),
         "8.0" to listOf(
             "**Órbita 8.0: Nova DJ Studio.** Nova ya no solo mezcla: produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.",
             "**El Estudio:** la Cabina de DJ crece y pasa a ser el Estudio. Toca una canción para ponerle tus efectos y moverlos con el tiempo (con una curva que dibujas o un vaivén al ritmo), elegir su trozo tocando una de sus partes o bajar sus pistas. Se guarda con el proyecto. Pídeselo a Nova: «abre el estudio».",
@@ -77,6 +83,8 @@ object Novedades {
         // (y quien llega a la 8.0 sin la 7.0 ve también lo de la 7.0, y lo de la 6.2 si tampoco la tuvo: la 8.0 es la primera
         // versión final desde la 6.1)
         if (mm == "8.0" && seen != "7.0") list = list + NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList())
+        // (y quien llega a la 8.1 sin la 8.0 final ve también lo de la 8.0, y lo de antes si tampoco lo tuvo)
+        if (mm == "8.1" && seen != "8.0") list = list + NEWS.getValue("8.0") + (if (seen != "7.0") NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList()) else emptyList())
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

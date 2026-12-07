@@ -1,3 +1,13 @@
+Órbita 8.1 beta 1: NOVA Voice Studio, la voz de Nova más viva (fase A). Lleva dentro toda la 8.0 final.
+
+- Cómo lo dice: Nova ya no lo dice todo de un tirón. Parte cada frase en trozos y hace sus pausas (más largas al acabar una frase o en unos puntos suspensivos, cortas en las comas y antes del nombre de una canción), dice los títulos y los artistas con énfasis, sube el tono en las preguntas, lo baja al acabar y va un poco más deprisa en las frases de paso («ahora suena», «te dejo con», «seguimos con»…).
+- Cinco estilos de voz, en Ajustes › Tu DJ › «Estilo de voz», cada uno con su cadena de estudio (limpieza, ecualización, compresor, quita-eses, brillo, eco y sala, y un limitador): Radio (cálida, de locutora, un poco más grave), DJ (con energía: más rápida, con presencia y eco al compás), Cinematic (profunda: más lenta, más grave, con pausas largas y sala), Studio (cercana y limpia) y Signature (la firma de Nova: sintética, con armonía y vocoder).
+- «Automático» (viene puesto): Nova elige según el momento: Radio para presentar de día, Cinematic de noche (o siempre, si su carácter es «Tranquila»), DJ de día si es «Enérgica», Studio en el chat y en las respuestas, y DJ en los remix. «Sin efectos» es la voz de antes, tal cual.
+- Al tocar un estilo en Ajustes, Nova te dice una frase con él para que lo oigas. La velocidad y el tono de Ajustes siguen valiendo con todos.
+- Las palabras en inglés, mejor dichas con la misma voz española: «DJ», «remix», «feat.», «by», «night», «love», «house», «hip-hop»…
+- Vale con la voz propia de Nova y con la de Android. La presentación de la siguiente canción se prepara por adelantado, así que empieza al momento; si una frase tarda en estar lista, Nova la dice como antes.
+- En los remix: la voz de Nova hace su pausa antes del nombre de cada canción, lo dice con énfasis y ya no le pitan las «s».
+
 Órbita 8.0: Nova DJ Studio. La primera versión final desde la 6.1.
 
 Lo nuevo para quien viene de la 6.1 (el detalle de cada paso, más abajo, de la 6.2 beta a la 8.0 beta 7)

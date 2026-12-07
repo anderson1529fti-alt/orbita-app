@@ -191,21 +191,22 @@ object VozPropia {
     }
 
     private fun hash(s: String): String { var h = 2166136261L.toInt(); for (ch in s) { h = h xor ch.code; h *= 16777619 }; return java.lang.Long.toString(h.toLong() and 0xFFFFFFFFL, 36) }
-    private fun phraseKey(text: String) = "f" + hash("${key()}|${speaker()}|${String.format(java.util.Locale.US, "%.2f", rate())}|$text") + "-" + text.length
+    private fun phraseKey(text: String, rateMul: Double = 1.0) = "f" + hash("${key()}|${speaker()}|${String.format(java.util.Locale.US, "%.2f", rate())}|" +
+        (if (rateMul == 1.0) "" else String.format(java.util.Locale.US, "%.3f|", rateMul)) + text) + "-" + text.length
 
     /** Un trozo dicho: su sonido (WAV), lo que tardó y lo que dura. */
     class Item(val file: File, val ms: Long, val dur: Double, val cached: Boolean)
     /** Un trozo → sonido (en el hilo de la voz). */
-    private fun synthNow(text: String, warm: Boolean): Item {
+    private fun synthNow(text: String, warm: Boolean, rateMul: Double = 1.0): Item {
         val c = cfg ?: throw IllegalStateException("la voz no está cargada")
         val s = session ?: throw IllegalStateException("la voz no está cargada")
-        val k = if (warm) null else phraseKey(text)
+        val k = if (warm) null else phraseKey(text, rateMul)
         val out = File(phraseDir(), (k ?: "tmp-${System.nanoTime()}") + ".wav")
         if (k != null && out.isFile && out.length() > 44) { out.setLastModified(System.currentTimeMillis()); return Item(out, 0, (out.length() - 44) / 2.0 / c.sr, true) }
         val ids = Fonemas.ids(text, c.latam, c.map)
         if (ids.size < 3) throw IllegalStateException("sin fonemas")
         val e = env!!
-        val ls = 1 / rate().coerceIn(0.6, 1.6)
+        val ls = 1 / (rate() * rateMul).coerceIn(0.6, 1.6)
         val n = ids.size
         val tIn = OnnxTensor.createTensor(e, LongBuffer.wrap(LongArray(n) { ids[it].toLong() }), longArrayOf(1, n.toLong()))
         val tLen = OnnxTensor.createTensor(e, LongBuffer.wrap(longArrayOf(n.toLong())), longArrayOf(1))
@@ -282,13 +283,23 @@ object VozPropia {
             }
         }
     }
+    /** NOVA Voice Studio · un trozo dicho con su voz y su velocidad (×rateMul): un canal y su frecuencia; null si no puede. */
+    fun pcm(text: String, rateMul: Double, prio: Int, ms: Long): Pair<FloatArray, Int>? {
+        if (!usable()) return null
+        return try {
+            val it = synth(text, prio, rateMul).get(ms, TimeUnit.MILLISECONDS)
+            Remix.readWav(it.file, 0)
+        } catch (t: Throwable) { null }
+    }
+    /** (NOVA Voice Studio dijo una frase con esta voz: para las pruebas y el diagnóstico) */
+    fun contada(firstMs: Long, chunks: Int) { said++; lastFirstMs = firstMs; lastChunks = chunks; lastFallback = "" }
     /** 6.2 b4 · una frase dicha con su voz, en un archivo WAV (para los remix); null si no la tiene o tarda demasiado. */
     fun wavFor(text: String, ms: Long): File? {
         if (!usable()) return null
         return try { synth(text, 0).get(ms, TimeUnit.MILLISECONDS).file.takeIf { it.isFile && it.length() > 44 } } catch (t: Throwable) { null }
     }
-    private fun synth(text: String, prio: Int): Future<Item> {
-        val k = text + "|" + rate()
+    private fun synth(text: String, prio: Int, rateMul: Double = 1.0): Future<Item> {
+        val k = text + "|" + rate() + "|" + rateMul
         synchronized(queue) {
             cache.remove(k)?.let { j ->
                 if (!j.isCancelled) {
@@ -297,7 +308,7 @@ object VozPropia {
                     return j
                 }
             }
-            val j = Job(k, text, prio, System.currentTimeMillis(), seqN.incrementAndGet()) { synthNow(text, false) }
+            val j = Job(k, text, prio, System.currentTimeMillis(), seqN.incrementAndGet()) { synthNow(text, false, rateMul) }
             cache[k] = j; while (cache.size > 30) cache.remove(cache.keys.first())
             queue.add(j)
             return j
@@ -410,8 +421,8 @@ object VozPropia {
     /** La presentación de la siguiente canción, preparada por adelantado (solo el principio). */
     fun prepareIntro(t: Track) {
         if (!usable() || t.net || !Nova.voiceOn() || Nova.freq() == "inicio") return
-        val text = Player.intros[t.id] ?: Nova.introFor(t)
-        val clean = text.replace(Regex("[«»\"“”]"), "").replace(" · ", ", ").replace(Regex("\\s+"), " ").trim()
+        val text = VozEstudio.textoPara(t)
+        val clean = NovaVozStudio.pronuncia(NovaVozStudio.limpio(text).replace(Regex("[«»\"“”]"), "").replace(" · ", ", ").replace(Regex("\\s+"), " ").trim())
         for (p in chunks(clean).take(2)) synth(p, 2)
     }
 

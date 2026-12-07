@@ -20,7 +20,7 @@ function finish(why) {
   } catch {}
   process.exit(0);
 }
-setTimeout(() => finish('pasó de 80 minutos'), 80 * 60000).unref();
+setTimeout(() => finish('pasó de 86 minutos'), 86 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -2168,6 +2168,77 @@ try {
     } catch (e) { check('la prueba del Estudio terminó', false, e && e.stack || e); }
   };
 
+  // ================= NOVA Voice Studio · fase A: la dirección, la cadena y los 5 estilos =================
+  const vozEstudio = async () => {
+    log('\n== NOVA Voice Studio (fase A)');
+    const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    const see = async (n, top = 320, x = 540) => {
+      for (let k = 0; k < 6; k++) {
+        const r = rect(await js(NI), n); if (!r) return false;
+        const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
+        const d = Math.max(-1300, Math.min(1300, dy));
+        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+      }
+      return true;
+    };
+    const VE = async () => { const s = await js(NI).catch(() => null); return s && s.ve; };
+    const s0 = await js(NI).catch(() => null);
+    const own = !!(s0 && s0.nv && s0.nv.ready);
+    check('el estilo de voz viene en «Automático»', !!(s0 && s0.ve && s0.ve.elegido === 'auto'), JSON.stringify(s0 && s0.ve && { elegido: s0.ve.elegido }));
+    // las muestras: la misma frase con cada estilo (y sin efectos), en un WAV cada una, para escucharlas
+    const FR = 'Esto es Órbita FM. Ahora suena «Marea lenta», de Los Rayos. ¿Te gusta? [pausa] ¡Seguimos con la fiesta!';
+    const ids = ['studio', 'radio', 'dj', 'cine', 'firma', 'natural'];
+    const t0 = Date.now();
+    for (const id of ids) await U('vozMuestra', { text: FR, estilo: id, name: 'nova-' + id });
+    const listo = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.muestras && s.ve.muestras.length >= ${ids.length});`, 300000);
+    const ms = ((await VE()) || {}).muestras || [];
+    log('  muestras (' + Math.round((Date.now() - t0) / 1000) + ' s): ' + JSON.stringify(ms));
+    const by = Object.fromEntries(ms.map(m => [m.estilo, m]));
+    const sty = ['studio', 'radio', 'dj', 'cine', 'firma'];
+    check(`las muestras salen: los 5 estilos y sin efectos (con la voz ${own ? 'propia' : 'del sistema'})`, listo && ids.every(i => by[i] && by[i].ok), JSON.stringify(ids.map(i => by[i] && [i, by[i].ok, by[i].err || '', by[i].ms])));
+    check('ningún estilo pasa del techo (−1 dB)', ids.every(i => by[i] && by[i].pico <= -0.9), JSON.stringify(ids.map(i => by[i] && [i, by[i].pico])));
+    check('la dirección: lo dice a trozos, con una pausa entre cada frase (al menos 3)', sty.every(i => by[i] && by[i].trozos >= 4 && by[i].pausas >= 3), JSON.stringify(sty.map(i => by[i] && [i, by[i].trozos, by[i].pausas, by[i].piezas])));
+    check('cada estilo a su velocidad: Cinematic más lenta y DJ más rápida que Studio', !!by.cine && !!by.dj && !!by.studio && by.cine.dur > by.studio.dur * 1.05 && by.dj.dur < by.studio.dur * 0.97,
+      JSON.stringify(sty.map(i => by[i] && [i, by[i].dur])));
+    check('y en brillo: Cinematic más oscura y DJ más brillante que Studio', !!by.cine && !!by.dj && !!by.studio && by.cine.brillo < by.studio.brillo && by.dj.brillo > by.studio.brillo,
+      JSON.stringify(sty.map(i => by[i] && [i, Math.round(by[i].brillo)])));
+    fs.mkdirSync(`${OUT}/voz-estudio`, { recursive: true });
+    let pulled = 0;
+    for (const id of ids) { try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-${id}.wav ${OUT}/voz-estudio/nova-${id}.wav`, { timeout: 60000 }); if (fs.existsSync(`${OUT}/voz-estudio/nova-${id}.wav`)) pulled++; } catch (e) { } }
+    log('  muestras guardadas en voz-estudio/: ' + pulled + ' de ' + ids.length);
+    // hablar con un estilo (con música): empieza, lo dice entero y no se pasa a la voz de antes
+    await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(2500);
+    const say = async (o) => {
+      const n0 = ((await VE()) || {}).said || 0; const t1 = Date.now();
+      await U('nvSay', o);
+      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.said >= ${n0 + 1});`, 120000);
+      const v = await VE();
+      return { ok, last: v && v.last, s: Math.round((Date.now() - t1) / 100) / 10 };
+    };
+    const a1 = await say({ text: 'Ahora suena «Marea lenta», de Los Rayos. ¡Arriba esas manos!', kind: 'siguiente', estilo: 'dj' });
+    shot('voz-estudio-hablando');
+    check('Nova habla con un estilo (DJ): a trozos, con su cadena, entera y sin pasarse a la voz de antes', a1.ok && !!a1.last && a1.last.estilo === 'dj' && a1.last.fb === '' && a1.last.trozos >= 3, JSON.stringify(a1));
+    const a2 = await say({ text: 'Ahora suena «Marea lenta», de Los Rayos. ¡Arriba esas manos!', kind: 'siguiente', estilo: 'dj' });
+    log('  la segunda vez (ya hecha): empieza en ' + (a2.last && a2.last.firstMs) + ' ms (la primera, ' + (a1.last && a1.last.firstMs) + ' ms)');
+    check('la segunda vez, la frase ya está hecha y empieza enseguida (menos de 1,5 s)', a2.ok && !!a2.last && a2.last.firstMs < 1500, JSON.stringify(a2));
+    const a3 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
+    check('con «Automático», en el chat habla con Studio', a3.ok && !!a3.last && a3.last.estilo === 'studio', JSON.stringify(a3));
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    // en Ajustes › Tu DJ: «Estilo de voz», con Automático y los 5 estilos (y sin efectos); al tocar uno, se queda y lo dice
+    await U('tab', { view: 'ajustes' }); await sleep(2500);
+    const vis = await see('ve-auto', 700);
+    await sleep(800); shot('voz-estudio-ajustes');
+    const s1 = await js(NI).catch(() => null);
+    const chips = ['auto', 'radio', 'dj', 'cine', 'studio', 'firma', 'natural'].filter(i => rect(s1, 've-' + i)).length;
+    const r = rect(s1, 've-cine');
+    if (r) { sh(`input tap ${Math.round(r[0] + r[2] / 2)} ${Math.round(r[1] + r[3] / 2)}`); await sleep(1500); }
+    const e1 = await VE();
+    await sleep(6000);
+    check('Ajustes › Tu DJ › «Estilo de voz»: Automático, los 5 estilos y sin efectos; al tocar uno se queda puesto', vis && chips === 7 && !!e1 && e1.elegido === 'cine', JSON.stringify({ vis, chips, elegido: e1 && e1.elegido }));
+    await U('vozEstilo', { id: 'auto' }); await U('tab', { view: 'inicio' }); await sleep(800);
+    check('sin cierres por error con NOVA Voice Studio', crashes() === 0, crashText().slice(0, 1500));
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -2182,6 +2253,7 @@ try {
   }
   const ajustes = await natTests(before || { songs: songs.length, ids: [], titles: [], all: [], arts: 0, meta: '', dev: '' });
   await vozPropia();
+  await vozEstudio();
   await extras();
   await ajustes();
   await temas();

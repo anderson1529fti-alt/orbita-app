@@ -316,7 +316,10 @@ object Nativo {
                 Thread { for (t in texts) { val r = try { Comprension.classify(t) } catch (e: Throwable) { null }; nbOut.add(org.json.JSONObject().put("t", t).put("i", r?.intent ?: "").put("ok", r?.ok == true).put("conf", r?.conf ?: 0.0).put("ms", r?.ms ?: 0)) } }.start() }
             // (las pruebas: la voz propia que se ha puesto en su carpeta, lo que dice y sus fonemas)
             "nvSet" -> { Prefs.set("nv", Json.obj(Json.parse(o.optJSONObject("st")?.toString() ?: "null"))); Prefs.set("nvOn", true); VozPropia.fails = 0; VozPropia.reset(); VozPropia.init() }
-            "nvSay" -> Voz.speak(o.optString("text"))
+            "nvSay" -> Voz.speak(o.optString("text"), o.optString("kind", ""), o.optString("estilo", "").ifEmpty { null })
+            // NOVA Voice Studio: el estilo de voz, y una muestra de un estilo en un WAV (para escucharla fuera)
+            "vozEstilo" -> VozEstudio.elige(o.optString("id"))
+            "vozMuestra" -> VozEstudio.muestra(o.optString("text"), o.optString("estilo"), o.optString("name"))
             "g2p" -> { val a = o.optJSONArray("texts"); val latam = o.optBoolean("latam"); val texts = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }; g2pOut.clear()
                 Thread { for (t in texts) g2pOut.add(try { Fonemas.sentences(t, latam).joinToString("|") { it.joinToString("") } } catch (e: Throwable) { "!" + (e.message ?: "error") }) }.start() }
             "playIds" -> { val a = o.optJSONArray("ids"); val ids = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { Lib.byId(it) != null }; if (ids.isNotEmpty()) Player.playQueue(ids, 0) }

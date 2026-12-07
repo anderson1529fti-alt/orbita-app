@@ -8,6 +8,7 @@ sed '1s/^package .*;$//' "$R/android-player/NovaRemix.java" > "$D/NovaRemix.java
 sed '1s/^package .*;$//' "$R/android-player/NovaFx.java" > "$D/NovaFx.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaSynth.java" > "$D/NovaSynth.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaMaster.java" > "$D/NovaMaster.java"
+sed '1s/^package .*;$//' "$R/android-player/NovaVozStudio.java" > "$D/NovaVozStudio.java"
 cp "$R/pruebas/mezcla/PruebaFrases.java" "$D/"
-javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/PruebaFrases.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
+javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/NovaVozStudio.java" "$D/PruebaFrases.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 java -Xmx900m -cp "$D" PruebaFrases "$D" 2>&1 | grep -v "^Picked up"

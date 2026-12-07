@@ -396,6 +396,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val nv = JSObject(); nv.put("st", VozPropia.st() != null).put("usable", VozPropia.usable()).put("ready", VozPropia.ready()).put("fails", VozPropia.fails).put("said", VozPropia.said)
                 .put("firstMs", VozPropia.lastFirstMs).put("chunks", VozPropia.lastChunks).put("synthMs", VozPropia.lastSynthMs).put("dur", VozPropia.lastDur).put("fb", VozPropia.lastFallback).put("threads", VozPropia.threads)
             r.put("nv", nv)
+            r.put("ve", JSObject().put("elegido", VozEstudio.elegido()).put("said", VozEstudio.said).put("fails", VozEstudio.fails).put("last", JSObject(Json.str(VozEstudio.last)))
+                .put("muestras", JSArray(VozEstudio.muestras.map { JSObject(Json.str(it)) })))
             r.put("g2p", JSArray(Nativo.g2pOut.toList()))
             r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
             Pruebas.mz?.let { r.put("mz", JSObject(it.toString())) }

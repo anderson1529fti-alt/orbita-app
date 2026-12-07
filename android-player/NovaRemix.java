@@ -1936,7 +1936,8 @@ final class NovaRemix {
 
     /**
      * El efecto de DJ: más grave (3 semitonos, sin cambiar lo que dura), con cuerpo y presencia, comprimida y algo
-     * saturada, doblada a los lados, con eco al compás (cada 3/4 de golpe, de un lado a otro) y un poco de sala.
+     * saturada, sin «s» que piten (el de-esser de NOVA Voice Studio), doblada a los lados, con eco al compás (cada 3/4 de
+     * golpe, de un lado a otro) y un poco de sala.
      */
     static Clip voiceFx(float[] mono, int rate, double beatSec, boolean echoOn) {
         float[] v = trim(mono, rate);
@@ -1987,6 +1988,9 @@ final class NovaRemix {
             g[2 * i] = (float) y; pk2 = Math.max(pk2, (float) Math.abs(y));
         }
         for (int i = 0; i < gn; i++) g[2 * i] /= pk2;
+        // (NOVA Voice Studio: y sin que piten las «s»)
+        for (int i = 0; i < gn; i++) g[2 * i + 1] = g[2 * i];
+        NovaVozStudio.deEsserNivelado(g, gn, 6);
         // el eco y la sala, y doblada a los lados
         int dly = Math.max(SR / 10, (int) Math.round(0.75 * beatSec * SR));
         int tail = echoOn ? Math.min((int) (2.6 * SR), dly * 7) : (int) (0.5 * SR);

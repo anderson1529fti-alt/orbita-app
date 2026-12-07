@@ -79,8 +79,13 @@ object Nova {
         return freq() != "aveces" || talkCount % 3 == 1
     }
 
+    /** (si Nova presentará esa canción, sin contarla: para prepararla antes) */
+    private fun shouldTalkSoon(t: Track): Boolean = intros() && freq() != "inicio" && Player.source in listOf("mix", "radio", "daily", "online") && !t.net
+
     fun introFor(t: Track): String {
         Player.intros[t.id]?.let { return it }
+        // (NOVA Voice Studio: lo que se preparó por adelantado para esta canción es lo que se dice)
+        VozEstudio.tomaTexto(t.id)?.let { return it }
         if (Online.on() && Math.random() < 0.3) { Online.factLine(t)?.let { return it } }
         Cerebro.contextLine(t)?.let { return it }
         Cerebro.memoryLine(t)?.let { return it }
@@ -108,7 +113,14 @@ object Nova {
         if (talk != null) djTalk(talk.first, talk.second)
         Cerebro.onBegin(t)
         if (Online.on()) main.postDelayed({ Player.queue.getOrNull(Player.qi + 1)?.let { Lib.byId(it) }?.let { Online.artistFact(it.artist) } }, 2500)
-        if (VozPropia.usable()) { val nx = Player.queue.getOrNull(Player.qi + 1); if (nx != null) main.postDelayed({ if (Player.queue.getOrNull(Player.qi + 1) == nx) Lib.byId(nx)?.let { VozPropia.prepareIntro(it) } }, 7000) }
+        val nx = Player.queue.getOrNull(Player.qi + 1)
+        if (nx != null && voiceOn()) main.postDelayed({
+            if (Player.queue.getOrNull(Player.qi + 1) == nx) Lib.byId(nx)?.let { n ->
+                // (con un estilo de voz, la presentación entera ya dicha y con su cadena; sin efectos, como antes)
+                if (!VozEstudio.natural(if (Biblio.liked(n)) "favorita" else "siguiente")) { if (shouldTalkSoon(n)) VozEstudio.prepara(n) }
+                else if (VozPropia.usable()) VozPropia.prepareIntro(n)
+            }
+        }, 7000)
     }
 
     fun onListen(ev: Memoria.Ev) { Cerebro.onListen(ev) }
@@ -119,7 +131,7 @@ object Nova {
         if (!voiceOn()) { setBubble(text); return }
         val clip = if (forceTTS) null else Grabaciones.choose(kind)
         if (clip != null) { Grabaciones.play(clip, text); return }
-        Voz.speak(text)
+        Voz.speak(text, if (forceTTS) "chat" else kind)
     }
     fun say(text: String, kind: String = "siguiente") = djTalk(text, kind)
     fun stopTalk() = Voz.stop()
@@ -176,7 +188,7 @@ object Nova {
     fun goodNight() {
         val line = Cerebro.pick(listOf("Buenas noches. Que descanses.", "Hasta mañana. Apago la música.", "Fin de la emisión por hoy. Que duermas bien."))
         setBubble(line)
-        if (voiceOn()) Voz.speak(line)
+        if (voiceOn()) Voz.speak(line, "noche")
     }
 }
 
@@ -208,6 +220,9 @@ object Voz {
     private var gen = 0
     private val main = Handler(Looper.getMainLooper())
     private var duck = 1f
+    // (lo que se dice puede ser más largo que lo escrito: «DJ» → «Diyéi»; el bocadillo va en proporción)
+    @Volatile private var spokenLen = 0
+    @Volatile private var shownLen = 0
 
     private fun ensure() {
         if (tts != null) return
@@ -220,15 +235,19 @@ object Voz {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) { files.remove(id ?: "")?.countDown(); main.post { if (id == "o$gen") finish() } }
-            @Deprecated("Deprecated in Java") override fun onError(id: String?) { files.remove(id ?: "")?.countDown(); main.post { if (id == "o$gen") finish() } }
-            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { main.post { if (id == "o$gen") Nova.bubbleReveal(end) } }
+            @Deprecated("Deprecated in Java") override fun onError(id: String?) { cut(id); main.post { if (id == "o$gen") finish() } }
+            // (cortada por un stop: si era un archivo, no vale lo que se llegó a escribir)
+            override fun onStop(id: String?, interrupted: Boolean) { cut(id) }
+            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { main.post { if (id == "o$gen") Nova.bubbleReveal(if (spokenLen > 0 && spokenLen != shownLen) end * shownLen / spokenLen else end) } }
         })
     }
 
     // 6.2 b4 · frases dichas a un archivo (para los remix), y quién espera a cada una
     private val files = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
+    private val cuts = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private fun cut(id: String?) { if (id == null) return; val l = files.remove(id) ?: return; cuts.add(id); l.countDown() }
     /** Una frase dicha con la voz del sistema a un archivo WAV (desde un hilo que no sea el de la pantalla). */
-    fun toFile(text: String, out: java.io.File, ms: Long): Boolean {
+    fun toFile(text: String, out: java.io.File, ms: Long, rateMul: Double = 1.0, pitchMul: Double = 1.0): Boolean {
         main.post { ensure() }
         val t0 = SystemClock.uptimeMillis()
         while (!(tts != null && ready) && SystemClock.uptimeMillis() - t0 < 6000) Thread.sleep(100)
@@ -237,11 +256,23 @@ object Voz {
         val id = "f" + System.nanoTime()
         val l = java.util.concurrent.CountDownLatch(1); files[id] = l
         out.delete()
-        val r = try { t.setSpeechRate(Prefs.num("vRate", 1.0).toFloat()); t.setPitch(Prefs.num("vPitch", 1.0).toFloat()); t.synthesizeToFile(text, android.os.Bundle(), out, id) } catch (e: Throwable) { TextToSpeech.ERROR }
+        // (la velocidad y el tono van con cada petición: que no se cruce con otra que pida otros)
+        val r = synchronized(params) { try {
+            t.setSpeechRate((Prefs.num("vRate", 1.0) * rateMul).toFloat()); t.setPitch((Prefs.num("vPitch", 1.0) * pitchMul).toFloat())
+            t.synthesizeToFile(text, android.os.Bundle(), out, id)
+        } catch (e: Throwable) { TextToSpeech.ERROR } }
         if (r != TextToSpeech.SUCCESS) { files.remove(id); return false }
         l.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
         files.remove(id)
+        if (cuts.remove(id)) { out.delete(); return false }
         return out.isFile && out.length() > 44
+    }
+    private val params = Any()
+    /** NOVA Voice Studio · un trozo dicho con la voz del sistema, con su velocidad y su tono: un canal y su frecuencia. */
+    fun pcm(text: String, rateMul: Double, pitchMul: Double, ms: Long): Pair<FloatArray, Int>? {
+        val dir = Nativo.act?.cacheDir ?: return null
+        val f = java.io.File(dir, "voz-trozo-" + System.nanoTime() + ".wav")
+        return try { if (toFile(text, f, ms, rateMul, pitchMul)) Remix.readWav(f, 0) else null } catch (e: Throwable) { null } finally { f.delete() }
     }
 
     /** El volumen de la música: lo que baja mientras habla Nova, por lo que suba el despertador. */
@@ -259,37 +290,54 @@ object Voz {
     }
 
     @Volatile private var nvSkip = false
-    fun speak(text: String) {
+    @Volatile private var styleSkip = false
+    /**
+     * Lo dice Nova. kind: qué es («siguiente», «chat», «noche»…: con «Automático», el estilo de voz sale de aquí);
+     * estilo: uno concreto (si no, el de Ajustes). NOVA Voice Studio: con un estilo, lo dice a trozos y con su cadena;
+     * «Sin efectos» (o si eso falla), como antes.
+     */
+    fun speak(text: String, kind: String = "", estilo: String? = null) {
         ensure()
         stop()
         val my = ++gen
-        val clean = text.replace(Regex("[«»\"“”]"), "").replace(" · ", ", ").replace(Regex("\\s+"), " ").trim()
+        val clean = NovaVozStudio.limpio(text).replace(Regex("[«»\"“”]"), "").replace(" · ", ", ").replace(Regex("\\s+"), " ").trim()
         val rate = Prefs.num("vRate", 1.0)
+        if (!styleSkip && !VozEstudio.natural(kind, estilo) && (VozPropia.usable() || (tts != null && ready))) {
+            val cur = Player.current()
+            val nombres = if (cur != null && !cur.demo) listOf(cur.title, cur.artist) else emptyList()
+            VozEstudio.speak(text.replace(" · ", ", "), kind, estilo, nombres, { my == gen },
+                onStart = { if (my == gen) { speaking = true; if (Player.playing) duckTo(0.3f, 380); Nova.setBubble(clean, Nova.name(), 15 * rate) } },
+                onEnd = { if (my == gen) finish() },
+                fallback = { _ -> if (my == gen) { styleSkip = true; speak(text, kind, estilo) } })
+            return
+        }
+        styleSkip = false
+        val spoken = NovaVozStudio.pronuncia(clean)
         // su voz propia (Piper), si la tiene; si no puede o tarda en empezar, la del sistema
         val own = !nvSkip && VozPropia.usable(); nvSkip = false
         if (own) {
-            VozPropia.speak(clean, { my == gen },
+            VozPropia.speak(spoken, { my == gen },
                 onStart = { if (my == gen) { speaking = true; if (Player.playing) duckTo(0.3f, 380); Nova.setBubble(clean, Nova.name(), 15 * rate) } },
                 onEnd = { if (my == gen) finish() },
-                fallback = { lenta -> if (!lenta) VozPropia.fails++; if (my == gen) { nvSkip = true; speak(text) } })
+                fallback = { lenta -> if (!lenta) VozPropia.fails++; if (my == gen) { nvSkip = true; styleSkip = true; speak(text, kind, estilo) } })
             return
         }
         Nova.setBubble(clean, Nova.name(), 15 * rate)
         if (tts == null || !ready) {
             // (el motor de voz aún arranca: lo escrito, y la voz en cuanto pueda)
-            main.postDelayed({ if (my == gen && ready) speakNow(clean, my) else if (my == gen) Nova.bubbleFinish() }, 900)
+            main.postDelayed({ if (my == gen && ready) speakNow(spoken, my, clean.length) else if (my == gen) Nova.bubbleFinish() }, 900)
             return
         }
-        speakNow(clean, my)
+        speakNow(spoken, my, clean.length)
     }
 
-    private fun speakNow(clean: String, my: Int) {
+    private fun speakNow(clean: String, my: Int, shown: Int = clean.length) {
         val t = tts ?: return
         speaking = true
         if (Player.playing) duckTo(0.3f, 380)
+        spokenLen = clean.length; shownLen = shown
         try {
-            t.setSpeechRate(Prefs.num("vRate", 1.0).toFloat()); t.setPitch(Prefs.num("vPitch", 1.0).toFloat())
-            t.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "o$my")
+            synchronized(params) { t.setSpeechRate(Prefs.num("vRate", 1.0).toFloat()); t.setPitch(Prefs.num("vPitch", 1.0).toFloat()); t.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "o$my") }
         } catch (e: Throwable) { finish(); return }
         // (por si el motor no avisa al acabar)
         main.postDelayed({ if (my == gen && speaking) finish() }, 4000L + clean.length * 110L)
@@ -306,6 +354,7 @@ object Voz {
         gen++
         try { tts?.stop() } catch (ignored: Throwable) { }
         VozPropia.stop()
+        VozEstudio.stop()
         clipMp?.let { mp -> clipMp = null; try { mp.release() } catch (ignored: Throwable) { } }
         if (speaking) { speaking = false; duckTo(1f, 600) }
     }
@@ -413,7 +462,7 @@ object Voz {
     fun test(text: String, name: String) {
         ensure(); val v = voices(true).firstOrNull { it.name == name }?.voice
         try { if (v != null) tts?.voice = v } catch (ignored: Throwable) { }
-        speak(text)
+        speak(text, "prueba", "natural")
         main.postDelayed({ applyVoice() }, 200)
     }
 }
