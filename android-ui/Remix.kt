@@ -626,8 +626,7 @@ internal object Remix {
             v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Orbita")
             val uri = a.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("insert")
             a.contentResolver.openOutputStream(uri)?.use { o -> f.inputStream().use { it.copyTo(o, 1 shl 16) } } ?: throw IllegalStateException("open")
-            // (que no salga repetido en tu biblioteca: el remix ya está en ella, en AAC)
-            try { val nm = android.content.ContentValues(); nm.put(android.provider.MediaStore.Audio.AudioColumns.IS_MUSIC, 0); a.contentResolver.update(uri, nm, null, null) } catch (ignored: Throwable) { }
+            // (en tu biblioteca no sale repetido: al leer la música del móvil, Órbita se salta Descargas › Orbita)
             "Descargas › Orbita › $name"
         } else {
             val dir = a.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: a.filesDir
@@ -691,7 +690,7 @@ internal object Remix {
         .put("anaHits", anaHits).put("anaSaved", anaCount())
         .put("exp", org.json.JSONObject().put("puede", puedeExportar()).put("state", expState).put("fmt", expFmt).put("prog", expProg.toDouble()).put("donde", expDonde)
             .put("size", expFile?.length() ?: -1L).put("head", expFile?.let { f -> try { f.inputStream().use { i -> val b = ByteArray(4); i.read(b); String(b, Charsets.US_ASCII) } } catch (e: Throwable) { "" } } ?: "")
-            .put("masterMs", masterMs))
+            .put("masterMs", masterMs).put("enBiblio", synchronized(Lib) { Lib.tracks.count { it.dev && it.folder == "Orbita" } }).put("scans", Biblio.scans))
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
         val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
