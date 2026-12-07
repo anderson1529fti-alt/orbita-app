@@ -1089,7 +1089,7 @@ try {
     await see('cab-guardar', 900); await tapAt('cab-guardar'); await sleep(900);
     const c8 = await C();
     await U('cabClose'); await sleep(1000);
-    await U('remixAgain'); await sleep(600); shot('cabina-proyectos');
+    await U('remixAgain'); await sleep(600); await see('remix-proy-0', 900); shot('cabina-proyectos');
     const pr = await tapAt('remix-proy-0');
     const back = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 60000);
     await sleep(800);
