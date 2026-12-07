@@ -1542,9 +1542,16 @@ try {
     await U('usoGesto', { k: 'gAbajo', v: 'nada' }); await sleep(600);
     sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoNada = await npOpen();
     await U('usoGesto', { k: 'gAbajo', v: 'cerrar' }); await sleep(600);
-    sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoCierra = !(await npOpen());
+    shot('uso-bajar-antes');
+    // (se cierra con su animación: si el emulador va cargado tarda más, así que se espera hasta 5 s a que se vaya)
+    const cerrado = async () => { for (let k = 0; k < 10; k++) { if (!(await npOpen())) return true; await sleep(500); } return false; };
+    sh('input swipe 540 1250 540 2250 650'); await sleep(800); g.abajoCierra = await cerrado();
     // (como el de los lados: en el emulador el dedo simulado a veces no llega; se repite una vez, más arriba, antes de darlo por malo)
-    if (!g.abajoCierra) { await sleep(800); sh('input swipe 540 900 540 2200 500'); await sleep(2200); g.abajoCierra = !(await npOpen()); g.abajoRepetido = true; }
+    if (!g.abajoCierra) {
+      const sb = await js(NI).catch(() => null); g.trasBajar = sb && { wins: sb.wins, npP: sb.npP };
+      await sleep(800); sh('input swipe 540 900 540 2200 500'); await sleep(800); g.abajoCierra = await cerrado(); g.abajoRepetido = true;
+      if (!g.abajoCierra) { const sc = await js(NI).catch(() => null); g.trasRepetir = sc && { wins: sc.wins, npP: sc.npP }; shot('uso-bajar-no-cierra'); }
+    }
     await U('np-close'); await sleep(800);
     // (los dos toques no se pueden hacer bien desde la prueba: se mira que se guarda)
     await U('usoGesto', { k: 'gDoble', v: 'pausa' }); await sleep(400); g.doble = (await S() || {}).doble; await U('usoGesto', { k: 'gDoble', v: 'megusta' });
@@ -2001,7 +2008,7 @@ try {
         const xw = ((await js(NI).catch(() => ({}))).remix || {}).exp || {};
         const want = 44 + Math.round((r5.dur || 0) * 44100) * 4, tol = 44100 * 4 * 1.5;
         log('  guardar: ' + JSON.stringify({ antes: x0, flac: xf, wav: xw, esperado: want }));
-        log('  Descargas/Orbita: ' + String(await sh('ls -l /sdcard/Download/Orbita/').catch(e => 'ERR ' + e)).trim().slice(0, 800));
+        try { log('  Descargas/Orbita: ' + String(sh('ls -l /sdcard/Download/Orbita/')).trim().slice(0, 800)); } catch (e) { log('  Descargas/Orbita: ERR ' + e); }
         check('(fase 7) «Guárdalo en WAV o FLAC»: los dos se guardan en Descargas › Orbita (el FLAC sin pérdida y más pequeño)',
           x0.puede === true && okF && okW && xf.state === 'listo' && xw.state === 'listo' && xf.head === 'fLaC' && xw.head === 'RIFF'
             && Math.abs(xw.size - want) <= tol && xf.size > 1000 && xf.size < xw.size && /Descargas/.test(xw.donde || '') && /Descargas/.test(xf.donde || ''),
