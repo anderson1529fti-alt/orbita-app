@@ -24,6 +24,8 @@ object Novedades {
             "**Pídeselo con tus palabras:** escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo, «melódico», con o sin voz, largo o corto. También se lo puedes decir en el chat.",
             "**Las 4 pistas (fase 6):** con el separador de pistas (se descarga una vez, 60 MB, y funciona en tu móvil junto al de voces), Nova separa cada canción en voz, batería, bajo y lo demás. En algunos fundidos mezcla por pistas: la nueva entra solo con su batería, a mitad se cambian los bajos de verdad y la que se va acaba en su batería. Y sus roturas se quedan sin batería ni bajo de verdad.",
             "**Tus pistas, en el Estudio:** toca una canción y, en «Sus pistas», baja o quita su voz, su batería, su bajo o lo demás (por ejemplo, solo su batería y su voz). En «Escúchalas», oye cada pista sola.",
+            "**Revisado y masterizado (fase 7):** Nova escucha cada remix entero antes de dártelo: iguala las canciones que se salen de volumen, baja los pasos que se amontonan, quita los graves de sobra, lleva los graves al centro y lo deja a -14 LUFS con los picos por debajo de -1 dB, como piden las plataformas. En el Estudio eliges «Plataformas» o «Fuerte».",
+            "**WAV y FLAC:** al acabar el remix, «Guardar en WAV» o «Guardar en FLAC» lo deja sin pérdida en Descargas › Orbita, listo para compartir.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

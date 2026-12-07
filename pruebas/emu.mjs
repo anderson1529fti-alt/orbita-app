@@ -919,7 +919,7 @@ try {
     await U('remixStart'); await sleep(2500); shot('remix-haciendo');
     const r1 = await R();
     let mid = false;
-    const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 240000);
+    const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
     const secs = Math.round((Date.now() - t0) / 1000);
     await sleep(1500); shot('remix-listo');
     const r2 = await R();
@@ -956,7 +956,7 @@ try {
     const ro = await R();
     await U('remixOther'); await sleep(400);
     const rMid = await R(); await sleep(1500); shot('remix-otra-haciendo');
-    const done2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+    const done2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 360000);
     await sleep(1500); shot('remix-otra-lista');
     const r3 = await R(); const ri3 = pj(r3);
     log('  otra versión: ' + JSON.stringify(r3 && { result: r3.result, title: r3.title, dur: r3.dur, err: r3.err, ms: r3.ms, seed: r3.seed, heard: r3.heard, voces: r3.voices, medio: rMid && rMid.step }));
@@ -1099,7 +1099,7 @@ try {
       JSON.stringify({ guardado: c8 && { proj: c8.proj, projects: c8.projects }, pr, back, abierto: c9 && { ids: c9.ids, proj: c9.proj, trozos: c9.trozos, paso: tr9 } }));
     // hacer el remix con lo de la Cabina
     await see('cab-hacer', 900); await tapAt('cab-hacer'); await sleep(2500);
-    const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+    const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 360000);
     await sleep(1500); shot('cabina-remix-listo');
     const r1 = (await js(NI).catch(() => ({}))).remix || {}; let ri = {}; try { ri = JSON.parse(r1.info || '{}'); } catch (e) { }
     log('  remix de la cabina: ' + JSON.stringify({ result: r1.result, title: r1.title, dur: r1.dur, err: r1.err, ms: r1.ms }) + ' · ' + (r1.info || '').slice(0, 900));
@@ -1957,7 +1957,7 @@ try {
         JSON.stringify({ back, fx: f4, total: t4.map(x => x.t), novaFx: c4 && c4.novaFx }));
       // hacer el remix: suena con los efectos, Nova lo revisa y deja la partitura
       await U('cabMake'); await sleep(2500);
-      const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+      const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 360000);
       await sleep(1500);
       const s5 = await js(NI).catch(() => ({})); const r5 = s5.remix || {};
       let rv = {}, pt = {}, ri = {}; try { rv = JSON.parse(r5.rev || '{}'); } catch (e) { } try { pt = JSON.parse(r5.partitura || '{}'); } catch (e) { } try { ri = JSON.parse(r5.info || '{}'); } catch (e) { }
@@ -1979,11 +1979,48 @@ try {
       const abre = (p0.efectos || []).find(x => x.t === 'paso_bajo' && x.de === 'nova' && (x.c || {}).frec);
       check('Nova mueve sus efectos con el tiempo: la primera entra sorda y su filtro se abre (si tiene entrada)', !ent || (!!abre && abre.c.frec[1] < 400 && abre.c.frec[3] > 19000),
         JSON.stringify({ entrada: ent, filtro: abre || null }));
-      check('Nova revisa el remix (volumen, picos, saltos) y lo cuenta en una frase',
-        typeof rv.lufs === 'number' && rv.lufs < -3 && rv.lufs > -40 && typeof rv.pico === 'number' && rv.pico <= 0.5 && /^(bien|saltos|fuerte|flojo)$/.test(rv.nota || '') && /Revisado por/.test(r5.revText || '') && !!at(await js(NI), 'remix-revision'),
-        JSON.stringify({ rev: rv, txt: r5.revText }));
+      // (8.0 fase 7) Nova lo escucha entero, lo corrige y lo masteriza: -14 LUFS y picos por debajo de -1 dBTP
+      const mst = (pt.maestro || {}).mastering || {};
+      check('(fase 7) Nova escucha el remix entero, lo corrige y lo masteriza (volumen de plataformas, -14 LUFS, picos ≤ -1 dB)',
+        typeof rv.lufs === 'number' && Math.abs(rv.lufs + 14) <= 1 && typeof rv.tp === 'number' && rv.tp <= -0.9 && rv.obj === -14
+          && /^(bien|corregido|saltos)$/.test(rv.nota || '') && Array.isArray(rv.correcciones) && /Revisado y masterizado por/.test(r5.revText || '')
+          && !!at(await js(NI), 'remix-revision') && mst.on === true && mst.lufs === -14,
+        JSON.stringify({ rev: rv, txt: r5.revText, mastering: mst }));
+      // (fase 7) guardarlo en WAV y en FLAC (en Descargas › Orbita), desde el remix sin masterizar
+      try {
+        const x0 = (r5.exp || {});
+        await see('remix-exportar', 900); await sleep(600); shot('estudio-remix-exportar');
+        const EXP = (f) => `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const e = (s.remix || {}).exp || {}; return e.fmt === '${f}' && (e.state === 'listo' || e.state === 'error');`;
+        await U('remixExport', { fmt: 'flac' });
+        const okF = await until(EXP('flac'), 240000); await sleep(800);
+        const xf = ((await js(NI).catch(() => ({}))).remix || {}).exp || {};
+        await U('remixExport', { fmt: 'wav' });
+        const okW = await until(EXP('wav'), 240000); await sleep(800);
+        const xw = ((await js(NI).catch(() => ({}))).remix || {}).exp || {};
+        const want = 44 + Math.round((r5.dur || 0) * 44100) * 4, tol = 44100 * 4 * 1.5;
+        log('  guardar: ' + JSON.stringify({ antes: x0, flac: xf, wav: xw, esperado: want }));
+        log('  Descargas/Orbita: ' + String(await sh('ls -l /sdcard/Download/Orbita/').catch(e => 'ERR ' + e)).trim().slice(0, 800));
+        check('(fase 7) «Guárdalo en WAV o FLAC»: los dos se guardan en Descargas › Orbita (el FLAC sin pérdida y más pequeño)',
+          x0.puede === true && okF && okW && xf.state === 'listo' && xw.state === 'listo' && xf.head === 'fLaC' && xw.head === 'RIFF'
+            && Math.abs(xw.size - want) <= tol && xf.size > 1000 && xf.size < xw.size && /Descargas/.test(xw.donde || '') && /Descargas/.test(xf.donde || ''),
+          JSON.stringify({ antes: x0, flac: xf, wav: xw, esperado: want }));
+      } catch (e) { check('(fase 7) «Guárdalo en WAV o FLAC»', false, 'ERR ' + e); }
       // pedírselo a Nova con palabras nuevas
-      await U('remixClose'); await sleep(500); await U('cabClose'); await sleep(400);
+      // (fase 7) en el Estudio: el mastering se puede quitar o poner «Fuerte» (de club)
+      await U('remixClose'); await sleep(900);
+      try {
+        await U('cabMaster', { lufs: -9 }); await sleep(500);
+        const m1 = await C();
+        await U('cabMaster', { on: false }); await sleep(500);
+        const m2 = await C();
+        await U('cabMaster', { on: true, lufs: -14 }); await sleep(500);
+        const m3 = await C();
+        await see('cab-master', 600); await sleep(500); shot('estudio-mastering');
+        check('(fase 7) el Estudio deja quitar el mastering o ponerlo fuerte, de club (-9 LUFS)',
+          !!m1 && m1.masterLufs === -9 && m1.master === true && !!m2 && m2.master === false && !!m3 && m3.master === true && m3.masterLufs === -14 && !!at(await js(NI), 'cab-master'),
+          JSON.stringify({ m1: m1 && [m1.master, m1.masterLufs], m2: m2 && [m2.master, m2.masterLufs], m3: m3 && [m3.master, m3.masterLufs] }));
+      } catch (e) { check('(fase 7) mastering en el Estudio', false, 'ERR ' + e); }
+      await U('cabClose'); await sleep(400);
       await U('hAsk', { text: 'llévame al estudio' }); await sleep(2500);
       const sn = await js(NI).catch(() => null);
       check('«llévame al estudio» a Nova abre el Estudio', !!sn && (sn.wins || []).includes('cabina'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));

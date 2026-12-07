@@ -95,6 +95,9 @@ final class NovaRemix {
         boolean pistas;           // Nova separa voz, batería, bajo y resto: pasos por pistas y roturas sin batería ni bajo
         int[] tPistas;            // en cada paso (fundido): -1 lo que elija Nova, 0 no, 1 por pistas
         float[][] niveles;        // cada canción (por su índice en la lista): {voz, batería, bajo, resto} de 0 a 1 (null: entera)
+        // 8.0 fase 7 · el mastering de Nova: lo escucha entero, corrige y lo deja a masterLufs con picos bajo -1 dBTP
+        boolean master = true;
+        double masterLufs = -14;  // -14 como las plataformas (Spotify, YouTube…) · -9 fuerte, de club
     }
 
     // ======================================================================================== 1 · cada canción
@@ -734,6 +737,9 @@ final class NovaRemix {
         boolean pistas;
         int[] pt = new int[0];
         int nPistas() { int k = 0; for (int v : pt) if (v == 1) k++; return k; }
+        // (8.0 fase 7 · el mastering)
+        boolean master = true;
+        double masterLufs = -14;
         final List<String> warn = new ArrayList<>();
         int outro, style = FIESTA;
         double perSong = 60;
@@ -761,7 +767,8 @@ final class NovaRemix {
                 .append(",\"sonidos\":").append(sonidos.size()).append(",\"novaSynth\":").append(novaSynth)
                 .append(",\"perso\":\"").append(perso >= 0 ? PNAME[perso] : "").append("\",\"melodico\":").append(melodico)
                 .append(",\"arreglos\":").append(arreglos.size()).append(",\"parones\":").append(nParon())
-                .append(",\"pistas\":").append(pistas).append(",\"pasosPistas\":").append(nPistas()).append(",\"necesita\":").append(sepNeed(this)).append('}');
+                .append(",\"pistas\":").append(pistas).append(",\"pasosPistas\":").append(nPistas()).append(",\"necesita\":").append(sepNeed(this))
+                .append(",\"master\":").append(master).append(",\"masterLufs\":").append(r2(masterLufs)).append('}');
             return b.toString();
         }
 
@@ -832,7 +839,8 @@ final class NovaRemix {
             // (8.0 fase 5 · los arreglos: intros y finales de DJ, parones, roturas y variaciones)
             b.append("],\"arreglos\":").append(Arreglo.json(arreglos));
             b.append(",\"sonidosDeNova\":").append(novaSynth).append(",\"sonidos\":").append(NovaSynth.Sonido.json(sonidos));
-            b.append(",\"maestro\":{\"efectos\":").append(NovaFx.Spec.json(fxTotal)).append(",\"techo\":-1}}");
+            b.append(",\"maestro\":{\"efectos\":").append(NovaFx.Spec.json(fxTotal)).append(",\"techo\":-1")
+                .append(",\"mastering\":{\"on\":").append(master).append(",\"lufs\":").append(r2(masterLufs)).append(",\"techo\":-1}}}");
             return b.toString();
         }
     }
@@ -856,6 +864,7 @@ final class NovaRemix {
         int perso = -1, style = -1, voz = -1;
         double perSong = -1;
         boolean melodico, sinEfectos, sinSonidos;
+        int master = -1;          // (8.0 fase 7) 0 sin mastering · 2 fuerte, de club
         static String norm(String s) {
             String t = java.text.Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
             return " " + t.replaceAll("[^a-z0-9]+", " ").trim() + " ";
@@ -884,10 +893,12 @@ final class NovaRemix {
             else if (has(t, " (corto|corta|cortos|cortas|cortito|cortita|breve|rapido|rapida) ")) q.perSong = 35;
             q.sinEfectos = has(t, " sin (tus |los |tus )?efectos ");
             q.sinSonidos = has(t, " sin (tus |los )?(sonidos|sintetizador|sinte|golpes|subidas|caja de ritmos) ");
+            if (has(t, " sin (el |tu )?(master\\w*|mastering|masterizar) ")) q.master = 0;
+            else if (has(t, " (volumen de club|para (el |un )?club|de club|para (la )?discoteca|mas alto|mas volumen|volumen alto|que suene (mas )?alto|muy alto|a todo volumen) ")) q.master = 2;
             return q;
         }
         /** Si ha entendido algo. */
-        boolean algo() { return perso >= 0 || style >= 0 || voz >= 0 || perSong > 0 || melodico || sinEfectos || sinSonidos; }
+        boolean algo() { return perso >= 0 || style >= 0 || voz >= 0 || perSong > 0 || melodico || sinEfectos || sinSonidos || master >= 0; }
         /** Lo pone en op (lo que no dice, lo deja como estaba). */
         void aplica(Opts op) {
             if (perso >= 0) op.perso = perso;
@@ -897,6 +908,8 @@ final class NovaRemix {
             if (perSong > 0) op.perSong = perSong;
             if (sinEfectos) op.novaFx = false;
             if (sinSonidos) op.novaSynth = false;
+            if (master == 0) op.master = false;
+            else if (master == 2) { op.master = true; op.masterLufs = -9; }
         }
         /** Lo que ha entendido: «Techno melódico, con la voz de cada canción y largo» («» si nada). */
         String texto() {
@@ -910,12 +923,33 @@ final class NovaRemix {
             else if (perSong > 0) l.add("corto");
             if (sinEfectos) l.add("sin mis efectos");
             if (sinSonidos) l.add("sin mis sonidos");
+            if (master == 0) l.add("sin mastering");
+            else if (master == 2) l.add("con volumen de club");
             if (l.isEmpty()) return "";
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < l.size(); i++) b.append(i == 0 ? "" : i == l.size() - 1 ? " y " : ", ").append(l.get(i));
             String o = b.toString();
             return Character.toUpperCase(o.charAt(0)) + o.substring(1);
         }
+    }
+    /**
+     * 8.0 fase 7 · Lo que se revisa del ritmo y del tono en la partitura antes de tocarla (y lo que ya se corrigió al
+     * planearlo): las que no pueden ir al ritmo común (entran y salen con un corte), cuánto se estira la que más, las que
+     * suben o bajan medio tono para casar, y los fundidos o mashups entre tonos que chocan (que quedan cortos). En JSON.
+     */
+    static String revisaPartitura(Plan p) {
+        int n = p.order.size(), fuera = 0, semi = 0, chocan = 0;
+        double est = 0;
+        for (Song s : p.order) {
+            if (!s.fit) fuera++; else est = Math.max(est, Math.abs(s.ratio - 1));
+            if (s.shift != 0) semi++;
+        }
+        for (int i = 1; i < n; i++) {
+            Song a = p.order.get(i - 1), b = p.order.get(i);
+            int t = i - 1 < p.trans.length ? p.trans[i - 1] : CORTE;
+            if ((t == BLEND || t == MASHUP) && !a.inst && !b.inst && keyCompat(a.keyOut, b.keyOut) == 0) chocan++;
+        }
+        return "{\"T\":" + r2(p.T) + ",\"fuera\":" + fuera + ",\"estira\":" + r2(est * 100) + ",\"semitonos\":" + semi + ",\"chocan\":" + chocan + "}";
     }
     /** El ritmo de la caja de ritmos de Nova en un plan: el de su personalidad o el de su estilo. */
     static String patron(Plan p) {
@@ -961,6 +995,7 @@ final class NovaRemix {
         op.perso = perso;
         p.perso = perso; p.melodico = op.melodico;
         p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems; p.pistas = op.pistas;
+        p.master = op.master; p.masterLufs = op.masterLufs < -24 || op.masterLufs > -6 ? -14 : op.masterLufs;
         int n = songs.size();
         final double[] rg = perso >= 0 ? PRITMO[perso] : null;
         for (Song s : songs) { s.shift = 0; s.keyOut = s.key; s.inst = false; }
@@ -2719,11 +2754,25 @@ final class NovaRemix {
 
         double progress() { return total > 0 ? Math.min(1, pos / (double) total) : 1; }
 
+        /**
+         * 8.0 fase 7 · «En crudo»: sin el realce ni el limitador del final (lo que sale puede pasar de 0 dB): para el
+         * mastering de Nova, que lo escucha entero antes de ponerle el volumen y el techo (NovaMaster).
+         */
+        boolean crudo;
+        /** Dónde manda cada canción y dónde está cada paso (para el mastering). */
+        NovaMaster.Tramos tramos() {
+            int n = decks.size();
+            double[] pa = new double[n], pz = new double[n];
+            for (int i = 0; i < n; i++) { pa[i] = decks.get(i).outStart; pz[i] = i > 0 ? decks.get(i - 1).outEnd : decks.get(0).outStart; }
+            return new NovaMaster.Tramos(manda.clone(), acaba.clone(), pa, pz, total / (double) SR);
+        }
+
         /** Rellena out con hasta max tramas (estéreo); -1 al acabar. */
         int read(float[] out, int max) throws Exception {
             if (!fxListo) montaFx();
-            if (pos >= total + lim.delay()) return -1;
-            int n = (int) Math.min(max, total + lim.delay() - pos);
+            final int dly = crudo ? 0 : lim.delay();
+            if (pos >= total + dly) return -1;
+            int n = (int) Math.min(max, total + dly - pos);
             if (mix.length < n * 2) { mix = new float[n * 2]; music = new float[n * 2]; }
             Arrays.fill(music, 0, n * 2, 0f); Arrays.fill(mix, 0, n * 2, 0f);
             for (Deck d : decks) {
@@ -2746,16 +2795,17 @@ final class NovaRemix {
                 double pk = Math.max(Math.abs(l), Math.abs(r));
                 glue += (pk > glue ? gAtk : gRel) * (pk - glue);
                 double g = glue > thr ? Math.pow(glue / thr, 1 / 2.5 - 1) : 1;
-                g *= mk;
+                if (!crudo) g *= mk;
                 if (t >= fadeA) g *= Math.max(0, (total - t) / (double) (SR * 2.0));
                 if (t >= total) g = 0;
+                if (crudo) { out[2 * i] = (float) (l * g); out[2 * i + 1] = (float) (r * g); continue; }
                 med.antes(l * g, r * g);
                 lim.push((float) (l * g), (float) (r * g), true);
                 out[2 * i] = lim.outL; out[2 * i + 1] = lim.outR;
                 med.sale(lim.outL, lim.outR);
             }
             // (el limitador va 5 ms por detrás: lo primero que sale es su retraso; se quita aquí)
-            int skip = (int) Math.max(0, Math.min(n, lim.delay() - pos));
+            int skip = (int) Math.max(0, Math.min(n, dly - pos));
             if (skip > 0) System.arraycopy(out, skip * 2, out, 0, (n - skip) * 2);
             pos += n;
             return n - skip;

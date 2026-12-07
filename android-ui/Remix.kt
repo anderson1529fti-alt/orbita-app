@@ -115,6 +115,7 @@ internal object Remix {
         if (q.voz >= 0) op.voz = q.voz
         if (q.sinEfectos) op.novaFx = false
         if (q.sinSonidos) op.novaSynth = false
+        if (q.master == 0) op.master = false else if (q.master == 2) { op.master = true; op.masterLufs = -9.0 }
     }
     /** Cómo pincha con cada personalidad. */
     fun persoNote(d: String = perso): String = when (d) {
@@ -149,6 +150,16 @@ internal object Remix {
     @Volatile private var stop = false
     @Volatile private var sep: AutoCloseable? = null
     private val main = Handler(Looper.getMainLooper())
+    // (8.0 fase 7) el último remix en crudo (sin mastering) y lo que decidió Nova: para guardarlo en WAV o FLAC
+    private class Ultimo(val crudo: File, val aj: NovaMaster.Ajuste, val title: String, val id: String, val frames: Long)
+    @Volatile private var ultimo: Ultimo? = null
+    var expState by mutableStateOf("")          // "" · "haciendo" · "listo" · "error"
+    var expFmt by mutableStateOf("")
+    var expProg by mutableFloatStateOf(0f)
+    var expDonde by mutableStateOf("")
+    @Volatile private var expFile: File? = null
+    @Volatile private var expStop = false
+    @Volatile var masterMs = 0L
 
     /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
     fun usable(t: Track): Boolean = !t.net && t.kind != "yt" && !t.srcKey.startsWith("remix|") && (t.duration <= 0 || t.duration in 15.0..720.0)
@@ -229,10 +240,12 @@ internal object Remix {
     /** Hacer el remix (en su hilo: tarda un rato). seed ≠ 0: otra versión. cab: con lo elegido en la Cabina. */
     fun start(seed: Long = 0L, cab: Boolean = false) {
         if (busy) return
+        if (expState == "haciendo") { Nativo.toast("Espera a que acabe de guardarse el remix de antes", 3200); return }
         val ids = if (cab) Cabina.ids.toList() else picked.toList()
         if (ids.size < MIN) { Nativo.toast("Elige al menos $MIN canciones"); return }
         val act = Nativo.act ?: return
         busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""
+        olvidaCrudo(act)
         Toque.tick()
         val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.perso = persoIdx(); it.seed = seed; it.stems = Voces.usable(); it.pistas = Pistas.usable(); pideOpts(it) }
         val sayNames = names
@@ -240,6 +253,7 @@ internal object Remix {
         val th = Thread({
             val t0 = System.currentTimeMillis()
             var tmp: File? = null
+            var crudoTmp: File? = null
             try {
                 // 1 · escuchar cada canción
                 val songs = ArrayList<NovaRemix.Song>()
@@ -279,18 +293,58 @@ internal object Remix {
                 info = plan.info(); partitura = plan.partitura()
                 val out = File(act.cacheDir, "remix-${System.currentTimeMillis()}.m4a"); tmp = out
                 val what = if (sp4 != null) "Mezclando y separando pistas" else if (sp != null) "Mezclando y separando voces" else "Mezclando como una DJ"
-                encode(r, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
-                if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
-                if (stop) throw InterruptedException()
-                // (8.0 · la revisión: volumen, picos y saltos de lo que ha salido)
-                val rv = try { r.revision() } catch (e: Throwable) { "" }
+                // (8.0 fase 7 · con mastering: primero «en crudo» a un archivo, midiéndolo todo; luego Nova decide, lo corrige
+                // y lo masteriza desde ese archivo. Si no hay sitio para el crudo, como antes: sin mastering)
+                val crudo = File(act.cacheDir, "remix-crudo-${System.currentTimeMillis()}.pcm")
+                val needBytes = (r.total + NovaRemix.SR * 4L) * 4L
+                val master = plan.master && act.cacheDir.usableSpace > needBytes + 300L * 1024 * 1024
+                var rv: String
+                var aj: NovaMaster.Ajuste? = null
+                if (master) {
+                    crudoTmp = crudo
+                    r.crudo = true
+                    val antes = NovaMaster.Mide(false)
+                    try {
+                        NovaMaster.Escritor(crudo).use { w ->
+                            val buf = FloatArray(4096 * 2); var lastP = -1
+                            while (true) {
+                                if (stop) throw InterruptedException()
+                                val k = r.read(buf, 4096); if (k < 0) break
+                                antes.push(buf, k); w.write(buf, k)
+                                val pr = (r.progress() * 100).toInt(); if (pr != lastP) { lastP = pr; set("$what · $pr %", 0.45f + 0.4f * r.progress().toFloat()) }
+                            }
+                        }
+                    } finally { r.close() }
+                    if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
+                    if (stop) throw InterruptedException()
+                    // 5 · Nova lo escucha entero: decide qué corregir, lo ajusta y lo masteriza
+                    set("${Nova.djName()} lo escucha entero", 0.86f)
+                    val tm = System.currentTimeMillis()
+                    val tr = r.tramos()
+                    val a = try { NovaMaster.decide(antes, tr, plan.masterLufs, -1.0) } catch (e: Throwable) { Nativo.note("remix: mastering, decidir: $e"); NovaMaster.simple(antes, plan.masterLufs, -1.0) }
+                    NovaMaster.ajusta(crudo, a, NovaMaster.Para { stop }, NovaMaster.Avance { f -> set("Revisándolo entero · ${(f * 100).roundToInt()} %", 0.86f + 0.05f * f.toFloat()) })
+                    val despues = NovaMaster.Mide(true)
+                    NovaMaster.Toca(crudo, a, despues).use { src ->
+                        encode(src, { src.progress() }, out) { f -> set("Masterizándolo · ${(f * 100).roundToInt()} %", 0.91f + 0.06f * f) }
+                    }
+                    masterMs = System.currentTimeMillis() - tm
+                    rv = try { NovaMaster.informe(a, despues, NovaRemix.revisaPartitura(plan)) } catch (e: Throwable) { "" }
+                    aj = a
+                } else {
+                    try { encode(NovaMaster.Fuente { b, m -> r.read(b, m) }, { r.progress() }, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) } } finally { r.close() }
+                    if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
+                    if (stop) throw InterruptedException()
+                    // (8.0 · la revisión: volumen, picos y saltos de lo que ha salido)
+                    rv = try { r.revision() } catch (e: Throwable) { "" }
+                }
                 // 5 · a la biblioteca, con su portada
                 set("Guardándolo en tu biblioteca", 0.97f)
                 val title = (Nova.djName() + " Remix · " + plan.order.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(if (again) 104 else 120) + (if (again) " (otra versión)" else "")
                 val id = addTrack(act, out, title, plan, r.total / NovaRemix.SR.toDouble())
                 tmp = null
+                if (aj != null) { ultimo = Ultimo(crudo, aj, title, id, r.total); crudoTmp = null }
                 ms = System.currentTimeMillis() - t0
-                Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s · $info · revisión $rv")
+                Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s (mastering ${masterMs / 1000} s) · $info · revisión $rv")
                 main.post {
                     rev = rv
                     busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = seed; lastPlan = plan
@@ -306,6 +360,7 @@ internal object Remix {
                 main.post { busy = false; step = ""; prog = 0f; err = e.message ?: "No he podido hacer el remix" }
             } finally {
                 tmp?.delete()
+                crudoTmp?.delete(); crudoTmp = null
                 sep?.let { try { it.close() } catch (ignored: Throwable) { } }; sep = null
             }
         }, "orbita-remix")
@@ -397,7 +452,7 @@ internal object Remix {
     }
 
     // ---------------------------------------------------------------- a un archivo (AAC, como las canciones del móvil)
-    private fun encode(r: NovaRemix.Renderer, out: File, onProg: (Float) -> Unit) {
+    private fun encode(r: NovaMaster.Fuente, progress: () -> Double, out: File, onProg: (Float) -> Unit) {
         val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, NovaRemix.SR, 2)
         fmt.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
         fmt.setInteger(MediaFormat.KEY_BIT_RATE, 192000)
@@ -411,6 +466,7 @@ internal object Remix {
             val buf = FloatArray(2048 * 2)
             var frames = 0L; var inDone = false; var outDone = false; var lastP = -1
             var pend = 0; var pendAt = 0
+            val q16 = NovaMaster.Q16()
             while (!outDone) {
                 if (stop) throw InterruptedException()
                 if (!inDone) {
@@ -423,13 +479,13 @@ internal object Remix {
                         while (put < cap) {
                             if (pend == 0) { val k = r.read(buf, min(2048, cap - put)); if (k < 0) { inDone = true; break }; pend = k; pendAt = 0; if (k == 0) continue }
                             val k = min(pend, cap - put)
-                            for (i in 0 until k * 2) sb.put((buf[pendAt * 2 + i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort())
+                            for (i in 0 until k * 2) sb.put(q16.q(buf[pendAt * 2 + i].toDouble()))
                             pend -= k; pendAt += k; put += k
                         }
                         val us = frames * 1_000_000L / NovaRemix.SR
                         frames += put
                         enc.queueInputBuffer(ii, 0, put * 4, us, if (inDone) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
-                        val pr = (r.progress() * 100).toInt(); if (pr != lastP) { lastP = pr; onProg(r.progress().toFloat()) }
+                        val pg = progress(); val pr = (pg * 100).toInt(); if (pr != lastP) { lastP = pr; onProg(pg.toFloat()) }
                     }
                 }
                 val oi = enc.dequeueOutputBuffer(info, 5000)
@@ -443,7 +499,6 @@ internal object Remix {
                 }
             }
         } finally {
-            r.close()
             try { enc.stop() } catch (ignored: Throwable) { }
             try { enc.release() } catch (ignored: Throwable) { }
             try { if (started) mux.stop() } catch (ignored: Throwable) { }
@@ -519,6 +574,75 @@ internal object Remix {
 
     fun play() { val id = result; if (id.isNotEmpty() && Lib.byId(id) != null) { Ventanas.gone("remix"); Player.playQueue(listOf(id)) } }
 
+    // ---------------------------------------------------------------- 8.0 fase 7 · guardarlo en WAV o FLAC
+    /** Si el remix de ahora se puede guardar en WAV o FLAC (su crudo sigue en el móvil hasta el siguiente remix). */
+    fun puedeExportar(): Boolean = ultimo?.let { it.id == result && it.crudo.exists() } == true
+    /** Borra el crudo del remix anterior (y los que se quedaran de otras veces). */
+    private fun olvidaCrudo(act: android.app.Activity) {
+        expStop = true
+        ultimo = null; expState = ""; expDonde = ""; expFmt = ""; expProg = 0f; expFile = null
+        try { act.cacheDir.listFiles()?.forEach { if (it.name.startsWith("remix-crudo")) it.delete() } } catch (ignored: Throwable) { }
+    }
+    /** Lo vuelve a masterizar desde su crudo (igual que el de la biblioteca, sin pérdida) a WAV o FLAC, en Descargas › Orbita. */
+    fun exporta(fmt: String) {
+        if (expState == "haciendo" || busy) return
+        val u = ultimo
+        if (u == null || !u.crudo.exists()) { ultimo = null; Nativo.toast("Para guardarlo así, haz el remix otra vez", 3800); return }
+        val act = Nativo.act ?: return
+        val f = if (fmt == "flac") "flac" else "wav"
+        expState = "haciendo"; expFmt = f; expProg = 0f; expDonde = ""; expStop = false; expFile = null
+        Toque.tick()
+        Thread({
+            var tmpF: File? = null
+            try {
+                val dir = File(act.cacheDir, "compartir"); dir.mkdirs()
+                dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600_000L) it.delete() }
+                val name = u.title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), " ").trim().take(90).ifEmpty { "Remix" } + "." + f
+                val file = File(dir, name); tmpF = file
+                NovaMaster.Toca(u.crudo, u.aj, null).use { src ->
+                    val o: NovaMaster.Salida = if (f == "flac") NovaMaster.Flac(file, u.title, Nova.djName()) else NovaMaster.Wav(file)
+                    o.use { NovaMaster.vuelca(src, it, NovaMaster.Para { expStop }, NovaMaster.Avance { x -> main.post { if (expState == "haciendo") expProg = x.toFloat() } }, u.frames.toDouble()) }
+                }
+                if (expStop) throw InterruptedException()
+                val where = guardaEnDescargas(act, file, name, if (f == "flac") "audio/flac" else "audio/wav")
+                expFile = file; tmpF = null
+                Nativo.note("remix: guardado en ${f.uppercase()} (${file.length() / 1024} KB) · $where")
+                main.post { expState = "listo"; expDonde = where; expProg = 1f; Nativo.toast("Guardado en $where", 5200) }
+            } catch (e: InterruptedException) {
+                main.post { if (expState == "haciendo") { expState = ""; expProg = 0f } }
+            } catch (e: Throwable) {
+                Nativo.note("remix: guardar en $f: $e")
+                main.post { expState = "error"; expProg = 0f }
+            } finally { tmpF?.delete() }
+        }, "orbita-exporta").start()
+    }
+    private fun guardaEnDescargas(a: android.app.Activity, f: File, name: String, mime: String): String {
+        return if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val v = android.content.ContentValues()
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Orbita")
+            val uri = a.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("insert")
+            a.contentResolver.openOutputStream(uri)?.use { o -> f.inputStream().use { it.copyTo(o, 1 shl 16) } } ?: throw IllegalStateException("open")
+            "Descargas › Orbita › $name"
+        } else {
+            val dir = a.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: a.filesDir
+            dir.mkdirs(); val d = File(dir, name); f.copyTo(d, overwrite = true); d.absolutePath
+        }
+    }
+    /** Compartir el WAV o el FLAC que se acaba de guardar. */
+    fun compartirExport() {
+        val a = Nativo.act ?: return
+        val f = expFile?.takeIf { it.exists() } ?: run { Nativo.toast("Vuelve a guardarlo para compartirlo"); return }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(a, a.packageName + ".fileprovider", f)
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType(if (f.extension == "flac") "audio/flac" else "audio/wav").putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            send.clipData = android.content.ClipData.newRawUri(f.name, uri); send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val ch = android.content.Intent.createChooser(send, "Compartir «${f.nameWithoutExtension}»"); ch.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(ch)
+        } catch (e: Throwable) { Nativo.toast("No he podido compartirlo", 3800) }
+    }
+
     // ---------------------------------------------------------------- (pruebas) lo que se puede tocar y ver
     fun onUi(type: String, o: org.json.JSONObject): Boolean {
         when (type) {
@@ -547,6 +671,9 @@ internal object Remix {
             "remixAgain" -> again()
             "remixCancel" -> cancel()
             "remixOlvida" -> synchronized(heard) { heard.clear() }   // (pruebas) olvidar lo escuchado en memoria: queda lo guardado
+            "remixExport" -> exporta(o.optString("fmt", "wav"))
+            "remixExportStop" -> expStop = true
+            "remixExportShare" -> compartirExport()
             else -> return false
         }
         return true
@@ -558,10 +685,14 @@ internal object Remix {
         .put("cover", Lib.byId(result)?.let { t -> Lib.coverFile(t)?.length() } ?: -1L).put("coverErr", coverErr).put("coverUi", coverUi())
         .put("opts", org.json.JSONObject().put("dur", dur).put("style", style).put("names", names).put("max", MAX).put("perso", perso).put("pide", pide).put("entiende", pideTexto())).put("seed", lastSeed).put("heard", synchronized(heard) { heard.size })
         .put("anaHits", anaHits).put("anaSaved", anaCount())
+        .put("exp", org.json.JSONObject().put("puede", puedeExportar()).put("state", expState).put("fmt", expFmt).put("prog", expProg.toDouble()).put("donde", expDonde)
+            .put("size", expFile?.length() ?: -1L).put("head", expFile?.let { f -> try { f.inputStream().use { i -> val b = ByteArray(4); i.read(b); String(b, Charsets.US_ASCII) } } catch (e: Throwable) { "" } } ?: "")
+            .put("masterMs", masterMs))
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
         val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
         fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        if (o.has("obj")) return masterText(o)
         val sb = StringBuilder("Revisado por ${Nova.djName()}: volumen ${n1(o.optDouble("lufs", 0.0))} LUFS, picos ${n1(o.optDouble("pico", 0.0))} dB. ")
         when (o.optString("nota")) {
             "saltos" -> {
@@ -576,6 +707,44 @@ internal object Remix {
             }
             "flojo" -> sb.append("Suena algo flojo.")
             else -> sb.append("Todo bien: sin picos que saturen ni saltos de volumen entre canciones.")
+        }
+        return sb.toString()
+    }
+    /** (8.0 fase 7) La revisión completa y el mastering, en dos o tres frases. */
+    private fun masterText(o: org.json.JSONObject): String {
+        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun ord(i: Int) = "${i + 1}.ª"
+        val dj = Nova.djName()
+        val obj = o.optDouble("obj", -14.0)
+        val sb = StringBuilder("Revisado y masterizado por $dj: ${n1(o.optDouble("lufs"))} LUFS, picos de ${n1(o.optDouble("tp"))} dB")
+        sb.append(if (obj > -11) " (fuerte, de club). " else " (como piden las plataformas). ")
+        val hecho = ArrayList<String>()
+        val cs = o.optJSONArray("correcciones")
+        var mono = false
+        if (cs != null) for (k in 0 until cs.length()) {
+            val c = cs.optJSONObject(k) ?: continue
+            val db = c.optDouble("db", 0.0); val i = c.optInt("i", -1)
+            when (c.optString("t")) {
+                "igualar" -> { val d = c.optDouble("antes", 0.0); hecho.add("he igualado la ${ord(i)}, que sonaba ${n1(kotlin.math.abs(d))} dB más ${if (d > 0) "fuerte" else "floja"}") }
+                "paso" -> hecho.add("he bajado el paso a la ${ord(i)}, que se amontonaba (${n1(db)} dB)")
+                "graves" -> hecho.add(if (i < 0) "le he quitado graves de sobra (${n1(db)} dB)" else "he quitado los graves de sobra en el paso a la ${ord(i)}, donde se juntaban dos bajos")
+                "ancho" -> hecho.add("he cerrado un poco el estéreo, que se anulaba al oírlo en mono")
+                "continua" -> hecho.add("he quitado la continua")
+                "menos" -> hecho.add("lo he dejado ${n1(db)} dB más bajo para que no distorsione")
+                "mono" -> mono = true
+            }
+        }
+        if (mono) hecho.add("he juntado en el centro unos graves que iban en contra")
+        if (hecho.isEmpty()) sb.append("Lo he escuchado entero y estaba bien: sin saltos de volumen, sin graves de sobra y sin nada que se anule en mono. Solo le he puesto el volumen y el techo.")
+        else sb.append("Lo he escuchado entero y ").append(hecho.joinToString("; ")).append('.')
+        val sl = o.optJSONArray("saltos")?.optJSONObject(0)
+        if (sl != null) sb.append(" Ojo: la ${ord(sl.optInt("a"))} sigue sonando ${n1(kotlin.math.abs(sl.optDouble("db")))} dB más ${if (sl.optDouble("db") > 0) "fuerte" else "floja"} que la anterior.")
+        val pt = o.optJSONObject("partitura")
+        if (pt != null && (pt.optInt("semitonos") > 0 || pt.optInt("fuera") > 0)) {
+            val l = ArrayList<String>()
+            if (pt.optInt("semitonos") > 0) l.add("${pt.optInt("semitonos")} ${if (pt.optInt("semitonos") == 1) "canción sube o baja" else "canciones suben o bajan"} medio tono para casar")
+            if (pt.optInt("fuera") > 0) l.add("${pt.optInt("fuera")} con un ritmo muy distinto ${if (pt.optInt("fuera") == 1) "entra" else "entran"} con un corte limpio")
+            sb.append(" En la partitura: ").append(l.joinToString(", y ")).append('.')
         }
         return sb.toString()
     }
@@ -656,6 +825,8 @@ private fun RemixDone(sk: Skin) {
         // (8.0) la revisión de Nova
         val rt = Remix.revText()
         if (rt.isNotEmpty()) Box(Modifier.spot("remix-revision")) { Note(rt, sk) }
+        // (8.0 fase 7) guardarlo en WAV o FLAC, sin pérdida
+        if (Remix.puedeExportar()) RemixExport(sk)
         Note("¿No te convence? «Otra versión» lo rehace con las mismas canciones, en otro orden y con otros pasos (sin volver a escucharlas). En «Retocar en el Estudio» cambias tú lo que quieras, también los efectos.", sk)
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
             SmallBtn(sk, "Hacer otro") { Remix.again() }
@@ -663,6 +834,34 @@ private fun RemixDone(sk: Skin) {
             Box(Modifier.spot("remix-retocar")) { SmallBtn(sk, "Retocar en el Estudio") { Remix.lastPlan?.let { Cabina.fromPlan(it) } } }
             SmallBtn(sk, "Compartir") { MenuCancion.share(t) }
             SmallBtn(sk, "Escuchar ahora", primary = true) { Remix.play() }
+        }
+    }
+}
+
+/** 8.0 fase 7 · Guardar el remix en WAV o FLAC (sin pérdida, ya masterizado) en Descargas › Orbita, y compartirlo. */
+@Composable
+private fun RemixExport(sk: Skin) {
+    val p = sk.pal
+    val shape = sk.r(14f)
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("remix-exportar"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Lbl("Guárdalo sin pérdida", sk)
+        when (Remix.expState) {
+            "haciendo" -> {
+                Note("Guardándolo en ${Remix.expFmt.uppercase()}… ${(Remix.expProg * 100).roundToInt()} %", sk)
+                Box(Modifier.spot("remix-exp-parar")) { SmallBtn(sk, "Parar") { Remix.onUi("remixExportStop", org.json.JSONObject()) } }
+            }
+            else -> {
+                Note(when (Remix.expState) {
+                    "listo" -> "Guardado en ${Remix.expDonde}."
+                    "error" -> "No he podido guardarlo. Prueba otra vez o mira si te queda sitio en el móvil."
+                    else -> "El de tu biblioteca va en AAC, como tus canciones. Aquí lo guardas tal cual sale del mastering, en WAV (el de siempre, ocupa más) o en FLAC (igual de bueno y ocupa la mitad), en Descargas › Orbita."
+                }, sk)
+                HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
+                    Box(Modifier.spot("remix-wav")) { SmallBtn(sk, "Guardar en WAV") { Remix.exporta("wav") } }
+                    Box(Modifier.spot("remix-flac")) { SmallBtn(sk, "Guardar en FLAC") { Remix.exporta("flac") } }
+                    if (Remix.expState == "listo") Box(Modifier.spot("remix-exp-compartir")) { SmallBtn(sk, "Compartir el ${Remix.expFmt.uppercase()}") { Remix.compartirExport() } }
+                }
+            }
         }
     }
 }

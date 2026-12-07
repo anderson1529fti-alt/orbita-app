@@ -1,3 +1,11 @@
+Órbita 8.0 beta 7: revisado, masterizado y en WAV o FLAC (Nova DJ Studio, fase 7).
+
+- Revisado entero: Nova escucha cada remix de principio a fin antes de dártelo y mide el volumen de cada canción y de cada paso, los graves, la fase entre los dos canales y los picos. Si una canción suena mucho más fuerte o más floja que las demás, la iguala; si en un paso se amontonan las dos, lo baja; si se juntan dos bajos, quita los de sobra; los graves van al centro (como en los clubs) y, si el estéreo se anula al oírlo en mono, lo cierra un poco. Del ritmo y del tono ya se encarga al planearlo, y te lo cuenta.
+- Masterizado: limpieza de subgraves, compresión suave por bandas y un limitador que mira los picos de verdad (también los que caen entre muestra y muestra): sale a -14 LUFS, como piden Spotify o YouTube, con los picos por debajo de -1 dB. Si no llega o el limitador aprieta de más, lo corrige y lo vuelve a tocar.
+- En el Estudio, «Mastering de Nova»: «Plataformas» (-14 LUFS) o «Fuerte» (-9 LUFS, de club), o sin mastering. También se lo puedes pedir con tus palabras («para el club», «sin mastering»).
+- Guárdalo sin pérdida: al acabar el remix, «Guardar en WAV» o «Guardar en FLAC» lo deja en Descargas › Orbita tal cual sale del mastering, y lo puedes compartir. El FLAC lo escribe Órbita y ocupa más o menos la mitad que el WAV.
+- La revisión de Nova, al acabar el remix, te dice el volumen y los picos con que sale y qué ha corregido.
+
 Órbita 8.0 beta 6: las 4 pistas (Nova DJ Studio, fase 6).
 
 - Las 4 pistas: con el separador de pistas (se descarga una vez, 60 MB, en «Crear un remix» o en el Estudio, debajo de «Voces separadas»), Nova separa cada canción en voz, batería, bajo y lo demás, en tu móvil. Si las cuatro suenan enteras, la canción suena tal cual.

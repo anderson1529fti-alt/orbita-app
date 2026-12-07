@@ -1,3 +1,4 @@
+import java.io.File;
 // 6.2 beta 4 · Prueba en el ordenador del remix de Nova (sin Android): análisis, plan, mezcla de DJ y voz.
 // Uso: pruebas/mezcla/remix.sh [carpeta]   (compila NovaAudioEngine.java y NovaRemix.java sin su paquete y esta prueba;
 // deja en la carpeta el remix en WAV para escucharlo)
@@ -267,6 +268,7 @@ public class PruebaRemix {
         efectos(pristine, dir);
         fase5(pristine, dir);
         fase6(pristine, dir);
+        fase7(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -965,4 +967,45 @@ public class PruebaRemix {
             pv.pt[0] == 1 && pv.pistas && fv.runs > 0 && pt.contains("\"porPistas\":true") && pt.contains("\"cuatroPistas\":true") && inf.contains("\"pasosPistas\":1") && p3.partitura().contains("\"niveles\":[0,1,0,0]"),
             String.format(Locale.US, "%d tandas · %s", fv.runs, inf.substring(Math.max(0, inf.indexOf("\"pistas\":true")))));
     }
+    // ---------------------------------------------------------------- 8.0 fase 7 · el mastering
+    static void fase7(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== 8.0 fase 7 · revisión completa y mastering");
+        NovaRemix.Opts o = new NovaRemix.Opts(); o.perSong = 60;
+        NovaRemix.Plan p = NovaRemix.plan(copies(base.subList(0, 4)), o);
+        check("mastering: viene puesto (a -14 LUFS) y va en la partitura", p.master && Math.abs(p.masterLufs + 14) < 1e-9 && p.partitura().contains("\"mastering\":{\"on\":true,\"lufs\":-14.00,\"techo\":-1}") && p.info().contains("\"master\":true"), "");
+        // 1 · en crudo sale lo mismo que antes del limitador: igual de largo y sin el realce
+        NovaRemix.Renderer r = new NovaRemix.Renderer(p, src -> new Dec(SONGS.get(src)), voices(p.T, p.order.size()));
+        r.crudo = true;
+        File c = new File(dir, "remix-crudo.pcm");
+        NovaMaster.Mide antes = new NovaMaster.Mide(false);
+        long n = 0; float pk = 0; float[] buf = new float[4096 * 2];
+        try (NovaMaster.Escritor w = new NovaMaster.Escritor(c)) {
+            int k; while ((k = r.read(buf, 4096)) >= 0) { antes.push(buf, k); w.write(buf, k); n += k; for (int i = 0; i < 2 * k; i++) pk = Math.max(pk, Math.abs(buf[i])); }
+        }
+        r.close();
+        NovaMaster.Tramos t = r.tramos();
+        boolean orden = true; for (int i = 0; i < t.n; i++) { if (t.acaba[i] < t.manda[i]) orden = false; if (i > 0 && (t.pasoZ[i] < t.pasoA[i] - 1e-6 || t.manda[i] < t.manda[i - 1])) orden = false; }
+        check("mastering: en crudo sale entero (sin el retraso del limitador) y con sus tramos en orden", n == r.total && orden && t.n == p.order.size(),
+            n + " de " + r.total + " tramas · pico crudo " + String.format(Locale.US, "%.2f", 20 * Math.log10(pk)) + " dB · manda " + Arrays.toString(t.manda));
+        // 2 · Nova decide, lo ajusta y lo toca: -14 LUFS (±0,6) y nada por encima de -1 dBTP
+        NovaMaster.Ajuste a = NovaMaster.decide(antes, t, p.masterLufs, -1);
+        NovaMaster.ajusta(c, a, null, null);
+        NovaMaster.Mide d = new NovaMaster.Mide(true);
+        File wf = new File(dir, "remix-master.wav"), ff = new File(dir, "remix-master.flac");
+        try (NovaMaster.Toca tc = new NovaMaster.Toca(c, a, d); NovaMaster.Wav w = new NovaMaster.Wav(wf)) { NovaMaster.vuelca(tc, w, null, null, 0); }
+        String inf = NovaMaster.informe(a, d, NovaRemix.revisaPartitura(p));
+        System.out.println("  revisión: " + inf);
+        check("mastering: el remix sale a -14 LUFS (±0,6) y con los picos reales por debajo de -1 dBTP", Math.abs(d.lufs() + 14) <= 0.6 && d.tpDb() <= -0.98 && d.overs == 0,
+            String.format(Locale.US, "%.2f LUFS · %.2f dBTP · antes %.2f LUFS y pico %.2f dB · %d vueltas", d.lufs(), d.tpDb(), a.lufsAntes, a.picoAntes, a.vueltas));
+        check("mastering: la revisión lleva lo de la partitura (ritmo y tono) y una nota", inf.contains("\"partitura\":{\"T\":") && inf.matches(".*\"nota\":\"(bien|corregido|saltos)\".*"), "");
+        // 3 · y en FLAC sale lo mismo que en WAV (las mismas tramas)
+        try (NovaMaster.Toca tc = new NovaMaster.Toca(c, a, null); NovaMaster.Flac w = new NovaMaster.Flac(ff, "Nova Remix", "Nova")) { NovaMaster.vuelca(tc, w, null, null, 0); }
+        check("mastering: en FLAC ocupa menos que en WAV", ff.length() > 1000 && ff.length() < wf.length() * 0.9, (ff.length() / 1024) + " KB frente a " + (wf.length() / 1024) + " KB");
+        // 4 · lo que pides con palabras: «sin mastering» y «con volumen de club»
+        NovaRemix.Pide q0 = NovaRemix.Pide.de("hazlo sin mastering"), q2 = NovaRemix.Pide.de("techno para el club, que suene más alto");
+        NovaRemix.Opts o2 = new NovaRemix.Opts(); q2.aplica(o2); NovaRemix.Opts o0 = new NovaRemix.Opts(); q0.aplica(o0);
+        check("mastering: «sin mastering» lo quita y «para el club» lo sube a -9 LUFS", !o0.master && o2.master && o2.masterLufs == -9 && q2.texto().toLowerCase().contains("volumen de club") && q0.texto().toLowerCase().contains("sin mastering"), q0.texto() + " · " + q2.texto());
+        c.delete();
+    }
+
 }

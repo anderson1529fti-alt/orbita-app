@@ -119,6 +119,9 @@ internal object Cabina {
     var novaFx by mutableStateOf(true); private set
     /** (8.0 fase 4) Nova toca su sintetizador (subidas, golpes, caídas de graves, redobles…) */
     var novaSynth by mutableStateOf(true); private set
+    /** (8.0 fase 7) el mastering de Nova y su volumen final (-14 LUFS como las plataformas · -9 fuerte, de club) */
+    var master by mutableStateOf(true); private set
+    var masterLufs by mutableStateOf(-14.0); private set
     /** (8.0 fase 4) el sonido de Nova que se está escuchando en el Estudio (vacío: ninguno) */
     var sonPv by mutableStateOf(""); private set
     /** (8.0) dónde está abierta la lista para añadir un efecto («s:<id>» o «total»; vacío: cerrada) y qué familia enseña */
@@ -164,7 +167,7 @@ internal object Cabina {
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
         if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
         ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); niveles.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
-        fx.clear(); fxTotal = null; novaFx = true; novaSynth = true; fxAdd = ""; fxAuto = ""
+        fx.clear(); fxTotal = null; novaFx = true; novaSynth = true; master = true; masterLufs = -14.0; fxAdd = ""; fxAuto = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
             Json.obj(project["seg"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 2) seg[id] = doubleArrayOf(Json.d(a[0]), Json.d(a[1])) }
@@ -180,6 +183,8 @@ internal object Cabina {
             if (project["fxTotal"] != null) fxTotal = NovaFx.Spec.lista(Json.s(project["fxTotal"]))
             (project["novaFx"] as? Boolean)?.let { novaFx = it }
             (project["novaSynth"] as? Boolean)?.let { novaSynth = it }
+            (project["master"] as? Boolean)?.let { master = it }
+            (project["masterLufs"] as? Number)?.let { masterLufs = if (it.toDouble() > -11) -9.0 else -14.0 }
         }
         if (from != null) {
             for (s in from.order) if (s.barT.isNotEmpty()) seg[s.id] = doubleArrayOf(s.barT[min(s.body, s.barT.size - 1)], s.barT[min(s.body + s.len, s.barT.size - 1)])
@@ -194,6 +199,7 @@ internal object Cabina {
             for ((i, s) in from.order.withIndex()) { val mine = from.fxDe(i).filter { it.quien != "nova" }.map { it.copia() }; if (mine.isNotEmpty()) fx[s.id] = mine }
             novaFx = from.novaFx
             novaSynth = from.novaSynth
+            master = from.master; masterLufs = if (from.masterLufs > -11) -9.0 else -14.0
             if (from.fxTotal.any { it.quien != "nova" }) fxTotal = from.fxTotal.map { it.copia() }
         }
         Toque.tick(); Ventanas.open("cabina")
@@ -260,6 +266,8 @@ internal object Cabina {
         // (8.0 · los efectos)
         op.novaFx = novaFx
         op.novaSynth = novaSynth
+        // (8.0 fase 7 · el mastering)
+        op.master = master; op.masterLufs = masterLufs
         op.fx = Array(n) { i -> fx[ids[i]]?.let { NovaFx.Spec.json(it) } }
         op.fxTotal = fxTotal?.let { NovaFx.Spec.json(it) }
         if (n >= 2) {
@@ -445,6 +453,9 @@ internal object Cabina {
     }
     fun ponNovaFx(on: Boolean) { novaFx = on; Toque.tick(); replan() }
     fun ponNovaSynth(on: Boolean) { novaSynth = on; Toque.tick(); replan() }
+    // (8.0 fase 7) el mastering no cambia el plan: solo cómo sale al final
+    fun ponMaster(on: Boolean) { master = on; Toque.tick(); plan?.let { it.master = on } }
+    fun ponMasterLufs(v: Double) { masterLufs = if (v > -11) -9.0 else -14.0; Toque.tick(); plan?.let { it.masterLufs = masterLufs } }
     /** Los del total, otra vez los de Nova. */
     fun fxTotalNova() { fxTotal = null; fxAuto = ""; Toque.tick(); replan() }
 
@@ -547,7 +558,8 @@ internal object Cabina {
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
             "niveles" to niveles.filterKeys { it in ids }.mapValues { it.value.map { v -> v.toDouble() } },
             "fx" to fx.filterKeys { it in ids }.mapValues { NovaFx.Spec.json(it.value) },
-            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth, "perso" to Remix.perso)
+            "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth, "perso" to Remix.perso,
+            "master" to master, "masterLufs" to masterLufs)
         val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
         list.add(0, m)
         Prefs.set("cabProjects", list.take(20))
@@ -859,6 +871,7 @@ internal object Cabina {
             "cabFxOn" -> fxOn(o.optString("where"), o.optInt("k"), o.optBoolean("on", true))
             "cabNovaFx" -> ponNovaFx(o.optBoolean("on", true))
             "cabSynth" -> ponNovaSynth(o.optBoolean("on", true))
+            "cabMaster" -> { if (o.has("on")) ponMaster(o.optBoolean("on", true)); if (o.has("lufs")) ponMasterLufs(o.optDouble("lufs", -14.0)) }
             "cabSon" -> listenSon(o.optString("t"))
             "cabPerso" -> { Remix.pickPerso(o.optString("perso")); replan() }
             "cabFxNova" -> fxTotalNova()
@@ -881,7 +894,7 @@ internal object Cabina {
             .put("own", JSONArray(pasos.keys.toList())).put("segs", JSONArray(seg.keys.toList()))
             .put("noVoz", JSONArray(noVoz.keys.toList())).put("sepSecs", sepSecs).put("pvSep", pvSep).put("curveKind", curveKind)
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
-            .put("novaSynth", novaSynth).put("sonPv", sonPv)
+            .put("novaSynth", novaSynth).put("sonPv", sonPv).put("master", master).put("masterLufs", masterLufs)
             .put("perso", Remix.perso).put("arreglos", plan?.arreglos?.size ?: 0).put("parones", plan?.nParon() ?: 0)
             .put("niveles", JSONObject(niveles.mapValues { JSONArray(it.value.map { v -> v.toDouble() }) } as Map<*, *>)).put("pistaPv", pistaPv)
             .put("sepEst", sepEst).put("sepPistas", sepPistas).put("pasosPistas", plan?.nPistas() ?: 0)
@@ -1011,6 +1024,8 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     CabFxRow(sk, pl)
     // (8.0 fase 4) los sonidos de Nova: su sintetizador
     CabSonRow(sk, pl)
+    // (8.0 fase 7) el mastering de Nova
+    CabMasterRow(sk)
     CabWheel(sk, pl)
     // las canciones y los pasos
     Column(Modifier.fillMaxWidth().spot("cab-lista"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1482,6 +1497,26 @@ private fun CabSonRow(sk: Skin, pl: NovaRemix.Plan) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- 8.0 fase 7 · el mastering
+/** Si Nova lo masteriza (lo escucha entero, corrige y le pone el volumen y el techo), y a qué volumen. */
+@Composable
+private fun CabMasterRow(sk: Skin) {
+    val p = sk.pal
+    val shape = sk.r(14f)
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("cab-master"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lbl("Mastering de ${Nova.djName()}", sk, Modifier.weight(1f))
+            Box(Modifier.spot("cab-master-onoff")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Cabina.master) "si" else "no", sk, padH = 12.dp) { Cabina.ponMaster(it == "si") } }
+        }
+        if (Cabina.master) {
+            Box(Modifier.spot("cab-master-vol")) { Seg(listOf("plat" to "Plataformas", "club" to "Fuerte"), if (Cabina.masterLufs > -11) "club" else "plat", sk, stretch = true) { Cabina.ponMasterLufs(if (it == "club") -9.0 else -14.0) } }
+            Note((if (Cabina.masterLufs > -11) "Fuerte, como en un club (-9 LUFS): suena más alto, con menos aire entre golpe y golpe. "
+                  else "Como piden Spotify o YouTube (-14 LUFS): suena igual de alto que lo demás y respira. ") +
+                 "${Nova.djName()} lo escucha entero antes de dártelo: iguala las canciones que se salen de volumen, baja los pasos que se amontonan, quita los graves de sobra donde se juntan dos bajos, lleva los graves al centro, comprime un poco por bandas y deja los picos por debajo de -1 dB. Tarda un poco más.", sk)
+        } else Note("Sin mastering: sale como antes, con el limitador sencillo del final.", sk)
     }
 }
 
