@@ -380,6 +380,12 @@ internal fun ExactColumn(gap: Float, heights: List<Float>, modifier: Modifier = 
     }
 }
 
+/**
+ * 8.1 · Dentro de Ajustes, los botones van redondos del todo, como sus interruptores y sus opciones (antes eran los únicos
+ * casi cuadrados), si en «Tu Órbita» las esquinas son las redondas de siempre.
+ */
+internal val LocalPildora = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Un botón de la app con las medidas de la web (normal, pequeño o grande), con su icono si lo lleva. */
 @Composable
 internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary: Boolean = false, kind: Int = 0, enabled: Boolean = true, on: Boolean = false,
@@ -387,14 +393,17 @@ internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary
     // kind: 0 normal, 1 pequeño, 2 grande, 3 grande con más aire (el «Posponer» del despertador)
     val p = sk.pal
     val rad = when (kind) { 1 -> 11f; 2, 3 -> 16f; else -> 14f }
-    val shape = sk.r(rad)
+    val pill = LocalPildora.current && sk.round >= 0.99f
+    val shape = if (pill) RoundedCornerShape(999.dp) else sk.r(rad)
+    val gr = if (pill) 999.dp else (rad * sk.round).dp
     val fs = when (kind) { 1 -> 13.6f; 2 -> 16.32f; 3 -> 17.92f; else -> 15f } * sk.tk
-    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; 3 -> 20.dp; else -> 18.dp }
+    // (redondo del todo, con algo más de aire a los lados, como las opciones de al lado)
+    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; 3 -> 20.dp; else -> 18.dp } + (if (pill) 3.dp else 0.dp)
     val pv = when (kind) { 1 -> 8.dp; 2 -> 15.dp; 3 -> 20.dp; else -> 12.dp }
     val fg = if (primary) p.onAccent else if (danger) p.bad else if (on) p.accent else if (ghost) p.muted else p.fg
     var m = modifier
-    if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
-    else if (on) m = m.glow(p.glow, (rad * sk.round).dp, 22.dp, 0.dp, (-8).dp)
+    if (primary) m = m.glow(p.glow, gr, 30.dp, 10.dp, (-10).dp)
+    else if (on) m = m.glow(p.glow, gr, 22.dp, 0.dp, (-8).dp)
     m = m.press(enabled = enabled, onClick = onClick).clip(shape)
     m = if (primary) m.background(p.grad) else if (ghost) m else m.background(ink(0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
     if (ghost) m = m.padding(sk.b)
@@ -486,7 +495,7 @@ private fun Select(sel: String, o: JSONObject?, sk: Skin) {
     Box {
         // tan ancho como su opción más larga (como en la web), con el tope de 220
         Layout(content = {
-            Row(Modifier.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape).clickable(remember { MutableInteractionSource() }, null) { open = true }
+            Row(Modifier.press(0.96f) { open = true }.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape)
                 .padding(start = 14.7.dp, end = 1.3.dp, top = 7.dp + sk.b, bottom = 7.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
                 T(label, 13.12f * sk.tk, p.fg, Modifier.weight(1f), lh = 1.335f, maxLines = 1)
                 Ico(H_DOWN, 14f, p.fg, sw = 2f)
@@ -516,24 +525,10 @@ private fun Select(sel: String, o: JSONObject?, sk: Skin) {
     }
 }
 
-/** Varias opciones pegadas, una marcada (las duraciones de la mezcla). */
+/** Varias opciones pegadas, una marcada (las duraciones de la mezcla). 8.1 · Como las demás: [SegPill]. */
 @Composable
 internal fun SegRow(items: List<JSONObject>, sk: Skin) {
-    val p = sk.pal
-    val shape = sk.r(12f)
-    val dens = LocalDensity.current.density
-    val padStart = floor(14f * dens)
-    val padEnd = (28f * dens).roundToInt() - padStart
-    Row(Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)) {
-        items.forEachIndexed { i, o ->
-            val on = o.on("on")
-            Box(Modifier.drawBehind { if (i > 0) drawRect(p.line2, Offset.Zero, Size(sk.b.toPx(), size.height)) }.padding(start = if (i > 0) sk.b else 0.dp)
-                .background(if (on) p.fg else Color.Transparent).clickable(remember { MutableInteractionSource() }, null) { tap(o) }
-                .padding(start = (padStart / dens).dp, end = (padEnd / dens).dp, top = 10.dp, bottom = 10.dp)) {
-                T(o.str("t"), 13.76f * sk.tk, if (on) p.bg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
-            }
-        }
-    }
+    SegPill(items.size, items.indexOfFirst { it.on("on") }, sk, label = { items[it].str("t") }) { tap(items[it]) }
 }
 
 // ---------------------------------------------------------------- la pantalla
@@ -657,17 +652,17 @@ private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
             if (top.str("hero") == "art") {
                 val shape = sk.r(22f)
                 Box(Modifier.size(side.dp).graphicsLayer { rotationZ = 2f }.semantics { contentDescription = "Abrir Ahora suena" }.glow(p.glow, (22f * sk.round).dp, 70.dp, 30.dp, (-25).dp)
-                    .clickable(remember { MutableInteractionSource() }, null) { tap("#artWrap") }.clip(shape).border(sk.b, p.line2, shape)) {
+                    .press(0.95f) { tap("#artWrap") }.clip(shape).border(sk.b, p.line2, shape)) {
                     HCover(top.obj("art"), sk, Modifier.fillMaxSize(), 80f * side / 140f, side = 150)
                 }
             } else if (top.str("hero") == "viz") {
                 // 4.9 · el visualizador en lugar del disco (un círculo; lo dibuja Android, oyendo al reproductor)
                 VizBox("vizHero", Modifier.size(side.dp).semantics { contentDescription = "Visualizador. Abrir Ahora suena" }
-                    .clickable(remember { MutableInteractionSource() }, null) { tap("#vizWrap") }.clip(CircleShape))
+                    .press(0.95f) { tap("#vizWrap") }.clip(CircleShape))
             } else {
                 // (en la web el disco es un dibujo «en línea»: debajo le queda el hueco de un renglón)
                 Box(Modifier.width(side.dp).height((side + 6.75f * sk.tk).dp), contentAlignment = Alignment.TopStart) {
-                    Vinyl(Modifier.size(side.dp).semantics { contentDescription = "Abrir Ahora suena" }.clickable(remember { MutableInteractionSource() }, null) { tap("#vinylWrap") }, sk, side)
+                    Vinyl(Modifier.size(side.dp).semantics { contentDescription = "Abrir Ahora suena" }.press(0.95f) { tap("#vinylWrap") }, sk, side)
                 }
             }
         }
@@ -829,6 +824,8 @@ private fun Ticker(o: JSONObject, sk: Skin) {
         var last = 0L
         while (true) {
             if (!Dos.on && Ventanas.npP.value >= 0.999f) { last = 0L; delay(400); continue }
+            // (y mientras la animación de entrada está encima: empieza a moverse cuando se ve)
+            if (Intro.up) { last = 0L; delay(120); continue }
             withFrameNanos { n ->
                 val w = half
                 if (last != 0L && w > 0) pos.floatValue = (pos.floatValue + ((n - last) / 1e9f).coerceAtMost(0.1f) * w / 38f) % w
@@ -961,7 +958,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
         val r4 = (4f * sk.round).dp; val r18 = (18f * sk.round).dp
         val bs = RoundedCornerShape(r4, r18, r18, r18)
         val bfs = 17.28f * sk.tk
-        Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(hole(0.38f)).border(sk.b, p.line2, bs)
+        Column(Modifier.fillMaxWidth().press(0.98f) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(hole(0.38f)).border(sk.b, p.line2, bs)
             .padding(horizontal = 18.dp + sk.b, vertical = 16.dp + sk.b)) {
             if (bub.str("who").isNotEmpty()) {
                 T(bub.str("who").uppercase(), 10.88f * sk.tk, p.accent, family = Mono, ls = 0.14f, lh = 1.4f, maxLines = 1)

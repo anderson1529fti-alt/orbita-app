@@ -124,6 +124,7 @@ internal object Uso {
     // ---------------------------------------------------------------- para las pruebas y el diagnóstico
     fun info(): JSONObject = JSONObject().put("tabs", JSONArray(tabs().map { it.first })).put("order", JSONArray(tabOrder())).put("lados", lados).put("doble", doble)
         .put("arriba", arriba).put("abajo", abajo).put("big", big).put("anim", anim()).put("intense", intense).put("columnas", dosCol)
+        .put("quitadas", Escala.quitadas()).put("animSys", Escala.siempre).put("escala", Escala.scaleFactor.toDouble()).put("escalaPropia", Escala.visto ?: JSONObject.NULL)
         .put("info", JSONObject().apply { for ((k, _) in INFO) put(k, info(k)) })
     fun onUi(type: String, o: JSONObject): Boolean {
         when (type) {
@@ -221,7 +222,27 @@ internal fun UsoPanel(sk: Skin) {
             "intense" -> "«Intensas»: lo de siempre, con algo más de recorrido y rebote al entrar en las pantallas, abrir ventanas y tocar botones, y además partículas que flotan y ondas suaves en el fondo, que se mueven con la música. Gasta algo más de batería."
             else -> "«Normales»: las de siempre: las pantallas entran del lado de su pestaña, las ventanas suben un poco y las listas llegan en cascada."
         }, sk)
+        AnimSistema(sk)
     }
+}
+
+/**
+ * 8.1 · Solo si el móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con el ahorro de
+ * batería): Órbita las respeta y no se mueve nada; con esto, se anima igualmente ([Escala]).
+ */
+@Composable
+internal fun AnimSistema(sk: Skin) {
+    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (que se rehaga al cambiarlo: si no, Compose se la salta)
+    if (Escala.sistema() != 0f) return
+    RowWrap(Modifier.ajMark("uso-animsys")) {
+        Toggle("Animar Órbita aunque el móvil no anime", Escala.siempre, sk) {
+            val on = !Escala.siempre
+            Ajustes.set("animSys", on)
+            Nativo.toast(if (on) "Órbita se anima aunque el móvil no anime" else "Órbita no se mueve, como el resto del móvil")
+        }
+    }
+    Note(if (Escala.siempre) "Tu móvil tiene quitadas sus animaciones, pero Órbita se anima igualmente: la entrada, los botones al tocarlos, las pantallas y la cinta de titulares."
+        else "Tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con el ahorro de batería) y Órbita las respeta: no se mueve la entrada, ni los botones al tocarlos, ni las pantallas. Enciende esto para que Órbita se anime igualmente.", sk)
 }
 
 // ================================================================ «Intensas»: partículas y ondas en el fondo

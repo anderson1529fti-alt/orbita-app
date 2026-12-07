@@ -570,19 +570,27 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     /** (diagnóstico y pruebas) «» aún nada, «sale», «hecho», «no» (quitada o pantalla vuelta a crear) */
     @Volatile var introState = ""; private set
     private var introView: IntroView? = null
-    /** La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. */
-    private fun introShow(go: () -> Unit) {
+    /**
+     * La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. 8.1 · [warm]: Órbita
+     * ya estaba en marcha (se vuelve a abrir desde su icono): se pone en esta pantalla cuando la entrada ya ha entrado.
+     */
+    private fun introShow(go: () -> Unit, warm: Boolean) {
         introUp = true; introState = "sale"
-        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas; aún sin Nativo en marcha, así que
-        //  se mira aquí, con esta pantalla)
-        val rm = try { Prefs.str("anim", "full") == "lite" || android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (t: Throwable) { false }
-        val v = IntroView(activity, rm, go) { introHide() }
+        Intro.reset(warm)
+        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas —salvo que en Ajustes se pida
+        //  animar Órbita igualmente—)
+        val rm = try { Prefs.str("anim", "full") == "lite" || Escala.quitadas() } catch (t: Throwable) { false }
+        val start = { if (warm) Intro.whenCalm { go() } else go() }
+        val v = IntroView(activity, rm, start) { introHide() }
         v.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
         (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         introView = v
         val h = android.os.Handler(android.os.Looper.getMainLooper())
-        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; y por si no termina sola)
-        stage.post { h.postDelayed({ go() }, 300) }
+        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; si no avisa de que ha entrado,
+        //  lo de debajo no espera más de 2,5 s; y por si no termina sola)
+        stage.post { h.postDelayed({ start() }, 300) }
+        val g = Intro.gen
+        h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 2500)
         h.postDelayed({ introHide() }, 10000)
     }
     private fun introHide() {
@@ -590,6 +598,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         introUp = false; introState = "hecho"
         val v = introView; introView = null
         if (v != null) try { v.stop(); (v.parent as? ViewGroup)?.removeView(v) } catch (ignored: Throwable) { }
+        Intro.down()
     }
 
     /** 6.1 · Si Órbita no puede arrancar: lo dice (como la página de arranque de antes), en vez de quedarse en negro. */
@@ -620,8 +629,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         } catch (ignored: Throwable) { }
     }
 
-    /** Al abrirse la pantalla de Órbita (la llama [Anfitrion]). */
-    fun load() {
+    /** Al abrirse la pantalla de Órbita (la llama [Anfitrion]; [fresh]: de cero, no vuelta a crear por Android). */
+    fun load(fresh: Boolean = false) {
         try { Store.init(context) } catch (ignored: Throwable) { }
         // 5.4 · Órbita es solo Android: arranca en cuanto la pantalla está lista (si Android vuelve a crear la pantalla con
         // la app ya en marcha, se pone en la nueva)
@@ -633,14 +642,19 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
                 try { Nativo.start(activity, this) } catch (t: Throwable) { introHide(); fallo(t) }
             }
         }
-        // la primera vez en este proceso (no si Android solo ha vuelto a crear la pantalla), la animación de entrada de
-        // siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto se ve
-        val intro = !Nativo.on && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
+        // la animación de entrada de siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto
+        // se ve. La primera vez en este proceso y (8.1) cada vez que se abre Órbita desde su icono, aunque ya estuviera en
+        // marcha (con la música sonando, por ejemplo); no si Android solo ha vuelto a crear la pantalla (al girar el móvil)
+        // ni si se abre por otra cosa con Órbita en marcha (la notificación, el despertador, algo compartido)
+        val warm = Nativo.on
+        val icon = try { activity.intent?.let { it.action == android.content.Intent.ACTION_MAIN && it.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) } ?: false } catch (t: Throwable) { false }
+        val intro = (!warm || (fresh && icon)) && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
         // (sin ella, Órbita arranca justo después de verse la pantalla: así no se queda la de inicio de Android más rato)
         if (intro) {
-            try { introShow(go) } catch (t: Throwable) { introState = "no"; stage.post { go() } }
+            try { introShow(go, warm) } catch (t: Throwable) { introState = "no"; Intro.down(); stage.post { go() } }
         } else {
             introState = "no"
+            Intro.up = false
             stage.post { go() }
         }
         // (lo que se toca en las pantallas lo atiende Android: lo pone Nativo al arrancar)
@@ -679,7 +693,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
 
     // la app se cierra: suelta el reconocimiento de voz
     fun onDestroy() {
-        try { introView?.stop() } catch (ignored: Throwable) { }
+        try { introHide() } catch (ignored: Throwable) { }
         try { Ear.release() } catch (ignored: Throwable) { }
         try { Mind.release() } catch (ignored: Throwable) { }
     }

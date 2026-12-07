@@ -511,6 +511,8 @@ internal fun rememberSkin(): Skin {
 @Composable
 fun OrbitaScreens() {
     val scr = UiState.screen
+    // (8.1 · para las pruebas: que las animaciones de las pantallas miran la escala de Órbita, [Escala])
+    LaunchedEffect(Unit) { Escala.visto = coroutineContext[androidx.compose.ui.MotionDurationScale] === Escala }
     // 5.5 · al cambiar de pantalla, la entrada suave de la web («viewIn»: de 0,4 de opacidad y 6 px más abajo, en 0,28 s)
     // 7.0 · más suave, según «Tu forma de usarla», y del lado de la pestaña de la que se viene (ver [screenIn])
     val prev = remember { arrayOf("") }
@@ -713,26 +715,14 @@ private fun SearchBox(sk: Skin, onFocus: (Boolean) -> Unit) {
 
 @Composable
 private fun Seg(sk: Skin) {
-    val p = sk.pal
-    val shape = sk.r(12f)
     val opts = ArrayList<Pair<String, String>>()
     opts.add("all" to "Todas"); opts.add("liked" to "Favoritas"); opts.add("mine" to "Mi voz")
     if (UiState.showDev) opts.add("dev" to "Del móvil")
-    // (14 + 14 de la web, repartidos en píxeles enteros del móvil sin que sobre ni falte)
-    val dens = LocalDensity.current.density
-    val padStart = floor(14f * dens)
-    val padEnd = (28f * dens).roundToInt() - padStart
-    Row(Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b).height(IntrinsicSize.Min)) {
-        opts.forEachIndexed { i, (id, name) ->
-            val on = UiState.filter == id
-            if (i > 0) Box(Modifier.width(sk.b).fillMaxHeight().background(p.line2))
-            Box(Modifier.background(if (on) p.fg else Color.Transparent).clickable(remember { MutableInteractionSource() }, null) {
-                UiState.filter = id
-                UiState.send("pref") { it.put("filter", id) }
-            }.padding(start = (padStart / dens).dp, end = (padEnd / dens).dp, top = 10.dp, bottom = 10.dp)) {
-                T(name, 13.76f * sk.tk, if (on) p.bg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
-            }
-        }
+    // 8.1 · como las demás opciones pegadas de la app ([SegPill]): redondeada y con la marcada que se desliza
+    SegPill(opts.size, opts.indexOfFirst { it.first == UiState.filter }, sk, label = { opts[it].second }) {
+        val id = opts[it].first
+        UiState.filter = id
+        UiState.send("pref") { o -> o.put("filter", id) }
     }
 }
 
@@ -745,7 +735,7 @@ private fun SortSelect(sk: Skin) {
     LaunchedEffect(hidden) { open = false }   // (si la pantalla se aparta con la lista desplegada, se cierra)
     val label = SORTS.firstOrNull { it.first == UiState.sort }?.second ?: SORTS[0].second
     Box {
-        Row(Modifier.width(138.1.dp).clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape).clickable(remember { MutableInteractionSource() }, null) { open = true }.padding(start = 14.7.dp, end = 1.3.dp, top = 7.dp + sk.b, bottom = 7.dp + sk.b),
+        Row(Modifier.width(138.1.dp).press(0.96f) { open = true }.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape).padding(start = 14.7.dp, end = 1.3.dp, top = 7.dp + sk.b, bottom = 7.dp + sk.b),
             verticalAlignment = Alignment.CenterVertically) {
             T(label, 13.12f * sk.tk, p.fg, Modifier.weight(1f), lh = 1.335f, maxLines = 1)
             Ico(I_DOWN, 14f, p.fg, sw = 2f)

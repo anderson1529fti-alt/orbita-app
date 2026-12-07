@@ -14,6 +14,10 @@ Arreglos sobre la 8.1 beta 3
 - En la barra de la canción, un título largo ya no se corta con «…»: pasa despacio de lado a lado.
 - «Copiar diagnóstico» dice también cómo van las animaciones (las de Órbita y las del móvil) y si van dos columnas.
 - Si la voz propia va lenta en el móvil (por ejemplo, la HD en uno modesto), Nova ya no se queda callada unos segundos esperando una frase nueva: lo que estaba preparado (las presentaciones de las canciones) suena con ella, y lo demás lo dice antes con la voz del sistema. Si pasa a menudo, te avisa una vez de que puedes elegir una voz más rápida.
+- La animación de entrada de Órbita va fluida: ahora se dibuja en su propio hilo, sin esperar a lo que Órbita prepara debajo (antes daba saltos mientras arrancaba), y la pantalla de debajo se monta cuando el planeta y las letras ya han entrado. Y sale cada vez que abres Órbita desde su icono, también si ya estaba en marcha con la música sonando (antes, solo la primera vez).
+- Si tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con algunos modos de ahorro de batería), Órbita las respeta y no se mueve nada: ni la entrada, ni los botones al tocarlos, ni las pantallas. Nuevo en Ajustes › Tu forma de usarla › Animaciones (solo sale en ese caso): «Animar Órbita aunque el móvil no anime».
+- Los botones de Ajustes son redondos, como sus interruptores y sus opciones. Y las opciones pegadas de toda la app (Animaciones, Tamaño de los controles, las duraciones de la mezcla, los filtros de «Mi música»…) son redondeadas, la marcada se desliza hasta la que tocas y, al tocarlas, se hunden y rebotan como los botones.
+- También se hunden y rebotan al tocarlos la portada o el disco de Inicio, lo que dice Nova y los desplegables.
 
 Órbita 8.1 beta 3: la voz HD de Nova y la expresividad de cada estilo (NOVA Voice Studio, fase C). Lleva dentro las 8.1 beta 1 y beta 2.
 

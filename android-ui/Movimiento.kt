@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,6 +130,50 @@ internal fun HeartIco(path: String, liked: Boolean, id: String?, size: Float, on
         }
     }, contentAlignment = Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = beat.value; scaleY = beat.value }) { Ico(path, size, if (liked) on else off, fill = liked, round = false) }
+    }
+}
+
+/**
+ * 8.1 · Lo que duran las animaciones de Órbita. Las de Android (las de Compose) miran esto en vez de mirar el móvil: la
+ * escala de animación del móvil, salvo que la tenga quitada (en sus ajustes, en las opciones de desarrollo o con algunos
+ * modos de ahorro de batería) y en Ajustes se haya pedido «Animar Órbita aunque el móvil no anime». Antes, con las del
+ * móvil quitadas, en Órbita no se movía nada: ni la entrada, ni los botones al tocarlos, ni la cinta de titulares.
+ */
+@OptIn(androidx.compose.ui.InternalComposeUiApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+internal object Escala : androidx.compose.ui.MotionDurationScale {
+    @Volatile private var ctx: android.content.Context? = null
+    /** «Animar Órbita aunque el móvil no anime» (aquí, para no leerlo de la base de datos en cada animación). */
+    @Volatile var siempre = false
+    @Volatile private var puesta = false
+    /** (para las pruebas) si las pantallas de Órbita la usan de verdad */
+    @Volatile var visto: Boolean? = null
+    @Volatile private var leida = 1f
+    @Volatile private var leidaAt = -1L
+    fun init(c: android.content.Context) {
+        ctx = c.applicationContext
+        siempre = try { Prefs.bool("animSys", false) } catch (t: Throwable) { false }
+        leidaAt = -1L
+    }
+    /** La del móvil: 1 normal, 0 quitadas (se vuelve a mirar como mucho cada medio segundo). */
+    fun sistema(): Float {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (leidaAt < 0 || now - leidaAt > 500) {
+            leida = try { android.provider.Settings.Global.getFloat(ctx?.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) } catch (t: Throwable) { 1f }
+            leidaAt = now
+        }
+        return leida
+    }
+    /** ¿Quitadas para Órbita? (las del móvil quitadas y sin pedir que Órbita anime igualmente) */
+    fun quitadas(): Boolean = sistema() == 0f && !siempre
+    override val scaleFactor: Float get() { val s = sistema(); return if (s == 0f && siempre) 1f else s }
+    /** Que las pantallas de Órbita usen esta escala (una vez, antes de crear ninguna). */
+    fun instalar() {
+        if (puesta) return
+        puesta = true
+        androidx.compose.ui.platform.WindowRecomposerPolicy.setFactory(object : androidx.compose.ui.platform.WindowRecomposerFactory {
+            override fun createRecomposer(windowRootView: android.view.View): androidx.compose.runtime.Recomposer =
+                windowRootView.createLifecycleAwareWindowRecomposer(Escala)
+        })
     }
 }
 

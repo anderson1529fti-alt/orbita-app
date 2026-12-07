@@ -29,8 +29,16 @@ object Anfitrion {
     @Volatile var t0 = 0L; private set
     private val uis = WeakHashMap<Activity, OrbitaUiPlugin>()
 
-    @JvmStatic fun create(a: AppCompatActivity) {
+    /**
+     * [fresh]: la pantalla se abre de cero (no es Android volviéndola a crear tras girar el móvil o cambiar el tema): si
+     * además se abre desde el icono de Órbita, sale la animación de entrada aunque Órbita ya estuviera en marcha.
+     */
+    @JvmStatic @JvmOverloads fun create(a: AppCompatActivity, fresh: Boolean = false) {
         t0 = SystemClock.uptimeMillis()
+        // 8.1 · lo que duran las animaciones (las del móvil, o las de Órbita si en Ajustes se pide animarla igualmente),
+        // antes de crear ninguna pantalla
+        try { Store.init(a) } catch (ignored: Throwable) { }
+        try { Escala.init(a); Escala.instalar() } catch (ignored: Throwable) { }
         val win = a.window
         try {
             WindowCompat.setDecorFitsSystemWindows(win, false)
@@ -62,7 +70,7 @@ object Anfitrion {
         try { Recibir.cleanShared(a) } catch (ignored: Throwable) { }
         val ui = OrbitaUiPlugin(a, stage)
         uis[a] = ui
-        ui.load()
+        ui.load(fresh)
         // (la página de las pruebas, solo en la versión de pruebas: cuando ya se ve Órbita, para no retrasar su arranque,
         //  que en la que se publica no la tiene)
         if (Pruebas.enabled(a)) stage.post { stage.postDelayed({ try { if (!a.isDestroyed) Pruebas.attach(a, root, ui) } catch (ignored: Throwable) { } }, 1200) }

@@ -16,7 +16,8 @@ public class MainActivity extends AppCompatActivity {
         // (de la pantalla de inicio de Android al tema de la app, como hacía Capacitor)
         getApplication().setTheme(R.style.AppTheme_NoActionBar);
         setTheme(R.style.AppTheme_NoActionBar);
-        Anfitrion.create(this);
+        // (8.1 · de cero, no vuelta a crear por Android: la animación de entrada puede salir)
+        Anfitrion.create(this, savedInstanceState == null);
     }
 
     @Override

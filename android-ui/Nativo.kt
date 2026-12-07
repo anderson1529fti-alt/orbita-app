@@ -119,7 +119,9 @@ object Nativo {
             try { Lib.load() } catch (t: Throwable) { note("biblioteca: ${t.message}") }
             try { Memoria.load() } catch (t: Throwable) { note("memoria: ${t.message}") }
             try { Cerebro.load() } catch (t: Throwable) { note("cerebro: ${t.message}") }
-            main.post {
+            // (8.1 · montar la pantalla, cuando la animación de entrada ya ha entrado: así no le quita fluidez; leer lo de
+            //  arriba ya se ha hecho a la vez, en este hilo)
+            Intro.whenCalm {
                 look()
                 pushLibrary()
                 Biblio.boxes()
@@ -267,7 +269,7 @@ object Nativo {
                 if (o.has("filter")) UiState.filter = o.optString("filter", "all")
                 if (o.has("sort")) { UiState.sort = o.optString("sort", "recent"); Prefs.set("sort", UiState.sort) }
                 // (8.1 · para las pruebas: un ajuste de los de Inicio, como si se tocara en Ajustes)
-                if (o.optString("key") in listOf("lkTicker", "lkForYou", "lkMixer")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
+                if (o.optString("key") in listOf("lkTicker", "lkForYou", "lkMixer", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
             }
             // ---- «Ahora»
             "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
@@ -388,8 +390,8 @@ object Nativo {
     fun onChat() {}
     fun onLists() { Paginas.mark("listas") }
 
-    /** Animaciones reducidas (las del móvil o «Animaciones: ligeras» de Ajustes). */
-    fun reduceMotion(): Boolean = try { android.provider.Settings.Global.getFloat(act?.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (t: Throwable) { false }
+    /** Animaciones reducidas (las del móvil quitadas, salvo que en Ajustes se pida animar Órbita igualmente: [Escala]). */
+    fun reduceMotion(): Boolean = Escala.quitadas()
     fun lite(): Boolean = Prefs.str("anim", "full") == "lite" || reduceMotion()
 
     fun haptic(pattern: LongArray) {

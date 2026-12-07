@@ -89,6 +89,12 @@ internal fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned
 @Composable
 fun AjustesScreen() {
     val sk = rememberSkin()
+    // 8.1 · sus botones, redondos del todo como el resto de Ajustes
+    androidx.compose.runtime.CompositionLocalProvider(LocalPildora provides true) { AjustesBody(sk) }
+}
+
+@Composable
+private fun AjustesBody(sk: Skin) {
     @Suppress("UNUSED_VARIABLE") val v = Ver.n + Alarma.ver
     Box(Modifier.fillMaxSize().ajMark("@vista")) {
         Column(Modifier.fillMaxSize().verticalScroll(UiState.pageScroll("ajustes")).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
@@ -555,6 +561,7 @@ private fun PerfPanel(sk: Skin) {
             Seg(Uso.ANIM, Uso.anim(), sk) { v -> Uso.setAnim(v) }
         }
         Note("«Ninguna»: todo quieto y sin luces (los botones no rebotan, las canciones cambian sin moverse); va más suave en móviles lentos y gasta menos batería. «Suaves»: sin latir con la música y con el fondo quieto. «Intensas»: además, partículas y ondas en el fondo. Lo mismo que en «Tu forma de usarla».", sk)
+        AnimSistema(sk)
         RowWrap {
             Toggle("Luces con la música", Prefs.bool("lights", true), sk) { Ajustes.set("lights", !Prefs.bool("lights", true)) }
             Note("Un halo con los colores de la portada que late con el bombo, el vinilo que brilla con el ritmo y las letras que se van llenando.", sk)

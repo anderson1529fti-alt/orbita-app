@@ -14,7 +14,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -49,9 +48,48 @@ object Intro {
     @Volatile var ready = -1L
     /** Cuándo se dibujó por primera vez la pantalla de debajo (uptime, ms; 0: aún no). */
     @Volatile var drawn = 0L
+    /** 8.1 · La entrada está encima (lo de debajo que se mueve solo, como la cinta de titulares, espera). */
+    @Volatile var up = false
+    /** 8.1 · Cuándo terminó de entrar: el planeta, las letras y «Tu música · tu DJ» ya en su sitio (uptime, ms; 0: aún no). */
+    @Volatile var calmAt = 0L
+    /** 8.1 · Si esta vez Órbita ya estaba en marcha (al volver a abrirla desde su icono, con la música sonando o no). */
+    @Volatile var warm = false
+    /** 8.1 · Cómo se dibuja (para el diagnóstico): «cpu», su propio hilo, sin esperar a lo que dibuja Órbita debajo. */
+    @Volatile var how = ""
+    /** 8.1 · Qué vez es (cada vez que sale, una más): lo que se programó para una vez anterior no toca esta. */
+    @Volatile var gen = 0; private set
+    private val waiting = ArrayList<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+
+    /** 8.1 · Los tiempos de esta vez, desde cero: la entrada ya puede salir más de una vez en el mismo proceso. */
+    fun reset(warm: Boolean) {
+        start = -1; leave = -1; gone = -1; fast = false; frames = 0; begun = 0; gap = 0; f1 = 0; ready = -1; drawn = 0
+        synchronized(waiting) { calmAt = 0; waiting.clear() }
+        up = true; this.warm = warm; how = ""; gen++
+    }
+
+    /**
+     * 8.1 · Lo pesado de montar la pantalla de Órbita (y su primer dibujo), cuando la entrada ya ha terminado de entrar:
+     * así no le quita fluidez mientras crece el planeta y salen las letras (lo de leer tus canciones del móvil va a la vez,
+     * en otro hilo). Sin la entrada encima, enseguida. Siempre en el hilo de la pantalla.
+     */
+    fun whenCalm(r: () -> Unit) {
+        synchronized(waiting) { if (up && calmAt == 0L) { waiting.add(r); return } }
+        main.post { r() }
+    }
+    /** Ya ha entrado (o se ha ido, o no ha podido salir): lo que esperaba, ya. */
+    fun calm() {
+        val l: List<() -> Unit>
+        synchronized(waiting) { if (calmAt == 0L) calmAt = SystemClock.uptimeMillis(); l = ArrayList(waiting); waiting.clear() }
+        for (r in l) main.post { r() }
+    }
+    /** Se ha ido. */
+    fun down() { up = false; calm() }
+
     fun times(): JSONObject = JSONObject().put("start", start).put("leave", leave).put("gone", gone).put("fast", fast).put("frames", frames)
         .put("gap", gap).put("f1", f1).put("ready", ready).put("begun", if (begun > 0) begun - Anfitrion.t0 else -1)
-        .put("drawn", if (drawn > 0) drawn - Anfitrion.t0 else -1)
+        .put("drawn", if (drawn > 0) drawn - Anfitrion.t0 else -1).put("calm", if (calmAt > 0) calmAt - Anfitrion.t0 else -1)
+        .put("warm", warm).put("how", how)
     internal fun now() = SystemClock.uptimeMillis() - Anfitrion.t0
 }
 
@@ -64,6 +102,10 @@ object Intro {
  * Avisa con su primer fotograma ya en pantalla (para que Órbita arranque debajo sin que se vea negro antes). Se va
  * cuando Órbita ya está lista (como pronto a los 1,6 s), al tocarla (rápido) o a los 8 s, y avisa al terminar.
  * Con las animaciones del móvil quitadas (o «Animaciones: ligeras»), como la web: todo quieto y se va enseguida.
+ * 8.1 · La pinta el procesador, en su hilo, y solo la parte que se mueve: antes la pintaba la gráfica que comparte con
+ * el resto de Órbita, y mientras Órbita dibujaba su primera pantalla debajo, la entrada esperaba y daba saltos (en el
+ * emulador, 3 fotogramas en su primer segundo). Y avisa cuando ya ha entrado (a los 1,15 s): lo pesado de la pantalla de
+ * debajo espera a ese momento ([Intro.whenCalm]).
  */
 @SuppressLint("ViewConstructor")
 internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp: () -> Unit, private val onGone: () -> Unit) : SurfaceView(ctx), SurfaceHolder.Callback {
@@ -80,6 +122,12 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
     private var readyNs = -1L
     private var lastNs = 0L
     private var finished = false
+    /** (8.1) el próximo fotograma, entero (al empezar o si cambia el tamaño); si no, solo [area], lo que se mueve */
+    @Volatile private var full = true
+    private val area = android.graphics.Rect()
+    private var calmed = false
+    /** (8.1) cuándo ha terminado de entrar: el planeta en su sitio (1,1 s), la última letra (1,2 s) y la frase (1,25 s), casi */
+    private val CALM = 1.15f
     private val d = ctx.resources.displayMetrics.density
     private val fs = ctx.resources.configuration.fontScale
     private val unb: Typeface = try { ResourcesCompat.getFont(ctx, R.font.unbounded_900) } catch (t: Throwable) { null } ?: Typeface.DEFAULT_BOLD
@@ -96,12 +144,13 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
     // ---------------------------------------------------------------- la capa y su hilo
     override fun surfaceCreated(h: SurfaceHolder) {
         synchronized(lock) { if (finished) return; alive = true }
-        val t = HandlerThread("orbita-entrada", Process.THREAD_PRIORITY_DISPLAY)
+        // (8.1 · con la prioridad de lo que se ve: Órbita arranca a la vez en los otros hilos)
+        val t = HandlerThread("orbita-entrada", Process.THREAD_PRIORITY_URGENT_DISPLAY)
         t.start(); th = t
         Handler(t.looper).post { Choreographer.getInstance().postFrameCallback(frame) }
     }
 
-    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { sw = w; sh = hh }
+    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { sw = w; sh = hh; full = true }
 
     override fun surfaceDestroyed(h: SurfaceHolder) { stop() }
 
@@ -109,6 +158,7 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
     fun stop() {
         synchronized(lock) { alive = false }
         th?.quitSafely(); th = null
+        Intro.calm()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -136,15 +186,23 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
                         if ((readyNs >= 0 && ns - readyNs >= 60_000_000L) || t >= 8f || Intro.now() >= 8500) leave(false, ns)
                     }
                 }
+                // (8.1 · ya ha entrado: lo pesado de la pantalla de debajo puede empezar)
+                if (!calmed && t0 >= 0 && (rm || t >= CALM)) { calmed = true; Intro.calm() }
                 val out = if (leaveNs < 0) -1f else (ns - leaveNs) / 1e9f
                 if (out >= (if (fastOut) 0.28f else if (rm) 0.34f else 0.54f)) { finish(); return }
-                if (sw > 0 && sh > 0) {
-                    val c: Canvas? = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Throwable) { null }
+                // (quieta, sin animaciones: una vez pintada, nada que volver a pintar hasta que se va)
+                val still = rm && out < 0f && Intro.frames > 0 && !full
+                if (sw > 0 && sh > 0 && !still) {
+                    // 8.1 · con el procesador (no con la gráfica que comparte con Órbita) y solo lo que se mueve: el fondo se
+                    // queda como estaba. Entera al empezar, si cambia el tamaño y al irse (se desvanece todo)
+                    val part = if (full || out >= 0f || Intro.frames == 0 || area.isEmpty) null else android.graphics.Rect(area)
+                    val c: Canvas? = try { if (part != null) holder.lockCanvas(part) else holder.lockCanvas() } catch (e: Throwable) { full = true; null }
                     if (c != null) {
+                        full = false
                         try { c.drawColor(0, PorterDuff.Mode.CLEAR); paint(c, t, out) } catch (ignored: Throwable) { }
                         try { holder.unlockCanvasAndPost(c) } catch (ignored: Throwable) { }
                         // (con el primer fotograma ya en pantalla, Órbita empieza a arrancar debajo)
-                        if (Intro.frames++ == 0) main.post { try { onUp() } catch (ignored: Throwable) { } }
+                        if (Intro.frames++ == 0) { Intro.how = "cpu"; main.post { try { onUp() } catch (ignored: Throwable) { } } }
                         if (t0 >= 0 && t < 1f) Intro.f1++
                     }
                 }
@@ -157,6 +215,7 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         if (leaveNs >= 0) return
         fastOut = fast; leaveNs = ns
         Intro.leave = Intro.now(); Intro.fast = fast
+        Intro.calm()
         main.post { isClickable = false }
     }
 
@@ -164,6 +223,7 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         if (finished) return
         finished = true; alive = false
         Intro.gone = Intro.now()
+        Intro.calm()
         main.post { try { onGone() } catch (ignored: Throwable) { } }
     }
 
@@ -253,6 +313,14 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         val markCy = top + S / 2f
         val wordTop = top + S + gap + wordMt
         val tagTop = wordTop + wSize + gap
+        // (8.1) lo que se mueve, con margen: el resplandor más grande (0,83 de la marca), los pulsos, el satélite, las letras
+        // que suben a su sitio y la frase; el próximo fotograma pinta solo esto
+        run {
+            val pad = 6f * d
+            val half = max(.95f * S, max(wordW, tagW) / 2f + .25f * wSize)
+            area.set(max(0f, cx - half - pad).toInt(), max(0f, markCy - .98f * S - pad).toInt(),
+                min(W, cx + half + pad + 1f).toInt(), min(H, max(markCy + .95f * S, tagTop + 1.7f * tLine) + pad + 1f).toInt())
+        }
 
         c.save()
         val z = 1f + .12f * qz

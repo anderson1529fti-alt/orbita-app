@@ -340,6 +340,11 @@ try {
     const it = s && s.introT;
     check('recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola', !!s && s.intro === 'hecho' && !!it && it.start >= 0 && it.gone > it.start && !it.fast && it.frames > 5 && it.leave - it.start >= 1400 && it.leave - it.start <= 8600,
       JSON.stringify({ intro: s && s.intro, tiempos: it, topCut: s && s.topCut }));
+    // (8.1 · fluida: la dibuja el procesador en su hilo, sin esperar a lo que Órbita dibuja debajo, y lo pesado de debajo
+    //  espera a que haya entrado. Antes, en este emulador, 3 fotogramas en su primer segundo y un hueco de más de 1 s)
+    if (it) log(`  la entrada: ${it.frames} fotogramas, ${it.f1} en su primer segundo, el hueco más largo ${it.gap} ms, dibujada por «${it.how}», lo de debajo a los ${it.calm} ms`);
+    check('recién instalada: la animación de entrada va fluida (en su propio hilo; lo de debajo se monta cuando ya ha entrado)', !!it && it.how === 'cpu' && it.f1 >= 8 && it.calm > it.start && it.calm - it.start >= 1000 && it.calm - it.start <= 2700,
+      JSON.stringify(it));
     log('  la vista web del emulador: ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0].trim() + ' · lo que tapa la barra de arriba: ' + (s && s.topCut) + ' px');
     meter.fresh = { tt, mb: pss() };
     log('  recién instalada: primer fotograma en ' + tt + ' ms · memoria ' + meter.fresh.mb + ' MB');
@@ -881,7 +886,22 @@ try {
     shot('atras-fuera');
     check('«atrás» del móvil: cierra «Ahora suena», vuelve por las pantallas de antes y al final sale de la app con la música sonando', !!b1 && !(b1.wins || []).includes('np') && !!b2 && b2.screen === 'inicio' && !top.includes(PKG + '/') && playingOut,
       JSON.stringify({ b1: b1 && b1.wins, b2: b2 && b2.screen, luego: seen, veces: presses, top: top.slice(-90), sesion: sessState().slice(0, 100) }));
+    // (8.1 · otra vez desde su icono, con la música sonando: la animación de entrada sale aunque Órbita ya estuviera en
+    //  marcha, y debajo se pone como estaba)
+    sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`);
+    for (let k = 0; k < 3; k++) { await sleep(600); shot('icono-entrada-' + (k + 1)); }
+    await sleep(1500); await cdpConnect();
+    const wi = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.intro === 'hecho' && s.ready && s.shown;`, 15000);
+    await sleep(800); shot('icono-dentro');
+    const sw = await js(NI).catch(() => null); const iw = sw && sw.introT;
+    if (iw) log(`  desde el icono: ${iw.frames} fotogramas, ${iw.f1} en su primer segundo, el hueco más largo ${iw.gap} ms, lo de debajo a los ${iw.calm} ms, se fue a los ${iw.gone} ms`);
+    check('al volver a abrir Órbita desde su icono con la música sonando, sale la animación de entrada y debajo está como estaba', wi && !!iw && iw.warm === true && iw.frames > 5 && iw.gone > iw.start && iw.leave - iw.start >= 1400 && iw.leave - iw.start <= 8600 && !!sw && sw.screen === 'inicio' && sessState().includes('PLAYING'),
+      JSON.stringify({ wi, intro: sw && sw.intro, tiempos: iw, screen: sw && sw.screen, sesion: sessState().slice(0, 80) }));
+    // (y abierta por otra cosa —aquí, sin «desde el icono»— con Órbita en marcha, no sale: se ve enseguida)
+    for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(3500); await cdpConnect();
+    { const sx = await js(NI).catch(() => null);
+      check('abierta por otra cosa con Órbita en marcha (no desde su icono), sin animación de entrada', !!sx && sx.intro === 'no' && sx.ready && sx.shown, JSON.stringify({ intro: sx && sx.intro, screen: sx && sx.screen })); }
     // Android cierra la pantalla de Órbita (con la app en segundo plano y la música sonando: pasa en móviles con poca
     // memoria) y luego se vuelve a abrir: se ve como estaba y la música sigue
     const s0 = await js(NI).catch(() => null); const scr0 = s0 && s0.screen;
@@ -1705,6 +1725,21 @@ try {
     await U('usoAnim', { v: 'full' }); await sleep(600); const uf = await S();
     await U('tab', { view: 'inicio' }); await sleep(800);
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    // 8.1 · con las animaciones del móvil quitadas, Órbita las respeta (nada se mueve) y en Ajustes sale «Animar Órbita
+    //  aunque el móvil no anime»: con ella, sus animaciones vuelven (las pantallas usan la escala de Órbita)
+    sh('settings put global animator_duration_scale 0'); await sleep(1200);
+    await U('pref', { key: 'animSys', v: false }); await U('tab', { view: 'ajustes' }); await sleep(1800);
+    const ys = await pos('uso-animsys');
+    if (ys !== undefined) { await AJ(ys - 420); await sleep(1300); shot('uso-movil-sin-animaciones'); }
+    const q0 = await S();
+    await U('pref', { key: 'animSys', v: true }); await sleep(1200);
+    const q1 = await S(); if (ys !== undefined) shot('uso-animar-igualmente');
+    await U('pref', { key: 'animSys', v: false }); await sleep(300);
+    sh('settings put global animator_duration_scale 1'); await sleep(1200);
+    const q2 = await S();
+    await U('tab', { view: 'inicio' }); await sleep(800);
+    check('con las animaciones del móvil quitadas, Ajustes ofrece «Animar Órbita aunque el móvil no anime» y con ella Órbita se anima', ys !== undefined && !!q0 && q0.quitadas === true && q0.escala === 0 &&
+      !!q1 && q1.quitadas === false && q1.animSys === true && q1.escala === 1 && q1.escalaPropia === true && !!q2 && q2.quitadas === false && q2.animSys === false && q2.escala === 1, JSON.stringify({ ys, q0, q1, q2 }));
     check('las animaciones: intensas, suaves, ninguna y normales se ponen', !!ui1 && ui1.anim === 'intense' && ui1.intense && !!ui2 && ui2.anim === 'soft' && !!ui3 && ui3.anim === 'lite' && !!uf && uf.anim === 'full', JSON.stringify({ ui1: ui1 && ui1.anim, ui2: ui2 && ui2.anim, ui3: ui3 && ui3.anim }));
     check('vuelve a lo de siempre (y sin cierres por error con «Tu forma de usarla»)', !!uf && uf.tabs.join(',') === 'inicio,buscar,biblioteca,listas,tu' && uf.lados === 'cambiar' && uf.doble === 'megusta' && uf.arriba === 'abrir' && uf.abajo === 'cerrar' && !uf.big &&
       uf.info.time && uf.info.qual && uf.info.src && !uf.info.next && crashes() === 0, JSON.stringify({ uf, crash: crashText().slice(0, 800) }));
