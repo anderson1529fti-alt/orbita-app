@@ -2176,12 +2176,13 @@ try {
   const vozEstudio = async () => {
     log('\n== NOVA Voice Studio (fase A)');
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
+    // (se desliza por el medio de la pantalla: abajo está la barra, y subirla abre el reproductor)
     const see = async (n, top = 320, x = 540) => {
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 10; k++) {
         const r = rect(await js(NI), n); if (!r) return false;
         const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
-        const d = Math.max(-1300, Math.min(1300, dy));
-        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+        const d = Math.max(-800, Math.min(800, dy));
+        sh(`input swipe ${x} ${d > 0 ? 1600 : 800} ${x} ${d > 0 ? 1600 - d : 800 - d} 900`); await sleep(1100);
       }
       return true;
     };
@@ -2232,7 +2233,9 @@ try {
     if (((await js(NI).catch(() => ({}))).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
     // en Ajustes › Tu DJ: «Estilo de voz», con Automático y los 5 estilos (y sin efectos); al tocar uno, se queda y lo dice
     await U('tab', { view: 'ajustes' }); await sleep(2500);
+    { const p = await js(NI).catch(() => null); const y = p && p.ajPos && p.ajPos.dj; if (y !== undefined) { await js(`return await Capacitor.Plugins.OrbitaUi.natScroll({ name: 'ajustes', y: ${Math.max(0, Math.round(y[0] !== undefined ? y[0] : y))} });`).catch(() => null); await sleep(1300); } }
     const vis = await see('ve-auto', 700);
+    if (((await js(NI).catch(() => ({}))).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
     await sleep(800); shot('voz-estudio-ajustes');
     const s1 = await js(NI).catch(() => null);
     const chips = ['auto', 'radio', 'dj', 'cine', 'studio', 'firma', 'natural'].filter(i => rect(s1, 've-' + i)).length;

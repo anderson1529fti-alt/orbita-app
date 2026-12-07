@@ -247,7 +247,10 @@ object VozEstudio {
             val out = File(Nativo.act?.getExternalFilesDir(null) ?: dir(), "muestras").also { it.mkdirs() }
             val m = LinkedHashMap<String, Any?>(); m["name"] = name; m["estilo"] = e.id; m["own"] = own
             try {
-                val tr = NovaVozStudio.dirige(text, null); val ps = piezas(tr)
+                // («Sin efectos» es la voz de antes: la frase de un tirón, sin dirección ni cadena)
+                val tr = if (e.natural()) listOf(NovaVozStudio.Trozo(NovaVozStudio.limpio(text).replace(Regex("[«»\"“”]"), "").replace(Regex("\\s+"), " ").trim()))
+                    else NovaVozStudio.dirige(text, null)
+                val ps = if (e.natural()) listOf(tr) else piezas(tr)
                 val parts = ps.mapIndexed { i, p -> render(p, e, own, i == ps.size - 1, 1) }
                 if (parts.any { it == null }) throw IllegalStateException("una pieza no salió")
                 // (las piezas, una detrás de otra, como suenan)
