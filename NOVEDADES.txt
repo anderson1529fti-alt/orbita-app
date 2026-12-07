@@ -1,3 +1,9 @@
+Órbita 8.1 beta 3: la voz HD de Nova y la expresividad de cada estilo (NOVA Voice Studio, fase C). Lleva dentro las 8.1 beta 1 y beta 2.
+
+- La voz HD: en Ajustes › Tu DJ › «Voz propia» › «Cambiar de voz» hay tres voces nuevas, Dora (mujer), Álex y Santa (hombres). Son de Kokoro, un modelo de voz neuronal más moderno que el de las voces de antes: suena más natural y se entiende mejor (en nuestras pruebas, un programa que escucha y escribe lo que oye entendió mal unas 2 o 3 palabras de cada 100 con Dora, y unas 5 con la voz recomendada de siempre). Su licencia es libre (Apache 2.0).
+- Pesa más: unos 196 MB la primera vez (el modelo vale para las tres voces) y va unas 4 veces más lenta que las de antes, así que es mejor en móviles potentes. Funciona sin internet, con los mismos estilos de voz, pausas y énfasis. La voz que tienes no cambia si no la eliges.
+- La voz propia de siempre (Piper) cambia de expresividad con cada estilo: DJ más viva y con más ritmo, Cinematic más pausada y estable, Signature más sintética y Radio un punto más cálida.
+
 Órbita 8.1 beta 2: la firma de sonido de Nova (NOVA Voice Studio, fase B). Lleva dentro la 8.1 beta 1.
 
 - La sintonía de Nova: unos 3 segundos hechos con su propio sintetizador (sin sonidos de nadie más), siempre con el mismo motivo de 4 notas que sube y se queda abierto, para que se reconozca. En los remix va en el tono y al ritmo de la canción.

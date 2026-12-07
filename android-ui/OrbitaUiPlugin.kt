@@ -395,6 +395,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             r.put("bb", bb)
             val nv = JSObject(); nv.put("st", VozPropia.st() != null).put("usable", VozPropia.usable()).put("ready", VozPropia.ready()).put("fails", VozPropia.fails).put("said", VozPropia.said)
                 .put("firstMs", VozPropia.lastFirstMs).put("chunks", VozPropia.lastChunks).put("synthMs", VozPropia.lastSynthMs).put("dur", VozPropia.lastDur).put("fb", VozPropia.lastFallback).put("threads", VozPropia.threads)
+                .put("key", Json.s(VozPropia.st()?.get("key"))).put("hd", VozPropia.isHd(Json.s(VozPropia.st()?.get("key")))).put("dl", VozPropia.dl != null).put("rtf", VozPropia.rtfNow())
             r.put("nv", nv)
             r.put("ve", JSObject().put("elegido", VozEstudio.elegido()).put("firma", VozEstudio.firmaOn()).put("said", VozEstudio.said).put("fails", VozEstudio.fails).put("last", JSObject(Json.str(VozEstudio.last)))
                 .put("muestras", JSArray(VozEstudio.muestras.map { JSObject(Json.str(it)) })))

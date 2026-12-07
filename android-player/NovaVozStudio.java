@@ -44,6 +44,7 @@ final class NovaVozStudio {
         double eco = 0, ecoGolpes = 0.75, ecoRealim = 0.3;  // eco al compás (mezcla)
         double armonia = 0, vocoder = 0;                  // Signature
         double nivel = -18;                               // lo fuerte que queda (dB RMS de la voz, sin las pausas)
+        double ruido = 1, ritmo = 1;                      // fase C · la expresividad de la voz Piper (× noise_scale y × noise_w)
         Estilo(String id, String nombre, String cuando) { this.id = id; this.nombre = nombre; this.cuando = cuando; }
         boolean natural() { return id.equals("natural"); }
     }
@@ -59,14 +60,17 @@ final class NovaVozStudio {
         e.semis = -1; e.hp = 80; e.fGraves = 200; e.graves = 3; e.fMedios = 3000; e.medios = 2; e.agudos = 1.5;
         e.umbral = -21; e.ratio = 3; e.ataque = 8; e.relaj = 120; e.satura = 4; e.saturaMix = 0.35; e.valvula = true;
         e.sala = "placa"; e.salaTam = 0; e.salaOscuro = 0.55; e.salaMix = 0.07;
+        e.ruido = 1.05; e.ritmo = 1.1;
         e = DJ;
         e.vel = 1.08; e.pausas = 0.8; e.hp = 110; e.fGraves = 220; e.graves = 1; e.fMedios = 2900; e.medios = 4.5; e.fAgudos = 8000; e.agudos = 2.5;
         e.deEss = 7; e.umbral = -25; e.ratio = 5; e.ataque = 3; e.relaj = 90; e.satura = 9; e.saturaMix = 0.55; e.exciter = 0.3;
         e.eco = 0.13; e.ecoGolpes = 0.75; e.ecoRealim = 0.3; e.sala = "placa"; e.salaTam = 0.15; e.salaMix = 0.05; e.nivel = -16.5;
+        e.ruido = 1.2; e.ritmo = 1.3;
         e = CINE;
         e.vel = 0.9; e.semis = -3; e.pausas = 1.5; e.hp = 60; e.fGraves = 150; e.graves = 4; e.fMedios = 2500; e.medios = 1; e.agudos = -1;
         e.deEss = 5; e.umbral = -20; e.ratio = 3; e.ataque = 12; e.relaj = 180; e.satura = 5; e.saturaMix = 0.3; e.valvula = true;
         e.sala = "reverb_sala"; e.salaTam = 0.3; e.salaOscuro = 0.6; e.salaMix = 0.2; e.nivel = -18.5;
+        e.ruido = 0.82; e.ritmo = 0.8;
         e = STUDIO;
         e.hp = 75; e.fGraves = 180; e.graves = 1; e.fMedios = 3500; e.medios = 1.5; e.fAgudos = 10000; e.agudos = 1;
         e.umbral = -18; e.ratio = 2; e.ataque = 10; e.relaj = 150;
@@ -74,6 +78,7 @@ final class NovaVozStudio {
         e.pausas = 1.1; e.hp = 90; e.fGraves = 200; e.graves = 2; e.fMedios = 3000; e.medios = 3; e.agudos = 2;
         e.umbral = -22; e.ratio = 4; e.ataque = 6; e.relaj = 120; e.satura = 5; e.saturaMix = 0.35; e.exciter = 0.3;
         e.armonia = 0.55; e.vocoder = 0.4; e.sala = "placa"; e.salaTam = 0.3; e.salaMix = 0.11;
+        e.ruido = 0.75; e.ritmo = 0.75;
     }
     static final Estilo[] ESTILOS = { RADIO, DJ, CINE, STUDIO, FIRMA };
 

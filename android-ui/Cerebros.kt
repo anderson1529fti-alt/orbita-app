@@ -48,7 +48,7 @@ internal fun VozPropiaCard(sk: Skin) {
         val list = VozPropia.list
         if (st != null) {
             val sp = VozPropia.speedLabel()
-            CardText("Voz propia: ${Json.s(st["label"])}", "${Json.s(st["accent"])} · ${Json.s(st["mb"])} MB · motor nativo" + (if (sp.isNotEmpty()) " · $sp" else "") + " · funciona sin internet" + (if (VozPropia.fails >= 3) " · **no ha podido arrancar en este móvil**" else ""), sk)
+            CardText("Voz propia: ${Json.s(st["label"])}", "${Json.s(st["accent"])} · ${Json.s(st["mb"])} MB · motor nativo" + (if (Json.b(st["hd"])) " (Kokoro)" else "") + (if (sp.isNotEmpty()) " · $sp" else "") + " · funciona sin internet" + (if (VozPropia.fails >= 3) " · **no ha podido arrancar en este móvil**" else ""), sk)
             RowWrap {
                 Toggle("Usar mi voz propia", VozPropia.on(), sk) { VozPropia.setOn(!VozPropia.on()) }
                 HBtn("Probar", sk, kind = 1) { VozPropia.test() }
@@ -69,7 +69,8 @@ internal fun VozPropiaCard(sk: Skin) {
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             T(o.label + (if (i == 0) " · recomendada" else ""), 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                            T("${o.accent} · calidad ${o.quality}" + (if (o.heavy) " (más pesada: mejor en móviles potentes)" else "") + " · ${o.mb} MB", 11.4f * sk.tk, p.muted)
+                            T(if (o.hd) "${o.accent} · más natural y se entiende mejor · más pesada y algo más lenta: mejor en móviles potentes · ${o.mb} MB la primera"
+                              else "${o.accent} · calidad ${o.quality}" + (if (o.heavy) " (más pesada: mejor en móviles potentes)" else "") + " · ${o.mb} MB", 11.4f * sk.tk, p.muted)
                         }
                         HBtn("Descargar", sk, kind = 1) { VozPropia.install(o) }
                     }
@@ -77,7 +78,7 @@ internal fun VozPropiaCard(sk: Skin) {
             }
             Note("Si cambias de voz, se borra la anterior. Para oír una antes de descargarla no hay muestras: elige, prueba y cambia si no te convence.", sk)
         }
-        T("Motor: Piper (MIT) y ONNX Runtime (MIT); los fonemas, con reglas propias al estilo de espeak-ng. Las voces son de los conjuntos de datos que indica su ficha en el catálogo de Piper.", 11.84f * sk.tk, sk.pal.muted)
+        T("Motor: Piper (MIT) y ONNX Runtime (MIT); los fonemas, con reglas propias al estilo de espeak-ng. Las voces son de los conjuntos de datos que indica su ficha en el catálogo de Piper. Las voces HD son de Kokoro-82M (Apache 2.0), con los archivos de kokoro-onnx (MIT).", 11.84f * sk.tk, sk.pal.muted)
     }
 }
 
