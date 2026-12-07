@@ -11,6 +11,7 @@ object Novedades {
             "**Cinco estilos de voz** (Ajustes › Tu DJ › Estilo de voz), cada uno con su cadena de estudio: Radio (cálida, de locutora), DJ (con energía, presencia y eco al compás), Cinematic (profunda, lenta y con sala), Studio (cercana y limpia) y Signature (sintética, con su armonía y su vocoder). Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.",
             "**Las palabras en inglés, mejor dichas:** «DJ», «remix», «feat.», «night», «house»… con la misma voz española.",
             "**En los remix,** la voz de Nova hace su pausa antes del nombre de cada canción y ya no le pitan las «s».",
+            "**La firma de Nova:** su sintonía, hecha con su propio sintetizador, con «NOVA» al empezar los remix y el modo radio, «Remixed by NOVA» al acabar los remix y una cortinilla cada 4 canciones en la radio. Se quita en Ajustes › Tu DJ › «Sintonía de Nova».",
         ),
         "8.0" to listOf(
             "**Órbita 8.0: Nova DJ Studio.** Nova ya no solo mezcla: produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.",

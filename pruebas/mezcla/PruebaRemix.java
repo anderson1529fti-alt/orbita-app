@@ -388,6 +388,32 @@ public class PruebaRemix {
         double[] s1 = new double[8], s0 = new double[8];
         render(pf, vn, false, s1); render(NovaRemix.plan(copies(base), new NovaRemix.Opts()), v0, false, s0);
         check("remix 2.0: Nova dice el nombre de alguna canción antes de que entre", s1[4] > s0[4] && s1[6] == 0, String.format(Locale.US, "%d voces con nombres, %d sin ellos", (int) s1[4], (int) s0[4]));
+        // --- NOVA Voice Studio · fase B: su sintonía con «NOVA» al empezar y «Remixed by NOVA» sobre su cierre al acabar
+        NovaRemix.Plan pz = NovaRemix.plan(copies(base), new NovaRemix.Opts());
+        double bz = 60 / pz.T;
+        NovaRemix.Voices vf = voices(pz.T, pz.order.size()), vs = voices(pz.T, pz.order.size()); vf.names = null; vs.names = null;
+        float[] fv = NovaVozStudio.cadena(fakeVoice(0.6, 210, 31), 22050, NovaVozStudio.FIRMA, bz, 0.5);
+        float[] cv = NovaVozStudio.cadena(fakeVoice(1.3, 200, 32), 22050, NovaVozStudio.FIRMA, bz, 0.5);
+        vf.firma = new NovaRemix.Clip(fv, fv.length / 2, NovaFirma.cuerpo(fv));
+        vf.cierre = new NovaRemix.Clip(cv, cv.length / 2, NovaFirma.cuerpo(cv));
+        NovaRemix.Renderer rf = new NovaRemix.Renderer(pz, src -> new Dec(SONGS.get(src)), vf), rs = new NovaRemix.Renderer(pz, src -> new Dec(SONGS.get(src)), vs);
+        java.util.Set<NovaRemix.Clip> suyas = new java.util.HashSet<>(java.util.Arrays.asList(vf.tag, vf.presenta, vf.dj, vf.di, vf.end)); suyas.addAll(vf.drops);
+        NovaRemix.Voice ini = null, cie = null; boolean presenta = false, end = false;
+        for (NovaRemix.Voice v : rf.voices) {
+            if (v.c == vf.presenta) presenta = true;
+            if (v.c == vf.end) end = true;
+            if (suyas.contains(v.c)) continue;
+            if (v.at > SR * 5) cie = v; else ini = v;   // (las dos de la firma: la de la entrada y la del final)
+        }
+        long tagAt = -1; for (NovaRemix.Voice v : rf.voices) if (v.c == vf.tag) tagAt = v.at;
+        check("firma: el remix empieza con su sintonía y «NOVA» (a los 0,25 s, antes del «DJ… DJ…»), en lugar de «… presenta»",
+            ini != null && Math.abs(ini.at - SR / 4) < 2 && ini.c.frames > 2 * SR && !presenta && tagAt > ini.at + ini.c.dryEnd,
+            ini == null ? "no está" : String.format(Locale.US, "en %.2f s, suena %.2f s (con su cola %.2f s) · el «DJ Nova Remix» en %.2f s", ini.at / (double) SR, ini.c.dryEnd / (double) SR, ini.c.frames / (double) SR, tagAt / (double) SR));
+        check("firma: y acaba con «Remixed by NOVA» sobre su cierre (sin el «Esto ha sido…»), entero antes de los 2 s que se apagan",
+            cie != null && !end && cie.at + cie.c.dryEnd <= rf.total - 2 * SR + 1 && rf.total > rs.total,
+            cie == null ? "no está" : String.format(Locale.US, "en %.2f s, suena hasta %.2f s · el remix dura %.2f s (sin la firma, %.2f s)", cie.at / (double) SR, (cie.at + cie.c.dryEnd) / (double) SR, rf.total / (double) SR, rs.total / (double) SR));
+        double[] sf = new double[8]; render(pz, vf, false, sf);
+        check("firma: el remix con ella dura lo que dice y no pasa del techo", sf[3] == 1 && sf[2] == 0 && sf[1] <= 0.892, String.format(Locale.US, "%.1f s · pico %.3f", sf[0], sf[1]));
     }
 
     // ---------------------------------------------------------------- 7.0 beta 2 · la Cabina de DJ

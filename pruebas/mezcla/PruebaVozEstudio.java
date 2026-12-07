@@ -35,6 +35,8 @@ public class PruebaVozEstudio {
         montaje(voz, sr);
         estilos(voz, sr, dir);
         deEsser(voz, sr);
+        System.out.println("== NOVA Voice Studio · fase B (la firma de sonido)");
+        firma(voz, sr, dir);
         System.out.println(fails == 0 ? "TODO BIEN" : ("FALLOS: " + fails));
         if (fails > 0) System.exit(1);
     }
@@ -208,6 +210,67 @@ public class PruebaVozEstudio {
         double bajaR = 10 * Math.log10(rS / rD), bajaS = 10 * Math.log10(sS / sD) - bajaR;   // (frente al resto: al final todo vuelve a su nivel)
         check("el de-esser: las «s» que pitan (de 5 a 9 kHz) bajan al menos 3 dB y el resto de la voz casi nada (menos de 1 dB)", bajaS >= 3 && Math.abs(bajaR) < 1.0,
             "las «s» −" + f(bajaS) + " dB frente al resto · el resto " + f(-bajaR) + " dB · sibilancia " + f(NovaVozStudio.sibilancia(sin, SR)) + " → " + f(NovaVozStudio.sibilancia(dee, SR)) + " dB");
+    }
+
+    // ---------------------------------------------------------------- fase B · la firma
+    /** La energía de x (un canal) a hz, entre a y b (tramas): Goertzel. */
+    static double energia(float[] x, int a, int b, double hz) {
+        double w = 2 * Math.PI * hz / SR, c = 2 * Math.cos(w), s1 = 0, s2 = 0;
+        for (int i = Math.max(0, a); i < Math.min(b, x.length); i++) { double s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+        return s1 * s1 + s2 * s2 - c * s1 * s2;
+    }
+    static final int SR = NovaFirma.SR;
+    static void firma(float[] voz, int sr, File dir) throws Exception {
+        long t0 = System.currentTimeMillis();
+        StringBuilder info = new StringBuilder(); boolean dura = true, techo = true, nan = false;
+        for (String t : new String[] { NovaFirma.SINTONIA, NovaFirma.CORTINILLA, NovaFirma.CIERRE }) for (double b : new double[] { 0.45, 0.5, 0.3, 0.8 }) {
+            float[] x = NovaFirma.toca(t, 7, b, NovaFirma.SEMILLA);
+            double d = x.length / 2.0 / SR, pk = NovaVozStudio.db(NovaVozStudio.pico(x));
+            double min = t.equals(NovaFirma.CORTINILLA) ? 1.4 : 2.2, max = t.equals(NovaFirma.CORTINILLA) ? 3.0 : 4.4;
+            if (d < min || d > max) dura = false;
+            if (pk > -0.99) techo = false;
+            for (float v : x) if (v != v) nan = true;
+            if (b == 0.5) info.append(t).append(' ').append(f(d)).append(" s (pico ").append(f(pk)).append(") ");
+        }
+        check("la sintonía (2,2 a 4,4 s), la cortinilla (1,4 a 3 s) y el cierre duran lo suyo, con un golpe de 0,3 a 0,8 s", dura, info.toString());
+        check("ninguna pasa del techo (−1 dB) ni tiene nada roto", techo && !nan, "");
+        // siempre igual (es su firma) y en el tono que toque: la nota larga de arriba (la novena) es la que más suena
+        float[] a1 = NovaFirma.sintonia(7, 0.5, NovaFirma.SEMILLA), a2 = NovaFirma.sintonia(7, 0.5, NovaFirma.SEMILLA);
+        check("con la misma semilla, la sintonía sale idéntica (así se reconoce)", java.util.Arrays.equals(a1, a2), "");
+        StringBuilder tb = new StringBuilder(); boolean tonos = true;
+        for (int k : new int[] { 7, 2, 0 }) {
+            float[] m = NovaVozStudio.izquierda(NovaFirma.sintonia(k, 0.5, NovaFirma.SEMILLA));
+            int top = NovaFirma.raiz(k) + 14;
+            int a = (int) (0.80 * SR), b = (int) (1.5 * SR);   // (la nota de arriba suena desde 1,5 golpes = 0,75 s)
+            double e0 = energia(m, a, b, NovaSynth.hz(top)), eUp = energia(m, a, b, NovaSynth.hz(top + 1)), eDn = energia(m, a, b, NovaSynth.hz(top - 1));
+            double r = 10 * Math.log10(e0 / Math.max(eUp, eDn));
+            if (r < 10) tonos = false;
+            tb.append("tono ").append(k).append(": la novena ").append(f(r)).append(" dB sobre sus vecinas · ");
+        }
+        check("en el tono que toque: la nota de arriba suena en su sitio (10 dB más que un semitono arriba o abajo)", tonos, tb.toString());
+        // la voz encima: la música baja mientras habla, y nada pasa del techo
+        float[] mus = new float[SR * 3 * 2];
+        for (int i = 0; i < SR * 3; i++) { float v = (float) (0.3 * Math.sin(2 * Math.PI * 200 * i / SR)); mus[2 * i] = v; mus[2 * i + 1] = v; }
+        float[] vz = new float[SR * 2];   // (una «voz» de 1 s a 2 kHz)
+        for (int i = 0; i < SR; i++) { float v = (float) (0.25 * Math.sin(2 * Math.PI * 2000 * i / SR) * Math.sin(Math.PI * i / SR)); vz[2 * i] = v; vz[2 * i + 1] = v; }
+        float[] cv = NovaFirma.conVoz(mus, vz, 1.0, 5);
+        float[] cl = NovaVozStudio.izquierda(cv);
+        double antes = energia(cl, (int) (0.2 * SR), (int) (0.8 * SR), 200), durante = energia(cl, (int) (1.3 * SR), (int) (1.7 * SR), 200) * (0.6 / 0.4) * (0.6 / 0.4);
+        double baja = 10 * Math.log10(antes / durante);
+        check("con la voz encima, la música baja mientras habla (unos 5 dB) y nada pasa del techo", baja > 3 && baja < 7 && NovaVozStudio.db(NovaVozStudio.pico(cv)) <= -0.99, "baja " + f(baja) + " dB");
+        // con la voz de prueba, dicha como Signature: «NOVA» sobre la sintonía, y «Remixed by…» sobre el cierre
+        float[] m = new float[voz.length]; System.arraycopy(voz, 0, m, 0, voz.length);
+        float[] nova = NovaVozStudio.cadena(NovaVozStudio.recorta(java.util.Arrays.copyOf(m, Math.min(m.length, (int) (0.7 * sr))), sr), sr, NovaVozStudio.FIRMA, 0.5, 0.6);
+        float[] s1 = NovaFirma.conVoz(NovaFirma.sintonia(-1, 0.5, NovaFirma.SEMILLA), nova, NovaFirma.vozEn(NovaFirma.SINTONIA, 0.5), 5);
+        float[] s2 = NovaFirma.conVoz(NovaFirma.cierre(-1, 0.5, NovaFirma.SEMILLA), nova, NovaFirma.vozEn(NovaFirma.CIERRE, 0.5), 5);
+        int c1 = NovaFirma.cuerpo(s1);
+        check("«NOVA» sobre la sintonía: sale entera, sin pasar del techo, y lo que suena de verdad acaba antes que la cola", NovaVozStudio.db(NovaVozStudio.pico(s1)) <= -0.99 && c1 > SR && c1 < s1.length / 2,
+            "dura " + f(s1.length / 2.0 / SR) + " s · suena hasta " + f(c1 / (double) SR) + " s · el cierre " + f(s2.length / 2.0 / SR) + " s");
+        java.nio.file.Files.write(new File(dir, "firma-sintonia.wav").toPath(), NovaVozStudio.wav(s1, 2, SR));
+        java.nio.file.Files.write(new File(dir, "firma-cierre.wav").toPath(), NovaVozStudio.wav(s2, 2, SR));
+        java.nio.file.Files.write(new File(dir, "firma-cortinilla.wav").toPath(), NovaVozStudio.wav(NovaFirma.conVoz(NovaFirma.cortinilla(-1, 0.5, NovaFirma.SEMILLA), nova, NovaFirma.vozEn(NovaFirma.CORTINILLA, 0.5), 5), 2, SR));
+        long ms = System.currentTimeMillis() - t0;
+        check("hacerlas es rápido (las 12, la voz y las 3 muestras en menos de 8 s)", ms < 8000, ms + " ms");
     }
 
     // ---------------------------------------------------------------- un WAV

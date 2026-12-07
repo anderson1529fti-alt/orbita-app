@@ -43,6 +43,7 @@ object VozEstudio {
     private val ahora = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz-estudio").apply { priority = Thread.NORM_PRIORITY } }
     private val antes = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz-estudio-prepara").apply { priority = Thread.MIN_PRIORITY } }
     private val talk = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz-estudio-habla") }
+    private val firmaEx = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-voz-firma") }
     private fun dir(): File = File(Nativo.act?.cacheDir ?: File(Store.root.parentFile!!.parentFile, "cache"), "nova-estudio").also { it.mkdirs() }
 
     // ---------------------------------------------------------------- lo último (para las pruebas y el diagnóstico)
@@ -134,13 +135,16 @@ object VozEstudio {
      * Lo dice con dirección y cadena. text: con sus marcas («nombres», *énfasis*, [pausa]); nombres: títulos o artistas
      * que pueden salir en la frase. fallback(lenta): si no puede (o tarda en empezar), lo dice la voz de antes.
      */
-    fun speak(text: String, kind: String, pedido: String?, nombres: List<String>, my: () -> Boolean, onStart: (String) -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit) {
+    fun speak(text: String, kind: String, pedido: String?, nombres: List<String>, my: () -> Boolean, onStart: (String) -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit,
+              cortinilla: String? = null) {
         val e = estiloPara(kind, pedido)
         val own = VozPropia.usable()
         val tr = NovaVozStudio.dirige(text, nombres)
         val ps = piezas(tr)
         if (ps.isEmpty()) { onEnd(); return }
         val t0 = SystemClock.uptimeMillis()
+        // (fase B: su sintonía o su cortinilla delante, si toca; se hace una vez y se guarda)
+        val jf: Future<File?>? = if (cortinilla != null && firmaOn()) firmaEx.submit<File?> { try { jingle(cortinilla, 0) } catch (t: Throwable) { null } } else null
         val fs: List<Future<File?>> = ps.mapIndexed { i, p -> ahora.submit<File?> { if (my()) render(p, e, own, i == ps.size - 1, if (i == 0) 0 else 1) else null } }
         talk.execute {
             val first = try { fs[0].get(if (own) 6000L else 4000L, TimeUnit.MILLISECONDS) } catch (x: TimeoutException) { null } catch (x: Throwable) { null }
@@ -151,8 +155,24 @@ object VozEstudio {
                 main.post { fallback(!fs[0].isDone) }; return@execute
             }
             val firstMs = SystemClock.uptimeMillis() - t0
-            last = mapOf("estilo" to e.id, "own" to own, "trozos" to tr.size, "piezas" to ps.size, "fb" to "", "firstMs" to firstMs, "texto" to tr.joinToString(" / ") { it.desc() })
             main.post { onStart(e.id) }
+            // (fase B: primero la sintonía o la cortinilla; la voz entra cuando acaba lo que suena de verdad, sobre su cola)
+            var jDone = ""
+            if (jf != null) {
+                val jfile = try { jf.get(2500, TimeUnit.MILLISECONDS) } catch (t: Throwable) { null }
+                val jm = if (jfile != null && my()) prepare(jfile) else null
+                if (jm != null) {
+                    val d = CountDownLatch(1)
+                    jm.setOnCompletionListener { m -> if (jingle === m) jingle = null; try { m.release() } catch (ignored: Throwable) { } }
+                    jingle = jm; currentDone = d
+                    try { jm.start(); jDone = cortinilla ?: "" } catch (t: Throwable) { }
+                    d.await(cuerpoMs(jfile!!), TimeUnit.MILLISECONDS)
+                    currentDone = null
+                } else jDone = "no lista"
+            }
+            last = mapOf("estilo" to e.id, "own" to own, "trozos" to tr.size, "piezas" to ps.size, "fb" to "", "firstMs" to firstMs, "texto" to tr.joinToString(" / ") { it.desc() },
+                "cortinilla" to jDone)
+            if (!my()) return@execute
             var cur = prepare(first)
             var curDone = CountDownLatch(1)
             for (i in ps.indices) {
@@ -183,7 +203,11 @@ object VozEstudio {
         } catch (t: Throwable) { try { mp.release() } catch (ignored: Throwable) { }; null }
     }
     /** Se calla. */
-    fun stop() { current?.let { try { it.stop() } catch (ignored: Throwable) { } }; currentDone?.countDown() }
+    fun stop() {
+        current?.let { try { it.stop() } catch (ignored: Throwable) { } }; currentDone?.countDown()
+        jingle?.let { m -> jingle = null; try { m.stop(); m.release() } catch (ignored: Throwable) { } }
+    }
+    @Volatile private var jingle: android.media.MediaPlayer? = null
 
     // ---------------------------------------------------------------- por adelantado
     /** Lo que Nova va a decir al empezar cada canción, decidido antes (así lo que se prepara es lo que se dice). */
@@ -202,6 +226,61 @@ object VozEstudio {
         val tr = NovaVozStudio.dirige(text, listOf(t.title, t.artist))
         val ps = piezas(tr)
         antes.execute { for ((i, p) in ps.take(2).withIndex()) try { render(p, e, own, i == ps.size - 1, 2) } catch (ignored: Throwable) { } }
+    }
+
+    // ---------------------------------------------------------------- fase B · la firma de sonido
+    /** «Sintonía de Nova» (Ajustes › Tu DJ): en los remix y en el modo radio. Viene puesta. */
+    fun firmaOn(): Boolean = Prefs.bool("novaFirma", true)
+    fun pon(on: Boolean) = Ajustes.set("novaFirma", on)
+
+    /** Lo que dice con el estilo Signature, ya con su cadena (estéreo, 44,1 kHz). */
+    private fun firmaSt(text: String, prio: Int): FloatArray? {
+        val own = VozPropia.usable()
+        val tr = NovaVozStudio.dirige(text, null)
+        if (tr.isEmpty()) return null
+        val ps = piezas(tr)
+        val sts = ps.mapIndexed { i, p -> leeSt(render(p, NovaVozStudio.FIRMA, own, i == ps.size - 1, prio) ?: return null) ?: return null }
+        val st = FloatArray(sts.sumOf { it.size }); var at = 0
+        for (x in sts) { System.arraycopy(x, 0, st, at, x.size); at += x.size }
+        return st
+    }
+    /** «NOVA» o «Remixed by NOVA» para el remix (que lo pone sobre su sintonía, en el tono de la canción). */
+    internal fun firmaClip(text: String): NovaRemix.Clip? =
+        try { firmaSt(text, 0)?.let { NovaRemix.Clip(it, it.size / 2, NovaFirma.cuerpo(it)) } } catch (t: Throwable) { null }
+    private fun firmaTexto(tipo: String): String = if (tipo == NovaFirma.CIERRE) "Remixed by " + Nova.name() else Nova.name()
+    /** La sintonía, la cortinilla o el cierre con su voz encima (en el tono de Nova), hecha una vez y guardada. */
+    private fun jingle(tipo: String, prio: Int): File? {
+        val own = VozPropia.usable()
+        val key = "j" + hash(listOf(tipo, vozId(own), firmaTexto(tipo), f2(Prefs.num("vRate", 1.0)), f2(Prefs.num("vPitch", 1.0)), "b1").joinToString("|"))
+        val f = File(dir(), "$key.wav")
+        if (f.isFile && f.length() > 44) { f.setLastModified(System.currentTimeMillis()); return f }
+        val voz = firmaSt(firmaTexto(tipo), prio) ?: return null
+        val b = 0.45
+        val st = NovaFirma.conVoz(NovaFirma.toca(tipo, NovaFirma.TONO, b, NovaFirma.SEMILLA), voz, NovaFirma.vozEn(tipo, b), 5.0)
+        val tmp = File(dir(), "$key.wav.tmp")
+        tmp.writeBytes(NovaVozStudio.wav(st, 2, NovaVozStudio.SR))
+        if (!tmp.renameTo(f)) return null
+        cuerpos[f.name] = NovaFirma.cuerpo(st) * 1000L / NovaVozStudio.SR
+        return f
+    }
+    private val cuerpos = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Hasta dónde suena de verdad (ms): ahí entra la voz, sobre la cola. */
+    private fun cuerpoMs(f: File): Long = cuerpos.getOrPut(f.name) { leeSt(f)?.let { NovaFirma.cuerpo(it) * 1000L / NovaVozStudio.SR } ?: 1500L }
+    /** Una muestra para las pruebas: la sintonía, la cortinilla o el cierre, con su voz, en un WAV (como las de los estilos). */
+    fun muestraFirma(tipo: String, name: String) {
+        firmaEx.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val m = LinkedHashMap<String, Any?>(); m["name"] = name; m["estilo"] = "firma-$tipo"; m["own"] = VozPropia.usable()
+            try {
+                val f = jingle(tipo, 1) ?: throw IllegalStateException("no salió")
+                val st = leeSt(f) ?: throw IllegalStateException("wav")
+                val out = File(Nativo.act?.getExternalFilesDir(null) ?: dir(), "muestras").also { it.mkdirs() }
+                f.copyTo(File(out, "$name.wav"), true)
+                m["ms"] = SystemClock.uptimeMillis() - t0; m["dur"] = st.size / 2 / NovaVozStudio.SR.toDouble(); m["pico"] = NovaVozStudio.db(NovaVozStudio.pico(st))
+                m["cuerpo"] = cuerpoMs(f) / 1000.0; m["ok"] = true
+            } catch (t: Throwable) { m["ok"] = false; m["err"] = (t.message ?: t.javaClass.simpleName).take(120); m["ms"] = SystemClock.uptimeMillis() - t0 }
+            muestras.add(m)
+        }
     }
 
     // ---------------------------------------------------------------- para la remezcla

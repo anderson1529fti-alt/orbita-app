@@ -9,6 +9,7 @@ sed '1s/^package .*;$//' "$R/android-player/NovaFx.java" > "$D/NovaFx.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaSynth.java" > "$D/NovaSynth.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaMaster.java" > "$D/NovaMaster.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaVozStudio.java" > "$D/NovaVozStudio.java"
+sed '1s/^package .*;$//' "$R/android-player/NovaFirma.java" > "$D/NovaFirma.java"
 cp "$R/pruebas/mezcla/PruebaRemix.java" "$D/"
-javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/NovaVozStudio.java" "$D/PruebaRemix.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
+javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/NovaVozStudio.java" "$D/NovaFirma.java" "$D/PruebaRemix.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 java -Xmx2400m -cp "$D" PruebaRemix "$OUT" 2>&1 | grep -v "^Picked up"

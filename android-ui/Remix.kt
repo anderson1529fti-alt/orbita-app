@@ -406,7 +406,13 @@ internal object Remix {
         }
         val nDrops = plan.phrase.count { it }.coerceIn(1, 3)
         shouts.shuffled().take(nDrops).forEach { t -> clip(t)?.let { v.drops.add(it) } }
-        v.end = clip(if (plan.style == NovaRemix.CHILL) "Esto ha sido ${dj()} Remix. Sigue disfrutando." else "Esto ha sido ${dj()} Remix. ¡Gracias por bailar!")
+        // NOVA Voice Studio · fase B: «NOVA» (sobre su sintonía, al empezar) y «Remixed by NOVA» (sobre su cierre, al acabar),
+        // con el estilo Signature; el cierre va en lugar del «Esto ha sido…»
+        if (VozEstudio.firmaOn() && !stop) {
+            v.firma = VozEstudio.firmaClip(Nova.name())?.also { said.add("[firma] " + Nova.name()) }
+            v.cierre = VozEstudio.firmaClip("Remixed by " + Nova.name())?.also { said.add("[cierre] Remixed by " + Nova.name()) }
+        }
+        if (v.cierre == null) v.end = clip(if (plan.style == NovaRemix.CHILL) "Esto ha sido ${dj()} Remix. Sigue disfrutando." else "Esto ha sido ${dj()} Remix. ¡Gracias por bailar!")
         // el nombre de cada canción que entra (menos la primera: esa la presenta el «${dj()} Remix»)
         if (sayNames && plan.order.size > 1) {
             val intro = listOf("Ahora suena", "Y ahora", "Con ustedes", "Sigue la fiesta con")

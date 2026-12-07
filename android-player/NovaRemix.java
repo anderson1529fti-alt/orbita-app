@@ -2399,6 +2399,15 @@ final class NovaRemix {
     static final class Voices {
         Clip presenta, tag, dj, di, end; final List<Clip> drops = new ArrayList<>();
         Clip[] names;   // (opcional) el nombre de cada canción, en el orden del plan: se dice justo antes de que entre
+        // (NOVA Voice Studio · fase B, opcionales: «NOVA» y «Remixed by NOVA» dichos con el estilo Signature, ya con su
+        // cadena, estéreo a 44,1 kHz; el remix los pone sobre su sintonía, en el tono de la canción. El cierre va en lugar de end)
+        Clip firma, cierre;
+    }
+
+    /** NOVA Voice Studio · fase B: la sintonía (o el cierre) de Nova con su voz encima, en el tono k y al ritmo de un golpe beat. */
+    static Clip firma(String tipo, int k, double beat, Clip voz) {
+        float[] st = NovaFirma.conVoz(NovaFirma.toca(tipo, k, beat, NovaFirma.SEMILLA), Arrays.copyOf(voz.st, Math.min(voz.st.length, voz.frames * 2)), NovaFirma.vozEn(tipo, beat), 5);
+        return new Clip(st, st.length / 2, NovaFirma.cuerpo(st));
     }
 
     /** Hace el remix a trozos: read() da el sonido (estéreo a 44,1 kHz) hasta que devuelve -1. */
@@ -2598,7 +2607,7 @@ final class NovaRemix {
                 fin = bEnd;
             }
             prev.outEnd = fin; prev.aliveEnd = fin + tailSec;
-            if (vz.end != null) voices.add(new Voice(sec(p.outro > 0 ? bEnd + 0.25 * prev.beatSec * 4 : bEnd - vz.end.dryEnd / (double) SR * 0.6), vz.end, 0.95f));
+            if (vz.end != null && vz.cierre == null) voices.add(new Voice(sec(p.outro > 0 ? bEnd + 0.25 * prev.beatSec * 4 : bEnd - vz.end.dryEnd / (double) SR * 0.6), vz.end, 0.95f));
             // (8.0 fase 4 · los sonidos de Nova, en su sitio: su compás en la canción, ya en el tiempo del remix; 8.0 fase 5:
             // y el remix dura lo que haga falta para que acabe el golpe del final de DJ, hasta 6 s más)
             long fin2 = sec(fin + tailSec);
@@ -2609,6 +2618,14 @@ final class NovaRemix {
                 double t = Math.max(0, d.outBarF(d.s.body + so.compas));
                 son.add(new Son(so, sec(t), d.beatSec, p.seed * 7919 + k * 104729L + 17));
                 fin2 = Math.max(fin2, Math.min(sec(fin + 6), sec(t + NovaSynth.largo(so, d.beatSec) + 0.1)));
+            }
+            // (NOVA Voice Studio · fase B: el cierre de Nova, «Remixed by NOVA» sobre su sintonía, cuando la música ya se va;
+            // el remix dura hasta que acaba, más los 2 s del final que se apagan, ya sobre su cola)
+            if (vz.cierre != null) {
+                Clip cz = firma(NovaFirma.CIERRE, prev.s.keyOut, prev.beatSec, vz.cierre);
+                long cAt = sec(Math.max(0, fin - 0.5 * prev.beatSec));
+                voices.add(new Voice(cAt, cz, 1f));
+                fin2 = Math.max(fin2, cAt + cz.dryEnd + sec(2.2));
             }
             total = fin2;
             // la voz de la entrada: «DJ Nova presenta…» y «DJ… DJ… DJ Nova Remix» que acaba justo cuando entra el estribillo
@@ -2626,7 +2643,12 @@ final class NovaRemix {
                 }
                 voices.add(new Voice(tagAt, vz.tag, 1f));
                 long pAt = Math.max(sec(2 * beat0), sec(0.3));
-                if (vz.presenta != null && pAt + vz.presenta.dryEnd < st0 - sec(beat0)) voices.add(new Voice(pAt, vz.presenta, 0.95f));
+                // (NOVA Voice Studio · fase B: si cabe antes del «DJ… DJ…», su sintonía con «NOVA», en el tono y al ritmo de la
+                // primera; si no, «DJ Nova presenta»)
+                Clip fz = vz.firma != null ? firma(NovaFirma.SINTONIA, d0.s.keyOut, beat0, vz.firma) : null;
+                long fAt = sec(0.25);
+                if (fz != null && fAt + fz.dryEnd < st0 - sec(beat0)) voices.add(new Voice(fAt, fz, 1f));
+                else if (vz.presenta != null && pAt + vz.presenta.dryEnd < st0 - sec(beat0)) voices.add(new Voice(pAt, vz.presenta, 0.95f));
             }
             // el nombre de cada canción, justo antes de que mande (si no pisa otra voz)
             if (vz.names != null) for (int i = 1; i < n && i < vz.names.length; i++) {
