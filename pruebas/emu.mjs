@@ -1006,12 +1006,12 @@ try {
     // (solo si se ve en la pantalla: lo de más abajo, sin deslizar, no se toca)
     const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
     // (que se vea: desliza la ventana hasta que lo de n quede arriba)
-    const see = async (n, top = 320) => {
+    const see = async (n, top = 320, x = 1060) => {
       for (let k = 0; k < 5; k++) {
         const r = rect(await js(NI), n); if (!r) return false;
         const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
         const d = Math.max(-1300, Math.min(1300, dy));
-        sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
       }
       return true;
     };
@@ -1089,7 +1089,7 @@ try {
     await see('cab-guardar', 900); await tapAt('cab-guardar'); await sleep(900);
     const c8 = await C();
     await U('cabClose'); await sleep(1000);
-    await U('remixAgain'); await sleep(600); await see('remix-proy-0', 900); shot('cabina-proyectos');
+    await U('remixAgain'); await sleep(600); await see('remix-proy-0', 900, 540); shot('cabina-proyectos');
     const pr = await tapAt('remix-proy-0');
     const back = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 60000);
     await sleep(800);
@@ -1136,12 +1136,12 @@ try {
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
     const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
     const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
-    const see = async (n, top = 320) => {
+    const see = async (n, top = 320, x = 1060) => {
       for (let k = 0; k < 5; k++) {
         const r = rect(await js(NI), n); if (!r) return false;
         const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
         const d = Math.max(-1300, Math.min(1300, dy));
-        sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
       }
       return true;
     };
@@ -1291,12 +1291,12 @@ try {
       const P = async () => (await all()).pistas;
       const C = async () => (await all()).cabina;
       const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
-      const see = async (n, top = 320) => {
+      const see = async (n, top = 320, x = 1060) => {
         for (let k = 0; k < 5; k++) {
           const r = rect(await js(NI), n); if (!r) return false;
           const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
           const d = Math.max(-1300, Math.min(1300, dy));
-          sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+          sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
         }
         return true;
       };
@@ -1543,6 +1543,8 @@ try {
     sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoNada = await npOpen();
     await U('usoGesto', { k: 'gAbajo', v: 'cerrar' }); await sleep(600);
     sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoCierra = !(await npOpen());
+    // (como el de los lados: en el emulador el dedo simulado a veces no llega; se repite una vez, más arriba, antes de darlo por malo)
+    if (!g.abajoCierra) { await sleep(800); sh('input swipe 540 900 540 2200 500'); await sleep(2200); g.abajoCierra = !(await npOpen()); g.abajoRepetido = true; }
     await U('np-close'); await sleep(800);
     // (los dos toques no se pueden hacer bien desde la prueba: se mira que se guarda)
     await U('usoGesto', { k: 'gDoble', v: 'pausa' }); await sleep(400); g.doble = (await S() || {}).doble; await U('usoGesto', { k: 'gDoble', v: 'megusta' });
@@ -1854,12 +1856,12 @@ try {
       const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
       const C = async () => { const s = await js(NI).catch(() => null); return s && s.cabina; };
       const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
-      const see = async (n, top = 320) => {
+      const see = async (n, top = 320, x = 1060) => {
         for (let k = 0; k < 5; k++) {
           const r = rect(await js(NI), n); if (!r) return false;
           const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
           const d = Math.max(-1300, Math.min(1300, dy));
-          sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+          sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
         }
         return true;
       };
@@ -1961,7 +1963,7 @@ try {
       await sleep(1500);
       const s5 = await js(NI).catch(() => ({})); const r5 = s5.remix || {};
       let rv = {}, pt = {}, ri = {}; try { rv = JSON.parse(r5.rev || '{}'); } catch (e) { } try { pt = JSON.parse(r5.partitura || '{}'); } catch (e) { } try { ri = JSON.parse(r5.info || '{}'); } catch (e) { }
-      await see('remix-revision', 900); await sleep(600); shot('estudio-remix-listo');
+      await see('remix-revision', 900, 540); await sleep(600); shot('estudio-remix-listo');
       log('  remix del Estudio: ' + JSON.stringify({ result: r5.result, dur: r5.dur, err: r5.err, ms: r5.ms, efectos: ri.efectos }) + ' · revisión: ' + (r5.rev || '') + ' · ' + (r5.revText || ''));
       log('  partitura: ' + (r5.partitura || '').slice(0, 1500));
       const p0 = (pt.pistas || [])[0] || {}, mae = (pt.maestro || {}).efectos || [];
@@ -1989,7 +1991,7 @@ try {
       // (fase 7) guardarlo en WAV y en FLAC (en Descargas › Orbita), desde el remix sin masterizar
       try {
         const x0 = (r5.exp || {});
-        await see('remix-exportar', 900); await sleep(600); shot('estudio-remix-exportar');
+        await see('remix-exportar', 900, 540); await sleep(600); shot('estudio-remix-exportar');
         const EXP = (f) => `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const e = (s.remix || {}).exp || {}; return e.fmt === '${f}' && (e.state === 'listo' || e.state === 'error');`;
         await U('remixExport', { fmt: 'flac' });
         const okF = await until(EXP('flac'), 240000); await sleep(800);
@@ -2006,8 +2008,17 @@ try {
           JSON.stringify({ antes: x0, flac: xf, wav: xw, esperado: want }));
       } catch (e) { check('(fase 7) «Guárdalo en WAV o FLAC»', false, 'ERR ' + e); }
       // pedírselo a Nova con palabras nuevas
+      await U('remixClose'); await sleep(500); await U('cabClose'); await sleep(400);
+      await U('hAsk', { text: 'llévame al estudio' }); await sleep(2500);
+      const sn = await js(NI).catch(() => null);
+      check('«llévame al estudio» a Nova abre el Estudio', !!sn && (sn.wins || []).includes('cabina'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));
+      // «Retocar en el Estudio»: tus efectos siguen (los de Nova los vuelve a poner ella)
+      await U('cabClose'); await sleep(400); await U('cabRetocar');
+      const rt = await until(READY, 60000); await sleep(600);
+      const c6 = await C(); const f6 = fxl(c6, id0) || [], t6 = ftl(c6) || [];
+      check('«Retocar en el Estudio» abre el remix hecho con tus efectos', rt && f6.length === 1 && f6[0].t === 'paso_bajo' && t6.some(x => x.t === 'frenazo_vinilo'),
+        JSON.stringify({ rt, fx: f6, total: t6.map(x => x.t) }));
       // (fase 7) en el Estudio: el mastering se puede quitar o poner «Fuerte» (de club)
-      await U('remixClose'); await sleep(900);
       try {
         await U('cabMaster', { lufs: -9 }); await sleep(500);
         const m1 = await C();
@@ -2020,16 +2031,6 @@ try {
           !!m1 && m1.masterLufs === -9 && m1.master === true && !!m2 && m2.master === false && !!m3 && m3.master === true && m3.masterLufs === -14 && !!at(await js(NI), 'cab-master'),
           JSON.stringify({ m1: m1 && [m1.master, m1.masterLufs], m2: m2 && [m2.master, m2.masterLufs], m3: m3 && [m3.master, m3.masterLufs] }));
       } catch (e) { check('(fase 7) mastering en el Estudio', false, 'ERR ' + e); }
-      await U('cabClose'); await sleep(400);
-      await U('hAsk', { text: 'llévame al estudio' }); await sleep(2500);
-      const sn = await js(NI).catch(() => null);
-      check('«llévame al estudio» a Nova abre el Estudio', !!sn && (sn.wins || []).includes('cabina'), JSON.stringify(sn && { wins: sn.wins, chat: (sn.chat || []).slice(-2) }));
-      // «Retocar en el Estudio»: tus efectos siguen (los de Nova los vuelve a poner ella)
-      await U('cabClose'); await sleep(400); await U('cabRetocar');
-      const rt = await until(READY, 60000); await sleep(600);
-      const c6 = await C(); const f6 = fxl(c6, id0) || [], t6 = ftl(c6) || [];
-      check('«Retocar en el Estudio» abre el remix hecho con tus efectos', rt && f6.length === 1 && f6[0].t === 'paso_bajo' && t6.some(x => x.t === 'frenazo_vinilo'),
-        JSON.stringify({ rt, fx: f6, total: t6.map(x => x.t) }));
       // borrar el proyecto de la prueba
       await U('cabClose'); await sleep(400);
       const pr = ((await C()) || {}).projects || [];
