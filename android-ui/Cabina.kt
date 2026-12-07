@@ -104,6 +104,13 @@ internal object Cabina {
     val pasos = mutableStateMapOf<String, Paso>()
     /** (7.0 beta 3) las canciones que van sin su voz */
     val noVoz = mutableStateMapOf<String, Boolean>()
+    /** (8.0 fase 6) el volumen de las pistas de cada canción (por su id): {voz, batería, bajo, resto}, de 0 a 1 */
+    val niveles = mutableStateMapOf<String, FloatArray>()
+    /** (8.0 fase 6) la pista que se está escuchando: «<id>|<pista>» (vacío: ninguna) */
+    var pistaPv by mutableStateOf(""); private set
+    /** (8.0 fase 6) lo que tardará en separar el remix (s, más o menos) y si separa pistas */
+    var sepEst by mutableIntStateOf(0); private set
+    var sepPistas by mutableStateOf(false); private set
     /** (8.0) los efectos tuyos de cada canción (por su id), en orden */
     val fx = mutableStateMapOf<String, List<NovaFx.Spec>>()
     /** (8.0) los tuyos del total (null: los de Nova) */
@@ -156,7 +163,7 @@ internal object Cabina {
         stopPv()
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
         if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
-        ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
+        ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); niveles.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
         fx.clear(); fxTotal = null; novaFx = true; novaSynth = true; fxAdd = ""; fxAuto = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
@@ -168,6 +175,7 @@ internal object Cabina {
                 pasos[k] = Paso(Json.d(m["t"]).toInt(), Json.d(m["x"]).toInt(), c, if (m.containsKey("v")) Json.d(m["v"]).toInt() else -1)
             }
             Json.list(project["noVoz"])?.forEach { noVoz[Json.s(it)] = true }
+            Json.obj(project["niveles"])?.forEach { (id, v) -> val a = Json.list(v); if (a != null && a.size >= 4) niveles[id] = FloatArray(4) { Json.d(a[it]).toFloat().coerceIn(0f, 1f) } }
             Json.obj(project["fx"])?.forEach { (id, v) -> val l = NovaFx.Spec.lista(Json.s(v)); if (l.isNotEmpty()) fx[id] = l }
             if (project["fxTotal"] != null) fxTotal = NovaFx.Spec.lista(Json.s(project["fxTotal"]))
             (project["novaFx"] as? Boolean)?.let { novaFx = it }
@@ -181,6 +189,7 @@ internal object Cabina {
                 pasos[from.order[i].id + ">" + from.order[i + 1].id] = Paso(t, from.xBars[i], from.curves.getOrNull(i)?.clone(), v)
             }
             for (s in from.order) if (s.inst) noVoz[s.id] = true
+            for (s in from.order) s.lv?.let { niveles[s.id] = it.clone() }
             // (8.0 · los efectos tuyos de cada una y del total; los de Nova los vuelve a poner ella)
             for ((i, s) in from.order.withIndex()) { val mine = from.fxDe(i).filter { it.quien != "nova" }.map { it.copia() }; if (mine.isNotEmpty()) fx[s.id] = mine }
             novaFx = from.novaFx
@@ -245,6 +254,9 @@ internal object Cabina {
         op.segT = sg
         op.stems = Voces.usable()
         op.noVoz = BooleanArray(n) { noVoz[ids[it]] == true }
+        // (8.0 fase 6 · las 4 pistas, y el volumen de las de cada canción)
+        op.pistas = Pistas.usable()
+        op.niveles = Array(n) { niveles[ids[it]] }
         // (8.0 · los efectos)
         op.novaFx = novaFx
         op.novaSynth = novaSynth
@@ -269,8 +281,10 @@ internal object Cabina {
             plan = pl
             try {
                 val r = NovaRemix.Renderer(pl, NovaAudioEngine.DecoderFactory { _ -> throw IllegalStateException("(solo para medir)") }, NovaRemix.Voices())
-                total = r.total / NovaRemix.SR.toDouble(); sepSecs = if (pl.stems) r.sepSecs() else 0.0
-            } catch (e: Throwable) { total = 0.0; sepSecs = 0.0 }
+                total = r.total / NovaRemix.SR.toDouble(); sepSecs = if (pl.stems || pl.pistas) r.sepSecs() else 0.0
+                sepPistas = r.sepMask() and (NovaRemix.P_BAT or NovaRemix.P_BAJ) != 0
+                sepEst = if (sepPistas) Pistas.estSecs(r) else Voces.estSecs(sepSecs)
+            } catch (e: Throwable) { total = 0.0; sepSecs = 0.0; sepEst = 0; sepPistas = false }
         } catch (e: Throwable) {
             Nativo.note("cabina: plan: ${e.javaClass.simpleName}: ${e.message}")
             err = "No he podido montar el remix con esto: ${e.message}"
@@ -330,6 +344,20 @@ internal object Cabina {
         if (on && !Voces.usable()) { Nativo.toast("Para quitarle la voz hace falta el separador de voces", 3600); return }
         if (on) noVoz[id] = true else noVoz.remove(id)
         Toque.tick(); replan()
+    }
+    /** (8.0 fase 6) El volumen de una pista de una canción (0 voz, 1 batería, 2 bajo, 3 lo demás): 1, 0,5 o 0. */
+    fun setNivel(id: String, k: Int, v: Float) {
+        if (k !in 0..3) return
+        if (!Pistas.usable()) { Nativo.toast(if (Pistas.ready()) "Enciende «Las 4 pistas» para tocar sus pistas" else "Para tocar sus pistas hace falta el separador de pistas: descárgalo en «Las 4 pistas», más arriba", 4200); return }
+        val a = niveles[id]?.clone() ?: floatArrayOf(1f, 1f, 1f, 1f)
+        a[k] = v.coerceIn(0f, 1f)
+        if (a.all { it >= 0.999f }) niveles.remove(id) else niveles[id] = a
+        Toque.tick(); replan()
+    }
+    /** (8.0 fase 6) La siguiente: sí → flojo → no → sí. */
+    fun nextNivel(id: String, k: Int) {
+        val v = niveles[id]?.getOrNull(k) ?: 1f
+        setNivel(id, k, if (v >= 0.99f) 0.5f else if (v > 0.01f) 0f else 1f)
     }
     /** Lo que dura el paso i (compases), con el tipo de ahora. */
     fun setX(i: Int, x: Int) {
@@ -517,6 +545,7 @@ internal object Cabina {
             "ids" to ids.toList(), "seg" to seg.mapValues { it.value.toList() },
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
+            "niveles" to niveles.filterKeys { it in ids }.mapValues { it.value.map { v -> v.toDouble() } },
             "fx" to fx.filterKeys { it in ids }.mapValues { NovaFx.Spec.json(it.value) },
             "fxTotal" to fxTotal?.let { NovaFx.Spec.json(it) }, "novaFx" to novaFx, "novaSynth" to novaSynth, "perso" to Remix.perso)
         val list = projects().filter { Json.s(it["id"]) != id }.toMutableList()
@@ -556,12 +585,16 @@ internal object Cabina {
         val th = Thread({
             try {
                 val pv = NovaRemix.preview(pl, i)
-                // (7.0 beta 3 · con voces separadas, también al escucharlo; tarda unos segundos más)
-                val sp = if (pv.stems && (NovaRemix.sepStep(pv, 0) || pv.order.any { it.inst })) Voces.separator() else null
+                // (7.0 beta 3 · con voces separadas, también al escucharlo; tarda unos segundos más; (8.0 fase 6) y con
+                // pistas, si es un paso por pistas o alguna de las dos lleva sus pistas cambiadas)
+                val need = NovaRemix.sepNeed(pv)
+                val sp4 = if (need and (NovaRemix.P_BAT or NovaRemix.P_BAJ) != 0) Pistas.separator() else null
+                val spv = if (sp4 == null && need and NovaRemix.P_VOZ != 0) Voces.separator() else null
+                val sp: NovaRemix.Separator? = sp4 ?: spv
                 if (sp != null) main.post { if (my == pvGen) pvSep = true }
                 val r = NovaRemix.Renderer(pv, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices()).sep(sp)
                 val f = File(act.cacheDir, "cabina-paso.wav")
-                val dur = try { wav(r, f) { my != pvGen } } finally { Voces.done(r, sp) }
+                val dur = try { wav(r, f) { my != pvGen } } finally { if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv) }
                 main.post {
                     if (my != pvGen) return@post
                     val m = MediaPlayer()
@@ -631,6 +664,56 @@ internal object Cabina {
         th.start()
     }
 
+    /**
+     * 8.0 fase 6 · Pone 8 compases de una pista de la canción i del plan (0 voz, 1 batería, 2 bajo, 3 lo demás), sola.
+     * Separarla tarda unos segundos. Otra vez: la para.
+     */
+    fun listenPista(i: Int, k: Int) {
+        val pl = plan ?: return
+        if (i !in pl.order.indices || k !in 0..3) return
+        val tag = pl.order[i].id + "|" + k
+        if (pistaPv == tag) { stopPv(); return }
+        if (!Pistas.usable()) { Nativo.toast("Para escuchar sus pistas hace falta el separador de pistas", 3600); return }
+        val act = Nativo.act ?: return
+        stopPv()
+        val my = ++pvGen
+        pistaPv = tag; pvState = "haciendo"; pvSep = true
+        if (Player.playing) Player.toggle()
+        Toque.tick()
+        val th = Thread({
+            var sp: NovaStems? = null
+            try {
+                val pv = NovaRemix.solo(pl, i, k)
+                sp = Pistas.separator() ?: throw IllegalStateException("no se abre el separador")
+                val r = NovaRemix.Renderer(pv, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices()).sep(sp)
+                val f = File(act.cacheDir, "estudio-pista.wav")
+                val dur = try { wav(r, f) { my != pvGen } } finally { Pistas.done(r, sp); sp = null }
+                main.post {
+                    if (my != pvGen) return@post
+                    val m = MediaPlayer()
+                    try {
+                        m.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                        m.setDataSource(f.absolutePath)
+                        m.prepare()
+                        m.setOnCompletionListener { if (my == pvGen) stopPv() }
+                        m.start()
+                        mp = m; pvDur = dur; pvState = "sonando"
+                    } catch (e: Throwable) {
+                        try { m.release() } catch (ignored: Throwable) { }
+                        pvState = ""; pistaPv = ""
+                        Nativo.toast("No he podido poner la pista")
+                    }
+                }
+            } catch (e: InterruptedException) {
+            } catch (e: Throwable) {
+                Nativo.note("estudio: pista: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { if (my == pvGen) { pvState = ""; pistaPv = ""; Nativo.toast("No he podido preparar la pista") } }
+            } finally { try { sp?.close() } catch (ignored: Throwable) { } }
+        }, "orbita-estudio-pista")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
+
     /** Un sonido ya hecho (estéreo intercalado) a un WAV de 16 bits: lo que dura (s). */
     private fun wavDe(x: FloatArray, f: File): Double {
         val frames = x.size / 2
@@ -679,7 +762,7 @@ internal object Cabina {
         pvGen++
         val m = mp; mp = null
         if (m != null) { try { m.stop() } catch (ignored: Throwable) { }; try { m.release() } catch (ignored: Throwable) { } }
-        pvState = ""; pvIdx = -1; sonPv = ""
+        pvState = ""; pvIdx = -1; sonPv = ""; pistaPv = ""
     }
     fun pvPos(): Double = try { (mp?.currentPosition ?: 0) / 1000.0 } catch (e: Throwable) { 0.0 }
 
@@ -767,6 +850,8 @@ internal object Cabina {
             "cabClose" -> close()
             "cabVoz" -> setVoz(o.optInt("i"), o.optInt("v", -1))
             "cabSinVoz" -> plan?.order?.getOrNull(o.optInt("i"))?.let { setNoVoz(it.id, o.optBoolean("on", true)) }
+            "cabNivel" -> plan?.order?.getOrNull(o.optInt("i"))?.let { setNivel(it.id, o.optInt("k"), o.optDouble("v", 1.0).toFloat()) }
+            "cabPista" -> listenPista(o.optInt("i"), o.optInt("k"))
             "cabCurveKind" -> curveKind = o.optInt("k")
             "cabFxAdd" -> fxAddTo(o.optString("where"), o.optString("t"))
             "cabFxSet" -> fxSet(o.optString("where"), o.optInt("k"), o.optString("p"), o.optDouble("v", 0.0).toFloat())
@@ -798,6 +883,8 @@ internal object Cabina {
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
             .put("novaSynth", novaSynth).put("sonPv", sonPv)
             .put("perso", Remix.perso).put("arreglos", plan?.arreglos?.size ?: 0).put("parones", plan?.nParon() ?: 0)
+            .put("niveles", JSONObject(niveles.mapValues { JSONArray(it.value.map { v -> v.toDouble() }) } as Map<*, *>)).put("pistaPv", pistaPv)
+            .put("sepEst", sepEst).put("sepPistas", sepPistas).put("pasosPistas", plan?.nPistas() ?: 0)
             .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam).put("fxAuto", fxAuto)
         if (pl != null) {
             o.put("plan", JSONObject(pl.info()))
@@ -914,8 +1001,12 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     }
     // (7.0 beta 3) las voces separadas: descargar el separador, o si se usa
     VocesRow(sk, cabina = true)
-    if (pl.stems && Cabina.sepSecs > 0.5 && Voces.canUi())
-        Note("En este remix hay ${mmss(Cabina.sepSecs)} de sonido con voces separadas: tardará unos ${Voces.estSecs(Cabina.sepSecs)} s más en hacerse.", sk)
+    // (8.0 fase 6) las 4 pistas
+    PistasRow(sk, cabina = true)
+    if (Cabina.sepPistas && Cabina.sepSecs > 0.5 && Pistas.canUi())
+        Note("En este remix hay ${mmss(Cabina.sepSecs)} de sonido con pistas separadas" + (if (pl.nPistas() > 0) " (${pl.nPistas()} ${if (pl.nPistas() == 1) "paso" else "pasos"} por pistas)" else "") + ": tardará unos ${Cabina.sepEst} s más en hacerse.", sk)
+    else if (pl.stems && Cabina.sepSecs > 0.5 && Voces.canUi())
+        Note("En este remix hay ${mmss(Cabina.sepSecs)} de sonido con voces separadas: tardará unos ${Cabina.sepEst} s más en hacerse.", sk)
     // (8.0) los efectos: los de Nova y los del total
     CabFxRow(sk, pl)
     // (8.0 fase 4) los sonidos de Nova: su sintetizador
@@ -1246,6 +1337,34 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
                 }
             }
             if (Cabina.noVoz[s.id] == true) Note("Sin voz: en el remix suena solo su música (la voz de los pasos de al lado sí se oye).", sk)
+        }
+        // (8.0 fase 6) con el separador de pistas: el volumen de cada pista de esta canción, y escucharlas solas
+        if (Pistas.canUi()) {
+            val lv = Cabina.niveles[s.id]
+            Lbl("Sus pistas", sk)
+            Chips {
+                for (k in 0 until 4) {
+                    val v = lv?.getOrNull(k) ?: 1f
+                    val st = if (v >= 0.99f) "sí" else if (v > 0.01f) "flojo" else "no"
+                    Chip("${PISTA_N[k]}: $st", v < 0.99f, sk, Modifier.spot("cab-nivel-$k").semantics { contentDescription = "${PISTA_N[k]}: $st. Toca para cambiarlo" }, padV = 7.dp, padH = 12.dp) { Cabina.nextNivel(s.id, k) }
+                }
+            }
+            Note(if (lv == null) "Toca una pista para bajarla (flojo) o quitarla (no). Así puedes dejar solo su batería, o su voz sobre lo demás…"
+                else "En el remix: " + (0 until 4).joinToString(", ") { k -> val v = lv[k]; PISTA_N[k].lowercase() + (if (v >= 0.99f) " entera" else if (v > 0.01f) " floja" else " fuera") } + ".", sk)
+            Lbl("Escúchalas", sk)
+            HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
+                for (k in 0 until 4) {
+                    val on = Cabina.pistaPv == s.id + "|" + k
+                    val cs2 = CircleShape
+                    Row(Modifier.clip(cs2).background(if (on) p.wash else Color.Transparent).border(sk.b, if (on) p.accent.copy(alpha = .7f) else p.line, cs2)
+                        .press(0.96f) { Cabina.listenPista(i, k) }.spot("cab-pista-$k").semantics { contentDescription = "Escuchar ${PISTA_N[k].lowercase()}" }
+                        .padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(if (on) (if (Cabina.pvState == "haciendo") "…" else "■") else "▶", Tipo.DETALLE * sk.tk, if (on) p.accent else p.faint, maxLines = 1)
+                        T(PISTA_N[k], Tipo.DETALLE * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+            if (Cabina.pistaPv.startsWith(s.id + "|") && Cabina.pvState == "haciendo") Note("Separando la pista… tarda unos segundos.", sk)
         }
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
             Box(Modifier.spot("cab-trozo-nova")) { SmallBtn(sk, "El que elige ${Nova.djName()}", enabled = s.id in Cabina.seg) { Cabina.resetSeg(s.id) } }
@@ -1634,3 +1753,6 @@ internal fun CabProjects(sk: Skin) {
         }
     }
 }
+
+/** (8.0 fase 6) Los nombres de las 4 pistas. */
+private val PISTA_N = listOf("Voz", "Batería", "Bajo", "Lo demás")

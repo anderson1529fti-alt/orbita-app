@@ -147,7 +147,7 @@ internal object Remix {
     // (para las pruebas y el diagnóstico)
     @Volatile var info = ""; @Volatile var ms = 0L; @Volatile var voices = ""; @Volatile var coverErr = ""
     @Volatile private var stop = false
-    @Volatile private var sep: NovaVoces? = null
+    @Volatile private var sep: AutoCloseable? = null
     private val main = Handler(Looper.getMainLooper())
 
     /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
@@ -234,7 +234,7 @@ internal object Remix {
         val act = Nativo.act ?: return
         busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""
         Toque.tick()
-        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.perso = persoIdx(); it.seed = seed; it.stems = Voces.usable(); pideOpts(it) }
+        val op = if (cab) Cabina.opts() else NovaRemix.Opts().also { it.perSong = perSong(); it.style = styleIdx(); it.perso = persoIdx(); it.seed = seed; it.stems = Voces.usable(); it.pistas = Pistas.usable(); pideOpts(it) }
         val sayNames = names
         val again = seed != 0L
         val th = Thread({
@@ -255,14 +255,22 @@ internal object Remix {
                 val base = songs.map { it.copy() }
                 var plan = NovaRemix.plan(songs, op)
                 // (7.0 beta 3 · si hay que separar voces, el separador; si no se puede abrir, el remix sin separar)
-                val needs = plan.stems && ((0 until plan.trans.size).any { NovaRemix.sepStep(plan, it) } || plan.order.any { it.inst })
-                var sp: NovaVoces? = null
-                if (needs) {
-                    set("Preparando el separador de voces", 0.38f)
-                    sp = Voces.separator()
-                    if (sp == null) { op.stems = false; plan = NovaRemix.plan(base, op) }
+                // ((8.0 fase 6) y si hay pasos por pistas, roturas o volúmenes de pistas, el de las 4 pistas, que también
+                // saca la voz; si no se puede abrir, sin pistas)
+                var sp4: NovaStems? = null
+                if (NovaRemix.sepNeed(plan) and (NovaRemix.P_BAT or NovaRemix.P_BAJ) != 0) {
+                    set("Preparando el separador de pistas", 0.38f)
+                    sp4 = Pistas.separator()
+                    if (sp4 == null) { op.pistas = false; plan = NovaRemix.plan(base.map { it.copy() }, op) }
                 }
-                sep = sp
+                var spv: NovaVoces? = null
+                if (sp4 == null && NovaRemix.sepNeed(plan) and NovaRemix.P_VOZ != 0) {
+                    set("Preparando el separador de voces", 0.38f)
+                    spv = Voces.separator()
+                    if (spv == null) { op.stems = false; plan = NovaRemix.plan(base, op) }
+                }
+                val sp: NovaRemix.Separator? = sp4 ?: spv
+                sep = sp4 ?: spv
                 // 3 · la voz de DJ
                 set("Preparando la voz de ${Nova.djName()}", 0.4f)
                 val vz = makeVoices(act, 60 / plan.T, plan, sayNames)
@@ -270,9 +278,9 @@ internal object Remix {
                 val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, vz).sep(sp)
                 info = plan.info(); partitura = plan.partitura()
                 val out = File(act.cacheDir, "remix-${System.currentTimeMillis()}.m4a"); tmp = out
-                val what = if (sp != null) "Mezclando y separando voces" else "Mezclando como una DJ"
+                val what = if (sp4 != null) "Mezclando y separando pistas" else if (sp != null) "Mezclando y separando voces" else "Mezclando como una DJ"
                 encode(r, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f) }
-                Voces.done(r, sp); sep = null
+                if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
                 if (stop) throw InterruptedException()
                 // (8.0 · la revisión: volumen, picos y saltos de lo que ha salido)
                 val rv = try { r.revision() } catch (e: Throwable) { "" }
@@ -691,6 +699,7 @@ private fun RemixOpts(sk: Skin, n: Int) {
             Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.names) "si" else "no", sk, padH = 12.dp) { Remix.pickNames(it == "si") }
         }
         VocesRow(sk)
+        PistasRow(sk)
     }
 }
 

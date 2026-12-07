@@ -59,6 +59,12 @@ final class NovaRemix {
      * intercaladas (a 44,1 kHz) da la voz de las block() del centro.
      */
     interface Separator { int ctx(); int block(); float[] vocals(float[] in) throws Exception; }
+    /**
+     * 8.0 fase 6 · Las 4 pistas (NovaStems): además de la voz, la batería y el bajo; el resto es lo que queda (la canción
+     * menos las otras tres). need: las que hacen falta (P_VOZ | P_BAT | P_BAJ) → {voz, batería, bajo}, null las que no.
+     */
+    interface Stems extends Separator { int puede(); float[][] stems(float[] in, int need) throws Exception; }
+    static final int P_VOZ = 1, P_BAT = 2, P_BAJ = 4;
 
     /** Cómo se quiere el remix. */
     static final class Opts {
@@ -85,6 +91,10 @@ final class NovaRemix {
         boolean melodico;         // más melodía: arpegios en las subidas y colchones en los fundidos que casan
         int voz = -1;             // -1 lo que elija Nova · 0 sin voz (todas, si se pueden separar) · 1 mantener la voz (no se quita en los pasos)
         boolean arreglos = true;  // intros y finales con su caja de ritmos, parones, roturas y variaciones
+        // 8.0 fase 6 · las 4 pistas (solo si se puede: los modelos de batería y bajo están en el móvil)
+        boolean pistas;           // Nova separa voz, batería, bajo y resto: pasos por pistas y roturas sin batería ni bajo
+        int[] tPistas;            // en cada paso (fundido): -1 lo que elija Nova, 0 no, 1 por pistas
+        float[][] niveles;        // cada canción (por su índice en la lista): {voz, batería, bajo, resto} de 0 a 1 (null: entera)
     }
 
     // ======================================================================================== 1 · cada canción
@@ -110,6 +120,7 @@ final class NovaRemix {
         double gain = 1;
         int shift, keyOut = -1;            // medio tono arriba (1) o abajo (-1) para que case con las de al lado, y su tono así
         boolean inst;                      // (7.0 beta 3) sin su voz: solo la música
+        float[] lv;                        // (8.0 fase 6) el volumen de sus pistas {voz, batería, bajo, resto} (null: entera)
         // 8.0 fase 3 · sus partes (intro, estrofa, estribillo…), en segundos para que valgan aunque se rehaga su rejilla,
         // y dónde empiezan sus frases de 16 compases (phT, en segundos; -1 si no se sabe)
         double[] secT = new double[0];     // dónde empieza cada parte (s)
@@ -131,7 +142,7 @@ final class NovaRemix {
             Song c = new Song(id, src, title);
             c.dur = dur; c.bpm = bpm; c.energy = energy; c.key = key; c.beats = beats; c.down = down; c.barT = barT; c.barE = barE;
             c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf; c.ms = ms; c.fps = fps; c.m = m; c.fit = fit; c.ratio = ratio;
-            c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst;
+            c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst; c.lv = lv;
             c.secT = secT; c.secK = secK; c.phase16 = phase16; c.phT = phT;
             return c;
         }
@@ -719,6 +730,10 @@ final class NovaRemix {
         boolean melodico;
         boolean[] paron = new boolean[0];
         final List<Arreglo> arreglos = new ArrayList<>();
+        // (8.0 fase 6 · las 4 pistas: si se pueden separar y en qué pasos se mezcla por pistas)
+        boolean pistas;
+        int[] pt = new int[0];
+        int nPistas() { int k = 0; for (int v : pt) if (v == 1) k++; return k; }
         final List<String> warn = new ArrayList<>();
         int outro, style = FIESTA;
         double perSong = 60;
@@ -737,15 +752,16 @@ final class NovaRemix {
                     .append(",\"down\":").append(s.down).append(",\"grid\":").append(s.grid).append(",\"conf\":").append(r2(s.conf))
                     .append(",\"gain\":").append(r2(20 * Math.log10(s.gain))).append(",\"key\":\"").append(keyCode(s.key)).append("\",\"shift\":").append(s.shift)
                     .append(",\"keyOut\":\"").append(keyCode(s.keyOut)).append("\",\"secs\":").append(r2(s.len * 4 * 60 / (s.fit ? T : s.bpm))).append(",\"inst\":").append(s.inst)
-                    .append(",\"ph\":").append(s.phase8).append(",\"partes\":\"").append(Frases.text(s)).append("\"}");
+                    .append(",\"pistas\":").append(lvJson(s.lv)).append(",\"ph\":").append(s.phase8).append(",\"partes\":\"").append(Frases.text(s)).append("\"}");
             }
             b.append("],\"trans\":[");
-            for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append(",\"curvas\":").append(i < curves.length && curves[i] != null).append(",\"quita\":").append(i < vz.length && vz[i] == 1).append(",\"sep\":").append(sepStep(this, i)).append('}'); }
+            for (int i = 0; i < trans.length; i++) { if (i > 0) b.append(','); b.append("{\"t\":\"").append(TNAME[trans[i]]).append("\",\"bars\":").append(xBars[i]).append(",\"voz\":").append(phrase[i]).append(",\"curvas\":").append(i < curves.length && curves[i] != null).append(",\"quita\":").append(i < vz.length && vz[i] == 1).append(",\"sep\":").append(sepStep(this, i)).append(",\"pistas\":").append(i < pt.length && pt[i] == 1).append('}'); }
             int nf = fxTotal.size(); for (List<NovaFx.Spec> l : fx) nf += l.size();
             b.append("],\"stems\":").append(stems).append(",\"warn\":").append(warn.size()).append(",\"efectos\":").append(nf).append(",\"novaFx\":").append(novaFx)
                 .append(",\"sonidos\":").append(sonidos.size()).append(",\"novaSynth\":").append(novaSynth)
                 .append(",\"perso\":\"").append(perso >= 0 ? PNAME[perso] : "").append("\",\"melodico\":").append(melodico)
-                .append(",\"arreglos\":").append(arreglos.size()).append(",\"parones\":").append(nParon()).append('}');
+                .append(",\"arreglos\":").append(arreglos.size()).append(",\"parones\":").append(nParon())
+                .append(",\"pistas\":").append(pistas).append(",\"pasosPistas\":").append(nPistas()).append(",\"necesita\":").append(sepNeed(this)).append('}');
             return b.toString();
         }
 
@@ -787,14 +803,14 @@ final class NovaRemix {
             StringBuilder b = new StringBuilder();
             b.append("{\"partitura\":1,\"ritmo\":").append(r2(T)).append(",\"estilo\":\"").append(SNAME[style]).append("\",\"version\":").append(seed)
                 .append(",\"personalidad\":").append(perso >= 0 ? "\"" + PNAME[perso] + "\"" : "null").append(",\"melodico\":").append(melodico)
-                .append(",\"voces\":").append(stems).append(",\"novaFx\":").append(novaFx).append(",\"pistas\":[");
+                .append(",\"voces\":").append(stems).append(",\"cuatroPistas\":").append(pistas).append(",\"novaFx\":").append(novaFx).append(",\"pistas\":[");
             for (int i = 0; i < order.size(); i++) {
                 Song s = order.get(i);
                 if (i > 0) b.append(',');
                 double bar = 4 * 60 / (s.fit ? T : s.bpm);
                 b.append("{\"id\":\"").append(esc(s.id)).append("\",\"titulo\":\"").append(esc(s.title)).append("\",\"desde\":").append(r2(s.body < s.barT.length ? s.barT[s.body] : 0))
                     .append(",\"compas\":").append(r2(bar)).append(",\"alRitmo\":").append(s.fit).append(",\"tono\":\"").append(keyCode(s.keyOut)).append("\",\"semitono\":").append(s.shift)
-                    .append(",\"sinVoz\":").append(s.inst).append(",\"volumen\":").append(r2(20 * Math.log10(s.gain))).append(",\"secciones\":[");
+                    .append(",\"sinVoz\":").append(s.inst).append(",\"niveles\":").append(lvJson(s.lv)).append(",\"volumen\":").append(r2(20 * Math.log10(s.gain))).append(",\"secciones\":[");
                 // (8.0 fase 3: sus partes de verdad —intro, estrofa, estribillo…— en lo que suena de ella: por dónde
                 // entra, su trozo y, en la última, su final)
                 b.append(secciones(s, i == order.size() - 1 ? outro : 0));
@@ -804,7 +820,7 @@ final class NovaRemix {
             for (int i = 0; i < trans.length; i++) {
                 if (i > 0) b.append(',');
                 b.append("{\"tipo\":\"").append(TNAME[trans[i]]).append("\",\"compases\":").append(xBars[i]).append(",\"fraseDeNova\":").append(phrase[i])
-                    .append(",\"quitaVoz\":").append(i < vz.length && vz[i] == 1).append(",\"paron\":").append(i < paron.length && paron[i]);
+                    .append(",\"quitaVoz\":").append(i < vz.length && vz[i] == 1).append(",\"paron\":").append(i < paron.length && paron[i]).append(",\"porPistas\":").append(i < pt.length && pt[i] == 1);
                 if (i < curves.length && curves[i] != null) {
                     b.append(",\"curvas\":[");
                     for (int k = 0; k < curves[i].length; k++) { if (k > 0) b.append(','); b.append(NovaFx.num(curves[i][k])); }
@@ -944,7 +960,7 @@ final class NovaRemix {
         if (perso >= 0) op.style = PBASE[perso];
         op.perso = perso;
         p.perso = perso; p.melodico = op.melodico;
-        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems;
+        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems; p.pistas = op.pistas;
         int n = songs.size();
         final double[] rg = perso >= 0 ? PRITMO[perso] : null;
         for (Song s : songs) { s.shift = 0; s.keyOut = s.key; s.inst = false; }
@@ -1007,6 +1023,9 @@ final class NovaRemix {
             if (sg != null && sg.length >= 2) seg(s, sg[0], sg[1], i == n - 1, i == 0 ? 8 : maxPre);
             // (7.0 beta 3 · y si la quieres sin su voz)
             s.inst = op.stems && (op.voz == 0 || (op.noVoz != null && si >= 0 && si < op.noVoz.length && op.noVoz[si]));
+            // (8.0 fase 6 · y el volumen de sus pistas, si lo has cambiado)
+            s.lv = op.pistas && op.niveles != null && si >= 0 && si < op.niveles.length ? lvDe(op.niveles[si]) : null;
+            if (s.lv != null && s.inst) s.lv[0] = 0;
         }
         // --- los pasos
         transitions(p, op);
@@ -1301,7 +1320,8 @@ final class NovaRemix {
             for (Arreglo ar : p.arreglos) {
                 if (ar.t.equals("rotura")) {
                     float c0 = ar.compas, at = ar.compas + ar.compases;
-                    p.fx.get(ar.pista).add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, at - 0.05f, pz == EDM ? 1200 : pz == TECHNO ? 800 : 500, at, 20).nova());
+                    // ((8.0 fase 6) por pistas no hace falta el filtro: se van la batería y el bajo de verdad)
+                    if (!p.pistas) p.fx.get(ar.pista).add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, at - 0.05f, pz == EDM ? 1200 : pz == TECHNO ? 800 : 500, at, 20).nova());
                     p.fx.get(ar.pista).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.65f).p("oscuro", 0.4f).m(0).c("m", c0, 0, at - 0.02f, 0.3f, at, 0).nova());
                 } else if (ar.t.equals("variacion")) {
                     List<Float> v = vari.get(ar.pista);
@@ -1516,6 +1536,23 @@ final class NovaRemix {
             if (v >= 0) p.vz[i] = v == 1 ? 1 : 0;
             if (!op.stems || !(p.trans[i] == BLEND || p.trans[i] == FILTRO)) p.vz[i] = 0;
         }
+        // 8.0 fase 6 · los pasos por pistas: la nueva entra por su batería, a mitad se cambian los bajos de verdad y la que
+        // se va acaba en su batería. En fundidos largos (8 compases o más), no en chill, ambient ni hip-hop, y como mucho
+        // en 3 (los más largos primero: separar la batería y el bajo cuesta en el móvil)
+        p.pt = new int[n - 1];
+        if (op.pistas) {
+            ArrayList<Integer> cand = new ArrayList<>();
+            if (op.style != CHILL && op.perso != AMBIENT && op.perso != HIPHOP)
+                for (int i = 0; i + 1 < n; i++) if (p.trans[i] == BLEND && p.xBars[i] >= 8) cand.add(i);
+            cand.sort((u, v) -> p.xBars[v] != p.xBars[u] ? p.xBars[v] - p.xBars[u] : u - v);
+            for (int k = 0; k < Math.min(3, cand.size()); k++) p.pt[cand.get(k)] = 1;
+            // (la Cabina: lo que hayas elegido tú, en los fundidos)
+            for (int i = 0; i + 1 < n; i++) {
+                int v = op.tPistas != null && i < op.tPistas.length ? op.tPistas[i] : -1;
+                if (v >= 0) p.pt[i] = v == 1 ? 1 : 0;
+                if (p.trans[i] != BLEND || p.xBars[i] < 4) p.pt[i] = 0;
+            }
+        }
     }
 
     /** 7.0 beta 3 · Unas curvas de la Cabina con las de la voz (las de la beta 2, de 6, se completan: la voz va con el volumen). */
@@ -1543,6 +1580,39 @@ final class NovaRemix {
         return ownVoice(c, 0) || ownVoice(c, 1);
     }
 
+    /** 8.0 fase 6 · El volumen de las pistas de una canción en JSON ({voz, batería, bajo, resto}; null si va entera). */
+    static String lvJson(float[] lv) { return lv == null ? "null" : "[" + NovaFx.num(lv[0]) + "," + NovaFx.num(lv[1]) + "," + NovaFx.num(lv[2]) + "," + NovaFx.num(lv[3]) + "]"; }
+    /** 8.0 fase 6 · Qué pistas hay que separar de una canción con esos volúmenes (las que no van como el resto). */
+    static int lvNeed(float[] lv) {
+        if (lv == null) return 0;
+        int m = 0;
+        if (Math.abs(lv[0] - lv[3]) > 1e-3) m |= P_VOZ;
+        if (Math.abs(lv[1] - lv[3]) > 1e-3) m |= P_BAT;
+        if (Math.abs(lv[2] - lv[3]) > 1e-3) m |= P_BAJ;
+        return m;
+    }
+    /** 8.0 fase 6 · Unos volúmenes de pistas que valen (4 de 0 a 1), o null si van todos enteros. */
+    static float[] lvDe(float[] v) {
+        if (v == null || v.length < 4) return null;
+        float[] o = new float[4]; boolean all = true;
+        for (int k = 0; k < 4; k++) { o[k] = Float.isNaN(v[k]) ? 1 : Math.max(0, Math.min(1, v[k])); if (o[k] < 0.999f) all = false; }
+        return all ? null : o;
+    }
+    /**
+     * 8.0 fase 6 · Qué separadores necesita el plan (P_VOZ, P_BAT, P_BAJ): la voz para los pasos que la quitan, los mashups
+     * y las canciones sin voz; la batería y el bajo para los pasos por pistas, las roturas y los volúmenes de pistas.
+     */
+    static int sepNeed(Plan p) {
+        int m = 0;
+        for (int i = 0; i < p.trans.length; i++) if (sepStep(p, i)) m |= P_VOZ;
+        if (p.stems) for (Song s : p.order) if (s.inst) m |= P_VOZ;
+        if (p.pistas) {
+            if (p.nPistas() > 0) m |= P_BAT | P_BAJ;
+            for (Arreglo a : p.arreglos) if (a.t.equals("rotura")) m |= P_BAT | P_BAJ;
+            for (Song s : p.order) m |= lvNeed(s.lv);
+        }
+        return m;
+    }
     /**
      * 7.0 beta 2 · Las curvas de cada paso (más o menos lo que hace el mezclador, para verlo en la Cabina y para empezar un
      * paso «personal»): volumen, graves y filtro de la que se va y de la que entra, en NPT puntos a lo largo del paso.
@@ -1599,6 +1669,7 @@ final class NovaRemix {
         p.trans = new int[] { t }; p.xBars = new int[] { x }; p.phrase = new boolean[1];
         p.curves = new float[][] { i < full.curves.length ? full.curves[i] : null };
         p.vz = new int[] { i < full.vz.length ? full.vz[i] : 0 }; p.stems = full.stems;
+        p.pistas = full.pistas; p.pt = new int[] { i < full.pt.length ? full.pt[i] : 0 };
         p.paron = new boolean[] { i < full.paron.length && full.paron[i] };
         p.outro = 0;
         // (8.0 · con sus efectos: los de la que se va, con sus curvas movidas a su nuevo trozo)
@@ -1613,6 +1684,21 @@ final class NovaRemix {
             if (s.pista == i && s.compas - dx >= 0) { NovaSynth.Sonido c = s.copia(); c.pista = 0; c.compas -= dx; p.sonidos.add(c); }
             else if (s.pista == i + 1 && s.compas < b.len) { NovaSynth.Sonido c = s.copia(); c.pista = 1; p.sonidos.add(c); }
         }
+        return p;
+    }
+
+    /**
+     * 8.0 fase 6 · Para escuchar una pista de la canción i del plan: 8 compases de su trozo (como en el plan: mismo ritmo,
+     * tono y volumen) solo con esa pista (0 voz, 1 batería, 2 bajo, 3 lo demás). Sin pasos, efectos ni sonidos de Nova.
+     */
+    static Plan solo(Plan full, int i, int pista) {
+        Plan p = new Plan();
+        p.T = full.T; p.style = full.style; p.perSong = full.perSong; p.seed = full.seed;
+        Song s = full.order.get(i).planned();
+        s.pre = 0; s.len = Math.max(1, Math.min(s.len, 8)); s.inst = false;
+        float[] lv = new float[4]; lv[Math.max(0, Math.min(3, pista))] = 1; s.lv = lv;
+        p.order.add(s); p.fx.add(new ArrayList<>());
+        p.stems = true; p.pistas = true; p.outro = 0;
         return p;
     }
 
@@ -1979,11 +2065,15 @@ final class NovaRemix {
         // 7.0 beta 3 · voces separadas: el volumen de su música (ins) y el de su voz (vox), de 0 a 1. Donde son distintos
         // (los tramos «sep») se separa la voz; donde son iguales, la canción tal cual, a ese volumen.
         final Lane ins = new Lane(1, false), vox = new Lane(1, false);
+        // 8.0 fase 6 · las 4 pistas: la batería, el bajo y el resto, cada una por su volumen (de 0 a 1) sobre el de su
+        // música (ins); y el volumen de cada pista que hayas puesto a la canción ({voz, batería, bajo, resto}; null: entera)
+        final Lane bat = new Lane(1, false), baj = new Lane(1, false), rst = new Lane(1, false);
+        float[] lv;
         boolean noVox;                         // la canción sin voz (de la Cabina)
         Separator sp;                          // (lo pone el Renderer; null: sin separar)
-        long[] sepA = new long[0], sepB = new long[0];
-        float[] voc, sepIn, hist; long vocA = -1, vocB = -1;
-        int sepRuns; long sepMs; boolean sepFail;
+        long[] sepA = new long[0], sepB = new long[0]; int[] sepM = new int[0];   // (y qué pistas hacen falta en cada tramo)
+        float[] voc, drm, bas, sepIn, hist; long vocA = -1, vocB = -1;
+        int sepRuns; long sepMs; boolean sepFail, blkOk;
         double rollA = -1; int rollBars; boolean brake;   // (brake: en vez del bucle, un frenazo de disco en un golpe)
         float[] cap; int capLen;
         final double pf;          // el tono: 2^(medio tono/12) (1 si no se cambia)
@@ -2047,19 +2137,40 @@ final class NovaRemix {
             dbuf = new float[2048 * ch]; sbuf = new float[2048 * 2];
         }
 
-        void close() { closed = true; if (dec != null) try { dec.close(); } catch (Throwable ignored) { } dec = null; fifo = new float[0]; voc = null; sepIn = null; hist = null; }
+        void close() { closed = true; if (dec != null) try { dec.close(); } catch (Throwable ignored) { } dec = null; fifo = new float[0]; voc = drm = bas = null; sepIn = null; hist = null; }
 
         /** 7.0 beta 3 · Que de a a b (s del remix) su voz vaya aparte (se juntan los tramos que se tocan). */
-        void sep(double a, double b) {
+        void sep(double a, double b) { sep(a, b, P_VOZ); }
+        /** 8.0 fase 6 · Que de a a b se separen esas pistas (P_VOZ, P_BAT, P_BAJ; se juntan los tramos de las mismas que se tocan). */
+        void sep(double a, double b, int m) {
             long A = Math.round(a * SR), B = Math.round(b * SR);
-            if (B <= A) return;
+            if (B <= A || m == 0) return;
             int n = sepA.length;
-            for (int k = 0; k < n; k++) if (A <= sepB[k] && sepA[k] <= B) { sepA[k] = Math.min(sepA[k], A); sepB[k] = Math.max(sepB[k], B); return; }
-            sepA = Arrays.copyOf(sepA, n + 1); sepB = Arrays.copyOf(sepB, n + 1); sepA[n] = A; sepB[n] = B;
+            for (int k = 0; k < n; k++) if (sepM[k] == m && A <= sepB[k] && sepA[k] <= B) { sepA[k] = Math.min(sepA[k], A); sepB[k] = Math.max(sepB[k], B); return; }
+            sepA = Arrays.copyOf(sepA, n + 1); sepB = Arrays.copyOf(sepB, n + 1); sepM = Arrays.copyOf(sepM, n + 1); sepA[n] = A; sepB[n] = B; sepM[n] = m;
         }
         boolean inSep(long t) { for (int k = 0; k < sepA.length; k++) if (t >= sepA[k] && t < sepB[k]) return true; return false; }
-        /** Los segundos de su sonido que hay que separar. */
-        double sepSecs() { double s = 0; for (int k = 0; k < sepA.length; k++) s += (sepB[k] - sepA[k]) / (double) SR; return s; }
+        /** Las pistas que hacen falta de a a b (tramas). */
+        int sepNeed(long a, long b) { int m = 0; for (int k = 0; k < sepA.length; k++) if (a < sepB[k] && sepA[k] < b) m |= sepM[k]; return m; }
+        /** Lo que necesita separar (P_VOZ, P_BAT, P_BAJ). */
+        int sepMask() { int m = 0; for (int v : sepM) m |= v; return m; }
+        /** Los segundos de su sonido que hay que separar (sin contar dos veces lo que pide dos cosas). */
+        double sepSecs() {
+            long[][] r = new long[sepA.length][]; for (int k = 0; k < r.length; k++) r[k] = new long[] { sepA[k], sepB[k] };
+            Arrays.sort(r, (x, y) -> Long.compare(x[0], y[0]));
+            double s = 0; long end = Long.MIN_VALUE;
+            for (long[] x : r) { long a = Math.max(x[0], end); if (x[1] > a) { s += (x[1] - a) / (double) SR; end = x[1]; } }
+            return s;
+        }
+        /** 8.0 fase 6 · Lo mismo, pista a pista: los segundos de voz, de batería y de bajo que hay que separar. */
+        double sepSecs(int m) {
+            long[][] r = new long[sepA.length][]; int n = 0;
+            for (int k = 0; k < sepA.length; k++) if ((sepM[k] & m) != 0) r[n++] = new long[] { sepA[k], sepB[k] };
+            r = Arrays.copyOf(r, n); Arrays.sort(r, (x, y) -> Long.compare(x[0], y[0]));
+            double s = 0; long end = Long.MIN_VALUE;
+            for (long[] x : r) { long a = Math.max(x[0], end); if (x[1] > a) { s += (x[1] - a) / (double) SR; end = x[1]; } }
+            return s;
+        }
 
         /** Separa la voz de [t, t + block) (tramas del remix): con lo ya leído (a la izquierda) y lo que viene (a la derecha). */
         private void sepBlock(long t) throws Exception {
@@ -2077,7 +2188,16 @@ final class NovaRemix {
             int m = Math.min(G + C, fl);
             System.arraycopy(fifo, fh * 2, sepIn, C * 2, m * 2);
             long t0 = System.nanoTime();
-            voc = sp.vocals(sepIn);
+            if (sp instanceof Stems) {
+                // (8.0 fase 6 · solo las pistas que hacen falta en esta tanda)
+                Stems st4 = (Stems) sp;
+                int need = sepNeed(t, t + G) & st4.puede();
+                float[][] o = st4.stems(sepIn, need);
+                voc = o[0]; drm = o[1]; bas = o[2];
+            } else { voc = sp.vocals(sepIn); drm = bas = null; }
+            // (si falta alguna de las que hacen falta, esta tanda va sin separar)
+            int need = sepNeed(t, t + G), got = (voc != null ? P_VOZ : 0) | (drm != null ? P_BAT : 0) | (bas != null ? P_BAJ : 0);
+            blkOk = (need & ~got) == 0;
             sepMs += (System.nanoTime() - t0) / 1_000_000; sepRuns++;
             vocA = t; vocB = t + G;
         }
@@ -2132,8 +2252,14 @@ final class NovaRemix {
                 if (tf + m <= tA || tf >= tZ) continue;
                 double ts = tf / (double) SR;
                 double g0 = gain.at(ts) * s.gain, g1 = gain.at((tf + m) / (double) SR) * s.gain;
-                double i0 = ins.at(ts), i1 = ins.at((tf + m) / (double) SR);
-                double v0 = noVox ? 0 : vox.at(ts), v1 = noVox ? 0 : vox.at((tf + m) / (double) SR);
+                final double te = (tf + m) / (double) SR;
+                double i0 = ins.at(ts), i1 = ins.at(te);
+                // (8.0 fase 6 · cada pista con lo suyo: la voz, la batería, el bajo y el resto, y el volumen que les hayas puesto)
+                final double L0 = lv != null ? lv[0] : 1, L1 = lv != null ? lv[1] : 1, L2 = lv != null ? lv[2] : 1, L3 = lv != null ? lv[3] : 1;
+                double v0 = noVox ? 0 : vox.at(ts) * L0, v1 = noVox ? 0 : vox.at(te) * L0;
+                double r0 = i0 * rst.at(ts) * L3, r1 = i1 * rst.at(te) * L3;
+                double d0 = i0 * bat.at(ts) * L1, d1 = i1 * bat.at(te) * L1;
+                double b0 = i0 * baj.at(ts) * L2, b1 = i1 * baj.at(te) * L2;
                 double fh1 = hp.at(ts), fl1 = lp.at(ts);
                 h1.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR); h2.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR);
                 l1.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR); l2.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR);
@@ -2146,7 +2272,7 @@ final class NovaRemix {
                     if (t < tB) {
                         if (t < rA + capN) {
                             // (7.0 beta 3 · donde la voz va aparte, se separa antes de leer: hace falta lo que viene)
-                            boolean sepHere = sp != null && !sepFail && sepA.length > 0 && inSep(t);
+                            boolean inS = sepA.length > 0 && inSep(t), sepHere = sp != null && !sepFail && inS;
                             if (sepHere && (t < vocA || t >= vocB)) {
                                 try { sepBlock(t); } catch (Throwable e) { sepFail = true; voc = null; vocA = vocB = -1; }
                             }
@@ -2156,11 +2282,21 @@ final class NovaRemix {
                                 if (hist == null) hist = new float[C * 2];
                                 int h = (int) (t % C); hist[2 * h] = l; hist[2 * h + 1] = r;
                             }
-                            double u = k / (double) m, iv = i0 + (i1 - i0) * u, vv = v0 + (v1 - v0) * u;
-                            if (sepHere && voc != null && t >= vocA && t < vocB) {
+                            double u = k / (double) m, iv = i0 + (i1 - i0) * u, vv = v0 + (v1 - v0) * u, rr = r0 + (r1 - r0) * u;
+                            if (sepHere && blkOk && t >= vocA && t < vocB) {
+                                // (lo que no se ha separado va como el resto: la canción menos las pistas que van aparte)
                                 int j = (int) (t - vocA);
-                                l = (float) (iv * l + (vv - iv) * voc[2 * j]); r = (float) (iv * r + (vv - iv) * voc[2 * j + 1]);
-                            } else if (iv != 1) { l = (float) (l * iv); r = (float) (r * iv); }
+                                double xl = rr * l, xr = rr * r;
+                                if (voc != null) { xl += (vv - rr) * voc[2 * j]; xr += (vv - rr) * voc[2 * j + 1]; }
+                                if (drm != null) { double dd = d0 + (d1 - d0) * u - rr; xl += dd * drm[2 * j]; xr += dd * drm[2 * j + 1]; }
+                                if (bas != null) { double bb = b0 + (b1 - b0) * u - rr; xl += bb * bas[2 * j]; xr += bb * bas[2 * j + 1]; }
+                                l = (float) xl; r = (float) xr;
+                            } else {
+                                // (donde había que separar y no se ha podido —sin separador o si falló—: la canción entera al
+                                // volumen de su música; donde no hace falta, al de todas sus pistas, que van igual)
+                                double f = inS ? iv : rr;
+                                if (f != 1) { l = (float) (l * f); r = (float) (r * f); }
+                            }
                             if (t >= rA) { int c = (int) (t - rA); if (cap == null) cap = new float[capN * 2 + 2]; if (c < capN) { cap[2 * c] = l; cap[2 * c + 1] = r; capLen = c + 1; } }
                         }
                         if (t >= rA) { float[] lr = brake ? brake(t - rA, B) : roll(t - rA, B); if (lr != null) { l = lr[0]; r = lr[1]; } }
@@ -2272,20 +2408,38 @@ final class NovaRemix {
                     if (tr == BLEND) {
                         d.setStart(s.body - x, prev.outBar(a.body + a.len - x));
                         double st = d.outStart, sw = prev.outBar(a.body + a.len - x / 2);
+                        boolean pz = p.pistas && i - 1 < p.pt.length && p.pt[i - 1] == 1;
+                        boolean quita = p.stems && i - 1 < p.vz.length && p.vz[i - 1] == 1;
                         // la que entra: sin graves y subiendo; a mitad, los graves cambian de una a otra
                         d.gain.add(st, 0); for (int k = 1; k <= 8; k++) { double u = k / 8.0; d.gain.add(st + (sw - st) * u, Math.sin(u * Math.PI / 2)); }
-                        d.hp.add(st, 240).add(sw - 0.02, 240).add(sw + 0.03, 14);
-                        prev.hp.add(sw - 0.02, 14).add(sw + 0.03, 190).add(aEnd, 650);
+                        if (pz) {
+                            // 8.0 fase 6 · por pistas: la que entra suena solo con su batería hasta la mitad; ahí entra su
+                            // bajo y se va el de la otra (de verdad, no con un filtro), y luego lo demás y su voz. La que se
+                            // va pierde su bajo a mitad y lo demás antes que su batería, que es lo último que se oye de ella
+                            double r1 = sw + (aEnd - sw) * 0.5;
+                            d.rst.add(st, 0).add(sw, 0).add(r1, 1);
+                            d.vox.add(st, 0).add(sw, 0).add(r1, 1);
+                            d.baj.add(st, 0).add(sw - 0.02, 0).add(sw + 0.03, 1);
+                            prev.baj.add(sw - 0.02, 1).add(sw + 0.03, 0);
+                            prev.rst.add(sw, 1).add(r1, 0);
+                            if (!quita) prev.vox.add(sw, 1).add(r1, 0);
+                            d.sep(st, r1 + 0.05, P_BAT | P_BAJ);
+                            prev.sep(sw - 0.05, aEnd, P_BAT | P_BAJ);
+                        } else {
+                            d.hp.add(st, 240).add(sw - 0.02, 240).add(sw + 0.03, 14);
+                            prev.hp.add(sw - 0.02, 14).add(sw + 0.03, 190).add(aEnd, 650);
+                        }
                         for (int k = 0; k <= 8; k++) { double u = k / 8.0; prev.gain.add(sw + (aEnd - sw) * u, Math.cos(u * Math.PI / 2)); }
                         prev.echo.ramp(prev.outBar(a.body + a.len - 1), aEnd, 0, 0.35).add(aEnd + 0.01, 0);
                         prev.outEnd = aEnd;
                         anchor[i] = sw;
                         // (7.0 beta 3 · sin la voz de la que se va: se apaga en su primer compás; la de la nueva entra con sus graves)
-                        if (p.stems && i - 1 < p.vz.length && p.vz[i - 1] == 1) {
+                        // ((8.0 fase 6) por pistas, la de la nueva ya entra con lo demás)
+                        if (quita) {
                             double off = Math.min(prev.outBar(a.body + a.len - x + 1), sw);
                             prev.vox.add(st, 1).add(off, 0);
-                            d.vox.add(st, 0).add(Math.max(st, sw - d.beatSec), 0).add(sw, 1);
-                            prev.sep(st, aEnd); d.sep(st, sw);
+                            prev.sep(st, aEnd);
+                            if (!pz) { d.vox.add(st, 0).add(Math.max(st, sw - d.beatSec), 0).add(sw, 1); d.sep(st, sw); }
                         }
                     } else if (tr == MASHUP) {
                         // 7.0 beta 3 · mashup: la música de la que se va sigue y su voz se va; encima, la voz de la nueva
@@ -2448,6 +2602,19 @@ final class NovaRemix {
             for (Deck d : decks) if (d.aliveEnd <= 0) d.aliveEnd = d.outEnd + 3.0;
             // (7.0 beta 3 · las que van sin su voz: toda la canción)
             if (p.stems) for (Deck d : decks) if (d.s.inst) { d.noVox = true; d.sep(d.outStart, d.outEnd); }
+            // 8.0 fase 6 · las 4 pistas: el volumen de las pistas de cada canción (toda ella) y las roturas por pistas (la
+            // batería y el bajo se van en medio golpe, queda la voz con lo demás, y vuelven de golpe al acabar)
+            if (p.pistas) {
+                for (Deck d : decks) if (d.s.lv != null) { d.lv = d.s.lv; d.sep(d.outStart, d.outEnd, lvNeed(d.lv)); }
+                for (Arreglo ar : p.arreglos) {
+                    if (!ar.t.equals("rotura") || ar.pista < 0 || ar.pista >= n) continue;
+                    Deck d = decks.get(ar.pista);
+                    double ra = d.outBarF(d.s.body + ar.compas), rb = d.outBarF(d.s.body + ar.compas + ar.compases), rf = Math.min(rb, ra + 0.5 * d.beatSec);
+                    d.bat.add(ra, 1).add(rf, 0).add(rb - 0.01, 0).add(rb, 1);
+                    d.baj.add(ra, 1).add(rf, 0).add(rb - 0.01, 0).add(rb, 1);
+                    d.sep(ra - 0.05, rb + 0.05, P_BAT | P_BAJ);
+                }
+            }
             // (y para la revisión: desde cuándo manda cada una y hasta cuándo, sin su entrada ni su final)
             manda = anchor.clone(); manda[0] = drop0;
             acaba = new double[n];
@@ -2540,6 +2707,10 @@ final class NovaRemix {
         Separator sepr;
         /** Los segundos de sonido que hay que separar (para saber lo que tardará). */
         double sepSecs() { double t = 0; for (Deck d : decks) t += d.sepSecs(); return t; }
+        /** 8.0 fase 6 · Los segundos de esa pista (P_VOZ, P_BAT o P_BAJ) que hay que separar. */
+        double sepSecs(int m) { double t = 0; for (Deck d : decks) t += d.sepSecs(m); return t; }
+        /** Las pistas que hay que separar en este remix. */
+        int sepMask() { int m = 0; for (Deck d : decks) m |= d.sepMask(); return m; }
         int sepRuns() { int k = 0; for (Deck d : decks) k += d.sepRuns; return k; }
         long sepMs() { long k = 0; for (Deck d : decks) k += d.sepMs; return k; }
         boolean sepFailed() { for (Deck d : decks) if (d.sepFail) return true; return false; }

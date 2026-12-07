@@ -1280,6 +1280,121 @@ try {
     check('sin cierres por error con las voces separadas', crashes() === 0, crashText().slice(0, 1500));
   };
 
+  // ================= 8.0 fase 6 · las 4 pistas =================
+  // (en el emulador separar es muy lento —unos 80 s por tanda de 11,5 s y pista—: se prueba la descarga, el plan con
+  // pasos por pistas y volúmenes, y escuchar una pista sola, que separa de verdad con el modelo de la batería)
+  const pistas = async () => {
+    log('\n== Las 4 pistas');
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      const all = async () => (await js(NI).catch(() => null)) || {};
+      const P = async () => (await all()).pistas;
+      const C = async () => (await all()).cabina;
+      const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
+      const see = async (n, top = 320) => {
+        for (let k = 0; k < 5; k++) {
+          const r = rect(await js(NI), n); if (!r) return false;
+          const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
+          const d = Math.max(-1300, Math.min(1300, dy));
+          sh(`input swipe 1060 ${d > 0 ? 1950 : 650} 1060 ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
+        }
+        return true;
+      };
+      const seeUp = async (n, top = 700) => {
+        for (let k = 0; k < 3; k++) {
+          const r = rect(await js(NI), n); if (!r) return false;
+          const dy = Math.round(r[1] - top); if (dy < 120) return true;
+          sh(`input swipe 540 1950 540 ${1950 - Math.min(1100, dy)} 900`); await sleep(1100);
+        }
+        return true;
+      };
+      const v = (await all()).voces;
+      if (!(v && v.ready)) { check('las 4 pistas: hace falta el separador de voces para probarlas', false, JSON.stringify(v)); return; }
+      await U('vocesOn', { on: true }); await sleep(400);
+      if (((await all()).wins || []).includes('np')) { await U('np-close'); await sleep(1000); }
+      // «Crear un remix»: la tarjeta para descargar el separador de pistas (debajo de las voces)
+      await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixOpen'); await sleep(900);
+      await U('remixPick', { n: 3 }); await sleep(900);
+      await seeUp('remix-pistas'); await sleep(700); shot('remix-pistas-descargar');
+      const p0 = await P();
+      log('  antes: ' + JSON.stringify(p0));
+      // descargarlo desde la app (de GitHub; si no puede, se pone a mano para seguir probando)
+      const t0 = Date.now();
+      await U('pistasBajar'); await sleep(4000); shot('remix-pistas-bajando');
+      const got = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const v = s.pistas; return !!v && (v.ready === true || (v.state === '' && !!v.err));`, 480000);
+      const p1 = await P(); const dls = Math.round((Date.now() - t0) / 1000);
+      meter.pistasBajar = { s: dls, ok: !!p1 && p1.ready };
+      check('el separador de pistas se descarga desde la app (60 MB, de GitHub) y se comprueba que está entero',
+        got && !!p1 && p1.ready === true && p1.state === 'lista' && p1.bytes > 59000000, JSON.stringify({ got, s: dls, p1 }));
+      if (!(p1 && p1.ready)) {
+        sh(`run-as ${PKG} mkdir -p files/nova-pistas`);
+        for (const f of ['kuielab_a_drums.onnx', 'kuielab_a_bass.onnx']) {
+          const F = 'pruebas/pistas/' + f;
+          if (fs.existsSync(F) && fs.statSync(F).size > 29000000) {
+            adb(`push ${F} /data/local/tmp/${f}`, { timeout: 240000 });
+            adb(`shell "cat /data/local/tmp/${f} | run-as ${PKG} sh -c 'cat > files/nova-pistas/${f}'"`, { timeout: 240000 });
+          } else log('  (sin el modelo de prueba: ' + F + ')');
+        }
+        await U('pistasMirar'); await sleep(800);
+        log('  (puesto a mano: ' + JSON.stringify(await P()) + ')');
+      }
+      const p2 = await P();
+      if (!(p2 && p2.ready)) { check('las 4 pistas: hay separador para seguir probando', false, JSON.stringify(p2)); return; }
+      await U('pistasOn', { on: true }); await sleep(800);
+      await seeUp('remix-pistas'); await sleep(700); shot('remix-pistas');
+      check('«Las 4 pistas» se enciende y Nova las puede usar', (await P()).usable === true, JSON.stringify(await P()));
+      // el Estudio: un fundido de 8 compases (Nova lo hace por pistas), el volumen de las pistas de una canción y escuchar su batería
+      await U('remixClose'); await sleep(400);
+      await U('remixOpts', { dur: 'normal', style: 'fiesta' }); await sleep(300);
+      await U('cabOpen');
+      const READY = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
+      const up = await until(READY, 150000); await sleep(1200);
+      await U('cabSeg', { i: 0, body: 4, len: 16 }); await U('cabSeg', { i: 1, body: 8, len: 12 }); await sleep(400);
+      await U('cabTrans', { i: 0, t: 'fundido', x: 8 }); await sleep(900);
+      const c1 = await C(); const pl1 = pj(c1 && c1.plan); const t1 = (pl1.trans || [])[0] || {};
+      await see('cab-pistas', 300); await sleep(700); shot('estudio-pistas');
+      check('en el Estudio, un fundido de 8 compases va por pistas (la nueva entra por su batería y se cambian los bajos)',
+        up && pl1.pistas === true && t1.t === 'fundido' && t1.pistas === true && c1.pasosPistas >= 1 && c1.sepPistas === true && c1.sepEst > 0 && (pl1.necesita & 6) === 6,
+        JSON.stringify({ up, paso: t1, pistas: pl1.pistas, pasos: c1 && c1.pasosPistas, sepPistas: c1 && c1.sepPistas, est: c1 && c1.sepEst, secs: c1 && c1.sepSecs, necesita: pl1.necesita }));
+      // el volumen de las pistas de la segunda: sin su batería y con el bajo flojo
+      await U('cabNivel', { i: 1, k: 1, v: 0 }); await U('cabNivel', { i: 1, k: 2, v: 0.5 }); await sleep(800);
+      const c2 = await C(); const pl2 = pj(c2 && c2.plan); const s2 = (pl2.songs || [])[1] || {};
+      await U('cabSel', { sel: 's:' + (s2.id || '') }); await sleep(900);
+      await see('cab-nivel-0', 420); await sleep(700); shot('estudio-pistas-cancion');
+      check('el volumen de las pistas de una canción: sin batería y con el bajo flojo (se ve en el plan y en el Estudio)',
+        Array.isArray(s2.pistas) && s2.pistas[1] === 0 && s2.pistas[2] === 0.5 && s2.pistas[0] === 1 && !!(c2.niveles || {})[s2.id],
+        JSON.stringify({ song: s2.id, pistas: s2.pistas, niveles: c2 && c2.niveles }));
+      // escuchar su batería sola: separa de verdad (el modelo de la batería en el móvil) y la pone
+      const m0 = pss(); let top = m0;
+      await U('cabPista', { i: 1, k: 1 }); await sleep(1500); shot('estudio-pista-separando');
+      const tP = Date.now(); let ok = false;
+      while (Date.now() - tP < 420000) {
+        const c = await C();
+        if (c && c.pv && c.pv.state === 'sonando') { ok = true; break; }
+        if (c && c.pistaPv === '' && c.pv.state === '') break;
+        top = Math.max(top, pss()); await sleep(2000);
+      }
+      await sleep(2500); shot('estudio-pista-sonando');
+      const c3 = await C(); const p3 = await P();
+      await U('cabStop'); await sleep(600);
+      meter.pistaSola = { s: Math.round((Date.now() - tP) / 1000), memAntes: m0, memMax: top, bat: p3 && p3.bat, ms: p3 && p3.ms };
+      check('«Escúchalas»: la batería de una canción, sola (separada en el móvil con el modelo de la batería)',
+        ok && !!c3 && c3.pv.dur > 4 && c3.pv.pos > 0.5 && !!p3 && p3.bat > 0 && !p3.lastErr,
+        JSON.stringify({ ok, pv: c3 && c3.pv, pistas: p3, mem: [m0, top] }));
+      // y si se quitan los cambios, la canción vuelve a ir entera
+      await U('cabNivel', { i: 1, k: 1, v: 1 }); await U('cabNivel', { i: 1, k: 2, v: 1 }); await sleep(700);
+      const c4 = await C(); const s4 = (pj(c4 && c4.plan).songs || [])[1] || {};
+      check('con sus pistas otra vez enteras, la canción va como siempre', s4.pistas === null && !(c4.niveles || {})[s4.id], JSON.stringify({ pistas: s4.pistas, niveles: c4 && c4.niveles }));
+      await U('cabClose'); await sleep(500);
+      // apagarlo: sin pasos por pistas
+      await U('pistasOn', { on: false }); await sleep(500);
+      const p9 = await P();
+      check('«Las 4 pistas: No» lo apaga (y se recuerda)', !!p9 && p9.on === false && p9.ready === true && p9.usable === false, JSON.stringify(p9));
+      await U('vocesOn', { on: false }); await sleep(300);
+      check('sin cierres por error con las 4 pistas', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('las 4 pistas: la prueba sigue sin fallar', false, String(e && e.stack || e)); }
+  };
+
   // ================= 6.2 beta 5 · «Tu Órbita» › Diseño: Inicio, el reproductor y el paso entre canciones (con fotos) =================
   const disenos = async () => {
     log('\n== Tu Órbita: los diseños');
@@ -2017,6 +2132,7 @@ try {
   await remix();
   await cabina();
   await voces();
+  await pistas();
   await saber();
   await pulido();
   await estudio();

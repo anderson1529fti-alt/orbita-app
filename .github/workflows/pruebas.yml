@@ -161,6 +161,14 @@ jobs:
           mkdir -p pruebas/voces salida && cd pruebas/voces
           get() { if [ ! -s "$1" ]; then curl -fsSL --retry 3 --retry-delay 5 -o "$1.tmp" "$2" && mv "$1.tmp" "$1"; fi; }
           { get UVR_MDXNET_1_9703.onnx https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx; ls -la; sha256sum *.onnx; } 2>&1 | tee ../../salida/voces.txt
+      # (8.0 fase 6 · el separador de pistas —batería y bajo—: la app lo descarga sola; este, por si en el emulador no puede)
+      - name: Separador de pistas de prueba
+        continue-on-error: true
+        run: |
+          mkdir -p pruebas/pistas salida && cd pruebas/pistas
+          get() { if [ ! -s "$1" ]; then curl -fsSL --retry 3 --retry-delay 5 -o "$1.tmp" "$2" && mv "$1.tmp" "$1"; fi; }
+          B=https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models
+          { get kuielab_a_drums.onnx $B/kuielab_a_drums.onnx; get kuielab_a_bass.onnx $B/kuielab_a_bass.onnx; ls -la; sha256sum *.onnx; } 2>&1 | tee ../../salida/pistas.txt
       # (para probar a instalar encima: las versiones publicadas en GitHub —la 3.9, la que tiene todo el mundo, y la 5.3, la
       # última beta—, tal cual; solo firmadas con la clave de las pruebas y con la depuración del WebView encendida, para
       # poder ponerles datos por dentro antes de instalar la nueva encima)

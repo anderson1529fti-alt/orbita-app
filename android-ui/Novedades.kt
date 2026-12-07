@@ -22,6 +22,8 @@ object Novedades {
             "**Las personalidades de Nova (fase 5):** en «Crear un remix» y en el Estudio eliges cómo pincha: Techno, House, EDM, Hip-Hop o Ambient. Cada una con sus pasos, sus efectos, sus sonidos y su caja de ritmos.",
             "**Sus arreglos:** Nova abre el remix con su caja de ritmos mientras la primera canción entra, lo cierra igual con un golpe final, hace un silencio antes de algunos cortes, rompe los trozos largos (se quedan sin graves, suben y vuelven) y añade algún redoble al acabar las frases.",
             "**Pídeselo con tus palabras:** escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo, «melódico», con o sin voz, largo o corto. También se lo puedes decir en el chat.",
+            "**Las 4 pistas (fase 6):** con el separador de pistas (se descarga una vez, 60 MB, y funciona en tu móvil junto al de voces), Nova separa cada canción en voz, batería, bajo y lo demás. En algunos fundidos mezcla por pistas: la nueva entra solo con su batería, a mitad se cambian los bajos de verdad y la que se va acaba en su batería. Y sus roturas se quedan sin batería ni bajo de verdad.",
+            "**Tus pistas, en el Estudio:** toca una canción y, en «Sus pistas», baja o quita su voz, su batería, su bajo o lo demás (por ejemplo, solo su batería y su voz). En «Escúchalas», oye cada pista sola.",
         ),
         "7.0" to listOf(
             "**Remix 2.0.** El remix dura según las canciones (más o menos un minuto de cada una, o elige «Corta» o «Larga»), admite hasta 15 y Nova ordena las canciones para que sus tonos casen, como un DJ.",

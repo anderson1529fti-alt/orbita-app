@@ -425,6 +425,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("cabina", try { Cabina.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("cg", try { CerebroGrande.diag() } catch (t: Throwable) { t.toString() })
         r.put("voces", try { Voces.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("pistas", try { Pistas.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("saber", try { Saber.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("diseno", try { Diseno.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("uso", try { Uso.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })

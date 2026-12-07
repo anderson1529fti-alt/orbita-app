@@ -1,3 +1,11 @@
+Órbita 8.0 beta 6: las 4 pistas (Nova DJ Studio, fase 6).
+
+- Las 4 pistas: con el separador de pistas (se descarga una vez, 60 MB, en «Crear un remix» o en el Estudio, debajo de «Voces separadas»), Nova separa cada canción en voz, batería, bajo y lo demás, en tu móvil. Si las cuatro suenan enteras, la canción suena tal cual.
+- Pasos por pistas: en algunos fundidos largos (como mucho 3 por remix; no en chill, ambient ni hip-hop), la nueva entra solo con su batería, a mitad del paso se cambian los bajos de verdad (sin filtros) y la que se va acaba sonando solo con su batería.
+- Roturas por pistas: en las roturas, la batería y el bajo se van de verdad (queda la voz con lo demás), sube y vuelven de golpe.
+- En el Estudio, «Sus pistas»: toca una canción y baja (flojo) o quita (no) su voz, su batería, su bajo o lo demás. Se guarda con el proyecto. En «Escúchalas» oyes 8 compases de cada pista, sola.
+- Separar pistas tarda: el Estudio te dice cuánto más tardará el remix. Si no se pueden abrir los modelos, el remix sale sin pistas.
+
 Órbita 8.0 beta 5: las personalidades y los arreglos de Nova (Nova DJ Studio, fase 5).
 
 - Las personalidades de Nova: Techno, House, EDM, Hip-Hop y Ambient. Se eligen en «Crear un remix» y en el Estudio, debajo del estilo. Cada una pincha a su manera: techno con fundidos largos, ecos dub y su ritmo (a 124–132 BPM si tus canciones llegan); house con fundidos y filtros que respiran y colchones de acordes; EDM con subidas, parones y drops; hip-hop con cortes secos, ecos de cinta y su boom bap con un toque lo-fi; ambient con fundidos muy largos, colchones y reverb que brilla, sin golpes.
