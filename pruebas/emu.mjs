@@ -2009,6 +2009,12 @@ try {
         const want = 44 + Math.round((r5.dur || 0) * 44100) * 4, tol = 44100 * 4 * 1.5;
         log('  guardar: ' + JSON.stringify({ antes: x0, flac: xf, wav: xw, esperado: want }));
         try { log('  Descargas/Orbita: ' + String(sh('ls -l /sdcard/Download/Orbita/')).trim().slice(0, 800)); } catch (e) { log('  Descargas/Orbita: ERR ' + e); }
+        // (que no salgan repetidos en la biblioteca: en la lista de música de Android van como «no es música»)
+        let enMusica = '';
+        try { const raw = String(sh('content query --uri content://media/external/audio/media --projection _display_name:is_music:relative_path')); enMusica = /^ERR/.test(raw) ? raw : raw.split('\n').filter(l => /Download\/Orbita/.test(l)).join('\n').trim(); } catch (e) { enMusica = 'ERR ' + e; }
+        log('  en la lista de música de Android: ' + enMusica.slice(0, 800));
+        check('(fase 7) el WAV y el FLAC guardados no salen repetidos en tu biblioteca (Android no los cuenta como música)',
+          !/is_music=1/.test(enMusica) && !/^ERR/.test(enMusica), enMusica.slice(0, 600));
         check('(fase 7) «Guárdalo en WAV o FLAC»: los dos se guardan en Descargas › Orbita (el FLAC sin pérdida y más pequeño)',
           x0.puede === true && okF && okW && xf.state === 'listo' && xw.state === 'listo' && xf.head === 'fLaC' && xw.head === 'RIFF'
             && Math.abs(xw.size - want) <= tol && xf.size > 1000 && xf.size < xw.size && /Descargas/.test(xw.donde || '') && /Descargas/.test(xf.donde || ''),

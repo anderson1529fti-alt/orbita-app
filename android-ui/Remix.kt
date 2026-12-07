@@ -170,6 +170,8 @@ internal object Remix {
         if (!busy && result.isNotEmpty()) { result = ""; picked.clear(); warn = emptyList() }
         err = ""
         if (!busy && withId != null && withId !in picked && picked.size < MAX) Lib.byId(withId)?.let { if (usable(it)) picked.add(withId) }
+        // (8.0 fase 7) el crudo de un remix de antes de cerrar la app ya no sirve: fuera (puede ocupar cientos de MB)
+        if (!busy && ultimo == null && expState != "haciendo") try { Nativo.act?.cacheDir?.listFiles()?.forEach { if (it.name.startsWith("remix-crudo")) it.delete() } } catch (ignored: Throwable) { }
         Toque.tick(); Ventanas.open("remix")
     }
     fun toggle(id: String) {
@@ -624,6 +626,8 @@ internal object Remix {
             v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Orbita")
             val uri = a.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("insert")
             a.contentResolver.openOutputStream(uri)?.use { o -> f.inputStream().use { it.copyTo(o, 1 shl 16) } } ?: throw IllegalStateException("open")
+            // (que no salga repetido en tu biblioteca: el remix ya está en ella, en AAC)
+            try { val nm = android.content.ContentValues(); nm.put(android.provider.MediaStore.Audio.AudioColumns.IS_MUSIC, 0); a.contentResolver.update(uri, nm, null, null) } catch (ignored: Throwable) { }
             "Descargas › Orbita › $name"
         } else {
             val dir = a.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: a.filesDir
