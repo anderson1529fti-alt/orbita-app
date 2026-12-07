@@ -120,6 +120,8 @@ object Biblio {
 
     // ---------------------------------------------------------------- la música del móvil (sin copiarla)
     @Volatile var scanning = false; private set
+    /** (pruebas) cuántas veces ha terminado de leer la música del móvil */
+    @Volatile var scans = 0; private set
     private var lastState = ""
     private fun perm(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
@@ -142,6 +144,12 @@ object Biblio {
     }
 
     private fun cleanTag(v: String?, d: String): String { val x = (v ?: "").trim(); return if (x.isEmpty() || Regex("^<?unknown>?$", RegexOption.IGNORE_CASE).matches(x)) d else x }
+
+    /** Si es un archivo de Descargas › Orbita (lo guarda Órbita: los remix en WAV o FLAC). */
+    internal fun ownExport(raw: String?): Boolean {
+        val p = (raw ?: return false).replace('\\', '/')
+        return p.startsWith("Download/Orbita/") || p.contains("/Download/Orbita/")
+    }
 
     private fun folderName(raw: String?, relative: Boolean): String {
         var p = raw ?: return ""
@@ -173,6 +181,8 @@ object Biblio {
                     val iG = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex("genre") else -1
                     while (c.moveToNext()) {
                         val dur = c.getLong(4); if (dur in 1 until 20000) continue
+                        // (8.0 · lo que Órbita guarda en Descargas › Orbita, los remix en WAV o FLAC, ya está en tu biblioteca: no se repite)
+                        if (ownExport(c.getString(9))) continue
                         val id = c.getLong(0)
                         found.add(F(id.toString(), ContentUris.withAppendedId(base, id).toString(), c.getString(1), c.getString(2), c.getString(3), dur / 1000.0, c.getLong(5),
                             c.getString(6), c.getString(7), c.getLong(8) * 1000L, folderName(c.getString(9), modern), if (iG >= 0) c.getString(iG) else null))
@@ -217,7 +227,7 @@ object Biblio {
                 Prefs.set("devConnected", true)
             } catch (t: Throwable) { if (manual) msg = "No he podido leer la música del móvil."; Nativo.note("móvil: ${t.message}") }
             main.post {
-                scanning = false
+                scanning = false; scans++
                 Nativo.libraryChanged()
                 msg?.let { Nativo.toast(it) }; msg2?.let { m -> main.postDelayed({ Nativo.toast(m) }, 2700) }
                 crawlArt()

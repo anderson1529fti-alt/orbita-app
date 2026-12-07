@@ -1,3 +1,67 @@
+Órbita 8.0: Nova DJ Studio. La primera versión final desde la 6.1.
+
+Lo nuevo para quien viene de la 6.1 (el detalle de cada paso, más abajo, de la 6.2 beta a la 8.0 beta 7)
+- Nova DJ Studio: Nova ya no solo mezcla, también produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.
+- El Estudio (antes, la Cabina de DJ): haces el remix tú, con la ayuda de Nova. El orden, el trozo de cada canción (tocando una de sus partes), el paso entre dos con sus curvas, tus efectos y cómo se mueven con el tiempo, sus pistas y el mastering. Se guarda como proyecto. Pídeselo a Nova: «abre el estudio».
+- Nova entiende tus canciones: encuentra sus partes (intro, estrofa, estribillo, drop, final…) y sus frases, y pasa a la siguiente justo donde acaba una parte. Lo que aprende se guarda.
+- Las personalidades de Nova (Techno, House, EDM, Hip-Hop y Ambient), sus arreglos (intro y final con su caja de ritmos, silencios, roturas y redobles) y pedirle el remix con tus palabras: «convierte esta pop en techno melódico y mantén la voz».
+- Las 4 pistas: Nova separa en tu móvil la voz, la batería, el bajo y lo demás de cada canción, y mezcla con ellas.
+- Revisado y masterizado: Nova escucha cada remix entero antes de dártelo, corrige lo que suena mal y lo deja a -14 LUFS, como Spotify o YouTube. Y lo guardas sin pérdida, en WAV o FLAC.
+- Remix 2.0 (de la 7.0): según las canciones que elijas (hasta 15), ordenadas para que sus tonos casen, con estilos, voces separadas y mashups, y «Otra versión».
+- Lo que sé de ti y cerebros más listos (de la 7.0): Nova recuerda tu nombre y lo que le cuentas, y todo lo ves y lo cambias en «Tú». Todo se queda en tu móvil.
+- Tu Órbita (de la 6.2): modo claro, temas enteros (y los tuyos), diseños de Inicio y del reproductor, dos columnas en tablet y en horizontal, y «Tu forma de usarla»: pestañas, gestos, tamaño de los botones, información y animaciones.
+- Mezclas mejor ordenadas y mezclas largas, al mismo ritmo sin cambiar el tono (de la 6.2).
+
+Arreglos sobre la 8.0 beta 7
+- Los remix que guardas en WAV o FLAC (en Descargas › Orbita) ya no salen repetidos en tu biblioteca.
+- Si cierras Órbita justo después de hacer un remix, el archivo que guardaba para el WAV y el FLAC (puede ocupar cientos de MB) se borra la próxima vez que abres «Crear un remix».
+
+Órbita 8.0 beta 7: revisado, masterizado y en WAV o FLAC (Nova DJ Studio, fase 7).
+
+- Revisado entero: Nova escucha cada remix de principio a fin antes de dártelo y mide el volumen de cada canción y de cada paso, los graves, la fase entre los dos canales y los picos. Si una canción suena mucho más fuerte o más floja que las demás, la iguala; si en un paso se amontonan las dos, lo baja; si se juntan dos bajos, quita los de sobra; los graves van al centro (como en los clubs) y, si el estéreo se anula al oírlo en mono, lo cierra un poco. Del ritmo y del tono ya se encarga al planearlo, y te lo cuenta.
+- Masterizado: limpieza de subgraves, compresión suave por bandas y un limitador que mira los picos de verdad (también los que caen entre muestra y muestra): sale a -14 LUFS, como piden Spotify o YouTube, con los picos por debajo de -1 dB. Si no llega o el limitador aprieta de más, lo corrige y lo vuelve a tocar.
+- En el Estudio, «Mastering de Nova»: «Plataformas» (-14 LUFS) o «Fuerte» (-9 LUFS, de club), o sin mastering. También se lo puedes pedir con tus palabras («para el club», «sin mastering»).
+- Guárdalo sin pérdida: al acabar el remix, «Guardar en WAV» o «Guardar en FLAC» lo deja en Descargas › Orbita tal cual sale del mastering, y lo puedes compartir. El FLAC lo escribe Órbita y ocupa más o menos la mitad que el WAV.
+- La revisión de Nova, al acabar el remix, te dice el volumen y los picos con que sale y qué ha corregido.
+
+Órbita 8.0 beta 6: las 4 pistas (Nova DJ Studio, fase 6).
+
+- Las 4 pistas: con el separador de pistas (se descarga una vez, 60 MB, en «Crear un remix» o en el Estudio, debajo de «Voces separadas»), Nova separa cada canción en voz, batería, bajo y lo demás, en tu móvil. Si las cuatro suenan enteras, la canción suena tal cual.
+- Pasos por pistas: en algunos fundidos largos (como mucho 3 por remix; no en chill, ambient ni hip-hop), la nueva entra solo con su batería, a mitad del paso se cambian los bajos de verdad (sin filtros) y la que se va acaba sonando solo con su batería.
+- Roturas por pistas: en las roturas, la batería y el bajo se van de verdad (queda la voz con lo demás), sube y vuelven de golpe.
+- En el Estudio, «Sus pistas»: toca una canción y baja (flojo) o quita (no) su voz, su batería, su bajo o lo demás. Se guarda con el proyecto. En «Escúchalas» oyes 8 compases de cada pista, sola.
+- Separar pistas tarda: el Estudio te dice cuánto más tardará el remix. Si no se pueden abrir los modelos, el remix sale sin pistas.
+
+Órbita 8.0 beta 5: las personalidades y los arreglos de Nova (Nova DJ Studio, fase 5).
+
+- Las personalidades de Nova: Techno, House, EDM, Hip-Hop y Ambient. Se eligen en «Crear un remix» y en el Estudio, debajo del estilo. Cada una pincha a su manera: techno con fundidos largos, ecos dub y su ritmo (a 124–132 BPM si tus canciones llegan); house con fundidos y filtros que respiran y colchones de acordes; EDM con subidas, parones y drops; hip-hop con cortes secos, ecos de cinta y su boom bap con un toque lo-fi; ambient con fundidos muy largos, colchones y reverb que brilla, sin golpes.
+- La caja de ritmos de Nova: ritmos de techno, house, EDM, hip-hop, dembow y fiesta, hechos con su sintetizador.
+- Los arreglos de Nova: abre el remix con su caja de ritmos mientras la primera canción entra sorda y lo cierra igual, con un golpe al final; hace un silencio de un golpe antes de algunos cortes (en EDM, en todos); en los trozos largos sin drop hace una rotura (se queda sin graves, sube y vuelve con un golpe); y, con personalidad, un redoble de la propia canción al acabar algunas frases.
+- Pídeselo con tus palabras: en «Crear un remix», escribe cómo lo quieres («convierte esta pop en techno melódico y mantén la voz») y Nova lo entiende: el estilo o la personalidad, «melódico» (más arpegios y colchones), con la voz o sin ella, largo o corto, sin sus efectos o sin sus sonidos. También en el chat: «hazme un remix de house melódico y largo».
+- En el Estudio, «Sonidos de Nova» tiene también su caja de ritmos para escucharla, y la tarjeta del estilo dice los arreglos de ese remix.
+
+Órbita 8.0 beta 4: el sintetizador de Nova (Nova DJ Studio, fase 4).
+
+- Nova tiene su propio sintetizador, hecho desde cero: osciladores de sierra y cuadrada (sin pitidos falsos en las notas agudas), triángulo, seno, FM y wavetable (cuatro formas que se funden), un segundo oscilador, unison de hasta 9 voces abiertas en estéreo, ruido, filtro con resonancia, envolventes, LFO y arpegiador. Y una batería: bombo, caja, charles y palmas.
+- Sus sonidos en los remix, en el tono de cada canción: antes de un corte, una subida que crece y un redoble; al entrar la siguiente, un golpe, y si entra en un drop, una caída de graves; antes de los bucles, una subida; en los ecos, una bajada; dentro de una canción, en sus drops, subida, golpe y caída; en las subidas largas, un arpegio (de sierras en electrónica, de campanitas en lo demás); y en chill, nada de golpes: un colchón suave en los fundidos entre tonos que casan. Sustituyen al ruido y al golpe sencillos de antes.
+- En el Estudio, «Sonidos de Nova»: los enciendes o los apagas (se guarda con el proyecto), ves cuántos pone en ese remix y escuchas cada uno.
+- La partitura del remix lleva los sonidos de Nova: qué es cada uno, en qué compás, cuánto dura, su volumen y su tono.
+
+Órbita 8.0 beta 3: Nova entiende las partes de tus canciones (Nova DJ Studio, fase 3).
+
+- Las partes de cada canción: al escucharla, Nova encuentra su intro, sus estrofas, sus estribillos, las subidas, los drops, el puente y el final, y dónde empiezan sus frases de 8 y de 16 compases. Para eso compara cada compás con todos los demás (sus notas, su fuerza, sus graves y sus golpes) y mira dónde cambia la música y qué se repite.
+- Nova pasa de una canción a otra justo donde acaba una parte: en sus remix elige el trozo de cada canción desde el estribillo o el drop, y lo acaba donde acaba una parte o una frase, así el paso a la siguiente cae en su sitio. Si hace falta, el trozo es algo más corto de lo pedido para no cortar una parte por la mitad.
+- En el Estudio: toca una canción y, debajo de su onda, salen sus partes en colores, con su nombre y dónde empieza cada una. Toca una y el trozo pasa a ser esa parte.
+- Lo que aprende se guarda: el análisis de cada canción (su ritmo, sus compases, sus partes y sus frases) se guarda en el móvil, así que en el siguiente remix no la vuelve a escuchar y empieza antes.
+- La partitura del remix lleva ya las partes de verdad de cada canción.
+
+Órbita 8.0 beta 2: los efectos se mueven con el tiempo (Nova DJ Studio, fase 2).
+
+- Efectos que se mueven: cualquier mando de cualquier efecto (y cuánto se oye) se mueve a lo largo del remix. En el Estudio, abre un efecto tuyo y toca «Mover con el tiempo»: elige el mando y cómo se mueve. «Curva»: la dibujas con el dedo sobre el trozo de la canción (o sobre todo el remix, en los efectos del total), o usas una rampa hecha: sube, baja, sube y baja, o sube al final. «Vaivén»: sube y baja al ritmo de la canción, con la forma que elijas (ola, triángulo, cuadrada, sierra que sube o que baja, o al azar), cada cuarto de golpe hasta cada 8 compases, y cuánto. Se guarda con el proyecto y va en la partitura.
+- Nova también mueve los suyos: la primera canción entra sorda y su filtro se abre justo cuando empieza; antes de un corte, la música va perdiendo los graves y se llena de sala, y la nueva entra de golpe (la subida); en los bucles, la puerta bombea cada vez más deprisa; en los ecos, el eco se va rebotando de un lado a otro, repitiéndose más y oscureciéndose; y en chill, la canción que se va respira con un filtro que se cierra y se abre despacio.
+- Cerebros: en Ajustes › Cerebros ya salen el grande y el muy grande aunque Android diga algo menos de memoria de la que pone la caja (un móvil de 8 GB, unos 7). Se ofrecen todos los que pueden arrancar; si uno va justo para tu móvil, te lo dice. «Copiar diagnóstico» dice ahora la memoria y los cerebros.
+- El mando del ecualizador «Dónde, los medios» se llama ahora «Frecuencia de los medios».
+
 Órbita 8.0 beta 1: empieza Nova DJ Studio, y empieza por los efectos.
 
 - Efectos propios: Órbita tiene su propio motor de efectos (hecho aquí, sin bibliotecas de otros), con 30 efectos. Filtros: paso bajo, paso alto, paso banda, notch, resonante, peine y formante. Ecos: ping-pong, dub, de cinta, beat repeat y eco al revés. Reverbs: sala, placa, muelle, shimmer y reverb al revés. Distorsión: saturación, válvula, bitcrusher, lo-fi y waveshaper. Dinámica: ecualizador, compresor y limitador. Creativos: stutter, slicer, puerta rítmica y frenazos de cinta y de vinilo. Los ecos y efectos de ritmo van al compás de la canción.

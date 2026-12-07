@@ -131,7 +131,7 @@ final class NovaFx {
             P("forma", "Forma", 0, 1, 0.3f, "%"), P("empuje", "Empuje", 0, 24, 6, "dB"), P("salida", "Volumen", -18, 6, -3, "dB")),
         // --- dinámica
         new Tipo("eq", "Ecualizador", "dinamica", false, "Graves, medios y agudos.",
-            P("graves", "Graves", -15, 15, 0, "dB"), P("medios", "Medios", -15, 15, 0, "dB"), L("fmedios", "Dónde, los medios", 200, 5000, 1000, "Hz"), P("agudos", "Agudos", -15, 15, 0, "dB")),
+            P("graves", "Graves", -15, 15, 0, "dB"), P("medios", "Medios", -15, 15, 0, "dB"), L("fmedios", "Frecuencia de los medios", 200, 5000, 1000, "Hz"), P("agudos", "Agudos", -15, 15, 0, "dB")),
         new Tipo("compresor", "Compresor", "dinamica", false, "Iguala lo fuerte y lo flojo.",
             P("umbral", "Umbral", -40, 0, -18, "dB"), L("ratio", "Ratio", 1, 20, 4, ":1"), L("ataque", "Ataque", 0.1f, 100, 10, "ms"),
             L("relaj", "Relajación", 20, 1000, 150, "ms"), P("ganancia", "Ganancia", 0, 24, 0, "dB")),
@@ -159,13 +159,22 @@ final class NovaFx {
         final Map<String, Float> p = new LinkedHashMap<>();
         /** Curvas: «m» (la mezcla) o el id de un mando → {compás, valor, compás, valor…}, compases desde su trozo. */
         final Map<String, float[]> c = new LinkedHashMap<>();
+        /** 8.0 fase 2 · Vaivenes: «m» o el id de un mando → {forma, cada (golpes), cuánto (0 a 1), fase (0 a 1)}. */
+        final Map<String, float[]> v = new LinkedHashMap<>();
         String quien = "";   // «nova» si lo puso Nova (así el Estudio sabe cuáles son tuyos)
         Spec(String t) { this.t = t; }
         Spec p(String k, float v) { p.put(k, v); return this; }
         Spec m(float v) { m = v; return this; }
         Spec c(String k, float... xv) { c.put(k, xv); return this; }
+        /** Un vaivén al ritmo: forma (0 ola, 1 triángulo, 2 cuadrada, 3 sierra que sube, 4 sierra que baja, 5 al azar), cada cuántos golpes y cuánto. */
+        Spec v(String k, int forma, float cada, float cuanto) { v.put(k, new float[] { forma, cada, cuanto, 0 }); return this; }
         Spec nova() { quien = "nova"; return this; }
-        Spec copia() { Spec s = new Spec(t); s.on = on; s.m = m; s.p.putAll(p); for (Map.Entry<String, float[]> e : c.entrySet()) s.c.put(e.getKey(), e.getValue().clone()); s.quien = quien; return s; }
+        Spec copia() {
+            Spec s = new Spec(t); s.on = on; s.m = m; s.p.putAll(p);
+            for (Map.Entry<String, float[]> e : c.entrySet()) s.c.put(e.getKey(), e.getValue().clone());
+            for (Map.Entry<String, float[]> e : v.entrySet()) s.v.put(e.getKey(), e.getValue().clone());
+            s.quien = quien; return s;
+        }
         /** Una copia con sus curvas movidas dx compases (para escuchar un paso suelto). */
         Spec mueve(double dx) { Spec s = copia(); for (float[] v : s.c.values()) for (int k = 0; k + 1 < v.length; k += 2) v[k] += (float) dx; return s; }
 
@@ -187,6 +196,15 @@ final class NovaFx {
                 }
                 b.append('}');
             }
+            if (!v.isEmpty()) {
+                b.append(",\"v\":{"); f = true;
+                for (Map.Entry<String, float[]> e : v.entrySet()) {
+                    if (!f) b.append(','); f = false;
+                    float[] w = e.getValue();
+                    b.append('"').append(e.getKey()).append("\":[").append(num(w[0])).append(',').append(num(w[1])).append(',').append(num(w[2])).append(',').append(num(w[3])).append(']');
+                }
+                b.append('}');
+            }
             return b.append('}').toString();
         }
         static Spec de(Object o) {
@@ -205,6 +223,17 @@ final class NovaFx {
                 float[] v = new float[l.size() & ~1];
                 for (int k = 0; k < v.length; k++) v[k] = l.get(k) instanceof Double ? ((Double) l.get(k)).floatValue() : 0;
                 if (v.length >= 2) s.c.put(String.valueOf(e.getKey()), v);
+            }
+            if (m.get("v") instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) m.get("v")).entrySet()) {
+                if (!(e.getValue() instanceof List)) continue;
+                List<?> l = (List<?>) e.getValue();
+                if (l.size() < 3) continue;
+                float[] w = new float[4];
+                for (int k = 0; k < 4 && k < l.size(); k++) w[k] = l.get(k) instanceof Double ? ((Double) l.get(k)).floatValue() : 0;
+                w[0] = Math.max(0, Math.min(FORMAS.length - 1, Math.round(w[0])));
+                w[1] = Math.max(1 / 16f, Math.min(64, w[1] > 0 ? w[1] : 4));
+                w[2] = Math.max(0, Math.min(1, w[2]));
+                s.v.put(String.valueOf(e.getKey()), w);
             }
             return s;
         }
@@ -305,11 +334,42 @@ final class NovaFx {
         }
     }
 
+    /** 8.0 fase 2 · Las formas del vaivén y cada cuánto puede ir (en golpes). */
+    static final String[] FORMAS = { "Ola", "Triángulo", "Cuadrada", "Sierra que sube", "Sierra que baja", "Al azar" };
+    static final float[] CADA = { 1 / 4f, 1 / 2f, 1, 2, 4, 8, 16, 32 };
+    static final String[] CADA_NOMBRE = { "1/4 de golpe", "1/2 golpe", "1 golpe", "2 golpes", "1 compás", "2 compases", "4 compases", "8 compases" };
+
+    /** Un vaivén: mueve un mando arriba y abajo al ritmo, alrededor de donde está (en la escala de su mando). */
+    static final class Vaiven {
+        final int forma; final double cada, cuanto, fase;
+        Vaiven(float[] w) { forma = (int) w[0]; cada = Math.max(1 / 16.0, w[1]); cuanto = Math.max(0, Math.min(1, w[2])); fase = w.length > 3 ? w[3] : 0; }
+        /** De −1 a 1, en el golpe g. */
+        double onda(double g) {
+            double x = g / cada + fase, ph = x - Math.floor(x);
+            switch (forma) {
+                case 1: return ph < 0.5 ? 4 * ph - 1 : 3 - 4 * ph;
+                case 2: return ph < 0.5 ? 1 : -1;
+                case 3: return 2 * ph - 1;
+                case 4: return 1 - 2 * ph;
+                case 5: { long k = (long) Math.floor(x) * 0x9E3779B97F4A7C15L; k ^= (k >>> 29); k *= 0xBF58476D1CE4E5B9L; k ^= (k >>> 32); return ((k >>> 11) * 0x1.0p-53) * 2 - 1; }
+                default: return Math.sin(2 * Math.PI * ph);
+            }
+        }
+        /** El valor de un mando movido por el vaivén (par null: la mezcla, de 0 a 1). */
+        float mueve(Par par, float v, double g) {
+            double d = cuanto * 0.5 * onda(g);
+            if (par == null) return (float) Math.max(0, Math.min(1, v + d));
+            return par.valor((float) Math.max(0, Math.min(1, par.pos(v) + d)));
+        }
+    }
+
     // ======================================================================================== 4 · el sonido
     /** Un efecto sonando. b: estéreo intercalado; off y n, en tramas; t0, la trama del remix (para ir al compás). */
     abstract static class Efecto {
         final Tipo tipo; final float[] p; float m = 1; boolean on = true;
         Curva[] cur; Curva curM;
+        /** (fase 2) los vaivenes de cada mando y de la mezcla, y el valor de los mandos sin moverse */
+        Vaiven[] vai; Vaiven vaiM; float[] base;
         final double beat, grid0;            // segundos por golpe, y dónde cae un primer golpe de compás (s)
         private float mAntes = -1; private boolean dormido = true; private long quieto = Long.MAX_VALUE / 4;
         private final float[] seco = new float[64];
@@ -330,12 +390,19 @@ final class NovaFx {
         final int frames(double golpes) { return (int) Math.round(golpes * beat * SR); }
 
         final void bloque(float[] b, int off, int n, long t, double s) {
-            if (cur != null) {
-                boolean ch = false;
-                for (int k = 0; k < p.length; k++) if (cur[k] != null) { float v = cur[k].at(s); if (v != p[k]) { p[k] = v; ch = true; } }
+            if (cur != null || vai != null) {
+                boolean ch = false; double g = vai != null ? golpe(t) : 0;
+                for (int k = 0; k < p.length; k++) {
+                    Curva c = cur != null ? cur[k] : null; Vaiven w = vai != null ? vai[k] : null;
+                    if (c == null && w == null) continue;
+                    float v = c != null ? c.at(s) : base[k];
+                    if (w != null) v = w.mueve(tipo.p[k], v, g);
+                    if (v != p[k]) { p[k] = v; ch = true; }
+                }
                 if (ch) listo();
             }
             float m1 = curM != null ? curM.at(s) : m;
+            if (vaiM != null) m1 = vaiM.mueve(null, m1, golpe(t));
             if (!on) m1 = 0;
             m1 = m1 < 0 ? 0 : m1 > 1 ? 1 : m1;
             float m0 = mAntes < 0 ? m1 : mAntes;
@@ -404,6 +471,15 @@ final class NovaFx {
             }
             e.curM = Curva.de(s.c.get("m"), r, null);
         }
+        if (!s.v.isEmpty()) {
+            for (int k = 0; k < t.p.length; k++) {
+                float[] w = s.v.get(t.p[k].id);
+                if (w != null && !t.p[k].oculto && w[2] > 0) { if (e.vai == null) e.vai = new Vaiven[t.p.length]; e.vai[k] = new Vaiven(w); }
+            }
+            float[] wm = s.v.get("m");
+            if (wm != null && wm[2] > 0) e.vaiM = new Vaiven(wm);
+        }
+        e.base = e.p.clone();
         e.listo();
         return e;
     }
