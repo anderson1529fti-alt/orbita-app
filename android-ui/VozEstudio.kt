@@ -50,6 +50,7 @@ object VozEstudio {
     @Volatile var last: Map<String, Any?> = emptyMap(); private set
     @Volatile var fails = 0
     val muestras = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
+    private val secos = java.util.concurrent.ConcurrentHashMap<String, DoubleArray>()
 
     // ---------------------------------------------------------------- las piezas
     /** Las piezas de una frase: la primera corta (hasta su primer final de frase, o unas 45 letras), las otras, por frases. */
@@ -90,6 +91,9 @@ object VozEstudio {
         if (sr == 0) return null
         val mono = NovaVozStudio.junta(dichos, p, sr, e, own)
         if (mono.isEmpty()) return null
+        // (lo que dura la voz dirigida, sin cadena, y sus pausas: para las muestras)
+        if (secos.size > 100) secos.clear()
+        secos["$key.wav"] = doubleArrayOf(mono.size / sr.toDouble(), NovaVozStudio.silencios(mono, sr, 120).size.toDouble())
         val cola = if (!ultima) 0.0 else if (e.sala == "reverb_sala") 1.2 else if (e.eco > 0) 0.9 else if (e.salaMix > 0) 0.5 else 0.08
         val st = NovaVozStudio.cadena(mono, sr, e, 0.5, cola)
         val tmp = File(dir(), "$key.wav.tmp")
@@ -256,6 +260,9 @@ object VozEstudio {
                 m["ms"] = SystemClock.uptimeMillis() - t0; m["dur"] = mono.size / NovaVozStudio.SR.toDouble(); m["pico"] = NovaVozStudio.db(pk)
                 m["nivel"] = NovaVozStudio.db(NovaVozStudio.rmsActivo(st, st.size / 2)); m["trozos"] = tr.size; m["piezas"] = ps.size
                 m["pausas"] = NovaVozStudio.silencios(mono, NovaVozStudio.SR, 120).size; m["brillo"] = NovaVozStudio.centroide(mono, NovaVozStudio.SR)
+                // (la voz dirigida, antes de la cadena: lo que dura y sus pausas, también entre una pieza y la siguiente)
+                val sec = parts.map { secos[it!!.name] }
+                if (sec.all { it != null }) { m["habla"] = sec.sumOf { it!![0] }; m["pausasDir"] = sec.sumOf { it!![1] }.toInt() + ps.size - 1 }
                 m["ok"] = true
             } catch (t: Throwable) { m["ok"] = false; m["err"] = (t.message ?: t.javaClass.simpleName).take(120); m["ms"] = SystemClock.uptimeMillis() - t0 }
             muestras.add(m)

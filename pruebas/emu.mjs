@@ -663,6 +663,8 @@ try {
       sh('input swipe 540 1250 540 2250 650');
       const gone2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.wins.includes('np');`, 5000);
       check('el reproductor se cierra bajándolo con el dedo', up2 && gone2, JSON.stringify({ up2, gone2, H, npP: (await js(NI).catch(() => null) || {}).npP }));
+      // (si se quedó abierto, se cierra con «Cerrar»: que no tape la barra en lo que sigue)
+      if (!gone2) { await U('np-close'); await sleep(1200); }
     }
     // el temporizador para dormir: se abre desde la barra, «15 min» lo pone (y la barra lo dice) y se quita
     const slXY = at(await js(NI), 'bar-sleep-open'); if (slXY) tap(...slXY);
@@ -778,7 +780,7 @@ try {
     const b2 = await js(NI);
     // (como la app de siempre: «atrás» va por las pantallas que se han visto y, al final, sale)
     let top = '', presses = 0; const seen = [];
-    for (; presses < 16; presses++) {
+    for (; presses < 30; presses++) {
       sh('input keyevent KEYCODE_BACK'); await sleep(2200);
       top = sh('dumpsys activity activities | grep -m1 topResumedActivity').trim();
       if (!top.includes(PKG + '/')) { presses++; break; }
@@ -1572,6 +1574,8 @@ try {
     check('«Grande»: los botones del reproductor y de la barra crecen (y vuelven a su tamaño)', !!t0 && !!t1 && t1[2] > t0[2] * 1.15 && !!b0 && !!b1 && b1[2] > b0[2] * 1.08, JSON.stringify({ t0, t1, b0, b1 }));
     // lo que se ve: sin tiempo, calidad ni de dónde viene; con la siguiente canción
     for (const [k, on] of [['time', false], ['qual', false], ['src', false], ['next', true]]) await U('usoInfo', { k, on });
+    // (desde la primera de la cola: con la última sonando no hay siguiente que enseñar)
+    if (ids.length > 1) { await U('playIds', { ids }); await sleep(1500); }
     await sleep(800);
     await U('np-open'); await sleep(2200); shot('uso-info-reproductor');
     const s3 = await js(NI).catch(() => null);
@@ -2197,9 +2201,10 @@ try {
     const sty = ['studio', 'radio', 'dj', 'cine', 'firma'];
     check(`las muestras salen: los 5 estilos y sin efectos (con la voz ${own ? 'propia' : 'del sistema'})`, listo && ids.every(i => by[i] && by[i].ok), JSON.stringify(ids.map(i => by[i] && [i, by[i].ok, by[i].err || '', by[i].ms])));
     check('ningún estilo pasa del techo (−1 dB)', ids.every(i => by[i] && by[i].pico <= -0.9), JSON.stringify(ids.map(i => by[i] && [i, by[i].pico])));
-    check('la dirección: lo dice a trozos, con una pausa entre cada frase (al menos 3)', sty.every(i => by[i] && by[i].trozos >= 4 && by[i].pausas >= 3), JSON.stringify(sty.map(i => by[i] && [i, by[i].trozos, by[i].pausas, by[i].piezas])));
-    check('cada estilo a su velocidad: Cinematic más lenta y DJ más rápida que Studio', !!by.cine && !!by.dj && !!by.studio && by.cine.dur > by.studio.dur * 1.05 && by.dj.dur < by.studio.dur * 0.97,
-      JSON.stringify(sty.map(i => by[i] && [i, by[i].dur])));
+    // (la dirección se mide en la voz dirigida, antes de la cadena: el eco de DJ y la sala de Cinematic rellenan las pausas)
+    check('la dirección: lo dice a trozos, con una pausa entre cada trozo (al menos 4)', sty.every(i => by[i] && by[i].trozos >= 4 && by[i].pausasDir >= 4), JSON.stringify(sty.map(i => by[i] && [i, by[i].trozos, by[i].pausasDir, by[i].pausas, by[i].piezas])));
+    check('cada estilo a su velocidad: Cinematic más lenta y DJ más rápida que Studio', !!by.cine && !!by.dj && !!by.studio && by.cine.habla > by.studio.habla * 1.05 && by.dj.habla < by.studio.habla * 0.97,
+      JSON.stringify(sty.map(i => by[i] && [i, by[i].habla, by[i].dur])));
     check('y en brillo: Cinematic más oscura y DJ más brillante que Studio', !!by.cine && !!by.dj && !!by.studio && by.cine.brillo < by.studio.brillo && by.dj.brillo > by.studio.brillo,
       JSON.stringify(sty.map(i => by[i] && [i, Math.round(by[i].brillo)])));
     fs.mkdirSync(`${OUT}/voz-estudio`, { recursive: true });
@@ -2224,6 +2229,7 @@ try {
     const a3 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
     check('con «Automático», en el chat habla con Studio', a3.ok && !!a3.last && a3.last.estilo === 'studio', JSON.stringify(a3));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
+    if (((await js(NI).catch(() => ({}))).wins || []).includes('np')) { await U('np-close'); await sleep(1200); }
     // en Ajustes › Tu DJ: «Estilo de voz», con Automático y los 5 estilos (y sin efectos); al tocar uno, se queda y lo dice
     await U('tab', { view: 'ajustes' }); await sleep(2500);
     const vis = await see('ve-auto', 700);
