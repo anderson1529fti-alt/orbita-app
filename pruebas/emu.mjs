@@ -295,7 +295,9 @@ try {
   // (lo que Android reescribe solo al abrirse y mientras está abierta: la sesión, lo nuevo ya visto, la última vez que
   //  miró si hay versión nueva…; y el análisis de cómo suena cada canción, que puede rehacer)
   const VOLATIL = new Set(['diag', 'session', 'naSeq', 'baseOpen', 'nuiOpen', 'brainOpen', 'earOpen', 'vizOpen', 'lyOpen', 'ytOpen', 'lastUpdateCheck', 'recAt', 'brainAt', 'newsSeen', 'onboarded',
-    'recSeen', 'recList', 'recBanA', 'dzArt', 'lastView']);
+    'recSeen', 'recList', 'recBanA', 'dzArt', 'lastView',
+    // (8.1 · «Para ti hoy» elige por tu gusto: la mezcla del día que hizo la versión de antes se rehace al abrir)
+    'daily']);
   const compareData = async () => {
     const both = await js(BOTH);
     const W = both && both.web, N = both && both.nat, bad = [], moved = [], extra = [];
@@ -1113,7 +1115,12 @@ try {
     try {
       let es = await js(NI).catch(() => null);
       let r = es && es.rects && es.rects['inicio-estudio'];
-      if (r && r[1] + r[3] > 1700) { const d = Math.min(1300, Math.round(r[1] + r[3] - 1400)); sh(`input swipe 540 1500 540 ${1500 - d} 900`); await sleep(1300); es = await js(NI).catch(() => null); r = es && es.rects && es.rects['inicio-estudio']; }
+      // (va debajo del panel de DJ Nova y la lista de Inicio no la monta hasta que se acerca: se baja, como haría quien la busca)
+      for (let k = 0; k < 6 && (!r || r[1] + r[3] > 1700); k++) {
+        const d = r ? Math.min(1300, Math.round(r[1] + r[3] - 1400)) : 700;
+        sh(`input swipe 540 1500 540 ${1500 - d} 900`); await sleep(1300);
+        es = await js(NI).catch(() => null); r = es && es.rects && es.rects['inicio-estudio'];
+      }
       shot('inicio-estudio');
       if (r) { tap(Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)); await sleep(1500); }
       const s8 = await js(NI).catch(() => null);
