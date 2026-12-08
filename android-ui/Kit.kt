@@ -60,6 +60,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -139,20 +149,55 @@ internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifie
 
 /** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. */
 @Composable
-internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, onPick: (String) -> Unit) {
+internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, onPick: (String) -> Unit) =
+    SegPill(opts.size, opts.indexOfFirst { it.first == cur }, sk, modifier, stretch, padH, { opts[it].second }) { onPick(opts[it].first) }
+
+/**
+ * 8.1 · Las opciones pegadas de toda la app (las de Ajustes, las duraciones de la mezcla, los filtros de «Mi música»…):
+ * redondeadas como los interruptores y las opciones de al lado (antes, un recuadro con rayas entre ellas y la marcada
+ * cuadrada). La marcada es una píldora que se desliza hasta la que tocas, y al tocarlas se hunden y rebotan como los
+ * botones. Con las esquinas «suaves» o «rectas» de «Tu Órbita», menos redondeadas, como lo demás.
+ */
+@Composable
+internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, label: (Int) -> String, onPick: (Int) -> Unit) {
     val p = sk.pal
-    val shape = sk.r(12f)
-    val box = Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
-    @Composable fun item(i: Int, id: String, name: String, m: Modifier) {
-        val on = id == cur
-        Box(m.drawBehind { if (i > 0) drawRect(p.line2, Offset.Zero, Size(sk.b.toPx(), size.height)) }.padding(start = if (i > 0) sk.b else 0.dp)
-            .background(if (on) p.fg else Color.Transparent).clickable(remember { MutableInteractionSource() }, null) { onPick(id) }
-            .padding(horizontal = padH, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            T(name, 13.76f * sk.tk, if (on) p.bg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
+    val gap = 3.dp
+    val outer = RoundedCornerShape((21f * sk.round).dp)
+    val rIn = (18f * sk.round).dp
+    // dónde está cada opción (para llevar la píldora), y la píldora: dónde está y su tamaño
+    val boxes = remember(n) { arrayOfNulls<androidx.compose.ui.geometry.Rect>(n) }
+    var laid by remember { mutableIntStateOf(0) }
+    val px = remember { Animatable(0f) }; val py = remember { Animatable(0f) }
+    val pw = remember { Animatable(0f) }; val ph = remember { Animatable(0f) }
+    var shown by remember { mutableStateOf(false) }
+    var was by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(sel, laid) {
+        val r = if (sel in 0 until n) boxes[sel] else null
+        if (r == null) { shown = false; return@LaunchedEffect }
+        val lv = Mov.nivel()
+        if (!shown || was == sel || lv == 0) { px.snapTo(r.left); py.snapTo(r.top); pw.snapTo(r.width); ph.snapTo(r.height) }
+        else {
+            val spec: AnimationSpec<Float> = when (lv) { 1 -> tween(Mov.ms(lv, 260), easing = CURVA); 3 -> spring(0.62f, 420f); else -> spring(0.8f, 520f) }
+            launch { px.animateTo(r.left, spec) }; launch { py.animateTo(r.top, spec) }
+            launch { pw.animateTo(r.width, spec) }; launch { ph.animateTo(r.height, spec) }
+        }
+        shown = true; was = sel
+    }
+    val box = Modifier.clip(outer).background(hole(0.3f)).border(sk.b, p.line2, outer).padding(sk.b + gap).drawBehind {
+        if (shown) { val rr = min(rIn.toPx(), ph.value / 2f); drawRoundRect(p.fg, Offset(px.value, py.value), Size(pw.value, ph.value), CornerRadius(rr, rr)) }
+    }
+    @Composable fun item(i: Int, m: Modifier) {
+        val k by animateFloatAsState(if (i == sel) 1f else 0f, tween(Mov.ms(Mov.nivel(), 200)), label = "seg")
+        Box(m.onPlaced { c ->
+            val o = c.positionInParent()
+            val r = androidx.compose.ui.geometry.Rect(o.x, o.y, o.x + c.size.width, o.y + c.size.height)
+            if (boxes.getOrNull(i) != r && i < boxes.size) { boxes[i] = r; laid++ }
+        }.press(scale = 0.92f) { onPick(i) }.padding(horizontal = padH, vertical = 7.dp), contentAlignment = Alignment.Center) {
+            T(label(i), 13.76f * sk.tk, androidx.compose.ui.graphics.lerp(p.muted, p.bg, k), weight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
-    if (stretch) Row(modifier.fillMaxWidth().then(box)) { opts.forEachIndexed { i, (id, name) -> item(i, id, name, Modifier.weight(1f)) } }
-    else HFlowTight(modifier.then(box)) { opts.forEachIndexed { i, (id, name) -> item(i, id, name, Modifier) } }
+    if (stretch) Row(modifier.fillMaxWidth().then(box)) { for (i in 0 until n) item(i, Modifier.weight(1f)) }
+    else HFlowTight(modifier.then(box)) { for (i in 0 until n) item(i, Modifier) }
 }
 /** (en fila, y si no caben, al renglón siguiente; sin huecos) */
 @Composable internal fun HFlowTight(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

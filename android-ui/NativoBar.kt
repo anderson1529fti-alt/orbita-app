@@ -1,5 +1,6 @@
 package __PACKAGE__
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -201,7 +202,8 @@ private fun TrackRow(sk: Skin) {
         }
         Spacer(Modifier.width(12.dp))
         Column(open.weight(1f, fill = false).graphicsLayer { translationX = (1f - fade.value) * Bar.dir * 10.dp.toPx(); alpha = fade.value }) {
-            T(t?.title ?: "Nada sonando", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+            // 8.1 · un título largo ya no se corta con «…»: pasa despacio de lado a lado (no con «Animaciones: Ninguna»)
+            T(t?.title ?: "Nada sonando", 15f * sk.tk, p.fg, if (t != null && !Nativo.lite()) Modifier.marquesina() else Modifier, weight = FontWeight.ExtraBold, maxLines = 1)
             T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", 13.44f * sk.tk, p.muted, maxLines = 1)
             // 6.2 beta 6 · la siguiente (si se ha pedido verla en «Información que se ve»)
             val nx = if (t != null && Uso.info("next")) Uso.nextTrack() else null
@@ -342,3 +344,7 @@ private fun NavBlock(sk: Skin, bottomInset: Float, navOnly: Boolean = false) {
         }
     }
 }
+
+/** 8.1 · Un texto de una línea que no cabe pasa de lado a lado, despacio y sin parar (si cabe, se queda quieto). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun Modifier.marquesina(): Modifier = this.basicMarquee(iterations = Int.MAX_VALUE)

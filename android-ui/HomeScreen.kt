@@ -380,6 +380,12 @@ internal fun ExactColumn(gap: Float, heights: List<Float>, modifier: Modifier = 
     }
 }
 
+/**
+ * 8.1 · Dentro de Ajustes, los botones van redondos del todo, como sus interruptores y sus opciones (antes eran los únicos
+ * casi cuadrados), si en «Tu Órbita» las esquinas son las redondas de siempre.
+ */
+internal val LocalPildora = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** Un botón de la app con las medidas de la web (normal, pequeño o grande), con su icono si lo lleva. */
 @Composable
 internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary: Boolean = false, kind: Int = 0, enabled: Boolean = true, on: Boolean = false,
@@ -387,14 +393,17 @@ internal fun HBtn(text: String, sk: Skin, modifier: Modifier = Modifier, primary
     // kind: 0 normal, 1 pequeño, 2 grande, 3 grande con más aire (el «Posponer» del despertador)
     val p = sk.pal
     val rad = when (kind) { 1 -> 11f; 2, 3 -> 16f; else -> 14f }
-    val shape = sk.r(rad)
+    val pill = LocalPildora.current && sk.round >= 0.99f
+    val shape = if (pill) RoundedCornerShape(999.dp) else sk.r(rad)
+    val gr = if (pill) 999.dp else (rad * sk.round).dp
     val fs = when (kind) { 1 -> 13.6f; 2 -> 16.32f; 3 -> 17.92f; else -> 15f } * sk.tk
-    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; 3 -> 20.dp; else -> 18.dp }
+    // (redondo del todo, con algo más de aire a los lados, como las opciones de al lado)
+    val ph = when (kind) { 1 -> 13.dp; 2 -> 22.dp; 3 -> 20.dp; else -> 18.dp } + (if (pill) 3.dp else 0.dp)
     val pv = when (kind) { 1 -> 8.dp; 2 -> 15.dp; 3 -> 20.dp; else -> 12.dp }
     val fg = if (primary) p.onAccent else if (danger) p.bad else if (on) p.accent else if (ghost) p.muted else p.fg
     var m = modifier
-    if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
-    else if (on) m = m.glow(p.glow, (rad * sk.round).dp, 22.dp, 0.dp, (-8).dp)
+    if (primary) m = m.glow(p.glow, gr, 30.dp, 10.dp, (-10).dp)
+    else if (on) m = m.glow(p.glow, gr, 22.dp, 0.dp, (-8).dp)
     m = m.press(enabled = enabled, onClick = onClick).clip(shape)
     m = if (primary) m.background(p.grad) else if (ghost) m else m.background(ink(0.04f)).border(sk.b, if (danger) p.bad else if (on) p.accent else p.line2, shape)
     if (ghost) m = m.padding(sk.b)
@@ -486,7 +495,7 @@ private fun Select(sel: String, o: JSONObject?, sk: Skin) {
     Box {
         // tan ancho como su opción más larga (como en la web), con el tope de 220
         Layout(content = {
-            Row(Modifier.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape).clickable(remember { MutableInteractionSource() }, null) { open = true }
+            Row(Modifier.press(0.96f) { open = true }.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape)
                 .padding(start = 14.7.dp, end = 1.3.dp, top = 7.dp + sk.b, bottom = 7.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
                 T(label, 13.12f * sk.tk, p.fg, Modifier.weight(1f), lh = 1.335f, maxLines = 1)
                 Ico(H_DOWN, 14f, p.fg, sw = 2f)
@@ -516,24 +525,10 @@ private fun Select(sel: String, o: JSONObject?, sk: Skin) {
     }
 }
 
-/** Varias opciones pegadas, una marcada (las duraciones de la mezcla). */
+/** Varias opciones pegadas, una marcada (las duraciones de la mezcla). 8.1 · Como las demás: [SegPill]. */
 @Composable
 internal fun SegRow(items: List<JSONObject>, sk: Skin) {
-    val p = sk.pal
-    val shape = sk.r(12f)
-    val dens = LocalDensity.current.density
-    val padStart = floor(14f * dens)
-    val padEnd = (28f * dens).roundToInt() - padStart
-    Row(Modifier.clip(shape).background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)) {
-        items.forEachIndexed { i, o ->
-            val on = o.on("on")
-            Box(Modifier.drawBehind { if (i > 0) drawRect(p.line2, Offset.Zero, Size(sk.b.toPx(), size.height)) }.padding(start = if (i > 0) sk.b else 0.dp)
-                .background(if (on) p.fg else Color.Transparent).clickable(remember { MutableInteractionSource() }, null) { tap(o) }
-                .padding(start = (padStart / dens).dp, end = (padEnd / dens).dp, top = 10.dp, bottom = 10.dp)) {
-                T(o.str("t"), 13.76f * sk.tk, if (on) p.bg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
-            }
-        }
-    }
+    SegPill(items.size, items.indexOfFirst { it.on("on") }, sk, label = { items[it].str("t") }) { tap(items[it]) }
 }
 
 // ---------------------------------------------------------------- la pantalla
@@ -558,8 +553,10 @@ fun HomeScreen() {
                 items(bans.size, key = { "#ban$it" }) { i -> Banner(bans[i], sk) }
                 if (ds == "minimal") item(key = "#hero") { HeroMini(top, sk, lite) }
                 else if (ds != "portada") item(key = "#hero") { Hero(top, sk, vw, lite) }
-                if (ds == "clasico" && tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk, lite) }
+                if (ds == "clasico" && tick != null && !tick.on("off")) item(key = "#tick") { Ticker(tick, sk) }
                 item(key = "#dj") { DjPanel(sk, lite) }
+                // 8.1 · la entrada grande al Estudio de DJ Nova (los remix), que antes era solo un botón pequeño del panel
+                item(key = "#estudio") { EstudioCard(sk) }
                 if (ds != "minimal" && fy != null && !fy.on("off")) item(key = "#fy") { ForYou(fy, sk) }
                 if (mixer != null && !mixer.on("off")) item(key = "#mixer") { Mixer(mixer, sk) }
                 item(key = "#out") { MixOut(UiState.hOut, sk) }
@@ -655,17 +652,17 @@ private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
             if (top.str("hero") == "art") {
                 val shape = sk.r(22f)
                 Box(Modifier.size(side.dp).graphicsLayer { rotationZ = 2f }.semantics { contentDescription = "Abrir Ahora suena" }.glow(p.glow, (22f * sk.round).dp, 70.dp, 30.dp, (-25).dp)
-                    .clickable(remember { MutableInteractionSource() }, null) { tap("#artWrap") }.clip(shape).border(sk.b, p.line2, shape)) {
+                    .press(0.95f) { tap("#artWrap") }.clip(shape).border(sk.b, p.line2, shape)) {
                     HCover(top.obj("art"), sk, Modifier.fillMaxSize(), 80f * side / 140f, side = 150)
                 }
             } else if (top.str("hero") == "viz") {
                 // 4.9 · el visualizador en lugar del disco (un círculo; lo dibuja Android, oyendo al reproductor)
                 VizBox("vizHero", Modifier.size(side.dp).semantics { contentDescription = "Visualizador. Abrir Ahora suena" }
-                    .clickable(remember { MutableInteractionSource() }, null) { tap("#vizWrap") }.clip(CircleShape))
+                    .press(0.95f) { tap("#vizWrap") }.clip(CircleShape))
             } else {
                 // (en la web el disco es un dibujo «en línea»: debajo le queda el hueco de un renglón)
                 Box(Modifier.width(side.dp).height((side + 6.75f * sk.tk).dp), contentAlignment = Alignment.TopStart) {
-                    Vinyl(Modifier.size(side.dp).semantics { contentDescription = "Abrir Ahora suena" }.clickable(remember { MutableInteractionSource() }, null) { tap("#vinylWrap") }, sk, side)
+                    Vinyl(Modifier.size(side.dp).semantics { contentDescription = "Abrir Ahora suena" }.press(0.95f) { tap("#vinylWrap") }, sk, side)
                 }
             }
         }
@@ -810,16 +807,37 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
 }
 
 // ---------------------------------------------------------------- la cinta
+/** (8.1 · para las pruebas y el diagnóstico: por dónde va la cinta, en px, y lo que mide la mitad de su texto) */
+internal object Cinta { @Volatile var x = 0f; @Volatile var w = 0 }
+
 @Composable
-private fun Ticker(o: JSONObject, sk: Skin, lite: Boolean) {
+private fun Ticker(o: JSONObject, sk: Skin) {
     val p = sk.pal
     val items = remember(o) { o.strs("items") }
     var half by remember { mutableStateOf(0) }
-    val ph = if (lite) null else rememberInfiniteTransition(label = "cinta").animateFloat(0f, 1f, infiniteRepeatable(tween(38000, easing = LinearEasing)), label = "x")
+    // 8.1 · Se mueve con su propio reloj: antes se paraba si el móvil tenía quitadas (o en «ahorro») sus animaciones, y
+    // es una cinta de texto, no un adorno. Solo se queda quieta con «Animaciones: Ninguna» de Ajustes. Va a la misma
+    // velocidad que la web (todo el texto en 38 s) y, mientras el reproductor la tapa entero en el móvil, espera.
+    val still = Uso.anim() == "lite"
+    val pos = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    if (!still) LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            if (!Dos.on && Ventanas.npP.value >= 0.999f) { last = 0L; delay(400); continue }
+            // (y mientras la animación de entrada está encima: empieza a moverse cuando se ve)
+            if (Intro.up) { last = 0L; delay(120); continue }
+            withFrameNanos { n ->
+                val w = half
+                if (last != 0L && w > 0) pos.floatValue = (pos.floatValue + ((n - last) / 1e9f).coerceAtMost(0.1f) * w / 38f) % w
+                last = n; Cinta.x = pos.floatValue; Cinta.w = w
+            }
+        }
+    }
     val look = UiState.look
     Box(Modifier.layout { m, c ->
-        // (sobresale 6 por cada lado, como en la web)
-        val extra = 12.dp.roundToPx()
+        // 8.1 · de borde a borde de la pantalla (o de su columna, con dos): sobresale lo que Inicio deja a cada lado (16)
+        // y 8 más, para que con el giro no se vea el hueco de las esquinas (en la web sobresalía 6 y no llegaba)
+        val extra = (2 * (16 + 8)).dp.roundToPx()
         val pl = m.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
         layout(c.maxWidth, pl.height) { pl.place(-extra / 2, 0) }
     }.graphicsLayer { rotationZ = -1.2f }
@@ -828,7 +846,7 @@ private fun Ticker(o: JSONObject, sk: Skin, lite: Boolean) {
             val w = sk.b.toPx()
             drawRect(p.line2, Offset.Zero, Size(size.width, w)); drawRect(p.line2, Offset(0f, size.height - w), Size(size.width, w))
         }.clipToBounds().padding(vertical = 10.dp + sk.b)) {
-        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { half = it.width / 2 }.graphicsLayer { translationX = -(ph?.value ?: 0f) * half }) {
+        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).onSizeChanged { half = it.width / 2 }.graphicsLayer { translationX = -pos.floatValue }) {
             for (k in 0..1) for (t in items) {
                 T(t.uppercase(), 14.72f * sk.tk, p.fg, Modifier.padding(end = 28.dp), family = sk.display, weight = sk.displayBold, ls = 0.02f, maxLines = 1)
                 T("✦", 14.72f * sk.tk, p.accent, Modifier.padding(end = 28.dp), family = sk.display, weight = sk.displayBold, ls = 0.02f, maxLines = 1)
@@ -883,6 +901,37 @@ private fun Avatar(sk: Skin, mine: Boolean, talk: Boolean, lite: Boolean) {
     }
 }
 
+/**
+ * 8.1 · «Estudio de DJ Nova»: una tarjeta grande para entrar a crear un remix (con la canción que suena ya elegida, si
+ * vale). Mientras Nova lo hace, dice por dónde va; tocarla abre la ventana del remix para verlo.
+ */
+@Composable
+private fun EstudioCard(sk: Skin) {
+    val p = sk.pal
+    val busy = Remix.busy
+    val r = (20f * sk.round).dp
+    Row(Modifier.fillMaxWidth().spot("inicio-estudio").semantics { contentDescription = "Entrar al Estudio de ${Nova.djName()} para crear un remix" }
+        .press(0.97f, feel = true) { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
+        .glow(p.glow, r, 40.dp, 0.dp, (-14).dp).clip(RoundedCornerShape(r))
+        .background(Brush.linearGradient(listOf(p.accent.copy(alpha = 0.28f), p.accent2.copy(alpha = 0.16f), p.panelLit)))
+        .border(sk.b * 1.5f, p.accent.copy(alpha = 0.7f), RoundedCornerShape(r)).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 32f, p.onAccent, sw = 2.2f) }
+        // (8.1 final · el botón va debajo, para que el título tenga todo el ancho: a su lado salía «Crea tu re…»; y si aun
+        //  así no cabe —un móvil estrecho o la letra grande—, en dos líneas, nunca cortado)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            T("ESTUDIO DE ${Nova.djName().uppercase()}", 11.2f * sk.tk, p.accent, family = Mono, weight = FontWeight.SemiBold, ls = 0.14f, maxLines = 1)
+            T(if (busy) "Creando tu remix…" else "Crea tu remix", 22f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.2f, ls = -0.01f, maxLines = 2)
+            T(if (busy) Remix.step.ifEmpty { "Nova está escuchando tus canciones" } else "Elige tus canciones y Nova las mezcla con su voz, sus efectos y su sintetizador.",
+                13.12f * sk.tk, p.muted, maxLines = 3)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.clip(CircleShape).background(p.grad).padding(horizontal = 18.dp, vertical = 8.dp)) {
+                T(if (busy) "Ver" else "Entrar", 14f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
+    }
+}
+
 @Composable
 private fun DjPanel(sk: Skin, lite: Boolean) {
     val p = sk.pal
@@ -912,7 +961,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
         val r4 = (4f * sk.round).dp; val r18 = (18f * sk.round).dp
         val bs = RoundedCornerShape(r4, r18, r18, r18)
         val bfs = 17.28f * sk.tk
-        Column(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(hole(0.38f)).border(sk.b, p.line2, bs)
+        Column(Modifier.fillMaxWidth().press(0.98f) { focus.clearFocus(); tap("#djBubble") }.clip(bs).background(hole(0.38f)).border(sk.b, p.line2, bs)
             .padding(horizontal = 18.dp + sk.b, vertical = 16.dp + sk.b)) {
             if (bub.str("who").isNotEmpty()) {
                 T(bub.str("who").uppercase(), 10.88f * sk.tk, p.accent, family = Mono, ls = 0.14f, lh = 1.4f, maxLines = 1)

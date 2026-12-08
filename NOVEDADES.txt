@@ -1,3 +1,26 @@
+Órbita 8.1: NOVA Voice Studio, la voz de Nova más viva. Lleva dentro las 8.1 beta 1, 2 y 3.
+
+Lo nuevo para quien viene de la 8.0 (el detalle de cada paso, más abajo)
+- Cómo lo dice: Nova hace sus pausas, dice los títulos y los artistas con énfasis, sube el tono en las preguntas y lo baja al acabar. Y dice mejor las palabras en inglés («DJ», «remix», «feat.», «house»…) con la misma voz.
+- Cinco estilos de voz (Ajustes › Tu DJ › «Estilo de voz»), cada uno con su cadena de estudio: Radio, DJ, Cinematic, Studio y Signature. Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.
+- La firma de Nova: su sintonía, hecha con su propio sintetizador, con «NOVA» al empezar los remix y el modo radio, «Remixed by NOVA» al acabar los remix y una cortinilla cada 4 canciones en la radio. Se quita en Ajustes › Tu DJ › «Sintonía de Nova».
+- La voz HD (opcional): Dora, Álex y Santa, de Kokoro. Suenan más naturales y se entienden mejor; pesan unos 196 MB y van mejor en móviles potentes. En Ajustes › Tu DJ › Voz propia › «Cambiar de voz».
+
+Arreglos sobre la 8.1 beta 3
+- La cinta de titulares de Inicio («Ahora suena…») vuelve a moverse: ya no se para si el móvil tiene quitadas o en ahorro sus animaciones (solo con «Animaciones: Ninguna» de Órbita). Y tapa de borde a borde, en el móvil y en la tablet (antes se quedaba corta por los lados).
+- «Cinta de titulares», «Para ti hoy» y «Mezcla a medida» (en Ajustes, «En la pantalla Ahora») ya se quitan de verdad de Inicio al apagarlas. Antes no hacían nada.
+- «Para ti hoy» elige por tu gusto: la mezcla del día y la canción del día miran los estilos que más escuchas (y los que le dijiste a Nova), tus artistas y cómo suenan tus canciones (energía, ritmo, brillo), y las que apenas has escuchado salen si se parecen a lo tuyo, no al azar. Te dice qué estilos son los tuyos.
+- En Inicio, una tarjeta grande para entrar al «Estudio de DJ Nova» y crear tu remix (antes era solo un botón pequeño en el panel de la DJ).
+- En la barra de la canción, un título largo ya no se corta con «…»: pasa despacio de lado a lado.
+- «Copiar diagnóstico» dice también cómo van las animaciones (las de Órbita y las del móvil) y si van dos columnas.
+- Si la voz propia va lenta en el móvil (por ejemplo, la HD en uno modesto), Nova ya no se queda callada unos segundos esperando una frase nueva: lo que estaba preparado (las presentaciones de las canciones) suena con ella, y lo demás lo dice antes con la voz del sistema. Si pasa a menudo, te avisa una vez de que puedes elegir una voz más rápida.
+- La animación de entrada de Órbita se dibuja ahora en su propio hilo, sin esperar a lo que Órbita prepara debajo (antes daba saltos mientras arrancaba), y la pantalla de debajo se monta cuando el planeta y las letras ya han entrado. Y sale cada vez que abres Órbita desde su icono, también si ya estaba en marcha con la música sonando (antes, solo la primera vez).
+- Y empieza sin cortes: al abrir Órbita, Android ya no enseña antes el planeta quieto en el centro (desaparecía de golpe justo cuando empezaba la animación); la pantalla se abre con el fondo de la entrada y el planeta sale desde ahí.
+- La tarjeta del «Estudio de DJ Nova» lleva su botón debajo, para que el título se lea entero (en los móviles estrechos salía «Crea tu re…»).
+- Si tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con algunos modos de ahorro de batería), Órbita las respeta y no se mueve nada: ni la entrada, ni los botones al tocarlos, ni las pantallas. Nuevo en Ajustes › Tu forma de usarla › Animaciones (solo sale en ese caso): «Animar Órbita aunque el móvil no anime».
+- Los botones de Ajustes son redondos, como sus interruptores y sus opciones. Y las opciones pegadas de toda la app (Animaciones, Tamaño de los controles, las duraciones de la mezcla, los filtros de «Mi música»…) son redondeadas, la marcada se desliza hasta la que tocas y, al tocarlas, se hunden y rebotan como los botones.
+- También se hunden y rebotan al tocarlos la portada o el disco de Inicio, lo que dice Nova y los desplegables.
+
 Órbita 8.1 beta 3: la voz HD de Nova y la expresividad de cada estilo (NOVA Voice Studio, fase C). Lleva dentro las 8.1 beta 1 y beta 2.
 
 - La voz HD: en Ajustes › Tu DJ › «Voz propia» › «Cambiar de voz» hay tres voces nuevas, Dora (mujer), Álex y Santa (hombres). Son de Kokoro, un modelo de voz neuronal más moderno que el de las voces de antes: suena más natural y se entiende mejor (en nuestras pruebas, un programa que escucha y escribe lo que oye entendió mal unas 2 o 3 palabras de cada 100 con Dora, y unas 5 con la voz recomendada de siempre). Su licencia es libre (Apache 2.0).

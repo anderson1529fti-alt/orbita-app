@@ -441,6 +441,18 @@ object VozPropia {
     @Volatile var lastSynthMs = 0L; private set
     @Volatile var lastDur = 0.0; private set
     @Volatile var lastFallback = ""; private set
+    /**
+     * Una frase que no estuvo lista a tiempo (y la dijo la voz del sistema). A la tercera, si la voz es de las pesadas
+     * (las de calidad muy buena y las HD), avisa una vez de que va lenta en este móvil y de cómo cambiarla.
+     */
+    fun lenta() {
+        slow++
+        if (slow >= 3 && !slowSaid && Json.b(st()?.get("heavy"))) {
+            slowSaid = true
+            val hd = isHd(key())
+            main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil" + (if (hd) " para hablar al momento" else "") + ". En Ajustes › Tu DJ puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500)
+        }
+    }
     fun speak(clean: String, my: () -> Boolean, onStart: () -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit) {
         val cs = chunks(clean)
         if (cs.isEmpty()) { onEnd(); return }
@@ -449,8 +461,7 @@ object VozPropia {
         talk.execute {
             val first = try { fs[0].get(5000, TimeUnit.MILLISECONDS) } catch (e: TimeoutException) {
                 lastFallback = "lenta"
-                slow++
-                if (slow >= 3 && !slowSaid && Json.b(st()?.get("heavy"))) { slowSaid = true; main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil. En Ajustes › Tu DJ puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500) }
+                lenta()
                 main.post { fallback(true) }; return@execute
             } catch (t: Throwable) { lastFallback = "error: " + (t.cause?.message ?: t.message ?: t.javaClass.simpleName).take(80); main.post { fallback(false) }; return@execute }
             if (!my()) return@execute

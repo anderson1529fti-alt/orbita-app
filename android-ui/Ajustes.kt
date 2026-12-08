@@ -19,6 +19,8 @@ object Ajustes {
             "lkForYou", "lkMixer", "lkTicker", "heroMode" -> Inicio.mark()
             "djFreq", "who" -> Inicio.mark()
             "anim" -> { Nativo.look(); Inicio.mark(); Nativo.act?.let { Anfitrion.fluid(it) } }
+            // 8.1 · «Animar Órbita aunque el móvil no anime»
+            "animSys" -> { Escala.siempre = Prefs.bool("animSys", false); Nativo.look(); Inicio.mark(); Nativo.act?.let { Anfitrion.fluid(it) } }
             "aDirect", "aLevel", "mixStyle", "mixLong" -> { Player.applyEq(); Player.resync(); Inicio.mark() }
         }
         Ver.bump()
@@ -182,7 +184,10 @@ object Ajustes {
         sb.append("Canciones: ${Lib.tracks.count { !it.demo }} · listas: ${Lib.playlists.size} · escuchas guardadas: ${Memoria.events.size}\n")
         sb.append("Descubre: ${if (Prefs.bool("recOn", true)) "encendido" else "apagado"} · ${Recos.count()} recomendaciones\n")
         sb.append("Cerebros: ${try { CerebroGrande.diag() } catch (e: Throwable) { "?" }}\n")
-        sb.append("Pantalla: ${UiState.screen}${if (Ventanas.stack.isNotEmpty()) " · ventanas: " + Ventanas.stack.joinToString(" + ") else ""}\n\n")
+        sb.append("Pantalla: ${UiState.screen}${if (Ventanas.stack.isNotEmpty()) " · ventanas: " + Ventanas.stack.joinToString(" + ") else ""}")
+        // 8.1 · (para lo que no se mueve: las animaciones de Órbita, las del móvil y si van dos columnas)
+        val escala = try { android.provider.Settings.Global.getFloat(Nativo.act?.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) } catch (e: Throwable) { -1f }
+        sb.append(" · animaciones ${Uso.anim()} (móvil ×$escala${if (Escala.siempre) ", Órbita anima igualmente" else ""}) · ${if (Dos.on) "dos columnas" else "una columna"} · Inicio ${Diseno.home}\n\n")
         synchronized(Nativo) { for (l in Nativo.log.takeLast(80)) sb.append(l).append('\n') }
         try {
             val cm = Nativo.act?.getSystemService(android.content.ClipboardManager::class.java)

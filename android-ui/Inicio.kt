@@ -119,7 +119,8 @@ object Inicio {
     }
 
     private fun tick(): JSONObject {
-        if (!Prefs.bool("ticker", true)) return JSONObject().put("off", 1)
+        // 8.1 · «Cinta de titulares» de Ajustes guarda «lkTicker» (aquí se miraba «ticker», que no guarda nadie: no se quitaba)
+        if (!Prefs.bool("lkTicker", true) || !Prefs.bool("ticker", true)) return JSONObject().put("off", 1)
         val m = Momento.moment(); val t = Player.current()
         val parts = listOf(if (t != null) "Ahora suena: ${t.title} · ${t.artist}" else "Órbita FM", "${m.day} ${m.franja.phrase}", "Pídele lo que quieras a la DJ",
             "Elige la voz que más te guste", "Importa carpetas enteras", if (t != null) "Calidad: ${Biblio.quality(t)?.label ?: "directo"}" else "Sonido directo del archivo")
@@ -172,6 +173,8 @@ object Inicio {
     }
 
     private fun fy(): JSONObject {
+        // 8.1 · «Para ti hoy» de Ajustes (antes no se miraba: no se quitaba)
+        if (!Prefs.bool("lkForYou", true)) return JSONObject().put("off", 1)
         val cards = JSONArray()
         val s = Json.obj(Prefs.get("session")); val q = Json.list(s?.get("q"))?.map { Json.s(it) }
         val cont = q?.getOrNull(Json.l(s?.get("i")).toInt())?.let { Lib.byId(it) }
@@ -211,6 +214,8 @@ object Inicio {
 
     // ---------------------------------------------------------------- la mezcla a medida
     private fun mixer(): JSONObject {
+        // 8.1 · «Mezcla a medida» de Ajustes (antes no se miraba: no se quitaba)
+        if (!Prefs.bool("lkMixer", true)) return JSONObject().put("off", 1)
         val b = { t: String, on: Boolean, fn: () -> Unit -> JSONObject().put("t", t).put("on", if (on) 1 else 0).put("k", k(fn)) }
         val moods = JSONArray(Momento.MOODS.map { m -> b(m.label, Mezclas.mood == m.id) { Mezclas.mood = m.id; Prefs.set("mood", m.id); mark() } })
         val lens = JSONArray(listOf("10" to "10", "20" to "20", "30" to "30", "50" to "50", "60m" to "1 h", "inf" to "Sin fin").map { (v, t) -> b(t, Mezclas.len == v) { Mezclas.len = v; Prefs.set("len", v); mark() } })
