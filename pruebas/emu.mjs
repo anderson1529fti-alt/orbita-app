@@ -1071,8 +1071,9 @@ try {
     // ===== 7.0 beta 1 · Remix 2.0: el plan, las opciones, «otra versión» y el estilo pedido a Nova
     const pj = (r) => { try { return JSON.parse(r && r.info || '{}'); } catch (e) { return {}; } };
     const ri = pj(r2);
-    check('Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una; hasta 15 canciones',
-      ri.style === 'fiesta' && (ri.songs || []).length === 3 && (ri.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.secs > 5) && !!r2.opts && r2.opts.max === 15,
+    // (8.2 · por secciones: si las canciones no dan para lo que dura, alguna vuelve en otra de sus partes: más de 3 trozos, de 3 canciones)
+    check('Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una (8.2: alguna puede volver en otra de sus partes); hasta 15 canciones',
+      ri.style === 'fiesta' && (ri.songs || []).length >= 3 && new Set((ri.songs || []).map(x => x.id)).size === 3 && (ri.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.secs > 5) && !!r2.opts && r2.opts.max === 15,
       JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
     // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
     await U('remixOpen'); await sleep(900);
