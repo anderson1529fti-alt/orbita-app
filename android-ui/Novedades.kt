@@ -8,6 +8,9 @@ object Novedades {
     val NEWS = mapOf(
         "8.2" to listOf(
             "**Nova Remix Studio: Nova entiende tus canciones.** Escucha dónde canta la voz de cada una, sus acordes y su gancho (dónde entra el estribillo o el drop). La primera vez vuelve a escuchar las que ya conocía, así que tarda un poco más.",
+            "**Tres versiones, y se queda con la mejor:** Nova diseña tres versiones de cada remix, las puntúa como un productor, prueba en corto la entrada, un drop y un paso de las dos mejores y se queda con la que mejor suena. Te dice cuál y por qué. «Otra versión» te da la segunda, al momento.",
+            "**Arregla ella sola lo que falla:** un drop que entra sin avisar (pone a su banda a subir), uno que no se nota (vacía los compases de antes), 8 compases que suenan igual por tercera vez (cambia su banda), un colchón fuera de tono… Al acabar, te cuenta lo que ha corregido.",
+            "**Drops con más pegada:** el bombo y el bajo de su banda callan justo antes de cada drop, que entra de golpe; en Festival EDM, su redoble pierde los graves al final. Y Nova recuerda tus últimos 20 remix para no repetirse.",
             "**La banda de Nova:** elige un género y Nova toca encima su batería, su bajo, sus acordes y su melodía, siguiendo los acordes de tu canción y con unos dados distintos para cada una: no hay dos iguales. Con las 4 pistas, quita la batería y el bajo de tu canción y pone los suyos.",
             "**Cuatro géneros nuevos:** Melodic Techno, Industrial Techno, Deep House y Festival EDM, junto a los de antes. «Personalidad» ahora se llama «Género».",
             "**Convierte esta canción en…:** con un género, basta una canción: toca «Convertir a…» y Nova la pasa entera a ese género, con su intro y a su ritmo. También con palabras: «conviértela en deep house».",

@@ -115,6 +115,20 @@ final class NovaRemix {
         // y «Convierte esta canción en…» (con una sola canción, entera, y más cerca del ritmo de su género)
         boolean banda = true;
         boolean convierte;
+
+        /** 8.2 beta 3 · Una copia (el plan cambia algunas: así cada una de las tres versiones de Nova QC parte de lo mismo). */
+        Opts copia() {
+            Opts o = new Opts();
+            o.perSong = perSong; o.style = style; o.seed = seed; o.keyShift = keyShift;
+            o.order = order == null ? null : order.clone(); o.segT = segT == null ? null : segT.clone();
+            o.tType = tType == null ? null : tType.clone(); o.tBars = tBars == null ? null : tBars.clone(); o.curves = curves == null ? null : curves.clone();
+            o.stems = stems; o.tVoz = tVoz == null ? null : tVoz.clone(); o.noVoz = noVoz == null ? null : noVoz.clone();
+            o.novaFx = novaFx; o.novaSynth = novaSynth; o.fx = fx == null ? null : fx.clone(); o.fxTotal = fxTotal;
+            o.perso = perso; o.melodico = melodico; o.voz = voz; o.arreglos = arreglos;
+            o.pistas = pistas; o.tPistas = tPistas == null ? null : tPistas.clone(); o.niveles = niveles == null ? null : niveles.clone();
+            o.master = master; o.masterLufs = masterLufs; o.minutos = minutos; o.banda = banda; o.convierte = convierte;
+            return o;
+        }
     }
 
     // ======================================================================================== 1 · cada canción
@@ -1633,7 +1647,8 @@ final class NovaRemix {
                 int a = Math.max(r[0], 0), b = Math.min(r[1], s.len);
                 for (int k = a; k < b; k++) { int q = k - k0; pt[q] = "subida"; en[q] = (float) (0.6 + 0.4 * (k - a + 1) / (double) (b - a)); }
             }
-            if (i == 0 && -k0 >= 4) for (int q = -k0 - 2; q < -k0; q++) { pt[q] = "subida"; en[q] = q == -k0 - 1 ? 1f : 0.85f; }
+            // (la entrada: sus últimos compases suben —4 si la intro es larga, con su hueco antes del drop; si no, 2—)
+            if (i == 0 && -k0 >= 4) { int ls = -k0 >= 8 ? 4 : 2; for (int q = -k0 - ls; q < -k0; q++) { pt[q] = "subida"; en[q] = (float) (0.7 + 0.3 * (q - (-k0 - ls) + 1) / ls); } }
             // (el productor: un drop de 40 compases o más —la canción no se parte en partes, o su estribillo es muy largo—
             // lleva su respiro: tras 16 compases, 8 de «paron» —sin bombo ni bajo, con su colchón— y 8 de subida; y otra vez
             // si sigue)
@@ -2828,6 +2843,12 @@ final class NovaRemix {
         long[] kAt = new long[0]; float[] kV = new float[0]; int kp = -1;
         double bombeo;
         final Lane bGain = new Lane(1, false);
+        /**
+         * 8.2 beta 3 · Para las pruebas cortas de Nova QC: quien oye aparte las canciones (con los sonidos de Nova que van
+         * con la música), lo que bombea de la banda y su batería, antes de juntarlos (null: nadie; sin banda, null las dos).
+         */
+        interface Oreja { void oye(long pos, float[] canciones, float[] banda, float[] bateria, int n); }
+        Oreja oreja;
 
         Renderer(Plan p, NovaAudioEngine.DecoderFactory fac, Voices vz) {
             this.p = p; this.fac = fac;
@@ -3411,6 +3432,7 @@ final class NovaRemix {
                 if (d.opened) d.render(music, pos, n);
             }
             renderSon(music, mix, pos, n);
+            if (oreja != null) oreja.oye(pos, music, p.banda ? bmix : null, p.banda ? dmix : null, n);   // (8.2 beta 3 · Nova QC)
             if (p.banda) bombea(pos, n);   // (8.2 beta 2 · la banda, con su bombeo)
             if (fxT != null) fxT.run(music, 0, n, pos);
             if (vmix.length < n * 2) vmix = new float[n * 2];

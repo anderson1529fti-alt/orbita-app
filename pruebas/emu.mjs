@@ -20,8 +20,9 @@ function finish(why) {
   } catch {}
   process.exit(0);
 }
-// (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135)
-setTimeout(() => finish('pasó de 110 minutos'), 110 * 60000).unref();
+// (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135;
+//  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145)
+setTimeout(() => finish('pasó de 120 minutos'), 120 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -1089,6 +1090,12 @@ try {
     check('8.2: «¡Tu remix está listo!» lleva Nova QC (lo que dura frente a lo pedido, su voz sobre quien canta, efectos sobre la voz…) y su voz va con el estilo DJ',
       !!r2 && q2.dura > 1.5 && q2.dura < 2.6 && q2.pide === 2 && typeof q2.sobreVoz === 'number' && typeof q2.efectosSobreVoz === 'number' && /QC: dura/.test(r2.qcText || '') && /DJ/.test(r2.vozEstilos || ''),
       JSON.stringify(r2 && { qc: r2.qc, qcText: r2.qcText, estilos: r2.vozEstilos }));
+    // 8.2 beta 3 · Nova QC completo: tres versiones, elige una (y guarda la segunda para «Otra versión»), con lo creativo
+    log('  Nova QC, lo creativo: ' + (r2 && r2.qcCrea));
+    check('8.2 beta 3: Nova hace tres versiones, se queda con una (lo dice, con su nota creativa) y guarda la segunda para «Otra versión»',
+      !!r2 && q2.versiones === 3 && q2.elegida >= 1 && q2.elegida <= 3 && !!q2.creativa && typeof q2.creativa.puntos === 'number' && Array.isArray(q2.correcciones) && Array.isArray(q2.pruebas) &&
+      /He hecho 3 versiones y me quedo con la [123]\.ª/.test(r2.qcCrea || '') && r2.haySegunda === true && r2.segunda === q2.segunda && r2.seed === q2.semilla,
+      JSON.stringify(r2 && { versiones: q2.versiones, elegida: q2.elegida, semilla: q2.semilla, segunda: q2.segunda, puntos: q2.puntos, final: q2.final, por: q2.por, correcciones: q2.correcciones, pruebas: q2.pruebas, msQC: q2.msQC, crea: r2.qcCrea, haySegunda: r2.haySegunda, seed: r2.seed }));
     // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
@@ -1167,6 +1174,27 @@ try {
         !!rc2 && !!rc2.result && !rc2.err && rc2.conv === 'Melodic Techno' && /\(Melodic Techno · DJ .+ Remix\)$/.test(rc2.title || '') &&
         ric.banda === true && ric.convierte === true && ric.genero === 'melodic' && (ric.nBanda || 0) >= 4 && (ric.songs || []).length === 1 && rc2.dur > 30 && rc2.dur < 100,
         JSON.stringify({ cdone, rc0: rc0 && { picked: rc0.picked, accion: rc0.accion, opts: rc0.opts }, paso: rc1 && { busy: rc1.busy, step: rc1.step, conv: rc1.conv }, rc2: rc2 && { result: rc2.result, title: rc2.title, dur: rc2.dur, err: rc2.err, conv: rc2.conv }, plan: { banda: ric.banda, convierte: ric.convierte, genero: ric.genero, nBanda: ric.nBanda, songs: (ric.songs || []).length } }));
+      // 8.2 beta 3 · la convertida: sus tres versiones, probadas en corto (la entrada y un drop, de verdad: con el
+      // descodificador de Android); y «Otra versión», con lo mismo, da la segunda sin rehacer nada (ni escuchar ni diseñar)
+      const qc2 = (() => { try { return JSON.parse(rc2 && rc2.qc || '{}'); } catch (e) { return {}; } })();
+      log('  Nova QC de la convertida: ' + (rc2 && rc2.qcCrea) + ' · pruebas ' + JSON.stringify(qc2.pruebas) + ' · ' + qc2.msQC + ' ms (pruebas ' + qc2.msPruebas + ' ms)');
+      check('8.2 beta 3: la convertida, con sus tres versiones probadas en corto (de verdad, con el descodificador de Android)',
+        !!rc2 && qc2.versiones === 3 && (qc2.pruebas || []).length >= 1 && (qc2.pruebas || []).every(x => x.antes > -70 && x.despues > -70 && x.nota >= 0 && x.nota <= 1) &&
+        /La he probado en corto/.test(rc2.qcCrea || '') && rc2.haySegunda === true,
+        JSON.stringify(rc2 && { versiones: qc2.versiones, elegida: qc2.elegida, segunda: qc2.segunda, pruebas: qc2.pruebas, correcciones: qc2.correcciones, crea: rc2.qcCrea, msQC: qc2.msQC, msPruebas: qc2.msPruebas }));
+      const tc3 = Date.now();
+      await U('remixOther'); await sleep(400);
+      const rcMid = await R(); await sleep(1500); shot('remix-convertida-otra');
+      const cdone3 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+      await sleep(1500);
+      const rc3 = await R();
+      const qc3 = (() => { try { return JSON.parse(rc3 && rc3.qc || '{}'); } catch (e) { return {}; } })();
+      log('  otra versión de la convertida: ' + JSON.stringify(rc3 && { result: rc3.result, title: rc3.title, dur: rc3.dur, err: rc3.err, seed: rc3.seed, crea: rc3.qcCrea, medio: rcMid && rcMid.step, s: Math.round((Date.now() - tc3) / 1000) }));
+      check('8.2 beta 3: «Otra versión» de la convertida es la segunda de las tres que probó (sin escucharla ni diseñar otra vez), y lo dice',
+        cdone3 && !!rc3 && !!rc3.result && !rc3.err && rc3.result !== rc2.result && /\(Melodic Techno · DJ .+ Remix, otra versión\)$/.test(rc3.title || '') &&
+        rc3.seed === rc2.segunda && qc3.otra === true && qc3.versiones === 3 && /Es la segunda de las 3 versiones que probé/.test(rc3.qcCrea || '') && rc3.haySegunda === false &&
+        !!rcMid && !/Escuchando|Diseñando|Probando/.test(rcMid.step || ''),
+        JSON.stringify({ cdone3, medio: rcMid && rcMid.step, rc3: rc3 && { result: rc3.result, title: rc3.title, err: rc3.err, seed: rc3.seed, haySegunda: rc3.haySegunda, crea: rc3.qcCrea }, segunda: rc2 && rc2.segunda }));
       await U('remixAgain'); await sleep(400);
       await U('remixOpts', { perso: 'hiphop' }); await sleep(600);
       const o6 = ((await R()) || {}).opts || {};

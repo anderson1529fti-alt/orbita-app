@@ -50,7 +50,7 @@ jobs:
 
   emulador:
     runs-on: ubuntu-24.04
-    timeout-minutes: 135
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

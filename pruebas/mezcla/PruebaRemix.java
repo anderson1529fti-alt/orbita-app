@@ -187,6 +187,8 @@ public class PruebaRemix {
         System.out.println("  (análisis: " + (System.currentTimeMillis() - t0) + " ms)");
         // (para probar deprisa solo la banda de la 8.2 beta 2: SOLO=banda)
         if ("banda".equals(System.getenv("SOLO"))) { banda82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
+        // (y solo Nova QC de la 8.2 beta 3: SOLO=qc)
+        if ("qc".equals(System.getenv("SOLO"))) { qc82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
 
         // --- 2 · el plan
         NovaRemix.Plan p = NovaRemix.plan(ss);
@@ -273,6 +275,7 @@ public class PruebaRemix {
         fase7(pristine, dir);
         nova82(pristine, dir);
         banda82(pristine, dir);
+        qc82(pristine, dir);
         System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails);
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -1486,5 +1489,160 @@ public class PruebaRemix {
             !ps.banda && NovaRemix.nBanda(ps) == 0 && cuenta(ps, "ritmo") > 0 && ps.melodico && cuenta(ptb, "ritmo") == 0 && cuenta(ptb, "colchon") == 0 && cuenta(ptb, "arpegio") == 0 && ptb.banda,
             "sin banda: " + cuenta(ps, "ritmo") + " ritmos, " + (cuenta(ps, "arpegio") + cuenta(ps, "colchon")) + " arpegios y colchones · con banda: " + NovaRemix.nBanda(ptb) + " de la banda");
         writeWav(dir + "/banda-convierte-industrial.wav", wc, (int) Math.round(wc.length / 2.0));
+    }
+
+    // ---------------------------------------------------------------- 8.2 beta 3 · Nova QC completo
+    /** Si s es un JSON válido (lo lee la app con org.json: sin NaN ni comas de más). */
+    static boolean jsonOk(String s) { int[] at = { 0 }; try { jv(s, at); jws(s, at); return at[0] == s.length(); } catch (RuntimeException e) { return false; } }
+    static void jws(String s, int[] at) { while (at[0] < s.length() && Character.isWhitespace(s.charAt(at[0]))) at[0]++; }
+    static void jv(String s, int[] at) {
+        jws(s, at); char c = s.charAt(at[0]);
+        if (c == '{' || c == '[') {
+            char fin = c == '{' ? '}' : ']'; at[0]++; jws(s, at);
+            if (s.charAt(at[0]) == fin) { at[0]++; return; }
+            while (true) {
+                if (c == '{') { jws(s, at); jstr(s, at); jws(s, at); if (s.charAt(at[0]++) != ':') throw new RuntimeException(); }
+                jv(s, at); jws(s, at);
+                char d = s.charAt(at[0]++); if (d == fin) return; if (d != ',') throw new RuntimeException();
+            }
+        }
+        if (c == '"') { jstr(s, at); return; }
+        for (String w : new String[] { "true", "false", "null" }) if (s.startsWith(w, at[0])) { at[0] += w.length(); return; }
+        int a = at[0]; while (at[0] < s.length() && "+-0123456789.eE".indexOf(s.charAt(at[0])) >= 0) at[0]++;
+        if (a == at[0]) throw new RuntimeException();
+        Double.parseDouble(s.substring(a, at[0]));
+    }
+    static void jstr(String s, int[] at) { if (s.charAt(at[0]++) != '"') throw new RuntimeException(); while (true) { char c = s.charAt(at[0]++); if (c == '\\') at[0]++; else if (c == '"') return; else if (c < 0x20) throw new RuntimeException(); } }
+
+    /** Quita las subidas de un plan (las de Nova y las de su banda, que pasan a «groove»): para ver que el QC las pone. */
+    static void sinSubidas(NovaRemix.Plan p) {
+        p.sonidos.removeIf(so -> !so.banda() && (so.t.equals("subida") || so.t.equals("redoble") || so.t.equals("arpegio")));
+        for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.parte.equals("subida")) so.parte = "groove";
+    }
+
+    static void qc82(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== 8.2 beta 3 · Nova QC completo: lo creativo, tres versiones y correcciones solas");
+        List<NovaRemix.Song> b3 = base.subList(0, 3), b1 = base.subList(0, 1);
+        NovaAudioEngine.DecoderFactory fac = src -> new Dec(SONGS.get(src));
+        double[] st = new double[5];
+        // 1 · la ficha: mira el plan sin tocarlo, con sus momentos, sus bloques y su huella
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = NovaRemix.FESTIVAL;
+            NovaRemix.Plan p = NovaRemix.plan(copies(b3), op);
+            String antes = p.info(); int ns = p.sonidos.size();
+            long t0 = System.nanoTime();
+            NovaQC.Ficha f = NovaQC.mira(p, null);
+            double ms = (System.nanoTime() - t0) / 1e6;
+            NovaRemix.Renderer r = new NovaRemix.Renderer(p, fac, new NovaRemix.Voices());
+            boolean ok = f.mom.size() >= 3 && f.mom.get(0).tipo.equals("entrada") && f.drops >= 2 && f.bloques >= 10 && f.huella.matches("1\\|6\\|\\d+\\|3\\|[IGSDPF]+\\|[fbelcpm]*\\|[0-9-]*\\|[0-9a-f]+")
+                && f.puntos >= 0 && f.puntos <= 100 && Math.abs(f.dura - r.total / (double) SR) < 0.01 && p.info().equals(antes) && p.sonidos.size() == ns && jsonOk(f.json()) && ms < 2000;
+            r.close();
+            check("la ficha: Nova mira el plan sin tocarlo (momentos, drops, bloques de 8 compases y su huella) y su JSON es válido", ok,
+                String.format(Locale.US, "%d momentos (%d drops, %d con subida, %d que se notan), %d bloques, %d repetidos · huella %s · %.0f puntos · %.0f ms", f.mom.size(), f.drops, f.conSubida, f.fuertes, f.bloques, f.repetidos, f.huella, f.puntos, ms));
+        }
+        // 2 · un drop sin subida: Nova se la pone (con su banda: a subir, y su hueco antes del drop) y ya se nota
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = NovaRemix.MELODIC;
+            NovaQC.Version v = new NovaQC.Version(0, NovaRemix.plan(copies(b3), op));
+            sinSubidas(v.plan);
+            v.f = NovaQC.mira(v.plan, null);
+            int sin = 0; for (NovaQC.Momento m : v.f.mom) if (m.drop && !m.sube) sin++;
+            int k = NovaQC.corrige(v);
+            v.f = NovaQC.mira(v.plan, null);
+            int sin2 = 0, flojos = 0; for (NovaQC.Momento m : v.f.mom) if (m.drop) { if (!m.sube) sin2++; if (!m.fuerte()) flojos++; }
+            boolean dice = false; for (String c : v.corr) if (c.contains("entraba sin avisar")) dice = true;
+            check("sin subidas: Nova pone a su banda a subir antes de cada drop (y dice dónde), y después todos llegan avisados", sin >= 1 && k >= 1 && sin2 == 0 && dice && flojos <= 1,
+                sin + " drops sin subida → " + sin2 + " · " + flojos + " flojos · " + v.corr);
+            // (y sin banda: la subida y el redoble de Nova; el redoble, nunca encima de una voz)
+            NovaRemix.Opts os = new NovaRemix.Opts();
+            NovaQC.Version w = new NovaQC.Version(0, NovaRemix.plan(copies(b3), os));
+            sinSubidas(w.plan);
+            w.f = NovaQC.mira(w.plan, null);
+            int n0 = w.plan.sonidos.size(), sinW = 0; for (NovaQC.Momento m : w.f.mom) if (m.drop && !m.sube) sinW++;
+            NovaQC.corrige(w);
+            boolean voz = false; int subidas = 0;
+            for (NovaSynth.Sonido so : w.plan.sonidos) {
+                if (so.t.equals("subida")) subidas++;
+                if (so.t.equals("redoble")) { NovaRemix.Song s = w.plan.order.get(so.pista); if (s.cantaEn(s.body + so.compas, s.body + so.compas + so.compases, true)) voz = true; }
+            }
+            w.f = NovaQC.mira(w.plan, null);
+            int sinW2 = 0; for (NovaQC.Momento m : w.f.mom) if (m.drop && !m.sube) sinW2++;
+            check("sin banda: la subida de Nova (y su redoble, nunca sobre una voz)", sinW == 0 || (subidas > 0 && sinW2 < sinW && !voz && w.plan.sonidos.size() > n0),
+                sinW + " sin subida → " + sinW2 + " · " + subidas + " subidas · " + w.corr);
+        }
+        // 3 · los bloques que ya han sonado igual dos veces: otra variante de la banda (otro charles, otro bajo…), que suena distinta y limpia
+        {
+            NovaQC.Version v = null; NovaRemix.Opts oc = null;
+            for (long seed : new long[] { 0, 11, 22, 33, 44 }) {
+                NovaRemix.Opts o = new NovaRemix.Opts(); o.minutos = 5; NovaRemix.Pide.de("convierte esta canción en melodic techno").aplica(o); o.seed = seed;
+                NovaQC.Version x = new NovaQC.Version(seed, NovaRemix.plan(copies(b1), o));
+                x.f = NovaQC.mira(x.plan, null);
+                if (!x.f.rep.isEmpty()) { v = x; oc = o; break; }
+            }
+            if (v == null) check("variar: una conversión con bloques repetidos", false, "ninguna de 5 semillas repite un bloque");
+            else {
+                int rep0 = v.f.repetidos;
+                NovaQC.corrige(v);
+                int alt = 0; for (NovaSynth.Sonido so : v.plan.sonidos) if (so.banda() && so.alt != 0) alt++;
+                NovaQC.Ficha f2 = NovaQC.mira(v.plan, null);
+                NovaRemix.Plan igual = NovaRemix.plan(copies(b1), oc);
+                float[] w0 = renderR(igual, st); double[] st0 = st.clone();
+                float[] w1 = renderR(v.plan, st);
+                int[] b = v.f.rep.get(0); NovaRemix.Deck d = lastR.decks.get(b[0]);
+                double a = d.outBarF(d.s.body + b[1]), z = d.outBarF(d.s.body + b[2]);
+                double dif = rmsDiff(w0, w1, a, z), lv = rms(w1, a, z);
+                check("variar: los bloques repetidos llevan otra variante de la banda, que suena distinta y limpia, y ya no se repiten",
+                    rep0 > 0 && alt > 0 && f2.repetidos < rep0 && dif > 0.1 * lv && st[2] == 0 && st[3] == 1 && st0[2] == 0 && st[1] < 1.01,
+                    String.format(Locale.US, "%d repetidos → %d · %d sonidos con otra variante · en %.1f–%.1f s cambia %.4f (suena %.4f) · %s", rep0, f2.repetidos, alt, a, z, dif, lv, v.corr));
+            }
+        }
+        // 4 · la huella: la misma semilla da la misma versión; si se parece a uno de tus últimos remixes, se nota en su identidad
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = NovaRemix.HOUSE;
+            NovaQC.Version a = NovaQC.version(b3, op, 11, null), a2 = NovaQC.version(b3, op, 11, null), b = NovaQC.version(b3, op, 22, null);
+            NovaQC.Version c = NovaQC.version(b3, op, 11, Arrays.asList(a.f.huella)), c2 = NovaQC.version(b3, op, 11, Arrays.asList(b.f.huella.replaceAll("\\|[0-9a-f]+$", "|00000000")));
+            boolean ok = a.f.huella.equals(a2.f.huella) && a.puntosPlan == a2.puntosPlan && a.corr.equals(a2.corr) && c.f.parecido >= NovaQC.PARECIDO && c.f.identidad < 0.5
+                && c2.f.parecido < c.f.parecido && c2.f.identidad > c.f.identidad;
+            check("la huella: la misma semilla, la misma versión; parecida a uno de tus últimos remixes, baja su identidad", ok,
+                String.format(Locale.US, "%s · consigo misma %.2f (identidad %.2f) · con otra %.2f (identidad %.2f)", a.f.huella, c.f.parecido, c.f.identidad, c2.f.parecido, c2.f.identidad));
+        }
+        // 5 · en chill no se fuerzan subidas ni drops
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.style = NovaRemix.CHILL;
+            NovaQC.Version v = NovaQC.version(b3, op, 0, null);
+            boolean fuerza = false; for (String c : v.corr) if (c.contains("sin avisar") || c.contains("no se notaba")) fuerza = true;
+            check("chill: tranquilo a propósito (sin subidas ni vaciados forzados)", v.f.calma && !fuerza && v.f.progresion >= 0.5, v.f.json().replaceAll(",\"lista\".*", "") + " · " + v.corr);
+        }
+        // 6 · las tres versiones: las prueba en corto, elige la mejor (y guarda la segunda para «Otra versión») y lo dice en el QC
+        for (int caso = 0; caso < 2; caso++) {
+            NovaRemix.Opts op = new NovaRemix.Opts();
+            List<NovaRemix.Song> ss = b3;
+            if (caso == 0) op.perso = NovaRemix.FESTIVAL;
+            else { ss = b1; op.minutos = 5; NovaRemix.Pide.de("convierte esta canción en deep house").aplica(op); }
+            long t0 = System.currentTimeMillis();
+            double[] av = { -1 }; boolean[] sube = { true };
+            NovaQC.Produccion pr = NovaQC.produce(ss, op, new long[] { 0, 11, 22 }, null, fac, null, x -> { if (x < av[0] - 1e-9) sube[0] = false; av[0] = x; });
+            long ms = System.currentTimeMillis() - t0;
+            NovaQC.Version e = pr.elegida, s2 = pr.segunda;
+            boolean pruebasOk = !e.pruebas.isEmpty() && s2 != null && !s2.pruebas.isEmpty();
+            for (NovaQC.Prueba x : e.pruebas) if (!(x.antes > -70 && x.antes < 0 && x.despues > -70 && x.despues < 0 && x.pico < 6 && x.nota >= 0 && x.nota <= 1 && !Double.isNaN(x.golpe))) pruebasOk = false;
+            int claves = NovaQC.claves(e.plan, NovaQC.mira(e.plan, null)).size();
+            String qc = NovaQC.junta("{\"dura\":1.0,\"nota\":\"bien\"}", pr, null);
+            boolean jOk = jsonOk(qc) && qc.contains("\"versiones\":3") && qc.contains("\"creativa\":{") && qc.contains("\"segunda\":" + s2.semilla) && qc.contains("\"nota\":\"bien\"");
+            // (la elegida y la segunda, enteras: limpias y de su duración)
+            renderR(e.plan, st); double[] stE = st.clone();
+            renderR(s2.plan, st);
+            boolean limpias = stE[2] == 0 && stE[3] == 1 && st[2] == 0 && st[3] == 1;
+            check("tres versiones" + (caso == 0 ? " (3 canciones, festival)" : " (convierte en deep house)") + ": prueba en corto las dos mejores, elige una (la segunda, para «Otra versión»), dice por qué y su QC es JSON válido",
+                pr.versiones.size() == 3 && e != s2 && e.semilla != s2.semilla && pruebasOk && claves >= 1 && !pr.por.isEmpty() && jOk && limpias && av[0] == 1 && sube[0] && ms < 60000,
+                String.format(Locale.US, "elegida v%d (semilla %d, %.0f puntos), segunda semilla %d · %d pruebas %s · %d ms (pruebas %d) · por: %s · %s", e.num, e.semilla, e.f.puntos, s2.semilla, e.pruebas.size(),
+                    e.pruebas.isEmpty() ? "" : e.pruebas.get(0).json(), ms, pr.msPruebas, pr.por, e.corr));
+        }
+        // 7 · la Cabina: una sola ficha, junta con lo técnico
+        {
+            NovaRemix.Plan p = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
+            String qc = NovaQC.junta("{\"dura\":1.0,\"nota\":\"bien\"}", null, NovaQC.mira(p, null));
+            check("la Cabina: su QC lleva la ficha creativa (una versión) y es JSON válido", jsonOk(qc) && qc.contains("\"versiones\":1") && qc.contains("\"creativa\":{") && qc.contains("\"notaCreativa\""), qc.length() + " caracteres");
+        }
     }
 }

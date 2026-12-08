@@ -134,6 +134,8 @@ final class NovaBanda {
     /** La energía en el compás b (con decimales) del sonido s: de energia a energia2. */
     static double energia(NovaSynth.Sonido s, double b) { double u = Math.max(0, Math.min(1, b / Math.max(1, s.compases))); return s.energia + (s.energia2 - s.energia) * u; }
     private static double swingDe(Dados d, int st, double paso) { return st % 2 == 1 ? d.swing * paso : 0; }
+    /** 8.2 beta 3 · Los géneros que dejan el hueco antes del drop: el último compás de una subida, sin bombo. */
+    static boolean hueco(int g) { return g == MELODIC || g == DEEP || g == TECHNO || g == HOUSE || g == INDUSTRIAL; }
     /** Lo fuerte que suena el bombo en el paso st del compás b (0: no suena), con sus redobles de bombo en las subidas. */
     private static double bomboEn(NovaSynth.Sonido s, int g, Dados dd, String pat, int b, int st, int bars, double e) {
         String parte = s.parte;
@@ -146,7 +148,7 @@ final class NovaBanda {
                 if (desdeFin <= 2) return st % 2 == 0 ? 0.6 + 0.3 * st / 16.0 : 0;
                 return st % 4 == 0 ? 0.8 : 0;
             }
-            if (g == MELODIC || g == DEEP || g == TECHNO || g == HOUSE) { if (desdeFin <= 1 && bars >= 4) return 0; }   // (el hueco antes del drop)
+            if (hueco(g) && desdeFin <= 1 && bars >= 2) return 0;   // (el hueco antes del drop; 8.2 beta 3: también en las de 2 compases, y en industrial)
             if (g == HIPHOP && desdeFin <= 1) return st == 0 ? 0.9 : 0;
         }
         if (parte.equals("intro") && e < 0.18) return 0;
@@ -267,7 +269,9 @@ final class NovaBanda {
         float[] out = new float[(int) Math.ceil((dur + 2.2) * SR) * 2];
         if (g < 0 || g == AMBIENT) return out;
         Dados dd = new Dados(g, s.var);
+        // (8.2 beta 3 · otra variante: los demás carriles de otro de sus kits; el bombo, el de siempre)
         String[] pt = KITS[g][dd.kit];
+        if (s.alt != 0) { pt = KITS[g][Math.floorMod(dd.kit + s.alt, KITS[g].length)].clone(); pt[K_BOMBO] = KITS[g][dd.kit][K_BOMBO]; }
         boolean sucio = g == INDUSTRIAL;
         float[][] snd = new float[NK][];
         snd[K_BOMBO] = bombo(dd.tonoBombo, g == INDUSTRIAL ? 0.22 : g == DEEP ? 0.22 : g == HIPHOP ? 0.28 : g == FESTIVAL || g == EDM ? 0.19 : 0.16,
@@ -336,6 +340,18 @@ final class NovaBanda {
             }
             // (el platillo al entrar en el drop)
             if (drop && b == 0 && s.compas0 == 0 && dd.crash && solo < 0) NovaSynth.suma(out, crash, 0, 0.42);
+        }
+        // (8.2 beta 3 · en festival y EDM, el redoble de bombo va perdiendo sus graves en sus 2 últimos compases —un filtro
+        // que sube, como en los temas de festival—: así el drop entra con todo su bombo y su bajo)
+        if (sube && (g == FESTIVAL || g == EDM)) {
+            int nb = Math.min(2, bars);
+            int a0 = (int) Math.round((bars - nb) * 16 * paso * SR), a1 = (int) Math.round(bars * 16 * paso * SR);
+            NovaFx.Svf fl = new NovaFx.Svf(), fr = new NovaFx.Svf();
+            for (int i = a0; i < kb.length / 2; i++) {
+                if ((i - a0) % 32 == 0) { double u = Math.min(1, (i - a0) / (double) Math.max(1, a1 - a0)); double f = 30 * Math.pow(400 / 30.0, u * u); fl.set(f, 0.7); fr.set(f, 0.7); }
+                fl.run(kb[2 * i]); fr.run(kb[2 * i + 1]);
+                kb[2 * i] = (float) fl.hp; kb[2 * i + 1] = (float) fr.hp;
+            }
         }
         for (int i = 0; i < out.length; i++) out[i] += kb[i];
         if (sala > 0) {
@@ -441,7 +457,7 @@ final class NovaBanda {
         float[] out = new float[(int) Math.ceil((dur + 1.5) * SR) * 2];
         if (g < 0) return out;
         Dados dd = new Dados(g, s.var);
-        String pat = BAJOS[g][dd.bajo];
+        String pat = BAJOS[g][Math.floorMod(dd.bajo + s.alt, BAJOS[g].length)];   // (8.2 beta 3 · otra variante: otro bajo)
         NovaSynth.Patch base = patchBajo(g, dd);
         String parte = s.parte;
         if (parte.equals("paron") && g != AMBIENT) return out;
@@ -453,7 +469,7 @@ final class NovaBanda {
             double e = energia(s, b + st / 16.0);
             if (parte.equals("intro") && e < 0.45) continue;
             if (parte.equals("final") && e < 0.35) continue;
-            if (parte.equals("subida") && bars - b <= (bars >= 4 ? 1 : 0)) continue;
+            if (parte.equals("subida") && bars - b <= (bars >= 2 ? 1 : 0)) continue;   // (8.2 beta 3: también en las de 2 compases)
             // (lo que dura: hasta la siguiente nota o el siguiente silencio, como mucho lo que diga el patrón)
             int len = 1; while (st + len < 16 && pat.charAt(st + len) == '-') len++;
             int j = (int) Math.floor((k * paso) / beat);
@@ -551,7 +567,7 @@ final class NovaBanda {
             return out;
         }
         // los golpes de acorde
-        String pat = GOLPES[g][dd.acorde];
+        String pat = GOLPES[g][Math.floorMod(dd.acorde + s.alt, GOLPES[g].length)];   // (8.2 beta 3 · otra variante: otros golpes)
         NovaSynth.Patch p = new NovaSynth.Patch();
         boolean largo = pat.isEmpty();   // (festival/EDM v1: el acorde entero, que respira con el bombeo)
         switch (g) {
@@ -649,13 +665,14 @@ final class NovaBanda {
             return out;
         }
         if (g != MELODIC && g != FESTIVAL && g != EDM && g != AMBIENT) return out;
+        final int mel = Math.floorMod(dd.melodia + s.alt, 3);   // (8.2 beta 3 · otra variante: otra melodía)
         NovaSynth.Patch p = new NovaSynth.Patch();
         double pasoM; int oct; boolean campana = g == AMBIENT;
         if (g == MELODIC) {
             p.osc = NovaSynth.SIERRA; p.osc2 = NovaSynth.CUADRADA; p.semi2 = 12; p.mezcla2 = 0.25f; p.voces = 2; p.desafina = 0.08f; p.abre = 0.8f;
             p.corte = 700; p.reso = 1.2f; p.envF = 1.5f; p.fa = 0.001f; p.fd = 0.11f; p.fs = 0; p.fr = 0.06f;
             p.a = 0.002f; p.d = 0.16f; p.s = 0.25f; p.r = 0.1f; p.vol = 0.28f;
-            pasoM = dd.melodia == 2 ? paso * 2 : paso; oct = 2;
+            pasoM = mel == 2 ? paso * 2 : paso; oct = 2;
         } else if (campana) {
             p.osc = NovaSynth.FM; p.fmRatio = 3.5f; p.fmIndice = 2.2f; p.fmCae = 0.9f; p.voces = 2; p.desafina = 0.05f; p.abre = 0.7f;
             p.corte = 5000; p.fa = 0.001f; p.fd = 0.4f; p.fs = 0; p.fr = 0.3f; p.a = 0.004f; p.d = 0.8f; p.s = 0.1f; p.r = 0.8f; p.vol = 0.22f;
@@ -666,7 +683,7 @@ final class NovaBanda {
             pasoM = paso * 2; oct = 2;
         }
         int steps = (int) Math.floor(dur / pasoM + 1e-6);
-        int[] forma = dd.melodia == 1 ? new int[] { 0, 1, 2, 3, 2, 1 } : dd.melodia == 2 ? new int[] { 0, 2, 1, 3 } : new int[] { 0, 1, 2, 3, 4, 5 };
+        int[] forma = mel == 1 ? new int[] { 0, 1, 2, 3, 2, 1 } : mel == 2 ? new int[] { 0, 2, 1, 3 } : new int[] { 0, 1, 2, 3, 4, 5 };
         for (int k = 0; k < steps; k++) {
             double t0 = k * pasoM;
             double e = energia(s, t0 / (4 * beat));

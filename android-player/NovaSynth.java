@@ -579,11 +579,14 @@ final class NovaSynth {
         // final), su energía al empezar y al acabar (0 a 1), sus dados, el acorde de cada golpe (0–11 mayor, 12–23 menor,
         // -1 no se sabe), si lleva palmas y caja (solo si la canción ya no lleva su batería) y en qué compás de su papel empieza
         String parte = ""; float energia = 1, energia2 = 1; long var; byte[] ac; boolean palmas = true; int compas0;
+        // 8.2 beta 3 · otra variante de su receta (0: la de sus dados): Nova QC la cambia en un bloque que ya ha sonado igual
+        // dos veces (otro charles, otro bajo, otros golpes de acorde u otra melodía; el bombo sigue igual)
+        int alt;
         Sonido(String t, int pista, float compas, float compases, float vol, int tono) { this.t = t; this.pista = pista; this.compas = compas; this.compases = compases; this.vol = vol; this.tono = tono; }
         Sonido forma(String f) { forma = f; return this; }
         Sonido copia() {
             Sonido c = new Sonido(t, pista, compas, compases, vol, tono).forma(forma);
-            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0;
+            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0; c.alt = alt;
             return c;
         }
         /** 8.2 beta 2 · Si es de la banda de Nova. */
@@ -593,6 +596,7 @@ final class NovaSynth {
             if (banda()) {
                 StringBuilder q = new StringBuilder(String.format(Locale.US, ",\"parte\":\"%s\",\"energia\":[%s,%s],\"dados\":%d,\"palmas\":%b,\"desde\":%d", parte,
                     NovaFx.num(energia), NovaFx.num(energia2), var, palmas, compas0));
+                if (alt != 0) q.append(",\"variante\":").append(alt);
                 // (los acordes, donde cambian: «golpe:acorde»)
                 if (ac != null) { q.append(",\"acordes\":\""); int last = -99; boolean first = true; for (int j = 0; j < ac.length; j++) if (ac[j] != last) { q.append(first ? "" : ",").append(j).append(':').append(NovaRemix.keyCode(ac[j])); last = ac[j]; first = false; } q.append('"'); }
                 b = q.toString();
