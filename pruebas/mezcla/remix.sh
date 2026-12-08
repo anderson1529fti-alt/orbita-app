@@ -1,5 +1,5 @@
 #!/bin/bash
-# 6.2 beta 4 · compila el motor de sonido y el del remix (sin su paquete) y la prueba del remix, y la corre.
+# 6.2 beta 4 (8.2: con NovaEscucha) · compila el motor de sonido y el del remix (sin su paquete) y la prueba del remix, y la corre.
 # Uso: pruebas/mezcla/remix.sh [carpeta donde dejar el remix en WAV]
 set -e
 D=$(mktemp -d); R=$(cd "$(dirname "$0")/../.." && pwd); OUT=${1:-$D}
@@ -10,6 +10,7 @@ sed '1s/^package .*;$//' "$R/android-player/NovaSynth.java" > "$D/NovaSynth.java
 sed '1s/^package .*;$//' "$R/android-player/NovaMaster.java" > "$D/NovaMaster.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaVozStudio.java" > "$D/NovaVozStudio.java"
 sed '1s/^package .*;$//' "$R/android-player/NovaFirma.java" > "$D/NovaFirma.java"
+sed '1s/^package .*;$//' "$R/android-player/NovaEscucha.java" > "$D/NovaEscucha.java"
 cp "$R/pruebas/mezcla/PruebaRemix.java" "$D/"
-javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/NovaVozStudio.java" "$D/NovaFirma.java" "$D/PruebaRemix.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
+javac -nowarn -d "$D" "$D/NovaAudioEngine.java" "$D/NovaRemix.java" "$D/NovaFx.java" "$D/NovaSynth.java" "$D/NovaMaster.java" "$D/NovaVozStudio.java" "$D/NovaFirma.java" "$D/NovaEscucha.java" "$D/PruebaRemix.java" 2>&1 | grep -v "^Picked up\|^Note:" || true
 java -Xmx2400m -cp "$D" PruebaRemix "$OUT" 2>&1 | grep -v "^Picked up"

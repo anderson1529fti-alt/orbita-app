@@ -1,3 +1,14 @@
+Órbita 8.2 beta 1: Nova Remix Studio, fase 1. Nova entiende tus canciones y sus remix ya no pisan a quien canta. Lleva dentro toda la 8.1 final.
+
+- Nova escucha cada canción más a fondo: dónde canta la voz (por lo que suena en el centro y no a los lados), sus acordes (golpe a golpe, sobre todo por el bajo) y su gancho (dónde entra el estribillo o el drop). En una canción casi en mono no puede saber dónde canta, y ahí hace lo de antes.
+- La primera vez que hagas un remix con esta versión, Nova vuelve a escuchar las canciones que ya conocía (ahora aprende más de cada una), así que tarda un poco más. Después lo recuerda.
+- Los efectos, solo en su sitio: los redobles y los bucles cortos ya no caen encima de una voz (van justo antes de que la canción cambie de parte, donde nadie canta, y como mucho uno por canción), y las roturas solo van en la subida de antes de un estribillo, nunca en mitad de él. Y al pasar de una canción a otra, Nova evita que canten las dos a la vez.
+- La voz de Nova, limpia: sin el efecto que la bajaba de tono, la saturaba y la doblaba. Usa tu estilo de voz (Ajustes › Tu DJ › «Estilo de voz»); en «Automático», DJ para lo que grita y Radio para los nombres de las canciones y la despedida.
+- Y solo habla donde hay hueco: si alguien canta donde iba su frase, la mueve unos golpes antes o después. Si no hay hueco en ningún sitio, se la calla. Nunca habla encima de quien canta.
+- Lo que dura: eliges 5, 8, 12 o 20 minutos (en lugar de «corta», «normal» y «larga»). Nova reparte las partes de cada canción para llegar y, si no dan para tanto, vuelve a alguna en otra de sus partes. También con tus palabras: «un remix de 12 minutos», «largo», «corto». Si tenías «larga», pasa a 8 minutos; si no, a 5.
+- En el Estudio, lo que dura cada canción sigue siendo «corta», «normal» o «larga».
+- Nova QC: al acabar, Nova mide su remix y te lo dice en una frase, debajo de «¡Tu remix está listo!»: lo que dura, si su voz ha pisado a alguien, si algún efecto cae sobre una voz, si cantan dos a la vez y cuánto ha estirado las canciones.
+
 Órbita 8.1: NOVA Voice Studio, la voz de Nova más viva. Lleva dentro las 8.1 beta 1, 2 y 3.
 
 Lo nuevo para quien viene de la 8.0 (el detalle de cada paso, más abajo)

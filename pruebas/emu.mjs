@@ -1029,6 +1029,8 @@ try {
     check('el menú «⋮» tiene «Crear un remix» y abre su ventana con la canción que suena ya elegida', moUp && rxUp && !!r0 && r0.open && r0.picked.length === 1 && r0.picked[0] === now,
       JSON.stringify({ moUp, rxUp, moXY, rxXY, now, r0 }));
     // tres canciones (las de la prueba: 40 s cada una) y a hacerlo
+    // (8.2 · el remix dura lo que elijas, de 5 a 20 min; en el emulador se hace muy despacio: aquí, de 2 min)
+    await U('remixOpts', { minPrueba: 2 });
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(1200); shot('remix-elegidas');
     const t0 = Date.now();
     await U('remixStart'); await sleep(2500); shot('remix-haciendo');
@@ -1048,6 +1050,12 @@ try {
     check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música, con su portada',
       done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || '') && r2.cover > 1000,
       JSON.stringify({ done, mid, secs, r1: r1 && { busy: r1.busy, step: r1.step, prog: r1.prog }, r2: r2 && { result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, cover: r2.cover, coverErr: r2.coverErr } }));
+    // 8.2 beta 1 · Nova QC (en «¡Tu remix está listo!») y su voz con el estilo DJ
+    const q2 = (() => { try { return JSON.parse(r2 && r2.qc || '{}'); } catch (e) { return {}; } })();
+    log('  Nova QC: ' + (r2 && r2.qc) + ' · ' + (r2 && r2.qcText) + ' · estilos de voz: ' + (r2 && r2.vozEstilos));
+    check('8.2: «¡Tu remix está listo!» lleva Nova QC (lo que dura frente a lo pedido, su voz sobre quien canta, efectos sobre la voz…) y su voz va con el estilo DJ',
+      !!r2 && q2.dura > 1.5 && q2.dura < 2.6 && q2.pide === 2 && typeof q2.sobreVoz === 'number' && typeof q2.efectosSobreVoz === 'number' && /QC: dura/.test(r2.qcText || '') && /DJ/.test(r2.vozEstilos || ''),
+      JSON.stringify(r2 && { qc: r2.qc, qcText: r2.qcText, estilos: r2.vozEstilos }));
     // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
@@ -1068,7 +1076,7 @@ try {
       JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
     // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
     await U('remixOpen'); await sleep(900);
-    await U('remixOpts', { dur: 'larga', style: 'regueton', names: true }); await sleep(900);
+    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await sleep(900);
     shot('remix-opciones');
     const ro = await R();
     await U('remixOther'); await sleep(400);
@@ -1079,8 +1087,8 @@ try {
     log('  otra versión: ' + JSON.stringify(r3 && { result: r3.result, title: r3.title, dur: r3.dur, err: r3.err, ms: r3.ms, seed: r3.seed, heard: r3.heard, voces: r3.voices, medio: rMid && rMid.step }));
     log('  plan: ' + (r3 && r3.info || '').slice(0, 1500));
     meter.remixOtra = { ms: r3 && r3.ms, dur: r3 && r3.dur };
-    check('Remix 2.0: «Otra versión» (larga y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres',
-      done2 && !!ro && ro.opts.dur === 'larga' && ro.opts.style === 'regueton' && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
+    check('Remix 2.0: «Otra versión» (8 min y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres (8.2: con el estilo Radio)',
+      done2 && !!ro && ro.opts.dur === '8' && ro.opts.style === 'regueton' && /Radio/.test(r3 && r3.vozEstilos || '') && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
       ri3.style === 'regueton' && r3.seed !== 0 && r3.heard >= 3 && !!rMid && !/Escuchando/.test(rMid.step || '') && /Ahora suena|Y ahora|Con ustedes|Sigue la fiesta/.test(r3.voices || ''),
       JSON.stringify({ done2, ro: ro && ro.opts, r3: r3 && { result: r3.result, title: r3.title, err: r3.err, seed: r3.seed, heard: r3.heard }, medio: rMid && rMid.step, style: ri3.style, trans: ri3.trans }));
     // pidiéndoselo a Nova: «hazme un remix chill» → lo dice y abre la ventana con ese estilo
@@ -1091,6 +1099,11 @@ try {
     check('«hazme un remix chill» a Nova abre «Crear un remix» con el estilo «Chill» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result) && sn.remix.opts && sn.remix.opts.style === 'chill',
       JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, opts: sn.remix && sn.remix.opts, chat: (sn.chat || []).slice(-2) }));
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '' });
+    // (8.2 beta 1) lo que dura, con tus palabras: «un remix de 20 minutos»
+    await U('remixOpts', { pide: 'un remix de 20 minutos' }); await sleep(500);
+    const o20 = ((await R()) || {}).opts || {};
+    check('8.2: «un remix de 20 minutos», con tus palabras, elige 20 min (las opciones: 5, 8, 12 y 20 min)', o20.dur === '20' && /20 minutos/.test(o20.entiende || ''), JSON.stringify(o20));
+    await U('remixOpts', { dur: '5', pide: '' });
     await U('remixClose'); await sleep(600);
     // (8.0 fase 5) pedírselo con tus palabras: «convierte esta pop en techno melódico y mantén la voz»
     try {
