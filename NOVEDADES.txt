@@ -1,3 +1,20 @@
+Órbita 8.2 beta 3: Nova Remix Studio, fase 3: Nova QC completo. Nova hace tres versiones de cada remix, las mira y las escucha como un productor, arregla ella sola lo que falla y se queda con la mejor. Lleva dentro la 8.2 beta 2 y la beta 1 (más abajo) y toda la 8.1 final.
+
+- Tres versiones: al crear un remix, Nova diseña tres versiones distintas (otros dados para su banda, sus pasos y sus efectos) y las puntúa como lo haría un productor: si sus drops se notan y llegan avisados, si se repite, si sus momentos fuertes están bien repartidos, si se parece a tus últimos remix y si está limpia. Prueba en corto las dos mejores y se queda con la que mejor suena. Te dice cuál y por qué, por ejemplo: «He hecho 3 versiones y me quedo con la 2.ª: 94 de 100, porque se repite menos». Por eso tarda un poco más en crearlo.
+- Lo prueba en corto antes de dártelo: hace sonar sus momentos clave (la entrada, un drop y un paso de una canción a otra) y mide si el drop golpea de verdad, si algo se pasa de volumen, si sobran o faltan graves y si su banda tapa a quien canta.
+- Arregla ella sola lo que falla, y al acabar te cuenta lo que ha corregido:
+  · Un drop que entra sin avisar: pone a su banda a subir antes (sin su banda, una subida suya, con un redoble si nadie canta ahí).
+  · Un drop que no se nota: vacía los compases de antes para que entre con más fuerza.
+  · 8 compases que ya han sonado igual dos veces: cambia su banda (otro charles, otro bajo, otros golpes) o les pone un filtro que se abre, un arpegio o un eco.
+  · Mucho rato sin un momento fuerte: pone uno a mitad (un respiro y una subida).
+  · Un colchón o un arpegio que no casa con los acordes de la canción: lo quita.
+  · Al probarlo: si su banda tapa a quien canta, baja sus acordes, su melodía y su textura; si sobran o faltan graves, o su banda suena demasiado fuerte, lo ajusta.
+- Drops con más pegada: en Melodic Techno, Industrial Techno, Deep House, Techno y House, el bombo y el bajo de su banda callan el último compás de cada subida (también en las cortas, de 2 compases) y el drop entra de golpe. En Festival EDM y EDM, su redoble de bombo pierde los graves en los dos últimos compases y el drop vuelve con todo. Y la intro de su banda, si es larga, acaba con 4 compases de subida antes de que entre la canción.
+- Ni dos iguales: Nova recuerda la «huella» de tus últimos 20 remix (cómo van sus partes, sus pasos y sus drops) y, si una versión se parece demasiado a uno de ellos, prefiere otra.
+- «Otra versión», al momento: te da la segunda de las tres que probó, sin volver a escuchar ni a diseñar nada. Si has cambiado algo (las canciones, lo que dura, el género…), hace tres nuevas.
+- Los tranquilos, tranquilos: con «Chill» o con Ambient no fuerza subidas ni vacíos.
+- En el Estudio, tu versión es tuya: Nova te da su nota de productor y una idea, pero no cambia nada.
+
 Órbita 8.2 beta 2: Nova Remix Studio, fase 2: el productor. Nova toca con su banda encima de tus canciones y convierte una canción entera a otro género. Lleva dentro la 8.2 beta 1 (más abajo) y toda la 8.1 final.
 
 - Cuatro géneros nuevos, en «Crear un remix» y en el Estudio: Melodic Techno, Industrial Techno, Deep House y Festival EDM, junto a los de antes (Techno, House, EDM, Hip-Hop y Ambient). «Personalidad» ahora se llama «Género».
