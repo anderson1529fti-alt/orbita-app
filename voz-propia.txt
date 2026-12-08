@@ -1,0 +1,5 @@
+total 74972
+drwxr-xr-x 2 runner runner     4096 Nov 29 10:23 .
+drwxr-xr-x 8 runner runner     4096 Dec  8 11:26 ..
+-rw-r--r-- 1 runner runner 76753841 Nov 29 10:23 es_ES-sharvard-medium.onnx
+-rw-r--r-- 1 runner runner     6160 Nov 29 10:23 es_ES-sharvard-medium.onnx.json

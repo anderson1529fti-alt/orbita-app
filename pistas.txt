@@ -1,0 +1,7 @@
+total 58024
+drwxr-xr-x  2 runner runner     4096 Dec  8 11:28 .
+drwxr-xr-x 10 runner runner     4096 Dec  8 11:28 ..
+-rw-r--r--  1 runner runner 29703204 Dec  8 11:28 kuielab_a_bass.onnx
+-rw-r--r--  1 runner runner 29703204 Dec  8 11:28 kuielab_a_drums.onnx
+0c3e77b9963185b1ea6bb46a4b8924137d9370fc1ccdefec7b1b416ef550dcaa  kuielab_a_bass.onnx
+40f586b7091934dd6f5563f0cba8f14bad57ce88440da1098bf388ea716c2901  kuielab_a_drums.onnx

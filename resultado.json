@@ -1,0 +1,1027 @@
+[
+ {
+  "name": "la 6.2 se instala (recién, sin nada de antes)",
+  "ok": true,
+  "info": "Success"
+ },
+ {
+  "name": "recién instalada: arranca Android solo (sin Capacitor ni vista web), no hay nada que pasar y sale la bienvenida",
+  "ok": true,
+  "info": "{\"tt\":3157,\"host\":\"propio\",\"migra\":[\"hecho\",\"\"],\"wins\":[\"onb\"],\"page\":{\"url\":\"https://localhost/index.html?pruebas\",\"web\":\"undefined\"},\"log\":[\"traspaso de los datos\",\"traspaso: true \",\"listo: 4 canciones\"]}"
+ },
+ {
+  "name": "recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola",
+  "ok": true,
+  "info": "{\"intro\":\"hecho\",\"tiempos\":{\"start\":1237,\"leave\":8504,\"gone\":9178,\"fast\":false,\"frames\":34,\"gap\":816,\"f1\":2,\"ready\":-1,\"begun\":935,\"drawn\":10235,\"calm\":2615,\"warm\":false,\"how\":\"cpu\",\"coste\":{\"n\":29,\"tarde\":3.6,\"tardeMax\":11.5,\"cpu\":35.8,\"cpuMax\":90.5,\"dibujo\":28.5,\"dibujoMax\":123.7,\"pide\":191.5,\"pideMax\":674,\"entrega\":11.7,\"entregaMax\":85.7}},\"topCut\":128}"
+ },
+ {
+  "name": "recién instalada: la animación de entrada se dibuja en su propio hilo y lo pesado de debajo espera a que haya entrado",
+  "ok": true,
+  "info": "{\"start\":1237,\"leave\":8504,\"gone\":9178,\"fast\":false,\"frames\":34,\"gap\":816,\"f1\":2,\"ready\":-1,\"begun\":935,\"drawn\":10235,\"calm\":2615,\"warm\":false,\"how\":\"cpu\",\"coste\":{\"n\":29,\"tarde\":3.6,\"tardeMax\":11.5,\"cpu\":35.8,\"cpuMax\":90.5,\"dibujo\":28.5,\"dibujoMax\":123.7,\"pide\":191.5,\"pideMax\":674,\"entrega\":11.7,\"entregaMax\":85.7}}"
+ },
+ {
+  "name": "dibujar cada fotograma de la animación de entrada le cuesta al procesador menos de 16 ms de media (sin la pantalla del emulador)",
+  "ok": true,
+  "info": "{\"n\":39,\"cpu\":5.3,\"cpuMax\":9.4,\"pared\":56.2,\"w\":1080,\"h\":2400}"
+ },
+ {
+  "name": "sin cierres por error al estrenarla",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "la 3.9 publicada: con su música, la canción importada y la que te gusta (lo que se va a pasar)",
+  "ok": true,
+  "info": "{\"before\":{\"songs\":7,\"ids\":[\"dev:1000000016\",\"dev:1000000017\",\"dev:1000000018\",\"dev:1000000019\",\"dev:1000000020\",\"dev:1000000021\"],\"titles\":[\"Luz de las siete\",\"Faros\",\"Pulso\",\"Marea lenta\",\"Viernes 23:59\",\"Domingo\"],\"all\":[\"dev:1000000016\",\"dev:1000000017\",\"dev:1000000018\",\"dev:1000000019\",\"dev:1000000020\",\"dev:1000000021\",\"prueba-imp-1\"],\"arts\":3,\"liked\":2,\"imp\":true,\"meta\":\"11 canciones · 7 min\",\"dev\":\"6 canciones conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.\"},\"like\":1}"
+ },
+ {
+  "name": "la 6.2 se instala encima de la 3.9 (sin desinstalar)",
+  "ok": true,
+  "info": "Success"
+ },
+ {
+  "name": "encima de la 3.9: arranca Android solo, pasa tus datos y enseña «Ahora»",
+  "ok": true,
+  "info": "{\"tt\":1843,\"readyMs\":10852,\"migra\":[\"hecho\",\"\"],\"wins\":[\"news\"],\"log\":[\"traspaso de los datos\",\"traspaso: true \",\"suena: Faros (en pausa)\",\"listo: 11 canciones\"]}"
+ },
+ {
+  "name": "encima de la 3.9: Nova cuenta una vez lo nuevo de la 6.2",
+  "ok": true,
+  "info": "[\"news\"]"
+ },
+ {
+  "name": "encima de la 3.9: todo lo que guardaba está en Android tal cual (cada ajuste, cada registro, cada escucha y cada archivo, con su huella)",
+  "ok": true,
+  "info": "{\"ajustes\":23,\"almacenes\":{\"analysis\":9,\"audio\":1,\"lyrics\":1,\"playlists\":0,\"tracks\":7,\"voice\":1,\"wishlist\":1},\"escuchas\":69,\"archivos\":5}"
+ },
+ {
+  "name": "encima de la 3.9: las mismas canciones (también la importada) y la que te gustaba sigue en favoritas",
+  "ok": true,
+  "info": "{\"antes\":[7,2,\"11 canciones · 7 min\"],\"android\":[7,2,\"11 canciones · 7 min\"]}"
+ },
+ {
+  "name": "sin cierres por error al instalarla encima de la 3.9",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "la 5.3 publicada: con su música, la canción importada y la que te gusta (lo que se va a pasar)",
+  "ok": true,
+  "info": "{\"before\":{\"songs\":7,\"ids\":[\"dev:1000000016\",\"dev:1000000017\",\"dev:1000000018\",\"dev:1000000019\",\"dev:1000000020\",\"dev:1000000021\"],\"titles\":[\"Luz de las siete\",\"Faros\",\"Pulso\",\"Marea lenta\",\"Viernes 23:59\",\"Domingo\"],\"all\":[\"dev:1000000016\",\"dev:1000000017\",\"dev:1000000018\",\"dev:1000000019\",\"dev:1000000020\",\"dev:1000000021\",\"prueba-imp-1\"],\"arts\":3,\"liked\":2,\"imp\":true,\"meta\":\"11 canciones · 7 min\",\"dev\":\"6 canciones conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.\"},\"like\":1}"
+ },
+ {
+  "name": "la 6.2 se instala encima de la 5.3 (sin desinstalar)",
+  "ok": true,
+  "info": "Success"
+ },
+ {
+  "name": "encima de la 5.3: arranca Android solo, pasa tus datos y enseña «Ahora»",
+  "ok": true,
+  "info": "{\"tt\":2097,\"readyMs\":11396,\"migra\":[\"hecho\",\"\"],\"wins\":[\"news\"],\"log\":[\"traspaso de los datos\",\"traspaso: true \",\"suena: Faros (en pausa)\",\"listo: 11 canciones\"]}"
+ },
+ {
+  "name": "encima de la 5.3: Nova cuenta una vez lo nuevo de la 6.2",
+  "ok": true,
+  "info": "[\"news\"]"
+ },
+ {
+  "name": "encima de la 5.3: todo lo que guardaba está en Android tal cual (cada ajuste, cada registro, cada escucha y cada archivo, con su huella)",
+  "ok": true,
+  "info": "{\"ajustes\":32,\"almacenes\":{\"analysis\":7,\"audio\":1,\"lyrics\":1,\"playlists\":0,\"tracks\":7,\"voice\":1,\"wishlist\":1},\"escuchas\":67,\"archivos\":5}"
+ },
+ {
+  "name": "encima de la 5.3: las mismas canciones (también la importada) y la que te gustaba sigue en favoritas",
+  "ok": true,
+  "info": "{\"antes\":[7,2,\"11 canciones · 7 min\"],\"android\":[7,2,\"11 canciones · 7 min\"]}"
+ },
+ {
+  "name": "sin cierres por error al instalarla encima de la 5.3",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "«Ahora», de Android: el día, la DJ, la mezcla a medida y «Para ti hoy» con tus escuchas de antes",
+  "ok": true,
+  "info": "{\"day\":\"martes\",\"dj\":\"DJ Nova\",\"fy\":5}"
+ },
+ {
+  "name": "«Mis listas» y «Tú», de Android, con tus escuchas de antes (las listas de Nova y lo que sabe de ti)",
+  "ok": true,
+  "info": "{\"listas\":\"{\\\"eye\\\":\\\"Hechas por Nova · se actualizan solas\\\",\\\"cards\\\":[{\\\"covers\\\":[{\\\"u\\\":\\\"dev:1000000019\\\"},{\\\"i\\\":\\\"P\\\",\\\"h\\\":0},{\\\"i\\\":\\\"F\\\",\\\"h\\\":191},{\\\"i\\\":\\\"V\\\",\\\"h\\\":245}],\\\"name\\\":\\\"Tus noche\",\"tu\":\"67 escuchas guardadas\"}"
+ },
+ {
+  "name": "la cinta de titulares de Inicio se mueve (sola, sin tocar nada)",
+  "ok": true,
+  "info": "{\"c1\":{\"x\":204.17279052734375,\"w\":5677},\"c2\":{\"x\":480.55316162109375,\"w\":5677},\"adv\":276.38037109375}"
+ },
+ {
+  "name": "«Cinta de titulares», «Para ti hoy» y «Mezcla a medida» de Ajustes se quitan de Inicio",
+  "ok": true,
+  "info": "{\"tick\":1,\"fy\":1,\"mixer\":1}"
+ },
+ {
+  "name": "… y vuelven al encenderlos",
+  "ok": true,
+  "info": "{}"
+ },
+ {
+  "name": "el cerebro de comprensión arranca en Android y prepara sus ejemplos (nada de la parte web)",
+  "ok": true,
+  "info": "{\"st\":true,\"ready\":true,\"dim\":384,\"ms\":22,\"intents\":58,\"cal\":true,\"prep\":-1,\"fails\":0,\"taught\":0,\"check\":{},\"last\":{},\"offer\":\"\",\"s\":22}"
+ },
+ {
+  "name": "entiende las frases de prueba de «Ajustes» (al menos 35 de 44)",
+  "ok": true,
+  "info": "{\"v\":1,\"ok\":41,\"sure\":10,\"n\":44,\"ms\":45,\"miss\":[\"espera que no oigo nada, pon pausa\",\"dale otra vez que ya estoy aquí\",\"esta me tiene harto, otra\"],\"ts\":1796729922941,\"model\":\"Xenova/multilingual-e5-small\",\"eng\":\"android\"}"
+ },
+ {
+  "name": "Nova entiende «me encanta esta, guárdala» y la guarda en favoritas",
+  "ok": true,
+  "info": "{\"liked\":true,\"last\":{\"text\":\"me encanta esta, guárdala\",\"ts\":1796729930609,\"ok\":true,\"intent\":\"me_gusta\",\"conf\":1,\"s1\":0.985348105430603,\"s2\":0.9066547751426697,\"taught\":false},\"chat\":[{\"who\":\"me\",\"text\":\"me encanta esta, guárdala\"},{\"who\":\"nova\",\"text\":\"Hecho, a favoritas.\"}],\"entendido\":[{\"t\":\"me encanta esta, guárdala\",\"i\":\"me_gusta\",\"ok\":true,\"conf\":1,\"ms\":176},{\"t\":\"qué pasada de canción, me flipa\",\"i\":\"me_gusta\",\"ok\":false,\"conf\":0,\"ms\":24},{\"t\":\"me mola un montón esta\",\"i\":\"me_gusta\",\"ok\":true,\"conf\":1,\"ms\":17},{\"t\":\"esta canción es un temazo\",\"i\":\"me_gusta\",\"ok\":false,\"conf\":1,\"ms\":16"
+ },
+ {
+  "name": "«estoy reventado de trabajar» → Nova ofrece algo tranquilo → «vale» → lo pone",
+  "ok": true,
+  "info": "{\"oferta\":\"req,hint,until\",\"dijo\":[{\"who\":\"nova\",\"text\":\"Te entiendo. ¿Te pongo algo tranquilo para descansar un rato?\"}],\"mezcla\":\"algo tranquilo\",\"last\":{\"text\":\"estoy reventado de trabajar\",\"ts\":1796729935548,\"ok\":false,\"intent\":\"c_cansado\",\"conf\":1,\"s1\":0.9441465139389038,\"s2\":0.9060795903205872,\"taught\":false}}"
+ },
+ {
+  "name": "«Girar la ruleta» en «Ahora»: sale una canción y suena la radio",
+  "ok": true,
+  "info": "{\"ms\":9279,\"playing\":true,\"source\":\"radio\",\"now\":\"dev:1000000021\",\"home\":{\"ms\":50,\"max\":447,\"n\":51},\"log\":[\"suena: Luz de las siete\",\"suena: Andén 3\",\"escuchas del motor: 1\",\"suena: Domingo\"]}"
+ },
+ {
+  "name": "la letra en «Ahora suena» (pegada con tiempos): sincronizada con lo que suena",
+  "ok": true,
+  "info": "{\"open\":true,\"forId\":\"dev:1000000021\",\"synced\":true,\"idx\":4,\"loading\":false}"
+ },
+ {
+  "name": "el visualizador en «Ahora suena» y a pantalla completa",
+  "ok": true,
+  "info": "{\"np\":{\"active\":\"vizNP\",\"frames\":0,\"np\":true,\"err\":\"\"},\"completo\":{\"active\":\"vizFS\",\"frames\":45,\"np\":true,\"err\":\"\"}}"
+ },
+ {
+  "name": "«Tu año en Órbita» hecho por Android: sus tarjetas y la imagen para compartir",
+  "ok": true,
+  "info": "{\"antes\":{\"open\":true,\"i\":1,\"n\":9,\"img\":false,\"err\":false},\"fin\":{\"open\":true,\"i\":8,\"n\":9,\"img\":true,\"err\":false}}"
+ },
+ {
+  "name": "«Buscar › Radios»: la pantalla enseña las emisoras que han llegado (no se queda «sintonizando»)",
+  "ok": true,
+  "info": "{\"tuning\":false,\"shown\":1,\"nombres\":[\"Classic Vinyl HD\",\"101 SMOOTH JAZZ\",\"Radio Paradise Main Mix \"]}"
+ },
+ {
+  "name": "«Buscar» hecho por Android: canciones de internet (muestras) y radios",
+  "ok": true,
+  "info": "{\"canciones\":{\"online\":25,\"onErr\":\"\",\"radios\":-1,\"rErr\":\"\",\"rNames\":[],\"tab\":\"canciones\"},\"radios\":{\"online\":25,\"onErr\":\"\",\"radios\":40,\"rErr\":\"\",\"rNames\":[\"Classic Vinyl HD\",\"101 SMOOTH JAZZ\",\"Radio Paradise Main Mix \"],\"tab\":\"radios\"}}"
+ },
+ {
+  "name": "«Tu voz» hecho por Android: una toma subida se guarda recortada (sin el silencio de los lados) y con su forma",
+  "ok": true,
+  "info": "{\"antes\":{\"n\":1,\"rec\":false,\"last\":{\"start\":0,\"end\":0,\"duration\":0,\"peaks\":0,\"label\":\"\"}},\"ahora\":{\"n\":2,\"rec\":false,\"last\":{\"start\":0.4406802721088436,\"end\":1.6792290249433106,\"duration\":2,\"peaks\":18,\"label\":\"Toma 2\"}}}"
+ },
+ {
+  "name": "y suena como tu voz de DJ (con la música más baja)",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "«Ahora» dice «DJ Nova» arriba aunque hable también tu voz",
+  "ok": true,
+  "info": "{\"name\":\"DJ Nova\",\"role\":\"Por turnos\"}"
+ },
+ {
+  "name": "«Mezclas largas»: con ritmo parecido, Nova mezcla 32 compases cuadrando el ritmo sin cambiar el tono; sin la opción, como en la 6.1",
+  "ok": true,
+  "info": "{\"on\":{\"xf\":63.25,\"at\":136.25,\"st\":0.25,\"style\":2,\"rate\":1.0714285714285714,\"swap\":32,\"stretch\":true},\"off\":{\"xf\":6,\"at\":192.25,\"st\":0.25,\"style\":1,\"rate\":1,\"swap\":-1,\"stretch\":false},\"lejos\":{\"xf\":7.25,\"at\":192.25,\"st\":0.25,\"style\":1,\"rate\":1,\"swap\":-1,\"stretch\":false},\"choque\":{\"xf\":7.25,\"at\":192.25,\"st\":0.25,\"style\":1,\"rate\":1,\"swap\":-1,\"stretch\":false}}"
+ },
+ {
+  "name": "El orden de las mezclas casa las canciones de tono (40 de prueba) y ordena tu biblioteca sin perder ninguna",
+  "ok": true,
+  "info": "{\"ms\":242,\"todas\":true,\"antes\":20,\"ahora\":2,\"lib\":11,\"libOk\":true,\"fallo\":\"\"}"
+ },
+ {
+  "name": "las mismas canciones que tenía la 5.3 (también la importada, y sus 4 de prueba)",
+  "ok": true,
+  "info": "{\"antes\":7,\"android\":[7,4,11]}"
+ },
+ {
+  "name": "y sus portadas (de sus archivos, ya en Android)",
+  "ok": true,
+  "info": "{\"antes\":3,\"android\":20}"
+ },
+ {
+  "name": "tocar una canción la pone a sonar (el motor avanza) y Android sabe cuál es",
+  "ok": true,
+  "info": "{\"now\":\"dev:1000000016\",\"pos\":[3.797833333333333,6.634291666666667],\"sesion\":\"estado PLAYING(3) · activa true · Luz de las siete, Kora, Amanecer\",\"log\":[\"suena: Luz de las siete\",\"escuchas del motor: 1\",\"suena: Luz de las siete\",\"escuchas del motor: 1\"]}"
+ },
+ {
+  "name": "la barra de abajo es de Android y dice lo que suena (con el fondo de siempre detrás)",
+  "ok": true,
+  "info": "{\"baseLive\":true,\"barTitle\":\"Luz de las siete\",\"antes\":\"Luz de las siete\",\"playing\":true}"
+ },
+ {
+  "name": "su play (tocado de verdad) pausa, y otra vez vuelve a sonar",
+  "ok": true,
+  "info": "{\"pz\":true,\"pp\":true,\"playXY\":[483,2023]}"
+ },
+ {
+  "name": "«siguiente» (tocado de verdad) pasa a la siguiente",
+  "ok": true,
+  "info": "{\"antes\":0,\"ahora\":1,\"nextXY\":[607,2023]}"
+ },
+ {
+  "name": "«Mi música» dice lo mismo que la 5.3 (cuántas canciones y la música del móvil)",
+  "ok": true,
+  "info": "{\"antes\":[\"11 canciones · 7 min\",\"6 canciones conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.\"],\"android\":[\"11 canciones · 7 min\",\"6 canciones conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.\"]}"
+ },
+ {
+  "name": "el menú «⋮» de la canción se abre y «Visualizador» cambia el estilo del pequeño",
+  "ok": true,
+  "info": "{\"moUp\":true,\"vzUp\":true,\"vzOn\":true,\"moXY\":[977,178],\"vzXY\":[540,1168],\"onXY\":[308,1418]}"
+ },
+ {
+  "name": "la velocidad del menú: Android pone el sonido a 1,5× (sin pararlo) y vuelve a la normal",
+  "ok": true,
+  "info": "{\"real15\":1.5,\"real1\":1,\"err\":\"\",\"r15\":1.8826805555555552,\"r1\":1.4319652777777776,\"k\":1.3147529376391225}"
+ },
+ {
+  "name": "«Ahora suena» a pantalla completa: se abre desde la barra y se cierra con «Cerrar»",
+  "ok": true,
+  "info": "{\"npUp\":true,\"npGone\":true,\"trXY\":[301,1873],\"clXY\":[176,179],\"wins\":[\"np\"]}"
+ },
+ {
+  "name": "el reproductor se cierra bajándolo con el dedo",
+  "ok": true,
+  "info": "{\"up2\":true,\"gone2\":true,\"intentos\":2,\"H\":2400,\"npP\":0}"
+ },
+ {
+  "name": "el temporizador para dormir: se abre desde la barra, «15 min» lo pone y se quita",
+  "ok": true,
+  "info": "{\"slUp\":true,\"slOn\":true,\"slOff\":true,\"slXY\":[839,2023],\"s15\":[232,1176]}"
+ },
+ {
+  "name": "al acabar, la siguiente de la lista (el motor sigue solo y Android lo sabe)",
+  "ok": true,
+  "info": "{\"qi\":3,\"now\":\"dev:1000000019\",\"log\":[\"el motor pasó solo a la siguiente → #2\",\"suena: Pulso\",\"escuchas del motor: 1\",\"el motor pasó solo a la siguiente → #3\",\"suena: Marea lenta\"]}"
+ },
+ {
+  "name": "sin cierres por error en la Órbita nativa",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "la voz propia de Nova (Piper) habla en Android: carga la voz y dice la frase entera, sin pasarse a la del sistema",
+  "ok": true,
+  "info": "{\"st\":true,\"usable\":true,\"ready\":true,\"fails\":0,\"said\":1,\"firstMs\":849,\"chunks\":2,\"synthMs\":0,\"dur\":0,\"fb\":\"\",\"threads\":1,\"key\":\"es_ES-sharvard-medium\",\"hd\":false,\"dl\":false,\"rtf\":0.2797194794821004,\"s\":13}"
+ },
+ {
+  "name": "y la siguiente frase, ya con la voz cargada, también (lo que tarda en empezar, aquí al lado)",
+  "ok": true,
+  "info": "{\"st\":true,\"usable\":true,\"ready\":true,\"fails\":0,\"said\":2,\"firstMs\":1224,\"chunks\":2,\"synthMs\":0,\"dur\":0,\"fb\":\"\",\"threads\":1,\"key\":\"es_ES-sharvard-medium\",\"hd\":false,\"dl\":false,\"rtf\":0.33216598451797097}"
+ },
+ {
+  "name": "los fonemas (España): Android saca lo mismo que el ordenador de las pruebas (152 frases)",
+  "ok": true,
+  "info": "iguales 152 de 152 · igual que espeak: 149 · "
+ },
+ {
+  "name": "los fonemas (Latinoamérica): Android saca lo mismo que el ordenador de las pruebas (152 frases)",
+  "ok": true,
+  "info": "iguales 152 de 152 · igual que espeak: 148 · "
+ },
+ {
+  "name": "sin cierres por error con la voz propia",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "el estilo de voz viene en «Automático» y la sintonía de Nova, puesta",
+  "ok": true,
+  "info": "{\"elegido\":\"auto\",\"firma\":true}"
+ },
+ {
+  "name": "las muestras salen: los 5 estilos y sin efectos (con la voz propia)",
+  "ok": true,
+  "info": "[[\"studio\",true,\"\",3106],[\"radio\",true,\"\",3979],[\"dj\",true,\"\",3851],[\"cine\",true,\"\",3287],[\"firma\",true,\"\",5816],[\"natural\",true,\"\",3473]]"
+ },
+ {
+  "name": "ningún estilo pasa del techo (−1 dB)",
+  "ok": true,
+  "info": "[[\"studio\",-3.328890680333017],[\"radio\",-4.784359540757687],[\"dj\",-1.000151903819357],[\"cine\",-3.918965918064474],[\"firma\",-2.318293121888425],[\"natural\",-7.015399884109158]]"
+ },
+ {
+  "name": "la dirección: lo dice a trozos, con una pausa entre cada trozo (al menos 4)",
+  "ok": true,
+  "info": "[[\"studio\",6,5,5,2],[\"radio\",6,5,5,2],[\"dj\",6,5,1,2],[\"cine\",6,5,3,2],[\"firma\",6,5,3,2]]"
+ },
+ {
+  "name": "cada estilo a su velocidad: Cinematic más lenta y DJ más rápida que Studio",
+  "ok": true,
+  "info": "[[\"studio\",7.85673469387755,7.937460317460317],[\"radio\",7.954013605442177,8.454739229024943],[\"dj\",7.331972789115646,8.232698412698413],[\"cine\",9.253832199546485,10.454557823129251],[\"firma\",8.080045351473924,8.580770975056689]]"
+ },
+ {
+  "name": "y en brillo: Cinematic más oscura y DJ más brillante que Studio",
+  "ok": true,
+  "info": "[[\"studio\",2192],[\"radio\",2121],[\"dj\",2506],[\"cine\",1783],[\"firma\",2460]]"
+ },
+ {
+  "name": "la firma de Nova: la sintonía, la cortinilla y el cierre salen con su voz encima, duran lo suyo y no pasan del techo",
+  "ok": true,
+  "info": "[[\"sintonia\",true,\"\",2.9750113378684806,1.962,-3.112668357169168,3029],[\"cortinilla\",true,\"\",2.4500226757369616,1.657,-2.90651216648121,643],[\"cierre\",true,\"\",3.6,2.073,-1.000151903819357,2045]]"
+ },
+ {
+  "name": "Nova habla con un estilo (DJ): a trozos, con su cadena, entera y sin pasarse a la voz de antes",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"dj\",\"own\":true,\"trozos\":4,\"piezas\":2,\"fb\":\"\",\"firstMs\":795,\"texto\":\"Ahora suena,|1.08|0.00|-0.5|150 / *Marea lenta,|0.92|0.50|1.5|170 / de Los Rayos.|0.97|-0.30|0.0|420 / ¡Arriba esas manos!|1.03|0.00|1.0|0\",\"cortinilla\":\"\"},\"s\":9.3}"
+ },
+ {
+  "name": "la segunda vez, la frase ya está hecha y empieza enseguida (menos de 1,5 s)",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"dj\",\"own\":true,\"trozos\":4,\"piezas\":2,\"fb\":\"\",\"firstMs\":2,\"texto\":\"Ahora suena,|1.08|0.00|-0.5|150 / *Marea lenta,|0.92|0.50|1.5|170 / de Los Rayos.|0.97|-0.30|0.0|420 / ¡Arriba esas manos!|1.03|0.00|1.0|0\",\"cortinilla\":\"\"},\"s\":8.7}"
+ },
+ {
+  "name": "con «Automático», en el chat habla con Studio",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"studio\",\"own\":true,\"trozos\":2,\"piezas\":2,\"fb\":\"\",\"firstMs\":402,\"texto\":\"Claro.|0.97|-0.30|0.0|420 / Te pongo algo tranquilo para descansar un rato.|0.97|-0.30|0.0|0\",\"cortinilla\":\"\"},\"s\":7.4}"
+ },
+ {
+  "name": "en el modo radio, al empezar: primero su sintonía con «NOVA» y luego lo dice",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"radio\",\"own\":true,\"trozos\":3,\"piezas\":2,\"fb\":\"\",\"firstMs\":17,\"texto\":\"Esto es Órbita FM.|0.97|-0.30|0.0|420 / Empezamos con,|1.08|0.00|-0.5|150 / *Marea lenta.|0.89|0.20|1.5|0\",\"cortinilla\":\"sintonia\"},\"s\":10.2}"
+ },
+ {
+  "name": "Ajustes › Tu DJ › «Estilo de voz»: Automático, los 5 estilos y sin efectos; al tocar uno se queda puesto",
+  "ok": true,
+  "info": "{\"vis\":true,\"chips\":7,\"elegido\":\"cine\"}"
+ },
+ {
+  "name": "Ajustes › Tu DJ › «Sintonía de Nova»: se quita al tocarla",
+  "ok": true,
+  "info": "{\"fr\":[91,1148,421,90],\"firma\":false}"
+ },
+ {
+  "name": "sin cierres por error con NOVA Voice Studio",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "un texto compartido con Órbita lo busca en «Buscar» (lo atiende Android)",
+  "ok": true,
+  "info": "{\"screen\":\"buscar\",\"buscar\":{\"online\":16,\"onErr\":\"\",\"radios\":40,\"rErr\":\"\",\"rNames\":[\"Classic Vinyl HD\",\"101 SMOOTH JAZZ\",\"Radio Paradise Main Mix \"],\"tab\":\"canciones\"},\"log\":[\"suena: Faros\",\"escuchas del motor: 1\",\"suena: Faros\",\"escuchas del motor: 1\"]}"
+ },
+ {
+  "name": "una canción compartida desde otra app llega a tu música (la importa Android)",
+  "ok": true,
+  "info": "{\"antes\":7,\"ahora\":8,\"screen\":\"biblioteca\",\"toast\":\"1 canción añadida · revisa la calidad\",\"log\":[\"suena: Faros\",\"escuchas del motor: 1\",\"suena: Faros\",\"escuchas del motor: 1\"]}"
+ },
+ {
+  "name": "el botón del widget pausa y vuelve a poner la música, y el widget sabe lo que suena",
+  "ok": true,
+  "info": "{\"w0\":true,\"w1\":true,\"w2\":true,\"widget\":\"<?xml version='1.0' encoding='utf-8' standalone='yes' ?> <map> <string name=\\\"title\\\">Faros</string> <string name=\\\"artist\\\">Banda Sur</string> <boolean name=\\\"playing\\\" value=\\\"true\\\" /> </map> \"}"
+ },
+ {
+  "name": "«atrás» del móvil: cierra «Ahora suena», vuelve por las pantallas de antes y al final sale de la app con la música sonando",
+  "ok": true,
+  "info": "{\"b1\":[],\"b2\":\"inicio\",\"luego\":[\"biblioteca\",\"buscar\",\"inicio\",\"ajustes\",\"inicio\",\"ajustes\",\"inicio\",\"biblioteca\",\"voz\",\"buscar\",\"inicio\",\"tu\",\"listas\",\"inicio\",\"biblioteca\",\"inicio\"],\"veces\":17,\"top\":\"=ActivityRecord{a13de9 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}\",\"sesion\":\"estado PLAYING(3) · activa true · Pulso, Kora, Amanecer\"}"
+ },
+ {
+  "name": "al volver a abrir Órbita desde su icono con la música sonando, sale la animación de entrada y debajo está como estaba",
+  "ok": true,
+  "info": "{\"wi\":true,\"intro\":\"hecho\",\"tiempos\":{\"start\":454,\"leave\":3430,\"gone\":4152,\"fast\":false,\"frames\":8,\"gap\":1066,\"f1\":1,\"ready\":3130,\"begun\":2364,\"drawn\":2758,\"calm\":2364,\"warm\":true,\"how\":\"cpu\",\"coste\":{\"n\":5,\"tarde\":2.5,\"tardeMax\":8.2,\"cpu\":101.6,\"cpuMax\":150.6,\"dibujo\":63.5,\"dibujoMax\":250.3,\"pide\":471.1,\"pideMax\":825.6,\"entrega\":39.5,\"entregaMax\":135}},\"screen\":\"inicio\",\"sesion\":\"estado PLAYING(3) · activa true · Pulso, Kora, Amanecer\"}"
+ },
+ {
+  "name": "abierta por otra cosa con Órbita en marcha (no desde su icono), sin animación de entrada",
+  "ok": true,
+  "info": "{\"intro\":\"no\",\"screen\":\"inicio\"}"
+ },
+ {
+  "name": "si Android cierra la pantalla de Órbita con la música sonando y se vuelve a abrir, se ve como estaba y la música sigue",
+  "ok": true,
+  "info": "{\"otraPantalla\":true,\"cerrada\":\"8\",\"proceso\":true,\"sonaba\":true,\"nw\":true,\"antes\":\"inicio\",\"screen\":\"inicio\",\"bar\":\"Marea lenta\",\"log\":[\"el motor pasó solo a la siguiente → #3\",\"suena: Marea lenta\",\"otra vez a la vista (ventana nueva)\",\"escuchas del motor: 1\"]}"
+ },
+ {
+  "name": "sin cierres por error con lo que llega de fuera",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "«Ajustes» hecho por Android: se abre y se recorre entero",
+  "ok": true,
+  "info": "{\"screen\":\"ajustes\",\"aj\":{\"y\":14787.81,\"max\":14787.81},\"log\":[\"el motor pasó solo a la siguiente → #3\",\"suena: Marea lenta\",\"otra vez a la vista (ventana nueva)\",\"escuchas del motor: 1\"]}"
+ },
+ {
+  "name": "«Tu Órbita»: los 10 temas (con el de la portada) se ponen con su color, su segundo color, su fondo, sus esquinas, su letra y su cristal",
+  "ok": true,
+  "info": "[]"
+ },
+ {
+  "name": "el modo «Negro puro» pone el fondo negro y se quita",
+  "ok": true,
+  "info": "{\"ln\":{\"style\":\"aurora\",\"theme\":\"tema\",\"mode\":\"negro\",\"h\":158,\"s\":0.949999988079071,\"d2\":105,\"nh\":158,\"ns\":1,\"glass\":false,\"black\":true,\"amoled\":true,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":false},\"lo\":{\"style\":\"aurora\",\"theme\":\"tema\",\"mode\":\"oscuro\",\"h\":158,\"s\":0.949999988079071,\"d2\":105,\"nh\":158,\"ns\":1,\"glass\":false,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":false}}"
+ },
+ {
+  "name": "«Crea el tuyo»: el editor cambia los colores, el tinte y el cristal; se guarda con un nombre en «Mis temas», se vuelve a poner y se borra",
+  "ok": true,
+  "info": "{\"le\":{\"style\":\"\",\"theme\":\"tema\",\"mode\":\"oscuro\",\"h\":28,\"s\":0.8999999761581421,\"d2\":177,\"nh\":28,\"ns\":1,\"glass\":true,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":true},\"lg\":{\"style\":\"m1796730753650\",\"theme\":\"tema\",\"mode\":\"oscuro\",\"h\":28,\"s\":0.8999999761581421,\"d2\":177,\"nh\":28,\"ns\":1,\"glass\":true,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":1,\"editing\":true},\"lm\":{\"style\":\"m1796730753650\",\"theme\":\"tema\",\"mode\":\"oscuro\",\"h\":28,\"s\":0.8999999761581421,\"d2\":177,\"nh\":28,\"ns\":1,\"glass\":true,\"black"
+ },
+ {
+  "name": "«Órbita» vuelve al aspecto de siempre (y sin cierres por error con los temas)",
+  "ok": true,
+  "info": "{\"lf\":{\"style\":\"orbita\",\"theme\":\"auto\",\"mode\":\"oscuro\",\"h\":28,\"s\":1,\"d2\":-45,\"nh\":-1,\"ns\":1,\"glass\":false,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":false},\"lc\":{\"style\":\"\",\"theme\":\"cover\",\"mode\":\"oscuro\",\"h\":191,\"s\":0.8999999761581421,\"d2\":-45,\"nh\":-1,\"ns\":1,\"glass\":true,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":true},\"crash\":\"\"}"
+ },
+ {
+  "name": "el menú «⋮» tiene «Crear un remix» y abre su ventana con la canción que suena ya elegida",
+  "ok": true,
+  "info": "{\"moUp\":true,\"rxUp\":true,\"moXY\":[977,178],\"rxXY\":[540,1051],\"now\":\"dev:1000000016\",\"r0\":{\"busy\":false,\"step\":\"\",\"prog\":0,\"result\":\"\",\"picked\":[\"dev:1000000016\"],\"err\":\"\",\"warn\":0,\"info\":\"\",\"ms\":0,\"voices\":\"\",\"rev\":\"\",\"revText\":\"\",\"partitura\":\"\",\"dur\":0,\"title\":\"\",\"open\":true,\"cover\":-1,\"coverErr\":\"\",\"coverUi\":{},\"qc\":\"\",\"qcText\":\"\",\"qcCrea\":\"\",\"haySegunda\":false,\"segunda\":-1,\"vozEstilos\":\"\",\"opts\":{\"dur\":\"5\",\"durCab\":\"normal\",\"min\":5,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"\",\"pide\":\"\",\"entiende\":\"\",\"banda\":true,\"minNeed\":3,\"persoNote\":\"\"},\"seed\":0,\"conv\":\"\",\"accion\":\"Crear remix\",\"hear"
+ },
+ {
+  "name": "el remix lleva la firma de Nova: «NOVA» sobre su sintonía al empezar y «Remixed by NOVA» sobre su cierre al acabar",
+  "ok": true,
+  "info": "{\"voces\":\"Diyéi Nova Remix | Diyéi Nova presenta | Diyéi | Diyéi | ¡Esto es Diyéi Nova! | [firma] Nova | [cierre] Remixed by Nova | Ahora suena: Luz de las siete | Y ahora: Faros\"}"
+ },
+ {
+  "name": "«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música, con su portada",
+  "ok": true,
+  "info": "{\"done\":true,\"mid\":true,\"secs\":132,\"r1\":{\"busy\":true,\"step\":\"Escuchando «Luz de las siete» (1 de 3)\",\"prog\":0.019999999552965164},\"r2\":{\"result\":\"tmxen7ximrx\",\"title\":\"DJ Nova Remix · Pulso × Luz de las siete × Faros × Luz de las siete\",\"dur\":124.16854875283447,\"err\":\"\",\"cover\":6488,\"coverErr\":\"\"}}"
+ },
+ {
+  "name": "8.2: «¡Tu remix está listo!» lleva Nova QC (lo que dura frente a lo pedido, su voz sobre quien canta, efectos sobre la voz…) y su voz va con el estilo DJ",
+  "ok": true,
+  "info": "{\"qc\":\"{\\\"dura\\\":2.07,\\\"pide\\\":2.00,\\\"sobreVoz\\\":0.00,\\\"movidas\\\":0,\\\"quitadas\\\":0,\\\"margen\\\":16.45,\\\"dosVoces\\\":0.00,\\\"efectosSobreVoz\\\":0,\\\"estira\\\":0.12,\\\"tonoVoz\\\":0,\\\"fueraTono\\\":0,\\\"notas\\\":0,\\\"silencios\\\":0.00,\\\"sabe\\\":0,\\\"de\\\":4,\\\"voz\\\":[],\\\"nota\\\":\\\"bien\\\",\\\"versiones\\\":3,\\\"elegida\\\":2,\\\"otra\\\":false,\\\"semilla\\\":1280070742,\\\"segunda\\\":0,\\\"puntos\\\":[100.0,100.0,100.0],\\\"final\\\":[91.0,91.6,null],\\\"por\\\":\\\"las tres salían muy parecidas y esta es la que más puntos tiene\\\",\\\"creativa\\\":{\\\"semilla\\\":1280070742,\\\"puntos\\\":91.6,\\\"creativa\\\":1.00,\\\"tecnica\\\":1.00,\\\"progresion\\\":1.00,\\\"variedad"
+ },
+ {
+  "name": "8.2 beta 3: Nova hace tres versiones, se queda con una (lo dice, con su nota creativa) y guarda la segunda para «Otra versión»",
+  "ok": true,
+  "info": "{\"versiones\":3,\"elegida\":2,\"semilla\":1280070742,\"segunda\":0,\"puntos\":[100,100,100],\"final\":[91,91.6,null],\"por\":\"las tres salían muy parecidas y esta es la que más puntos tiene\",\"correcciones\":[],\"pruebas\":[{\"que\":\"entrada\",\"s\":4,\"antes\":-19.2,\"despues\":-22.3,\"dB\":-3.1,\"golpe\":41.1,\"pico\":-3.4,\"graves\":-0.9,\"agudos\":-22.8,\"tapa\":null,\"nota\":0.7,\"ms\":2154},{\"que\":\"paso\",\"s\":36,\"antes\":-19.8,\"despues\":-22.2,\"dB\":-2.5,\"golpe\":31.4,\"pico\":-5.5,\"graves\":-0.8,\"agudos\":-23.9,\"tapa\":null,\"nota\":0.74,\"ms\":2780}],\"msQC\":12563,\"crea\":\"He hecho 3 versiones y me quedo con la 2.ª: 92 de 100, porque las tres"
+ },
+ {
+  "name": "la portada del remix se ve en el reproductor (también con la pantalla vuelta a abrir por Android)",
+  "ok": true,
+  "info": "{\"ui\":true,\"bar\":true,\"cached\":true,\"cachedL\":true,\"asked\":true,\"askedL\":true,\"w\":180,\"wL\":720,\"thumb\":\"{$blob=blob/tracks/c6e038f26b3e4b210571d71b-thumb, type=image/jpeg, size=6488}\",\"big\":\"{$blob=blob/tracks/4b5b08f0d970c321179b1f39-cover, type=image/jpeg, size=54109}\"}"
+ },
+ {
+  "name": "«Escuchar ahora» pone el remix",
+  "ok": true,
+  "info": "{\"now\":\"tmxen7ximrx\",\"playing\":true,\"wins\":[\"np\"]}"
+ },
+ {
+  "name": "Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una (8.2: alguna puede volver en otra de sus partes); hasta 15 canciones",
+  "ok": true,
+  "info": "{\"style\":\"fiesta\",\"songs\":[[\"12B\",\"12B\",32],[\"11B\",\"11B\",32],[\"3B\",\"10B\",32],[\"11B\",\"11B\",16]],\"trans\":[{\"t\":\"bucle\",\"bars\":2,\"voz\":true,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"corte\",\"bars\":1,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"fundido\",\"bars\":8,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false}],\"opts\":{\"dur\":\"5\",\"durCab\":\"normal\",\"min\":2,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"\",\"pide\":\"\",\"entiende\":\"\",\"banda\":true,\"minNeed\":3,\"persoNote\":\"\"}}"
+ },
+ {
+  "name": "Remix 2.0: «Otra versión» (8 min y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres (8.2: con el estilo Radio)",
+  "ok": true,
+  "info": "{\"done2\":true,\"ro\":{\"dur\":\"8\",\"durCab\":\"normal\",\"min\":2,\"style\":\"regueton\",\"names\":true,\"max\":15,\"perso\":\"\",\"pide\":\"\",\"entiende\":\"\",\"banda\":true,\"minNeed\":3,\"persoNote\":\"\"},\"r3\":{\"result\":\"tmxenaqhdrx\",\"title\":\"DJ Nova Remix · Pulso × Luz de las siete × Faros × Luz de las siete (otra versión)\",\"err\":\"\",\"seed\":1848225815,\"heard\":3},\"medio\":\"Probando en corto sus momentos clave · 0 %\",\"style\":\"regueton\",\"trans\":[{\"t\":\"corte\",\"bars\":1,\"voz\":true,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"corte\",\"bars\":1,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":"
+ },
+ {
+  "name": "«hazme un remix chill» a Nova abre «Crear un remix» con el estilo «Chill» (sin meter el propio remix que suena)",
+  "ok": true,
+  "info": "{\"wins\":[\"remix\"],\"picked\":[],\"opts\":{\"dur\":\"8\",\"durCab\":\"normal\",\"min\":2,\"style\":\"chill\",\"names\":true,\"max\":15,\"perso\":\"\",\"pide\":\"hazme un remix chill\",\"entiende\":\"Chill\",\"banda\":true,\"minNeed\":3,\"persoNote\":\"\"},\"chat\":[{\"who\":\"me\",\"text\":\"hazme un remix chill\"},{\"who\":\"nova\",\"text\":\"¡Hecho! Chill. Elige al menos tres canciones y yo me encargo del resto.\"}]}"
+ },
+ {
+  "name": "8.2: «un remix de 20 minutos», con tus palabras, elige 20 min (las opciones: 5, 8, 12 y 20 min)",
+  "ok": true,
+  "info": "{\"dur\":\"20\",\"durCab\":\"normal\",\"min\":2,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"\",\"pide\":\"un remix de 20 minutos\",\"entiende\":\"De 20 minutos\",\"banda\":true,\"minNeed\":3,\"persoNote\":\"\"}"
+ },
+ {
+  "name": "«convierte esta pop en techno melódico y mantén la voz»: Nova abre «Crear un remix» con Melodic Techno y su banda, y entiende «convertir» y «con la voz»",
+  "ok": true,
+  "info": "{\"wins\":[\"remix\"],\"opts\":{\"dur\":\"5\",\"durCab\":\"normal\",\"min\":2,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"melodic\",\"pide\":\"convierte esta pop en techno melodico y manten la voz\",\"entiende\":\"Convertir en Melodic Techno y con la voz de cada canción\",\"banda\":true,\"minNeed\":1,\"persoNote\":\"Melodic Techno: fundidos largos y subidas que respiran, con aire. Las lleva a 120–126 BPM. Su banda toca encima bombo redondo, un bajo que rueda, arpegios y colchones, siguiendo los acordes de tus canciones.\"},\"chat\":[{\"who\":\"me\",\"text\":\"convierte esta pop en techno melódico y mantén la voz\"},{\"who\":\"nova\",\"t"
+ },
+ {
+  "name": "8.2 beta 2: con una canción y Melodic Techno, «Convertir a Melodic Techno» la convierte entera con la banda de Nova (su intro, su batería, su bajo y sus acordes) y la guarda como «… (Melodic Techno · DJ Nova Remix)»",
+  "ok": true,
+  "info": "{\"cdone\":true,\"rc0\":{\"picked\":[\"dev:1000000018\"],\"accion\":\"Convertir a Melodic Techno\",\"opts\":{\"dur\":\"5\",\"durCab\":\"normal\",\"min\":2,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"melodic\",\"pide\":\"convierte esta pop en techno melodico y manten la voz\",\"entiende\":\"Convertir en Melodic Techno y con la voz de cada canción\",\"banda\":true,\"minNeed\":1,\"persoNote\":\"Melodic Techno: fundidos largos y subidas que respiran, con aire. Las lleva a 120–126 BPM. Su banda toca encima bombo redondo, un bajo que rueda, arpegios y colchones, siguiendo los acordes de tus canciones.\"}},\"paso\":{\"busy\":true,\"step\":\"Pr"
+ },
+ {
+  "name": "8.2 beta 3: la convertida, con sus tres versiones probadas en corto (de verdad, con el descodificador de Android)",
+  "ok": true,
+  "info": "{\"versiones\":3,\"elegida\":2,\"segunda\":0,\"pruebas\":[{\"que\":\"entrada\",\"s\":20,\"antes\":-15,\"despues\":-14.9,\"dB\":0.1,\"golpe\":27.6,\"pico\":-1.5,\"graves\":-0.9,\"agudos\":-24.6,\"tapa\":null,\"nota\":0.93,\"ms\":5868}],\"correcciones\":[],\"crea\":\"He hecho 3 versiones y me quedo con la 2.ª: 98 de 100, porque sonó mejor al probarla en corto.\\nLa he probado en corto (la entrada): suena como quería.\",\"msQC\":15419,\"msPruebas\":15392}"
+ },
+ {
+  "name": "8.2 beta 3: «Otra versión» de la convertida es la segunda de las tres que probó (sin escucharla ni diseñar otra vez), y lo dice",
+  "ok": true,
+  "info": "{\"cdone3\":true,\"medio\":\"Preparando la voz de DJ Nova\",\"rc3\":{\"result\":\"tmxendzc4rx\",\"title\":\"Pulso (Melodic Techno · DJ Nova Remix, otra versión)\",\"err\":\"\",\"seed\":0,\"haySegunda\":false,\"crea\":\"Es la segunda de las 3 versiones que probé: 97 de 100.\\nLa he probado en corto (la entrada): suena como quería.\"},\"segunda\":0}"
+ },
+ {
+  "name": "en «Crear un remix» se elige la personalidad de Nova (Hip-Hop)",
+  "ok": true,
+  "info": "{\"dur\":\"5\",\"durCab\":\"normal\",\"min\":2,\"style\":\"fiesta\",\"names\":true,\"max\":15,\"perso\":\"hiphop\",\"pide\":\"convierte esta pop en techno melodico y manten la voz\",\"entiende\":\"Convertir en Melodic Techno y con la voz de cada canción\",\"banda\":true,\"minNeed\":1,\"persoNote\":\"Hip-Hop: cortes secos, ecos de cinta y redobles cortos, con un toque lo-fi. Su banda toca encima batería con swing, un 808 y piano eléctrico, siguiendo los acordes de tus canciones.\"}"
+ },
+ {
+  "name": "la tarjeta grande «Estudio de DJ Nova» de Inicio se ve y abre «Crear un remix»",
+  "ok": true,
+  "info": "{\"rect\":[42,994,996,449],\"wins\":[\"remix\"]}"
+ },
+ {
+  "name": "sin cierres por error con el remix",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "«Abrir la Cabina» enseña las canciones con su ritmo, su tono, lo que dura y si casan (verde, amarilla o roja)",
+  "ok": true,
+  "info": "{\"up\":true,\"tapped\":false,\"c0\":{\"ids\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"],\"marks\":[0,1],\"total\":107.6,\"err\":\"\",\"busy\":false,\"open\":true}}"
+ },
+ {
+  "name": "en la Cabina se cambia el orden con las flechas, y «Nova lo ordena» lo vuelve a ordenar",
+  "ok": true,
+  "info": "{\"antes\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"],\"flecha\":[\"dev:1000000016\",\"dev:1000000018\",\"dev:1000000017\"],\"nova\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"]}"
+ },
+ {
+  "name": "el trozo de una canción se elige (desde el compás 4) y se cambia arrastrando su final en la onda",
+  "ok": true,
+  "info": "{\"antes\":[4,12,19],\"despues\":[4,9,19],\"onda\":[79,522,922,263],\"segs\":[\"dev:1000000016\"]}"
+ },
+ {
+  "name": "el paso se elige («Filtro») y en «Personalizado» sus curvas se mueven con el dedo (el volumen de la que se va, a cero en medio)",
+  "ok": true,
+  "info": "{\"filtro\":{\"t\":\"filtro\",\"bars\":4,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},\"personal\":{\"t\":\"personal\",\"bars\":4,\"voz\":false,\"curvas\":true,\"quita\":false,\"sep\":false,\"pistas\":false},\"curva\":[1,1,0,1,0],\"rect\":[79,543,922,252]}"
+ },
+ {
+  "name": "«Escuchar el paso» hace solo ese paso (unos 30 s) y lo pone, con la música de Órbita en pausa",
+  "ok": true,
+  "info": "{\"pvOn\":true,\"pv\":{\"state\":\"sonando\",\"i\":0,\"dur\":34,\"pos\":4.306},\"playing\":false}"
+ },
+ {
+  "name": "el proyecto se guarda y se vuelve a abrir desde «Crear un remix» tal cual (orden, trozo y paso)",
+  "ok": true,
+  "info": "{\"guardado\":{\"proj\":\"pmxeni0ez\",\"projects\":[{\"id\":\"pmxeni0ez\",\"name\":\"Pulso × Luz de las siete y 1 más\",\"n\":3}]},\"pr\":true,\"back\":true,\"abierto\":{\"ids\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"],\"proj\":\"pmxeni0ez\",\"trozos\":[[2,16,19],[4,9,19],[1,16,19]],\"paso\":{\"t\":\"personal\",\"bars\":4,\"voz\":false,\"curvas\":true,\"quita\":false,\"sep\":false,\"pistas\":false}}}"
+ },
+ {
+  "name": "«Hacer el remix» hace el remix con lo de la Cabina: tu orden, tu trozo y tu paso «personalizado»",
+  "ok": true,
+  "info": "{\"done\":true,\"r\":{\"result\":\"tmxenk3h8rx\",\"err\":\"\"},\"orden\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"],\"trans\":[{\"t\":\"personal\",\"bars\":4,\"voz\":false,\"curvas\":true,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"bucle\",\"bars\":2,\"voz\":true,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false}]}"
+ },
+ {
+  "name": "«abre la cabina» a Nova abre la Cabina como estaba",
+  "ok": true,
+  "info": "{\"wins\":[\"cabina\"],\"chat\":[{\"who\":\"me\",\"text\":\"abre la cabina\"},{\"who\":\"nova\",\"text\":\"Vamos al Estudio.\"}]}"
+ },
+ {
+  "name": "«Retocar en la Cabina» abre el remix hecho, con sus pasos",
+  "ok": true,
+  "info": "{\"ids\":[\"dev:1000000018\",\"dev:1000000016\",\"dev:1000000017\"],\"own\":[\"dev:1000000018>dev:1000000016\",\"dev:1000000016>dev:1000000017\"]}"
+ },
+ {
+  "name": "un proyecto se borra",
+  "ok": true,
+  "info": "{\"antes\":1,\"despues\":0}"
+ },
+ {
+  "name": "sin cierres por error con la Cabina",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "el separador de voces se descarga desde la app (30 MB, de GitHub) y se comprueba que está entero",
+  "ok": true,
+  "info": "{\"tb\":true,\"got\":true,\"s\":7,\"v1\":{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"bytes\":29704436,\"from\":\"https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx\",\"runs\":0,\"ms\":0,\"secs\":0,\"lastErr\":\"\"}}"
+ },
+ {
+  "name": "un remix de Nova con voces separadas se hace bien (con el separador encendido y sin fallos al separar)",
+  "ok": true,
+  "info": "{\"b1\":{\"ok\":true,\"top\":952,\"s\":140},\"r\":{\"result\":\"tmxenokcrrx\",\"err\":\"\"},\"stems\":true,\"trans\":[{\"t\":\"bucle\",\"bars\":2,\"voz\":true,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"bucle\",\"bars\":2,\"voz\":true,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"mashup\",\"bars\":8,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":true,\"pistas\":false}],\"voces\":{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"bytes\":29704436,\"from\":\"https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx\",\"runs\":6,\"ms\":31909,\"secs\":32,\"lastErr\":"
+ },
+ {
+  "name": "en la Cabina, el paso «Mashup» se elige (con el separador puesto) y separa las voces",
+  "ok": true,
+  "info": "{\"up\":true,\"paso\":{\"t\":\"mashup\",\"bars\":4,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":true,\"pistas\":false},\"sepSecs\":32,\"err\":\"\"}"
+ },
+ {
+  "name": "en un fundido se quita la voz de la que se va, y en «Personalizado» se mueve la curva de su voz",
+  "ok": true,
+  "info": "{\"fundido\":{\"t\":\"fundido\",\"bars\":4,\"voz\":false,\"curvas\":false,\"quita\":true,\"sep\":true,\"pistas\":false},\"personal\":{\"t\":\"personal\",\"bars\":4,\"voz\":false,\"curvas\":true,\"quita\":false,\"sep\":true,\"pistas\":false},\"voz\":[1,0,0,0,0,0,0,1,1,1],\"kind\":3}"
+ },
+ {
+  "name": "una canción se queda sin su voz (solo su música)",
+  "ok": true,
+  "info": "{\"song\":{\"id\":\"dev:1000000017\",\"bpm\":120.02,\"fit\":true,\"ratio\":1,\"body\":4,\"len\":8,\"pre\":4,\"bodyAt\":8.83,\"down\":1,\"grid\":true,\"conf\":5.66,\"gain\":6,\"key\":\"3B\",\"shift\":1,\"keyOut\":\"10B\",\"secs\":16,\"inst\":true,\"pistas\":null,\"ph\":2,\"partes\":\"estribillo 0\"},\"noVoz\":[\"dev:1000000017\"]}"
+ },
+ {
+  "name": "«Escuchar el paso» del mashup separa las voces y lo pone",
+  "ok": true,
+  "info": "{\"pv\":true,\"pvSep\":true,\"p\":{\"state\":\"sonando\",\"i\":0,\"dur\":31.2,\"pos\":4.67}}"
+ },
+ {
+  "name": "«Hacer el remix» con el mashup, la voz quitada y la canción sin voz: se hace y separa las voces",
+  "ok": true,
+  "info": "{\"b2\":{\"ok\":true,\"top\":969,\"s\":528},\"r\":{\"result\":\"tmxeo5au7rx\",\"err\":\"\"},\"trans\":[{\"t\":\"mashup\",\"bars\":4,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":true,\"pistas\":false},{\"t\":\"personal\",\"bars\":4,\"voz\":false,\"curvas\":true,\"quita\":false,\"sep\":true,\"pistas\":false}],\"voces\":{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"bytes\":29704436,\"from\":\"https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx\",\"runs\":12,\"ms\":457544,\"secs\":56.01501133786848,\"lastErr\":\"\"}}"
+ },
+ {
+  "name": "«Voces separadas: No» lo apaga (y se recuerda)",
+  "ok": true,
+  "info": "{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":false,\"ready\":true,\"bytes\":29704436,\"from\":\"https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx\",\"runs\":12,\"ms\":457544,\"secs\":56.01501133786848,\"lastErr\":\"\"}"
+ },
+ {
+  "name": "sin cierres por error con las voces separadas",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "el separador de pistas se descarga desde la app (60 MB, de GitHub) y se comprueba que está entero",
+  "ok": true,
+  "info": "{\"got\":true,\"s\":16,\"p1\":{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"usable\":true,\"bytes\":59406408,\"runs\":0,\"ms\":0,\"secs\":0,\"bat\":0,\"baj\":0,\"voz\":0,\"lastErr\":\"\"}}"
+ },
+ {
+  "name": "«Las 4 pistas» se enciende y Nova las puede usar",
+  "ok": true,
+  "info": "{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"usable\":true,\"bytes\":59406408,\"runs\":0,\"ms\":0,\"secs\":0,\"bat\":0,\"baj\":0,\"voz\":0,\"lastErr\":\"\"}"
+ },
+ {
+  "name": "en el Estudio, un fundido de 8 compases va por pistas (la nueva entra por su batería y se cambian los bajos)",
+  "ok": true,
+  "info": "{\"up\":true,\"paso\":{\"t\":\"fundido\",\"bars\":8,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":true},\"pistas\":true,\"pasos\":1,\"sepPistas\":true,\"est\":24,\"secs\":20.1,\"necesita\":6}"
+ },
+ {
+  "name": "el volumen de las pistas de una canción: sin batería y con el bajo flojo (se ve en el plan y en el Estudio)",
+  "ok": true,
+  "info": "{\"song\":\"dev:1000000016\",\"pistas\":[1,0,0.5,1],\"niveles\":{\"dev:1000000016\":[1,0,0.5,1]}}"
+ },
+ {
+  "name": "«Escúchalas»: la batería de una canción, sola (separada en el móvil con el modelo de la batería)",
+  "ok": true,
+  "info": "{\"ok\":true,\"pv\":{\"state\":\"sonando\",\"i\":-1,\"dur\":19.2,\"pos\":4.82},\"pistas\":{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":true,\"ready\":true,\"usable\":true,\"bytes\":59406408,\"runs\":2,\"ms\":178681,\"secs\":16,\"bat\":2,\"baj\":0,\"voz\":0,\"lastErr\":\"\"},\"mem\":[407,1502]}"
+ },
+ {
+  "name": "con sus pistas otra vez enteras, la canción va como siempre",
+  "ok": true,
+  "info": "{\"pistas\":null,\"niveles\":{}}"
+ },
+ {
+  "name": "«Las 4 pistas: No» lo apaga (y se recuerda)",
+  "ok": true,
+  "info": "{\"state\":\"lista\",\"prog\":1,\"err\":\"\",\"on\":false,\"ready\":true,\"usable\":false,\"bytes\":59406408,\"runs\":2,\"ms\":178681,\"secs\":16,\"bat\":2,\"baj\":0,\"voz\":0,\"lastErr\":\"\"}"
+ },
+ {
+  "name": "sin cierres por error con las 4 pistas",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "Nova recuerda tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «trabajo de…», «vivo en…»)",
+  "ok": true,
+  "info": "{\"sb\":{\"name\":\"Anderson\",\"facts\":[{\"id\":\"s1796732810808\",\"k\":\"dato\",\"t\":\"Mañana tengo un examen de mates\"},{\"id\":\"s1796732813944\",\"k\":\"trabajo\",\"t\":\"Trabajas de enfermero\"},{\"id\":\"s1796732817273\",\"k\":\"vive\",\"t\":\"Vives en Lima\"}],\"diary\":[{\"d\":\"2026-12-08\",\"n\":10,\"t\":[\"cansancio\",\"trabajo\",\"remix\",\"pop\",\"cosas de ti\",\"estudios\",\"mates\",\"enfermero\"]}],\"diaryOn\":true,\"ctx\":\"Se llama Anderson. Te contó: «Mañana tengo un examen de mates»; trabaja de enfermero; vive en Lima. Lo que más escucha este mes: Kora, Banda Sur y Los Rayos. Habéis hablado de: hoy, cansancio, trabajo, remix, pop.\",\"open\":fals"
+ },
+ {
+  "name": "el diario de hoy apunta cuántas veces y de qué habéis hablado (no las frases)",
+  "ok": true,
+  "info": "[{\"d\":\"2026-12-08\",\"n\":10,\"t\":[\"cansancio\",\"trabajo\",\"remix\",\"pop\",\"cosas de ti\",\"estudios\",\"mates\",\"enfermero\"]}]"
+ },
+ {
+  "name": "lo que sabe de ti, en corto, para el cerebro grande",
+  "ok": true,
+  "info": "Se llama Anderson. Te contó: «Mañana tengo un examen de mates»; trabaja de enfermero; vive en Lima. Lo que más escucha este mes: Kora, Banda Sur y Los Rayos. Habéis hablado de: hoy, cansancio, trabajo, remix, pop."
+ },
+ {
+  "name": "«¿cómo me llamo?» → lo sabe",
+  "ok": true,
+  "info": "[{\"who\":\"me\",\"text\":\"¿cómo me llamo?\"},{\"who\":\"nova\",\"text\":\"Te llamas Anderson. ¿Cómo iba a olvidarlo?\"}]"
+ },
+ {
+  "name": "dos cosas a la vez: «sáltate esta y luego pon pausa» pasa a la siguiente y luego para",
+  "ok": true,
+  "info": "{\"antes\":[0,true,\"tmxemuvf53syo9\"],\"despues\":[1,false,\"dev:1000000020\"],\"chat\":[{\"who\":\"nova\",\"text\":\"Te llamas Anderson. ¿Cómo iba a olvidarlo?\"},{\"who\":\"me\",\"text\":\"pon todas mis canciones\"},{\"who\":\"me\",\"text\":\"sáltate esta y luego pon pausa\"}]}"
+ },
+ {
+  "name": "«¿qué sabes de mí?» → lo cuenta y abre «Lo que sé de ti»",
+  "ok": true,
+  "info": "{\"wins\":[\"saber\"],\"chat\":[{\"who\":\"nova\",\"text\":\"Te llamas Anderson. Me has contado 3 cosas: vives en Lima y trabajas de enfermero. Este mes lo que más escuchas es Kora.\"}]}"
+ },
+ {
+  "name": "en «Lo que sé de ti» se cambia, se borra y se añade",
+  "ok": true,
+  "info": "[{\"id\":\"s1796732810808\",\"k\":\"dato\",\"t\":\"Mañana tengo un examen de mates\"},{\"id\":\"s1796732817273\",\"k\":\"dato\",\"t\":\"Vivo en Lima, en Miraflores\"},{\"id\":\"s1796732853140\",\"k\":\"dato\",\"t\":\"Mi perro se llama Toby\"}]"
+ },
+ {
+  "name": "«olvida todo lo que te he contado» → borra tu nombre, lo que le contaste y el diario",
+  "ok": true,
+  "info": "{\"name\":\"\",\"facts\":[],\"diary\":[],\"diaryOn\":true,\"ctx\":\"Lo que más escucha este mes: Kora, Banda Sur y Los Rayos.\",\"open\":false}"
+ },
+ {
+  "name": "con «Recordar de qué hablamos» apagado no apunta nada",
+  "ok": true,
+  "info": "{\"name\":\"\",\"facts\":[],\"diary\":[],\"diaryOn\":false,\"ctx\":\"Lo que más escucha este mes: Kora, Banda Sur y Los Rayos.\",\"open\":false}"
+ },
+ {
+  "name": "con «Intensas», «Suaves», «Ninguna» y «Normales», cambiar de pantalla y abrir una ventana va bien",
+  "ok": true,
+  "info": "{\"ok\":[true,true,true,true],\"anim\":\"full\"}"
+ },
+ {
+  "name": "en el Estudio, Nova pone sus efectos (en el total, ecualizador y compresor) y se apagan con «No»",
+  "ok": true,
+  "info": "{\"up\":true,\"tappedNo\":true,\"c0\":{\"novaFx\":true,\"fxTotalN\":2,\"efectos\":6},\"c1\":{\"novaFx\":false,\"efectos\":0}}"
+ },
+ {
+  "name": "a una canción se le añade un efecto tuyo («Paso bajo») y se cambia su mando (600 Hz)",
+  "ok": true,
+  "info": "{\"ta\":true,\"tb\":true,\"fx\":[{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"p\":{\"frec\":600}}],\"fxN\":[3,1,1],\"efectos\":7}"
+ },
+ {
+  "name": "un mando se mueve con una curva dibujada con el dedo (la frecuencia del paso bajo, de abajo arriba a lo largo de su trozo)",
+  "ok": true,
+  "info": "{\"ta1\":true,\"ta2\":true,\"drew\":true,\"lienzo\":[137,757,806,294],\"puntos\":66,\"primero\":[0,40],\"ultimo\":[16,20000]}"
+ },
+ {
+  "name": "otro mando sube y baja al ritmo con un vaivén (la resonancia, en triángulo, cada compás)",
+  "ok": true,
+  "info": "{\"tv1\":true,\"tv2\":true,\"tv3\":true,\"v\":{\"reso\":[1,4,0.5,0]}}"
+ },
+ {
+  "name": "en los efectos del total se añade uno («Frenazo de vinilo»), y los de Nova pasan a ser tuyos",
+  "ok": true,
+  "info": "{\"tt\":true,\"tc\":true,\"td\":true,\"total\":[\"eq\",\"compresor\",\"frenazo_vinilo\"],\"fxTotalN\":3}"
+ },
+ {
+  "name": "el proyecto guarda los efectos: al volver a abrirlo siguen («Paso bajo» a 600 Hz, con su curva y su vaivén, y el frenazo en el total)",
+  "ok": true,
+  "info": "{\"back\":true,\"fx\":[{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"p\":{\"frec\":600},\"c\":{\"frec\":[0,40,0.5,48.5739,1,58.9855,1.5,71.6289,2,89.5126,2.5,107.4886,3,129.0745,3.5,154.9954,4,186.1218,4.5,223.499,5,268.3823,5.5,322.2791,6,396.8873,6.5,488.7673,7,601.9177,7.5,741.2626,8,912.8661,8.5,1100.4972,9,1326.694,9.5,1599.3835,10,1928.1219,10.5,2324.4302,11,2802.1951,11.5,3378.1599,12,4072.509,12.5,4898.0879,13,5891.0303,13.5,7085.2617,14,8521.5859,14.5,10249.0811,15,12326.7783,15.5,16469.7559,16,20000]},\"v\":{\"reso\":[1,4,0.5,0]}}],\"total\":[\"eq\",\"compresor\",\"frenazo_vinilo\"],\"novaFx\":true}"
+ },
+ {
+  "name": "«Hacer el remix» lo hace con tus efectos y los de Nova; la partitura los lleva, con tus curvas y vaivenes",
+  "ok": true,
+  "info": "{\"done\":true,\"err\":\"\",\"pista0\":[{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"de\":\"nova\",\"p\":{\"frec\":20000,\"reso\":0.35},\"c\":{\"frec\":[-2,260,-0.05,20000],\"m\":[0,1,0.25,0]}},{\"t\":\"puerta\",\"on\":true,\"m\":1,\"de\":\"nova\",\"p\":{\"cada\":0.5,\"forma\":0.2,\"fondo\":0},\"c\":{\"fondo\":[14,0,16,0.75],\"cada\":[14,0.5,14.999,0.5,15,0.25]}},{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"p\":{\"frec\":600},\"c\":{\"frec\":[0,40,0.5,48.5739,1,58.9855,1.5,71.6289,2,89.5126,2.5,107.4886,3,129.0745,3.5,154.9954,4,186.1218,4.5,223.499,5,268.3823,5.5,322.2791,6,396.8873,6.5,488.7673,7,601.9177,7.5,741.2626,8,912.8661,8.5,1100.4972,9,1326.694,9.5,1599.3835,"
+ },
+ {
+  "name": "la partitura del remix lleva los sonidos de Nova (qué, en qué canción, en qué compás y en qué tono)",
+  "ok": true,
+  "info": "{\"sonidosDeNova\":true,\"sonidos\":[{\"t\":\"subida\",\"pista\":0,\"compas\":-2,\"compases\":2,\"vol\":0.4,\"tono\":\"12B\"},{\"t\":\"redoble\",\"pista\":0,\"compas\":-2,\"compases\":2,\"vol\":0.34,\"tono\":\"12B\"},{\"t\":\"golpe\",\"pista\":0,\"compas\":0,\"compases\":2,\"vol\":0.59,\"tono\":\"12B\"},{\"t\":\"subida\",\"pista\":0,\"compas\":12,\"compases\":4,\"vol\":0.34,\"tono\":\"11B\"},{\"t\":\"golpe\",\"pista\":0,\"compas\":16,\"compases\":2,\"vol\":0.59,\"tono\":\"11B\"},{\"t\":\"subida\",\"pista\":1,\"compas\":12,\"compases\":4,\"vol\":0.34,\"tono\":\"10B\"}],\"plan\":9}"
+ },
+ {
+  "name": "Nova mueve sus efectos con el tiempo: la primera entra sorda y su filtro se abre (si tiene entrada)",
+  "ok": true,
+  "info": "{\"entrada\":true,\"filtro\":{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"de\":\"nova\",\"p\":{\"frec\":20000,\"reso\":0.35},\"c\":{\"frec\":[-2,260,-0.05,20000],\"m\":[0,1,0.25,0]}}}"
+ },
+ {
+  "name": "(fase 7) Nova escucha el remix entero, lo corrige y lo masteriza (volumen de plataformas, -14 LUFS, picos ≤ -1 dB)",
+  "ok": true,
+  "info": "{\"rev\":{\"lufs\":-14.35,\"pico\":-1.3,\"tp\":-1.3,\"obj\":-14,\"techo\":-1,\"menos\":0,\"satura\":0,\"aplasta\":0.77,\"antes\":{\"lufs\":-22.28,\"pico\":-0.36,\"satura\":0,\"pistas\":[-22.63,-23.77,-25.81]},\"pistas\":[-14.97,-15.11,-14.44],\"saltosAntes\":[],\"saltos\":[],\"graves\":{\"antes\":-1.33,\"despues\":-7.34,\"fijo\":0},\"fase\":{\"corr\":0.95,\"corrGraves\":0.99,\"despues\":0.94,\"graves\":1,\"ancho\":1},\"limitador\":{\"max\":8.67,\"parte3\":0.01},\"gain\":11.64,\"vueltas\":2,\"correcciones\":[{\"t\":\"igualar\",\"i\":2,\"db\":1.53,\"antes\":-2.05}],\"partitura\":{\"T\":120,\"fuera\":0,\"estira\":0.12,\"semitonos\":1,\"chocan\":0},\"nota\":\"corregido\"},\"txt\":\"Revisado"
+ },
+ {
+  "name": "(fase 7) el WAV y el FLAC guardados no salen repetidos en tu biblioteca al volver a leer la música del móvil",
+  "ok": true,
+  "info": "{\"leido\":true,\"scans\":[3,4],\"enBiblio\":0,\"android\":\"Row: 6 _display_name=DJ Nova Remix · Pulso × Luz de las siete × Faros.flac, is_music=1, relative_path=Download/Orbita/\\nRow: 7 _display_name=DJ Nova Remix · Pulso × Luz de las siete × Faros.wav, is_music=1, relative_path=Download/Orbita/\"}"
+ },
+ {
+  "name": "(fase 7) «Guárdalo en WAV o FLAC»: los dos se guardan en Descargas › Orbita (el FLAC sin pérdida y más pequeño)",
+  "ok": true,
+  "info": "{\"antes\":{\"puede\":true,\"state\":\"\",\"fmt\":\"\",\"prog\":0,\"donde\":\"\",\"size\":-1,\"head\":\"\",\"masterMs\":59215,\"enBiblio\":0,\"scans\":3},\"flac\":{\"puede\":true,\"state\":\"listo\",\"fmt\":\"flac\",\"prog\":1,\"donde\":\"Descargas › Orbita › DJ Nova Remix · Pulso × Luz de las siete × Faros.flac\",\"size\":8760896,\"head\":\"fLaC\",\"masterMs\":59215,\"enBiblio\":0,\"scans\":3},\"wav\":{\"puede\":true,\"state\":\"listo\",\"fmt\":\"wav\",\"prog\":1,\"donde\":\"Descargas › Orbita › DJ Nova Remix · Pulso × Luz de las siete × Faros.wav\",\"size\":19087848,\"head\":\"RIFF\",\"masterMs\":59215,\"enBiblio\":0,\"scans\":3},\"esperado\":19087848}"
+ },
+ {
+  "name": "«llévame al estudio» a Nova abre el Estudio",
+  "ok": true,
+  "info": "{\"wins\":[\"cabina\"],\"chat\":[{\"who\":\"me\",\"text\":\"llévame al estudio\"},{\"who\":\"nova\",\"text\":\"Aquí tienes el Estudio, como lo dejaste.\"}]}"
+ },
+ {
+  "name": "«Retocar en el Estudio» abre el remix hecho con tus efectos",
+  "ok": true,
+  "info": "{\"rt\":true,\"fx\":[{\"t\":\"paso_bajo\",\"on\":true,\"m\":1,\"p\":{\"frec\":600},\"c\":{\"frec\":[0,40,0.5,48.5739,1,58.9855,1.5,71.6289,2,89.5126,2.5,107.4886,3,129.0745,3.5,154.9954,4,186.1218,4.5,223.499,5,268.3823,5.5,322.2791,6,396.8873,6.5,488.7673,7,601.9177,7.5,741.2626,8,912.8661,8.5,1100.4972,9,1326.694,9.5,1599.3835,10,1928.1219,10.5,2324.4302,11,2802.1951,11.5,3378.1599,12,4072.509,12.5,4898.0879,13,5891.0303,13.5,7085.2617,14,8521.5859,14.5,10249.0811,15,12326.7783,15.5,16469.7559,16,20000]},\"v\":{\"reso\":[1,4,0.5,0]}}],\"total\":[\"eq\",\"compresor\",\"frenazo_vinilo\"]}"
+ },
+ {
+  "name": "(fase 7) el Estudio deja quitar el mastering o ponerlo fuerte, de club (-9 LUFS)",
+  "ok": true,
+  "info": "{\"m1\":[true,-9],\"m2\":[false,-9],\"m3\":[true,-14]}"
+ },
+ {
+  "name": "Nova encuentra las partes de una canción (intro, estrofa, estribillo y final) y dónde empieza cada una",
+  "ok": true,
+  "info": "{\"subida\":true,\"partes\":[[\"intro\",0],[\"estrofa\",8],[\"estribillo\",24],[\"final\",40]],\"todas\":[1,1,4]}"
+ },
+ {
+  "name": "Nova elige su trozo desde el estribillo",
+  "ok": true,
+  "info": "{\"trozo\":[24,16,48],\"estribillo\":[\"estribillo\",24],\"kinds\":\"intro estrofa estribillo final\"}"
+ },
+ {
+  "name": "en el Estudio se ven sus partes y, tocando una, el trozo pasa a ser esa parte",
+  "ok": true,
+  "info": "{\"tocada\":true,\"trozo\":[0,8,48],\"quiero\":[0,8]}"
+ },
+ {
+  "name": "el análisis de cada canción se guarda: al volver a abrirlas, no se escuchan otra vez",
+  "ok": true,
+  "info": "{\"antes\":{\"guardados\":3,\"leidos\":0},\"luego\":{\"guardados\":4,\"leidos\":0},\"alFinal\":{\"guardados\":4,\"leidos\":3}}"
+ },
+ {
+  "name": "Nova pone sus sonidos en el remix (con un corte: subida, redoble y golpe)",
+  "ok": true,
+  "info": "{\"paso\":\"corte\",\"sonidos\":7,\"novaSynth\":true}"
+ },
+ {
+  "name": "en el Estudio se escucha cada sonido de Nova (el golpe suena)",
+  "ok": true,
+  "info": "{\"tocado\":true,\"sonPv\":\"golpe\",\"pv\":{\"state\":\"sonando\",\"i\":-1,\"dur\":3.5,\"pos\":2.112}}"
+ },
+ {
+  "name": "«Sonidos de Nova» se apaga (ninguno) y se vuelve a encender",
+  "ok": true,
+  "info": "{\"apagado\":[false,0],\"encendido\":[true,7]}"
+ },
+ {
+  "name": "en el Estudio, con la personalidad EDM: un parón antes del corte, sus arreglos y la partitura lo dice",
+  "ok": true,
+  "info": "{\"perso\":[\"edm\",\"edm\"],\"parones\":2,\"arreglos\":3,\"trans\":[{\"t\":\"corte\",\"bars\":1,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false},{\"t\":\"corte\",\"bars\":1,\"voz\":false,\"curvas\":false,\"quita\":false,\"sep\":false,\"pistas\":false}]}"
+ },
+ {
+  "name": "en el Estudio se escucha la caja de ritmos de Nova",
+  "ok": true,
+  "info": "{\"state\":\"sonando\",\"i\":-1,\"dur\":4.5095238095238095,\"pos\":1.086}"
+ },
+ {
+  "name": "8.2 beta 2: en el Estudio, con EDM, toca su banda («Su banda toca batería, bajo… de EDM») y su batería se escucha",
+  "ok": true,
+  "info": "{\"banda\":true,\"bandaPlan\":true,\"bandaText\":\"batería, bajo, acordes y melodía de EDM, con una intro suya de 8 compases\",\"pv\":{\"state\":\"sonando\",\"i\":-1,\"dur\":9.81904761904762,\"pos\":7.464}}"
+ },
+ {
+  "name": "los cerebros: el diagnóstico dice la memoria y ofrece todos los tamaños que pueden arrancar",
+  "ok": true,
+  "info": "memoria 2977 MB (unos 3 GB) · procesador no compatible · motor no · cerebro grande: ninguno · se ofrecen: ligero · recomendado: ligero"
+ },
+ {
+  "name": "sin cierres por error en el Estudio",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "lo que viene puesto es el diseño de siempre (Inicio y reproductor «Clásico», la canción entra deslizándose)",
+  "ok": true,
+  "info": "{\"home\":\"clasico\",\"np\":\"clasico\",\"paso\":\"deslizar\"}"
+ },
+ {
+  "name": "Ajustes › «Tu Órbita» tiene «Diseño de Inicio», «Diseño del reproductor» y «Al cambiar de canción»",
+  "ok": true,
+  "info": "{\"pI\":3764.571533203125,\"pN\":4268.5712890625}"
+ },
+ {
+  "name": "Inicio «Minimal»: lo que suena en su recuadro, y su botón pausa y vuelve a poner",
+  "ok": true,
+  "info": "{\"d\":\"minimal\",\"ahora\":[42,451,996,526],\"portada\":null,\"play\":[467,788,147,147],\"toggle\":[true,false,true]}"
+ },
+ {
+  "name": "Inicio «Portada»: la portada de lado a lado desde arriba, y tocarla abre el reproductor",
+  "ok": true,
+  "info": "{\"d\":\"portada\",\"ahora\":[42,451,996,526],\"portada\":[0,128,1080,1210],\"play\":[194,1122,137,137],\"abre\":true,\"scrW\":1080}"
+ },
+ {
+  "name": "el reproductor «Portada a sangre», «Vinilo» y «Compacto» se ponen (y con «Compacto» los botones quedan más arriba)",
+  "ok": true,
+  "info": "{\"clasico\":{\"d\":\"clasico\",\"toggle\":[451,1958,179,179],\"close\":[53,129,246,99],\"npP\":1},\"sangre\":{\"d\":\"sangre\",\"toggle\":[451,1758,179,179],\"close\":[53,129,246,99],\"npP\":1},\"vinilo\":{\"d\":\"vinilo\",\"toggle\":[451,1958,179,179],\"close\":[53,129,246,99],\"npP\":1},\"compacto\":{\"d\":\"compacto\",\"toggle\":[451,937,179,179],\"close\":[53,129,246,99],\"npP\":1}}"
+ },
+ {
+  "name": "«Al cambiar de canción»: deslizar, fundido y zoom se ponen y la canción cambia",
+  "ok": true,
+  "info": "{\"deslizar\":{\"d\":\"deslizar\",\"cambia\":true},\"fundido\":{\"d\":\"fundido\",\"cambia\":true},\"zoom\":{\"d\":\"zoom\",\"cambia\":true}}"
+ },
+ {
+  "name": "vuelve a lo de siempre (y sin cierres por error con los diseños)",
+  "ok": true,
+  "info": "{\"df\":{\"home\":\"clasico\",\"np\":\"clasico\",\"paso\":\"deslizar\"},\"crash\":\"\"}"
+ },
+ {
+  "name": "lo que viene puesto es lo de siempre (las 5 pestañas en su orden, los gestos de siempre, botones normales, la información de siempre y animaciones normales)",
+  "ok": true,
+  "info": "{\"tabs\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"order\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"lados\":\"cambiar\",\"doble\":\"megusta\",\"arriba\":\"abrir\",\"abajo\":\"cerrar\",\"big\":false,\"anim\":\"full\",\"intense\":false,\"columnas\":true,\"quitadas\":false,\"animSys\":false,\"escala\":1,\"escalaPropia\":true,\"info\":{\"time\":true,\"qual\":true,\"src\":true,\"next\":false}}"
+ },
+ {
+  "name": "Ajustes tiene «Tu forma de usarla» (pestañas, gestos, tamaño, información y animaciones)",
+  "ok": true,
+  "info": "apartados: 3"
+ },
+ {
+  "name": "las pestañas se cambian de orden y se ocultan (y la que va primera lleva a su pantalla)",
+  "ok": true,
+  "info": "{\"tabs\":[\"biblioteca\",\"inicio\",\"buscar\",\"tu\"],\"labels\":[\"Música\",\"Ahora\",\"Buscar\",\"Tú\"],\"scr\":\"biblioteca\"}"
+ },
+ {
+  "name": "los gestos: deslizar la canción, subir la barra y bajar el reproductor hacen lo elegido (o nada); los dos toques se guardan",
+  "ok": true,
+  "info": "{\"ladosNada\":true,\"ladosCambia\":true,\"arribaNada\":true,\"arribaAbre\":true,\"abajoNada\":true,\"abajoCierra\":true,\"doble\":\"pausa\"}"
+ },
+ {
+  "name": "«Grande»: los botones del reproductor y de la barra crecen (y vuelven a su tamaño)",
+  "ok": true,
+  "info": "{\"t0\":[451,1754,179,179],\"t1\":[430,1754,221,221],\"b0\":[306,1970,105,105],\"b1\":[282,1962,121,121]}"
+ },
+ {
+  "name": "«Información que se ve»: se quitan el tiempo, la calidad y de dónde viene, y sale la siguiente canción en el reproductor",
+  "ok": true,
+  "info": "{\"info\":{\"time\":false,\"qual\":false,\"src\":false,\"next\":true},\"nxt\":[53,1486,974,94],\"noTime\":false,\"hasNext\":false}"
+ },
+ {
+  "name": "con las animaciones del móvil quitadas, Ajustes ofrece «Animar Órbita aunque el móvil no anime» y con ella Órbita se anima",
+  "ok": true,
+  "info": "{\"ys\":13417.904296875,\"q0\":{\"tabs\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"order\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"lados\":\"cambiar\",\"doble\":\"megusta\",\"arriba\":\"abrir\",\"abajo\":\"cerrar\",\"big\":false,\"anim\":\"full\",\"intense\":false,\"columnas\":true,\"quitadas\":true,\"animSys\":false,\"escala\":0,\"escalaPropia\":true,\"info\":{\"time\":true,\"qual\":true,\"src\":true,\"next\":false}},\"q1\":{\"tabs\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"order\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"lados\":\"cambiar\",\"doble\":\"megusta\",\"arriba\":\"abrir\",\"abajo\":\"cerrar\",\"big\":false,\"anim\":\"full\",\"in"
+ },
+ {
+  "name": "las animaciones: intensas, suaves, ninguna y normales se ponen",
+  "ok": true,
+  "info": "{\"ui1\":\"intense\",\"ui2\":\"soft\",\"ui3\":\"lite\"}"
+ },
+ {
+  "name": "vuelve a lo de siempre (y sin cierres por error con «Tu forma de usarla»)",
+  "ok": true,
+  "info": "{\"uf\":{\"tabs\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"order\":[\"inicio\",\"buscar\",\"biblioteca\",\"listas\",\"tu\"],\"lados\":\"cambiar\",\"doble\":\"megusta\",\"arriba\":\"abrir\",\"abajo\":\"cerrar\",\"big\":false,\"anim\":\"full\",\"intense\":false,\"columnas\":true,\"quitadas\":false,\"animSys\":false,\"escala\":1,\"escalaPropia\":true,\"info\":{\"time\":true,\"qual\":true,\"src\":true,\"next\":false}},\"crash\":\"\"}"
+ },
+ {
+  "name": "en vertical, como siempre (una columna)",
+  "ok": true,
+  "info": "{\"dos\":{\"on\":false,\"leftW\":411.4285583496094,\"rightW\":0,\"padL\":0,\"padR\":0,\"w\":411.4285583496094,\"h\":914.2857055664062},\"hostW\":1080,\"hostX\":0,\"orient\":1,\"screen\":\"inicio\",\"wins\":[],\"dock\":null,\"tg\":[451,3600.25,179,179],\"tabTu\":[852,2190,186,136]}"
+ },
+ {
+  "name": "con el móvil en horizontal, dos columnas: la pantalla y las pestañas a la izquierda y el reproductor a la derecha",
+  "ok": true,
+  "info": "{\"dos\":{\"on\":true,\"leftW\":550.7657470703125,\"rightW\":363.5199890136719,\"padL\":48.761905670166016,\"padR\":0,\"w\":914.2857055664062,\"h\":411.4285583496094},\"hostW\":1318,\"hostX\":128,\"orient\":2,\"screen\":\"inicio\",\"wins\":[],\"dock\":[1446,0,954,1080],\"tg\":[1834,822,179,179],\"tabTu\":[1170,870,234,136]}"
+ },
+ {
+  "name": "en dos columnas: el reproductor de la derecha se toca (pausa y vuelve), las pestañas van, y «abrir el reproductor» no tapa nada",
+  "ok": true,
+  "info": "{\"p0\":true,\"p1\":false,\"p2\":true,\"scr\":\"biblioteca\",\"wins\":[]}"
+ },
+ {
+  "name": "«Una columna» deja el horizontal como en vertical, y «Dos columnas» lo vuelve a poner",
+  "ok": true,
+  "info": "{\"una\":{\"dos\":{\"on\":false,\"leftW\":914.2857055664062,\"rightW\":0,\"padL\":0,\"padR\":0,\"w\":914.2857055664062,\"h\":411.4285583496094},\"hostW\":2400,\"hostX\":0,\"orient\":2,\"screen\":\"biblioteca\",\"wins\":[],\"dock\":[1446,0,954,1080],\"tg\":[1834,822,179,179],\"tabTu\":[1908,870,450,136]},\"dos\":{\"dos\":{\"on\":true,\"leftW\":550.7657470703125,\"rightW\":363.5199890136719,\"padL\":48.761905670166016,\"padR\":0,\"w\":914.2857055664062,\"h\":411.4285583496094},\"hostW\":1318,\"hostX\":128,\"orient\":2,\"screen\":\"biblioteca\",\"wins\":[],\"dock\":[1446,0,954,1080],\"tg\":[1834,822,179,179],\"tabTu\":[1170,870,234,136]}}"
+ },
+ {
+  "name": "en una tablet tumbada, dos columnas (y de pie, una, como siempre)",
+  "ok": true,
+  "info": "{\"s3\":{\"dos\":{\"on\":true,\"leftW\":840,\"rightW\":440,\"padL\":68.5,\"padR\":0,\"w\":1280,\"h\":800},\"hostW\":1543,\"hostX\":137,\"orient\":2,\"screen\":\"inicio\",\"wins\":[],\"dock\":[1680,0,880,1600],\"tg\":[2052,1347,136,136],\"tabTu\":[1362,1424,286,104]},\"s4\":{\"dos\":{\"on\":false,\"leftW\":800,\"rightW\":0,\"padL\":0,\"padR\":0,\"w\":800,\"h\":1280},\"hostW\":1600,\"hostX\":0,\"orient\":1,\"screen\":\"inicio\",\"wins\":[],\"dock\":[1680,0,880,1600],\"tg\":[2052,1347,136,136],\"tabTu\":[1270,2384,298,104]}}"
+ },
+ {
+  "name": "vuelve a una columna: el reproductor se abre encima y se cierra (y sin cierres por error al girar)",
+  "ok": true,
+  "info": "{\"s5\":{\"dos\":{\"on\":false,\"leftW\":411.4285583496094,\"rightW\":0,\"padL\":0,\"padR\":0,\"w\":411.4285583496094,\"h\":914.2857055664062},\"hostW\":1080,\"hostX\":0,\"orient\":1,\"screen\":\"inicio\",\"wins\":[\"np\"],\"dock\":[1680,0,880,1600],\"tg\":[451,1754,179,179],\"tabTu\":[852,2190,186,136]},\"crash\":\"\"}"
+ },
+ {
+  "name": "el modo claro pone el fondo claro (con el tema de siempre y con uno teñido)",
+  "ok": true,
+  "info": "{\"l1\":{\"style\":\"orbita\",\"theme\":\"auto\",\"mode\":\"claro\",\"h\":42,\"s\":1,\"d2\":-45,\"nh\":-1,\"ns\":1,\"glass\":false,\"black\":false,\"amoled\":false,\"light\":true,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":false,\"bgBase\":4294111224},\"l2\":{\"style\":\"ocean\",\"theme\":\"tema\",\"mode\":\"claro\",\"h\":192,\"s\":0.949999988079071,\"d2\":38,\"nh\":192,\"ns\":1,\"glass\":false,\"black\":false,\"amoled\":false,\"light\":true,\"bg\":\"aurora\",\"round\":1,\"titles\":\"limpia\",\"mine\":0,\"editing\":false,\"bgBase\":4293851129}}"
+ },
+ {
+  "name": "se vuelve al oscuro (y sin cierres por error con el modo claro)",
+  "ok": true,
+  "info": "{\"l3\":{\"style\":\"orbita\",\"theme\":\"auto\",\"mode\":\"oscuro\",\"h\":42,\"s\":1,\"d2\":-45,\"nh\":-1,\"ns\":1,\"glass\":false,\"black\":false,\"amoled\":false,\"light\":false,\"bg\":\"aurora\",\"round\":1,\"titles\":\"orbita\",\"mine\":0,\"editing\":false,\"bgBase\":4278584587},\"crash\":\"\"}"
+ },
+ {
+  "name": "la voz HD (Kokoro, Dora) se baja sola desde «Cambiar de voz», se carga y se queda puesta",
+  "ok": true,
+  "info": "{\"st\":true,\"usable\":true,\"ready\":true,\"fails\":0,\"said\":21,\"firstMs\":2342,\"chunks\":2,\"synthMs\":0,\"dur\":0,\"fb\":\"\",\"threads\":1,\"key\":\"kokoro-ef_dora\",\"hd\":true,\"dl\":false,\"rtf\":0}"
+ },
+ {
+  "name": "se guardan el modelo y las 3 voces HD en español, sin la de Piper ni el paquete entero",
+  "ok": true,
+  "info": "total 174860\n-rw------- 1 u0_a211 u0_a211    522240 2026-12-08 12:46 kokoro-ef_dora.bin\n-rw------- 1 u0_a211 u0_a211    522240 2026-12-08 12:46 kokoro-em_alex.bin\n-rw------- 1 u0_a211 u0_a211    522240 2026-12-08 12:46 kokoro-em_santa.bin\n-rw------- 1 u0_a211 u0_a211 177464787 2026-12-08 12:46 kokoro-v1.0.fp16.onnx\n"
+ },
+ {
+  "name": "Nova habla con la voz HD y un estilo (Radio): con su voz o, si aquí no está a tiempo, sin quedarse callada (con la del sistema)",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"radio\",\"own\":true,\"trozos\":4,\"piezas\":2,\"fb\":\"lenta\",\"firstMs\":6207},\"s\":11.4}"
+ },
+ {
+  "name": "lo preparado suena con la voz HD y al momento (como las presentaciones de las canciones)",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"radio\",\"own\":true,\"trozos\":6,\"piezas\":2,\"fb\":\"\",\"firstMs\":6,\"texto\":\"Hola,|1.00|0.00|0.0|170 / soy Nova,|1.00|0.00|0.0|170 / y esta es mi voz HD.|0.97|-0.30|0.0|420 / Ahora suena,|1.08|0.00|-0.5|150 / *Marea lenta,|0.92|0.50|1.5|170 / de Los Rayos.|0.97|-0.30|0.0|0\",\"cortinilla\":\"\"},\"s\":16.6}"
+ },
+ {
+  "name": "y en el chat, con Studio (con la voz HD, o con la del sistema si aquí no está a tiempo)",
+  "ok": true,
+  "info": "{\"ok\":true,\"last\":{\"estilo\":\"studio\",\"own\":true,\"trozos\":2,\"piezas\":2,\"fb\":\"\",\"firstMs\":2356,\"texto\":\"Claro.|0.97|-0.30|0.0|420 / Te pongo algo tranquilo para descansar un rato.|0.97|-0.30|0.0|0\",\"cortinilla\":\"\"},\"s\":17.4}"
+ },
+ {
+  "name": "las muestras con la voz HD salen (los 5 estilos y sin efectos) y ninguna pasa del techo",
+  "ok": true,
+  "info": "[[\"studio\",true,\"\",-1.000151903819357,8.08920634920635,16973],[\"radio\",true,\"\",-1.000151903819357,8.525147392290249,1856],[\"dj\",true,\"\",-1.000151903819357,8.275963718820861,25293],[\"cine\",true,\"\",-1.000151903819357,10.79170068027211,34093],[\"firma\",true,\"\",-1.000151903819357,8.677210884353741,4074],[\"natural\",true,\"\",-4.556546649470515,5.475215419501134,19830]]"
+ },
+ {
+  "name": "sin cierres por error con la voz HD",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "sin cierres por error en toda la prueba de la 6.2",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "la 6.2 compilada como la que se publica arranca (para medir la memoria de verdad)",
+  "ok": true,
+  "info": "Install command complete in 2164 ms"
+ },
+ {
+  "name": "la animación de entrada sale y se va sola en la compilada como la que se publica (abierta desde cero, sin fotos ni la página de las pruebas)",
+  "ok": true,
+  "info": "{\"start\":575,\"leave\":5706,\"gone\":6490,\"fast\":false,\"frames\":39,\"gap\":499,\"f1\":5,\"ready\":5361,\"begun\":566,\"drawn\":4936,\"calm\":1757,\"warm\":false,\"how\":\"cpu\",\"coste\":{\"n\":34,\"tarde\":2.1,\"tardeMax\":7.5,\"cpu\":48.8,\"cpuMax\":105.5,\"dibujo\":7.3,\"dibujoMax\":25.2,\"pide\":121.1,\"pideMax\":445.2,\"entrega\":11.1,\"entregaMax\":212.9}}"
+ },
+ {
+  "name": "otra vez desde su icono (cerrada con «atrás», con Órbita en marcha), en la compilada como la que se publica, la animación de entrada sale",
+  "ok": true,
+  "info": "{\"start\":775,\"leave\":4181,\"gone\":4794,\"fast\":false,\"frames\":23,\"gap\":599,\"f1\":3,\"ready\":3944,\"begun\":1913,\"drawn\":3840,\"calm\":1912,\"warm\":true,\"how\":\"cpu\",\"coste\":{\"n\":19,\"tarde\":3.3,\"tardeMax\":15.1,\"cpu\":51.1,\"cpuMax\":135.2,\"dibujo\":12.9,\"dibujoMax\":75.8,\"pide\":133.5,\"pideMax\":406.3,\"entrega\":19.5,\"entregaMax\":119.6}}"
+ },
+ {
+  "name": "sin cierres por error con la 6.2 compilada como la que se publica",
+  "ok": true,
+  "info": ""
+ }
+]

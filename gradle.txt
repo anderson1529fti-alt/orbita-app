@@ -1,0 +1,205 @@
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+
+> Configure project :capacitor-cordova-android-plugins
+WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :capacitor-android:preBuild UP-TO-DATE
+> Task :capacitor-android:preDebugBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:preDebugBuild UP-TO-DATE
+> Task :capacitor-android:writeDebugAarMetadata
+> Task :capacitor-cordova-android-plugins:writeDebugAarMetadata
+> Task :capacitor-android:processDebugNavigationResources
+> Task :capacitor-cordova-android-plugins:processDebugNavigationResources
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:compileDebugNavigationResources
+> Task :capacitor-android:generateDebugResValues
+> Task :capacitor-android:generateDebugResources
+> Task :capacitor-android:packageDebugResources
+> Task :capacitor-cordova-android-plugins:generateDebugResValues
+> Task :capacitor-cordova-android-plugins:generateDebugResources
+> Task :capacitor-cordova-android-plugins:packageDebugResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :capacitor-android:extractDeepLinksDebug
+> Task :capacitor-cordova-android-plugins:extractDeepLinksDebug
+> Task :capacitor-android:compileDebugLibraryResources
+> Task :app:parseDebugLocalResources
+> Task :capacitor-android:parseDebugLocalResources
+> Task :capacitor-android:processDebugManifest
+> Task :capacitor-cordova-android-plugins:processDebugManifest
+> Task :capacitor-cordova-android-plugins:compileDebugLibraryResources
+
+> Task :app:processDebugMainManifest
+/home/runner/work/orbita-app/orbita-app/android/app/src/main/AndroidManifest.xml:71:9-99 Warning:
+	receiver#androidx.media.session.MediaButtonReceiver was tagged at AndroidManifest.xml:71 to remove other declarations but no other declaration present
+
+> Task :app:processDebugManifest
+> Task :capacitor-cordova-android-plugins:parseDebugLocalResources
+> Task :capacitor-android:javaPreCompileDebug
+> Task :app:processDebugManifestForPackage
+> Task :capacitor-cordova-android-plugins:javaPreCompileDebug
+> Task :capacitor-android:generateDebugRFile
+> Task :capacitor-cordova-android-plugins:generateDebugRFile
+> Task :app:javaPreCompileDebug
+> Task :app:processDebugResources
+
+> Task :capacitor-android:compileDebugJavaWithJavac
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :capacitor-cordova-android-plugins:compileDebugJavaWithJavac NO-SOURCE
+> Task :capacitor-cordova-android-plugins:bundleLibCompileToJarDebug
+> Task :app:mergeDebugShaders
+> Task :capacitor-android:bundleLibCompileToJarDebug
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :capacitor-android:mergeDebugShaders
+> Task :capacitor-android:compileDebugShaders NO-SOURCE
+> Task :capacitor-android:generateDebugAssets UP-TO-DATE
+> Task :capacitor-android:mergeDebugAssets
+> Task :capacitor-cordova-android-plugins:mergeDebugShaders
+> Task :capacitor-cordova-android-plugins:compileDebugShaders NO-SOURCE
+> Task :capacitor-cordova-android-plugins:generateDebugAssets UP-TO-DATE
+> Task :capacitor-cordova-android-plugins:mergeDebugAssets
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarDebug
+> Task :capacitor-android:bundleLibRuntimeToJarDebug
+> Task :app:desugarDebugFileDependencies
+> Task :capacitor-android:processDebugJavaRes NO-SOURCE
+> Task :capacitor-cordova-android-plugins:processDebugJavaRes NO-SOURCE
+> Task :app:checkDebugDuplicateClasses
+> Task :capacitor-android:bundleLibRuntimeToDirDebug
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToDirDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :capacitor-android:mergeDebugJniLibFolders
+> Task :capacitor-android:mergeDebugNativeLibs NO-SOURCE
+> Task :app:mergeLibDexDebug
+> Task :capacitor-android:copyDebugJniLibsProjectOnly
+> Task :capacitor-cordova-android-plugins:mergeDebugJniLibFolders
+> Task :capacitor-cordova-android-plugins:mergeDebugNativeLibs NO-SOURCE
+> Task :capacitor-cordova-android-plugins:copyDebugJniLibsProjectOnly
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :capacitor-android:checkDebugAarMetadata
+> Task :capacitor-android:stripDebugDebugSymbols NO-SOURCE
+> Task :capacitor-android:copyDebugJniLibsProjectAndLocalJars
+> Task :capacitor-android:extractDebugAnnotations
+> Task :capacitor-android:extractDeepLinksForAarDebug
+> Task :capacitor-android:mergeDebugGeneratedProguardFiles
+> Task :capacitor-android:mergeDebugConsumerProguardFiles
+> Task :capacitor-android:prepareDebugArtProfile
+> Task :capacitor-android:prepareLintJarForPublish
+> Task :app:mergeDebugNativeLibs
+> Task :capacitor-android:mergeDebugJavaResource
+> Task :capacitor-android:syncDebugLibJars
+> Task :capacitor-android:bundleDebugAar
+> Task :capacitor-android:assembleDebug
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libonnxruntime.so, libonnxruntime4j_jni.so. Run with --info option to learn more.
+
+> Task :capacitor-cordova-android-plugins:stripDebugDebugSymbols NO-SOURCE
+> Task :capacitor-cordova-android-plugins:checkDebugAarMetadata
+> Task :capacitor-cordova-android-plugins:copyDebugJniLibsProjectAndLocalJars
+> Task :capacitor-cordova-android-plugins:extractDebugAnnotations
+> Task :capacitor-cordova-android-plugins:extractDeepLinksForAarDebug
+> Task :capacitor-cordova-android-plugins:mergeDebugGeneratedProguardFiles
+> Task :capacitor-cordova-android-plugins:mergeDebugConsumerProguardFiles
+> Task :capacitor-cordova-android-plugins:prepareDebugArtProfile
+> Task :capacitor-cordova-android-plugins:prepareLintJarForPublish
+> Task :capacitor-cordova-android-plugins:mergeDebugJavaResource
+> Task :capacitor-cordova-android-plugins:syncDebugLibJars
+> Task :capacitor-cordova-android-plugins:bundleDebugAar
+> Task :capacitor-cordova-android-plugins:assembleDebug
+> Task :app:mergeExtDexDebug
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Anfitrion.kt:46:52 'var isStatusBarContrastEnforced: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:115:9 'internal' declaration exposes 'public/*package*/' type argument 'Spec'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:117:9 'internal' declaration exposes 'public/*package*/' type argument 'Spec'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:136:9 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:160:9 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:164:93 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:210:18 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:253:9 'internal' declaration exposes 'public/*package*/' type 'Opts'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:415:19 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:423:9 'internal' declaration exposes 'public/*package*/' type argument 'Spec'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:746:19 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:756:21 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:773:22 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:839:15 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:840:17 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:842:13 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:842:32 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Cabina.kt:1795:83 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Nova.kt:241:46 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Nova.kt:247:60 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/OrbitaUiPlugin.kt:236:68 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Pistas.kt:131:9 'internal' declaration exposes 'public/*package*/' type 'NovaStems'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Pistas.kt:143:14 'internal' declaration exposes 'public/*package*/' type 'Renderer'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Pistas.kt:143:37 'internal' declaration exposes 'public/*package*/' type 'NovaStems'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Pistas.kt:155:17 'internal' declaration exposes 'public/*package*/' type 'Renderer'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:140:18 'internal' declaration exposes 'public/*package*/' type 'Opts'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:187:9 'internal' declaration exposes 'public/*package*/' type 'Plan'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:287:18 'internal' declaration exposes 'public/*package*/' type 'Song'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:519:9 'internal' declaration exposes 'public/*package*/' type 'Estilo'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:860:53 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:926:53 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Remix.kt:947:53 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Ventanas.kt:714:29 Condition is always 'true'.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Voces.kt:123:9 'internal' declaration exposes 'public/*package*/' type 'NovaVoces'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Voces.kt:131:14 'internal' declaration exposes 'public/*package*/' type 'Renderer'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/Voces.kt:131:37 'internal' declaration exposes 'public/*package*/' type 'NovaVoces'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/VozEstudio.kt:252:18 'internal' declaration exposes 'public/*package*/' type 'Clip'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+w: file:///home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/VozEstudio.kt:295:51 'internal' declaration exposes 'public/*package*/' type 'Estilo'. This will become an error in language version 2.4. See https://youtrack.jetbrains.com/issue/KTLC-271.
+
+> Task :app:compileDebugJavaWithJavac
+Note: /home/runner/work/orbita-app/orbita-app/android/app/src/main/java/io/github/orbita/musica/NovaAlarm.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:mergeDebugJavaResource
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/runner/work/orbita-app/orbita-app/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 24s
+97 actionable tasks: 97 executed

@@ -1,0 +1,51 @@
+/tmp/android-runner:
+total 24
+drwxr--r--  4 runner runner  4096 Dec  8 11:31 .
+drwxrwxrwt 18 root   root   12288 Dec  8 12:39 ..
+drwx------  6 runner runner  4096 Dec  8 11:31 emu-crash-37.3.10.db
+drwxr-xr-x  2 runner runner  4096 Dec  8 12:54 netsimd
+
+/tmp/android-runner/emu-crash-37.3.10.db:
+total 28
+drwx------ 6 runner runner 4096 Dec  8 11:31 .
+drwxr--r-- 4 runner runner 4096 Dec  8 11:31 ..
+drwx------ 2 runner runner 4096 Dec  8 11:31 attachments
+drwx------ 2 runner runner 4096 Dec  8 11:31 completed
+drwx------ 2 runner runner 4096 Dec  8 11:31 new
+drwx------ 2 runner runner 4096 Dec  8 11:31 pending
+-rw------- 1 runner runner   40 Dec  8 11:31 settings.dat
+
+/tmp/android-runner/emu-crash-37.3.10.db/attachments:
+total 8
+drwx------ 2 runner runner 4096 Dec  8 11:31 .
+drwx------ 6 runner runner 4096 Dec  8 11:31 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/completed:
+total 8
+drwx------ 2 runner runner 4096 Dec  8 11:31 .
+drwx------ 6 runner runner 4096 Dec  8 11:31 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/new:
+total 8
+drwx------ 2 runner runner 4096 Dec  8 11:31 .
+drwx------ 6 runner runner 4096 Dec  8 11:31 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/pending:
+total 8
+drwx------ 2 runner runner 4096 Dec  8 11:31 .
+drwx------ 6 runner runner 4096 Dec  8 11:31 ..
+
+/tmp/android-runner/netsimd:
+total 28
+drwxr-xr-x 2 runner runner 4096 Dec  8 12:54 .
+drwxr--r-- 4 runner runner 4096 Dec  8 11:31 ..
+-rw-r--r-- 1 runner runner 3611 Dec  8 12:54 netsim_artifacts_2026-12-08-12-54-43.zip
+-rw-r--r-- 1 runner runner 3243 Dec  8 12:54 netsim_session_stats.json
+-rw-r--r-- 1 runner runner 9514 Dec  8 12:54 netsim_stderr.log
+-rw-r--r-- 1 runner runner    0 Dec  8 11:31 netsim_stdout.log
+== /tmp/android-runner/netsimd/netsim_stderr.log
+      1 netsim W 12-08 12:54:43.071 netsimd.rs:1103 - ChipActor shutdown error error=Failed to send command: Actor dropped response channel
+      1 netsim W 12-08 12:54:43.071 libslirp.rs:804 - Failed to send slirp PollResult cmd error=sending on a closed channel
+      1 netsim E 12-08 12:54:43.068 actor.rs:242 - Monitored task failed error=task 26 was cancelled
+      1 netsim E 12-08 12:54:43.000 actor.rs:242 - Monitored task failed error=task 29 was cancelled
+== /tmp/android-runner/netsimd/netsim_stdout.log

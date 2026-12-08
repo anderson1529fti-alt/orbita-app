@@ -1,0 +1,9 @@
+total 122892
+drwxr-xr-x  2 runner runner     4096 Dec  8 11:28 .
+drwxr-xr-x 20 runner runner     4096 Dec  8 11:28 ..
+-rw-r--r--  1 runner runner 59264588 Dec  8 11:28 v3.9.38.apk
+-rw-r--r--  1 runner runner   472439 Dec  8 11:28 v3.9.38.apk.idsig
+-rw-r--r--  1 runner runner 65564783 Dec  8 11:28 v5.3.56.apk
+-rw-r--r--  1 runner runner   521591 Dec  8 11:28 v5.3.56.apk.idsig
+V3.0 Signer: certificate DN: CN=Pruebas Orbita
+V3.0 Signer: certificate SHA-256 digest: 00e66c476733f207f90bc9b199e61e008eec9c0c74d96b78cfe4240255b4f968
