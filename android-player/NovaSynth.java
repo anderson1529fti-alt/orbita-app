@@ -86,10 +86,14 @@ final class NovaSynth {
         }
     }
     /** La forma en pos (0 a 1, de suave a hueca) a la fase ph, con los armónicos que caben a hz. */
-    static double tabla(float[][][] tb, double ph, double hz, double pos) {
+    static double tabla(float[][][] tb, double ph, double hz, double pos) { return tablaEn(tb, ph, nivel(hz), pos); }
+    /** (8.2 beta 2) La versión de la tabla (de menos armónicos) que cabe a hz: se calcula una vez por nota si no cambia de tono. */
+    static int nivel(double hz) {
         double allowed = SR * 0.45 / Math.max(1, hz);
         int lv = allowed >= 128 ? 0 : (int) Math.ceil(Math.log(128 / Math.max(1, allowed)) / Math.log(2));
-        if (lv >= TL) lv = TL - 1;
+        return lv >= TL ? TL - 1 : lv;
+    }
+    static double tablaEn(float[][][] tb, double ph, int lv, double pos) {
         double x = Math.max(0, Math.min(1, pos)) * (TF - 1);
         int f0 = Math.min(TF - 2, (int) x); double ff = x - f0;
         double ip = ph * TN; int i = (int) ip; double fr = ip - i; i &= TN - 1;
@@ -144,12 +148,12 @@ final class NovaSynth {
         }
     }
 
-    private static double osc(int kind, double ph, double dt, double pw, float[][][] tb, double hz, double pos, double pm, double idx) {
+    private static double osc(int kind, double ph, double dt, double pw, float[][][] tb, int lv, double pos, double pm, double idx) {
         switch (kind) {
             case SIERRA: return 2 * ph - 1 - blep(ph, dt);
             case CUADRADA: { double v = ph < pw ? 1 : -1; v += blep(ph, dt); double q = ph - pw; if (q < 0) q += 1; v -= blep(q, dt); return v; }
             case TRIANGULO: return 1 - 4 * Math.abs(ph - 0.5);
-            case TABLA: return tabla(tb, ph, hz, pos);
+            case TABLA: return tablaEn(tb, ph, lv, pos);
             case FM: return Math.sin(2 * Math.PI * ph + idx * Math.sin(2 * Math.PI * pm));
             default: return Math.sin(2 * Math.PI * ph);
         }
@@ -174,6 +178,13 @@ final class NovaSynth {
         }
         double norm = Math.sqrt(2.0 / V);
         float[][][] tb = p.osc == TABLA || p.osc2 == TABLA ? tablas() : null;
+        // (8.2 beta 2 · lo que no cambia en toda la nota, calculado una vez: el desafinado de cada voz, el intervalo del
+        // segundo oscilador y, con wavetable, su versión para cada tono —solo se rehace si el tono se mueve—; sale igual)
+        double[] dr = new double[V]; for (int v = 0; v < V; v++) dr[v] = Math.pow(2, det[v] / 12);
+        final double d2 = Math.pow(2, p.semi2 / 12);
+        final boolean glide = hz1 != hz0;
+        double[] lf = new double[V], lf2 = new double[V]; int[] lvl = new int[V], lvl2 = new int[V];
+        Arrays.fill(lf, -1); Arrays.fill(lf2, -1);
         NovaFx.Svf fl = new NovaFx.Svf(), fR = new NovaFx.Svf();
         double lph = 0, sh = 0;
         double c0 = p.corte, c1 = p.corteFin > 0 ? p.corteFin : p.corte;
@@ -181,7 +192,7 @@ final class NovaSynth {
         double gateS = ng / (double) SR;
         for (int i = 0; i < n; i++) {
             double t = i / (double) SR, u = Math.min(1, i / (double) ng);
-            double h = hz0 * Math.pow(hz1 / hz0, u);
+            double h = glide ? hz0 * Math.pow(hz1 / hz0, u) : hz0;
             double l = 0;
             if (p.lfoHz > 0) {
                 lph += p.lfoHz / SR;
@@ -200,13 +211,15 @@ final class NovaSynth {
             double idx = p.fmIndice * (1 - p.fmCae + p.fmCae * ef);
             double L = 0, R = 0;
             for (int v = 0; v < V; v++) {
-                double f = hm * Math.pow(2, det[v] / 12), dt = Math.min(0.49, f / SR);
-                double sv = osc(p.osc, ph[v], dt, p.pulso, tb, f, pos, pm[v], idx);
+                double f = hm * dr[v], dt = Math.min(0.49, f / SR);
+                if (tb != null && f != lf[v]) { lf[v] = f; lvl[v] = nivel(f); }
+                double sv = osc(p.osc, ph[v], dt, p.pulso, tb, lvl[v], pos, pm[v], idx);
                 ph[v] += dt; if (ph[v] >= 1) ph[v] -= 1;
                 pm[v] += Math.min(0.49, f * p.fmRatio / SR); if (pm[v] >= 1) pm[v] -= 1;
                 if (p.osc2 >= 0) {
-                    double f2 = f * Math.pow(2, p.semi2 / 12), dt2 = Math.min(0.49, f2 / SR);
-                    sv += p.mezcla2 * osc(p.osc2, ph2[v], dt2, p.pulso, tb, f2, pos, pm2[v], idx);
+                    double f2 = f * d2, dt2 = Math.min(0.49, f2 / SR);
+                    if (tb != null && f2 != lf2[v]) { lf2[v] = f2; lvl2[v] = nivel(f2); }
+                    sv += p.mezcla2 * osc(p.osc2, ph2[v], dt2, p.pulso, tb, lvl2[v], pos, pm2[v], idx);
                     ph2[v] += dt2; if (ph2[v] >= 1) ph2[v] -= 1;
                     pm2[v] += Math.min(0.49, f2 * p.fmRatio / SR); if (pm2[v] >= 1) pm2[v] -= 1;
                 }
@@ -552,19 +565,40 @@ final class NovaSynth {
     }
 
     // ======================================================================================== 4 · los sonidos de la partitura
-    static final String[] TIPOS = { "subida", "golpe", "caida", "bajada", "redoble", "arpegio", "colchon", "ritmo", "bombo", "caja", "charles", "palmas" };
-    static final String[] NOMBRES = { "Subida", "Golpe", "Caída de graves", "Bajada", "Redoble", "Arpegio", "Colchón", "Ritmo", "Bombo", "Caja", "Charles", "Palmas" };
+    // (8.2 beta 2 · y las capas de su banda, NovaBanda: batería, bajo, acordes, melodía y textura)
+    static final String[] TIPOS = { "subida", "golpe", "caida", "bajada", "redoble", "arpegio", "colchon", "ritmo", "bombo", "caja", "charles", "palmas",
+        "bateria", "bajo", "acordes", "melodia", "textura" };
+    static final String[] NOMBRES = { "Subida", "Golpe", "Caída de graves", "Bajada", "Redoble", "Arpegio", "Colchón", "Ritmo", "Bombo", "Caja", "Charles", "Palmas",
+        "Batería", "Bajo", "Acordes", "Melodía", "Textura" };
     static String nombre(String t) { for (int i = 0; i < TIPOS.length; i++) if (TIPOS[i].equals(t)) return NOMBRES[i]; return t; }
 
     /** Un sonido de Nova en el remix: qué es, en qué canción (del orden), en qué compás de su trozo, cuánto dura, su volumen y su tono. */
     static final class Sonido {
         String t; int pista; float compas, compases, vol = 1; int tono = -1; String forma = "";
+        // 8.2 beta 2 · los de la banda de Nova (NovaBanda): su papel en el remix (intro, groove, subida, drop, paron o
+        // final), su energía al empezar y al acabar (0 a 1), sus dados, el acorde de cada golpe (0–11 mayor, 12–23 menor,
+        // -1 no se sabe), si lleva palmas y caja (solo si la canción ya no lleva su batería) y en qué compás de su papel empieza
+        String parte = ""; float energia = 1, energia2 = 1; long var; byte[] ac; boolean palmas = true; int compas0;
         Sonido(String t, int pista, float compas, float compases, float vol, int tono) { this.t = t; this.pista = pista; this.compas = compas; this.compases = compases; this.vol = vol; this.tono = tono; }
         Sonido forma(String f) { forma = f; return this; }
-        Sonido copia() { return new Sonido(t, pista, compas, compases, vol, tono).forma(forma); }
+        Sonido copia() {
+            Sonido c = new Sonido(t, pista, compas, compases, vol, tono).forma(forma);
+            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0;
+            return c;
+        }
+        /** 8.2 beta 2 · Si es de la banda de Nova. */
+        boolean banda() { return NovaBanda.esCapa(t); }
         String json() {
-            return String.format(Locale.US, "{\"t\":\"%s\",\"pista\":%d,\"compas\":%s,\"compases\":%s,\"vol\":%s,\"tono\":\"%s\"%s}", t, pista, NovaFx.num(compas), NovaFx.num(compases),
-                NovaFx.num(vol), NovaRemix.keyCode(tono), forma.isEmpty() ? "" : ",\"forma\":\"" + forma + "\"");
+            String b = "";
+            if (banda()) {
+                StringBuilder q = new StringBuilder(String.format(Locale.US, ",\"parte\":\"%s\",\"energia\":[%s,%s],\"dados\":%d,\"palmas\":%b,\"desde\":%d", parte,
+                    NovaFx.num(energia), NovaFx.num(energia2), var, palmas, compas0));
+                // (los acordes, donde cambian: «golpe:acorde»)
+                if (ac != null) { q.append(",\"acordes\":\""); int last = -99; boolean first = true; for (int j = 0; j < ac.length; j++) if (ac[j] != last) { q.append(first ? "" : ",").append(j).append(':').append(NovaRemix.keyCode(ac[j])); last = ac[j]; first = false; } q.append('"'); }
+                b = q.toString();
+            }
+            return String.format(Locale.US, "{\"t\":\"%s\",\"pista\":%d,\"compas\":%s,\"compases\":%s,\"vol\":%s,\"tono\":\"%s\"%s%s}", t, pista, NovaFx.num(compas), NovaFx.num(compases),
+                NovaFx.num(vol), NovaRemix.keyCode(tono), forma.isEmpty() ? "" : ",\"forma\":\"" + forma + "\"", b);
         }
         static String json(List<Sonido> l) { StringBuilder b = new StringBuilder("["); for (int i = 0; i < l.size(); i++) { if (i > 0) b.append(','); b.append(l.get(i).json()); } return b.append(']').toString(); }
     }
@@ -586,6 +620,7 @@ final class NovaSynth {
             case "caja": out = caja(seed); break;
             case "charles": out = charles("abierto".equals(s.forma), seed); break;
             case "palmas": out = palmas(seed); break;
+            case "bateria": case "bajo": case "acordes": case "melodia": case "textura": return NovaBanda.toca(s, beat, seed);   // (8.2 beta 2 · ya con su volumen)
             default: out = new float[2];
         }
         if (s.vol != 1) for (int i = 0; i < out.length; i++) out[i] *= s.vol;
@@ -601,6 +636,7 @@ final class NovaSynth {
     static float[] demo(String t, int k, double bpm, String patron) { return pico(demo0(t, k, bpm, patron), 0.9); }
     private static float[] demo0(String t, int k, double bpm, String patron) {
         double b = 60 / bpm; int bt = (int) Math.round(b * SR);
+        if (NovaBanda.esCapa(t)) return NovaBanda.demo(t, patron, k, bpm);   // (8.2 beta 2 · la banda, en el género del remix)
         switch (t) {
             case "ritmo": return ritmo(patron, 32, b, false, 21);
             case "bombo": case "caja": case "charles": case "palmas": {
@@ -638,6 +674,7 @@ final class NovaSynth {
 
     /** (8.0 fase 5) Lo que dura el sonido s, más o menos (s), con el tiempo de un golpe beat (s): para saber dónde acaba. */
     static double largo(Sonido s, double beat) {
+        if (s.banda()) return NovaBanda.largo(s, beat);
         double dur = Math.max(beat, s.compases * 4 * beat);
         switch (s.t) {
             case "golpe": return 3.5;

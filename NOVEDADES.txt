@@ -1,3 +1,26 @@
+Órbita 8.2 beta 2: Nova Remix Studio, fase 2: el productor. Nova toca con su banda encima de tus canciones y convierte una canción entera a otro género. Lleva dentro la 8.2 beta 1 (más abajo) y toda la 8.1 final.
+
+- Cuatro géneros nuevos, en «Crear un remix» y en el Estudio: Melodic Techno, Industrial Techno, Deep House y Festival EDM, junto a los de antes (Techno, House, EDM, Hip-Hop y Ambient). «Personalidad» ahora se llama «Género».
+- La banda de Nova: con un género, Nova toca encima su batería, su bajo, sus acordes, su melodía y su textura, con la receta de ese género. Cada canción, con unos dados distintos (otro ritmo de batería, otro bajo, otros acordes, otro swing): no hay dos iguales, y «Otra versión» los vuelve a tirar.
+- Su bajo, sus acordes y su melodía siguen los acordes de tu canción, golpe a golpe, en el tono en que suena.
+- Mezcla por capas: con el separador de 4 pistas, Nova quita la batería y el bajo de tu canción donde toca su banda, y deja la voz y lo demás. Sin él, le quita los graves (el bombo y el bajo) y su banda pone los suyos. Su bombo hace respirar lo demás (el bombeo de la música electrónica): mucho en Festival EDM, poco en Deep House.
+- Su banda tiene partes: una intro suya antes de que entre la canción, groove, subidas antes de los estribillos, drops y un final. Si un estribillo dura mucho, hace un respiro (8 compases sin bombo ni bajo), una subida y vuelve el drop. En el último golpe antes de un corte, su banda también calla.
+- «Convierte esta canción en…»: con un género, basta UNA canción. El botón pasa a ser «Convertir a Deep House» (o el género que elijas) y Nova la convierte entera, de principio a fin, con su intro, y la lleva al ritmo del género (hasta un 25 % más rápida o más lenta). Se guarda como «Tu canción (Deep House · DJ Nova Remix)». Dura lo que dura la canción.
+- También con palabras, a Nova o en «Pídeselo con tus palabras»: «conviértela en deep house», «hazla festival», «pásala a techno industrial», «techno melódico y mantén la voz». Y «sin tu banda», si la quieres como antes.
+- «Con su banda» (Sí o No), debajo del género. Sin su banda, Nova pincha como antes, con su caja de ritmos y sus sonidos.
+- En el Estudio, «Sonidos de Nova» dice lo que toca su banda en ese remix, y puedes escuchar su batería, su bajo, sus acordes, su melodía y su textura en el género elegido.
+
+Órbita 8.2 beta 1: Nova Remix Studio, fase 1. Nova entiende tus canciones y sus remix ya no pisan a quien canta. Lleva dentro toda la 8.1 final.
+
+- Nova escucha cada canción más a fondo: dónde canta la voz (por lo que suena en el centro y no a los lados), sus acordes (golpe a golpe, sobre todo por el bajo) y su gancho (dónde entra el estribillo o el drop). Y comprueba que lo que ha encontrado se mueve de tono como una voz: un piano, un vibráfono o un sintetizador que van en el centro no se mueven así, y no los confunde con alguien cantando. Si no puede saberlo (una canción casi en mono, o una instrumental), no da nada por hecho: su voz va donde siempre y no pone redobles.
+- La primera vez que hagas un remix con esta versión, Nova vuelve a escuchar las canciones que ya conocía (ahora aprende más de cada una), así que tarda un poco más. Después lo recuerda.
+- Los efectos, solo en su sitio: los redobles y los bucles cortos ya no caen encima de una voz (van justo antes de que la canción cambie de parte, donde nadie canta, y como mucho uno por canción), y las roturas solo van en la subida de antes de un estribillo, nunca en mitad de él. Y al pasar de una canción a otra, Nova evita que canten las dos a la vez.
+- La voz de Nova, limpia: sin el efecto que la bajaba de tono, la saturaba y la doblaba. Usa tu estilo de voz (Ajustes › Tu DJ › «Estilo de voz»); en «Automático», DJ para lo que grita y Radio para los nombres de las canciones y la despedida.
+- Y solo habla donde hay hueco: si alguien canta donde iba su frase, la mueve unos golpes antes o después. Si no hay hueco en ningún sitio, se la calla. Nunca habla encima de quien canta.
+- Lo que dura: eliges 5, 8, 12 o 20 minutos (en lugar de «corta», «normal» y «larga»). Nova reparte las partes de cada canción para llegar y, si no dan para tanto, vuelve a alguna en otra de sus partes (sin volver a decir su nombre). También con tus palabras: «un remix de 12 minutos», «largo», «corto». Si tenías «larga», pasa a 8 minutos; si no, a 5.
+- En el Estudio, lo que dura cada canción sigue siendo «corta», «normal» o «larga».
+- Nova QC: al acabar, Nova mide su remix y te lo dice en una frase, debajo de «¡Tu remix está listo!»: lo que dura, si su voz ha pisado a alguien, si algún efecto cae sobre una voz, si cantan dos a la vez y cuánto ha estirado las canciones.
+
 Órbita 8.1: NOVA Voice Studio, la voz de Nova más viva. Lleva dentro las 8.1 beta 1, 2 y 3.
 
 Lo nuevo para quien viene de la 8.0 (el detalle de cada paso, más abajo)
@@ -14,7 +37,7 @@ Arreglos sobre la 8.1 beta 3
 - En la barra de la canción, un título largo ya no se corta con «…»: pasa despacio de lado a lado.
 - «Copiar diagnóstico» dice también cómo van las animaciones (las de Órbita y las del móvil) y si van dos columnas.
 - Si la voz propia va lenta en el móvil (por ejemplo, la HD en uno modesto), Nova ya no se queda callada unos segundos esperando una frase nueva: lo que estaba preparado (las presentaciones de las canciones) suena con ella, y lo demás lo dice antes con la voz del sistema. Si pasa a menudo, te avisa una vez de que puedes elegir una voz más rápida.
-- La animación de entrada de Órbita se dibuja ahora en su propio hilo, sin esperar a lo que Órbita prepara debajo (antes daba saltos mientras arrancaba), y la pantalla de debajo se monta cuando el planeta y las letras ya han entrado. Y sale cada vez que abres Órbita desde su icono, también si ya estaba en marcha con la música sonando (antes, solo la primera vez).
+- La animación de entrada de Órbita se dibuja ahora en su propio hilo, sin esperar a lo que Órbita prepara debajo (antes daba saltos mientras arrancaba), y la pantalla de debajo se monta cuando el planeta y las letras ya han entrado. Y sale cada vez que abres Órbita desde su icono después de cerrarla (con «atrás» o quitándola de las recientes), también si la música seguía sonando (antes, solo la primera vez). Si solo sales a la pantalla de inicio del móvil, Órbita vuelve tal cual, sin la animación.
 - Y empieza sin cortes: al abrir Órbita, Android ya no enseña antes el planeta quieto en el centro (desaparecía de golpe justo cuando empezaba la animación); la pantalla se abre con el fondo de la entrada y el planeta sale desde ahí.
 - La tarjeta del «Estudio de DJ Nova» lleva su botón debajo, para que el título se lea entero (en los móviles estrechos salía «Crea tu re…»).
 - Si tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con algunos modos de ahorro de batería), Órbita las respeta y no se mueve nada: ni la entrada, ni los botones al tocarlos, ni las pantallas. Nuevo en Ajustes › Tu forma de usarla › Animaciones (solo sale en ese caso): «Animar Órbita aunque el móvil no anime».

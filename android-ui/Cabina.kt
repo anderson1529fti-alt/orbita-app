@@ -552,7 +552,7 @@ internal object Cabina {
         val id = projId.ifEmpty { "p" + java.lang.Long.toString(System.currentTimeMillis(), 36) }
         val nm = name.ifEmpty { defaultName() }
         val m = linkedMapOf<String, Any?>(
-            "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.dur, "names" to Remix.names,
+            "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.durCab, "names" to Remix.names,
             "ids" to ids.toList(), "seg" to seg.mapValues { it.value.toList() },
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
@@ -570,7 +570,7 @@ internal object Cabina {
     fun load(pid: String) {
         val m = projects().firstOrNull { Json.s(it["id"]) == pid } ?: return
         Json.s(m["style"]).takeIf { d -> Remix.STYLES.any { it.first == d } }?.let { Remix.pickStyle(it) }
-        Json.s(m["dur"]).takeIf { d -> Remix.DURS.any { it.first == d } }?.let { Remix.pickDur(it) }
+        Json.s(m["dur"]).takeIf { d -> Remix.DURS_CAB.any { it.first == d } }?.let { Remix.pickDurCab(it) }
         (m["names"] as? Boolean)?.let { Remix.pickNames(it) }
         Remix.pickPerso(Json.s(m["perso"]))   // (8.0 fase 5; los proyectos de antes, sin personalidad)
         val list = Json.list(m["ids"])?.map { Json.s(it) } ?: return
@@ -645,7 +645,8 @@ internal object Cabina {
         Toque.tick()
         val key = plan?.order?.firstOrNull()?.keyOut ?: -1
         val bpm = plan?.T?.takeIf { it in 70.0..180.0 } ?: 120.0
-        val pat = plan?.let { NovaRemix.patron(it) } ?: "fiesta"   // (8.0 fase 5 · el ritmo de su caja de ritmos en este remix)
+        // (8.0 fase 5 · el ritmo de su caja de ritmos en este remix; 8.2 beta 2: las capas de su banda, en su género)
+        val pat = if (NovaBanda.esCapa(t)) NovaRemix.PNAME.getOrNull(plan?.perso ?: -1) ?: "melodic" else plan?.let { NovaRemix.patron(it) } ?: "fiesta"
         val th = Thread({
             try {
                 val x = NovaSynth.demo(t, if (key >= 0) key else 21, bpm, pat)
@@ -738,10 +739,23 @@ internal object Cabina {
         return frames / NovaRemix.SR.toDouble()
     }
 
-    /** Lo que Nova pone en este remix, contado: «2 subidas, 3 golpes y 1 caída de graves». */
+    /**
+     * 8.2 beta 2 · Lo que toca su banda en este remix: «batería, bajo, acordes y textura de Deep House, con intro de 8
+     * compases» («» sin banda).
+     */
+    fun bandaText(pl: NovaRemix.Plan): String {
+        if (!pl.banda) return ""
+        val capas = NovaBanda.CAPAS.filter { c -> pl.sonidos.any { it.t == c } }.map { NovaSynth.nombre(it).lowercase() }
+        if (capas.isEmpty()) return ""
+        val l = if (capas.size == 1) capas[0] else capas.dropLast(1).joinToString(", ") + " y " + capas.last()
+        val gen = NovaRemix.PTITULO.getOrNull(pl.perso) ?: ""
+        return l + (if (gen.isNotEmpty()) " de $gen" else "") + (if (pl.introBanda > 0) ", con una intro suya de ${pl.introBanda} compases" else "")
+    }
+
+    /** Lo que Nova pone en este remix, contado: «2 subidas, 3 golpes y 1 caída de graves» (sin su banda: esa, en [bandaText]). */
     fun sonidosText(pl: NovaRemix.Plan): String {
         val cnt = LinkedHashMap<String, Int>()
-        for (s in pl.sonidos) cnt[s.t] = (cnt[s.t] ?: 0) + 1
+        for (s in pl.sonidos) if (!s.banda()) cnt[s.t] = (cnt[s.t] ?: 0) + 1
         val parts = cnt.map { (t, n) ->
             val w = when (t) {
                 "subida" -> if (n == 1) "subida" else "subidas"; "golpe" -> if (n == 1) "golpe" else "golpes"
@@ -874,6 +888,7 @@ internal object Cabina {
             "cabMaster" -> { if (o.has("on")) ponMaster(o.optBoolean("on", true)); if (o.has("lufs")) ponMasterLufs(o.optDouble("lufs", -14.0)) }
             "cabSon" -> listenSon(o.optString("t"))
             "cabPerso" -> { Remix.pickPerso(o.optString("perso")); replan() }
+            "cabBanda" -> { Remix.pickBanda(o.optBoolean("on", true)); replan() }
             "cabFxNova" -> fxTotalNova()
             "cabFxPick" -> { fxAdd = o.optString("where"); fxFam = o.optString("fam", fxFam) }
             "cabFxAuto" -> fxAuto = o.optString("a")
@@ -896,6 +911,7 @@ internal object Cabina {
             .put("novaFx", novaFx).put("fx", JSONObject(fx.mapValues { NovaFx.Spec.json(it.value) } as Map<*, *>))
             .put("novaSynth", novaSynth).put("sonPv", sonPv).put("master", master).put("masterLufs", masterLufs)
             .put("perso", Remix.perso).put("arreglos", plan?.arreglos?.size ?: 0).put("parones", plan?.nParon() ?: 0)
+            .put("banda", Remix.banda).put("bandaPlan", plan?.banda ?: false).put("bandaText", plan?.let { bandaText(it) } ?: "")
             .put("niveles", JSONObject(niveles.mapValues { JSONArray(it.value.map { v -> v.toDouble() }) } as Map<*, *>)).put("pistaPv", pistaPv)
             .put("sepEst", sepEst).put("sepPistas", sepPistas).put("pasosPistas", plan?.nPistas() ?: 0)
             .put("fxTotal", fxTotal?.let { NovaFx.Spec.json(it) } ?: JSONObject.NULL).put("fxAdd", fxAdd).put("fxFam", fxFam).put("fxAuto", fxAuto)
@@ -1004,13 +1020,17 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Lbl("Estilo", sk)
         Seg(Remix.STYLES, Remix.style, sk, padH = 12.dp) { Remix.pickStyle(it); Remix.pickPerso(""); Cabina.replan() }
-        // (8.0 fase 5) o su personalidad
-        Lbl("Personalidad de ${Nova.djName()}", sk)
+        // (8.0 fase 5) o su personalidad (8.2 beta 2: «Género», con su banda)
+        Lbl("Género", sk)
         Chips { for ((id, nm) in Remix.PERSOS) Chip(nm, Remix.perso == id, sk, Modifier.spot("cab-perso-" + id.ifEmpty { "ninguna" }), padV = 7.dp, padH = 12.dp) { Remix.pickPerso(id); Cabina.replan() } }
+        if (Remix.perso.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lbl("Con su banda", sk, Modifier.weight(1f))
+            Box(Modifier.spot("cab-banda")) { Seg(listOf("si" to "Sí", "no" to "No"), if (Remix.banda) "si" else "no", sk, padH = 12.dp) { Remix.pickBanda(it == "si"); Cabina.replan() } }
+        }
         if (Remix.perso.isNotEmpty()) Note(Remix.persoNote() + if (pl.arreglos.isNotEmpty()) " En este remix: ${Cabina.arreglosText(pl)}." else "", sk)
         else if (pl.arreglos.isNotEmpty()) Note("Sus arreglos en este remix: ${Cabina.arreglosText(pl)}.", sk)
         Lbl("Duración de cada canción (si no eliges su trozo)", sk)
-        Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it); Cabina.replan() }
+        Seg(Remix.DURS_CAB, Remix.durCab, sk, stretch = true) { Remix.pickDurCab(it); Cabina.replan() }
     }
     // (7.0 beta 3) las voces separadas: descargar el separador, o si se usa
     VocesRow(sk, cabina = true)
@@ -1484,9 +1504,13 @@ private fun CabSonRow(sk: Skin, pl: NovaRemix.Plan) {
             txt.isEmpty() -> "${Nova.djName()} toca su sintetizador en los momentos fuertes (subidas, golpes, caídas de graves…). En este remix no le toca ninguno."
             else -> "${Nova.djName()} toca su sintetizador en los momentos fuertes, en el tono de cada canción. En este remix: $txt."
         }, sk)
+        // (8.2 beta 2 · y su banda, si toca)
+        val bt = Cabina.bandaText(pl)
+        if (bt.isNotEmpty()) Box(Modifier.spot("cab-banda-texto")) { Note("Su banda toca $bt, siguiendo los acordes de cada canción.", sk, color = p.accent) }
         Lbl("Escúchalos", sk)
         HFlow(6.dp, 6.dp, Modifier.fillMaxWidth()) {
             for (t in NovaSynth.TIPOS) {
+                if (NovaBanda.esCapa(t) && !pl.banda) continue   // (las capas de su banda, solo si toca)
                 val on = Cabina.sonPv == t
                 val cs2 = CircleShape
                 Row(Modifier.clip(cs2).background(if (on) p.wash else Color.Transparent).border(sk.b, if (on) p.accent.copy(alpha = .7f) else p.line, cs2)

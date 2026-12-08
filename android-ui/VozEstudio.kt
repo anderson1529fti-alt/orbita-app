@@ -288,12 +288,15 @@ object VozEstudio {
     }
 
     // ---------------------------------------------------------------- para la remezcla
-    /** Una frase dicha con dirección (sus pausas y sus énfasis) pero sin cadena: un canal (la cadena la pone el remix). */
-    fun dirigida(text: String, ms: Long): Pair<FloatArray, Int>? {
+    /**
+     * Una frase dicha con dirección (sus pausas y sus énfasis) pero sin cadena: un canal (la cadena la pone el remix).
+     * 8.2 · con la velocidad, las pausas y la expresividad del estilo que toca, pero sin cambiarle el tono (la deformaba).
+     */
+    internal fun dirigida(text: String, ms: Long, estilo: NovaVozStudio.Estilo = NovaVozStudio.STUDIO): Pair<FloatArray, Int>? {
         val own = VozPropia.usable()
         val tr = NovaVozStudio.dirige(text, null)
         if (tr.isEmpty()) return null
-        val e = NovaVozStudio.STUDIO
+        val e = estilo.copia().also { it.semis = 0.0 }
         val dichos = ArrayList<FloatArray>(); var sr = 0
         val t0 = SystemClock.uptimeMillis()
         for (t in tr) {
