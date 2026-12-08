@@ -20,8 +20,8 @@ function finish(why) {
   } catch {}
   process.exit(0);
 }
-// (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—)
-setTimeout(() => finish('pasó de 104 minutos'), 104 * 60000).unref();
+// (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135)
+setTimeout(() => finish('pasó de 110 minutos'), 110 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -57,6 +57,20 @@ const sh = c => adb(`shell "${c.replace(/"/g, '\\"')}"`);
 let shotN = 0;
 const shot = name => { const f = `${OUT}/${String(++shotN).padStart(2, '0')}-${name}.png`; const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); if (r.stdout && r.stdout.length > 1000) fs.writeFileSync(f, r.stdout); return f; };
 const check = (name, ok, info = '') => { res.push({ name, ok: !!ok, info: String(info).slice(0, 600) }); log((ok ? 'ok    ' : 'FALLA ') + '· ' + name + (info !== '' ? ' · ' + String(info).slice(0, 600) : '')); };
+// (8.2 beta 2 · si el teclado de Android se ha quedado abierto, se apunta de quién es y se cierra con «atrás» —con el
+//  teclado abierto, «atrás» solo cierra el teclado—. En la prueba 182 tapaba la mitad de abajo del Estudio y sus toques
+//  caían en él; Órbita no lo había pedido)
+const teclado = () => {
+  const w = sh('dumpsys window InputMethod'), d = sh('dumpsys input_method');
+  const si = (/isOnScreen=true/.test(w) && /isVisible=true/.test(w)) || /mInputShown=true/.test(d);
+  return { si, quien: ((d.match(/mCurFocusedWindowName=[^\n]*/) || d.match(/mCurClient=[^\n]*/) || [''])[0]).trim().slice(0, 220) };
+};
+const sinTeclado = async (donde) => {
+  const t = teclado(); if (!t.si) return false;
+  sh('input keyevent KEYCODE_BACK'); await sleep(900);
+  log(`  (el teclado estaba abierto ${donde}: ${t.quien || '?'}; cerrado con «atrás»: ${!teclado().si})`);
+  return true;
+};
 
 // lo que va diciendo Android, guardado sobre la marcha (si el emulador se cae a mitad, al final ya no se le puede preguntar)
 try { const fd = fs.openSync(`${OUT}/logcat-vivo.txt`, 'w'); const lc = spawn('adb', ['logcat', '-v', 'time', '*:W'], { stdio: ['ignore', fd, 'ignore'] }); lc.unref(); } catch {}
@@ -811,10 +825,13 @@ try {
     await U('vozEstilo', { id: 'auto' }); await sleep(500);
     await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(2500);
     // (acaba cuando lo ha dicho con su voz, o cuando no estuvo a tiempo y lo pasó a la voz del sistema)
-    const say = async (o) => {
+    // (8.2 beta 2 · y lo último dicho tiene que ser esta frase, con su estilo [w]: con la música sonando, Nova puede decir
+    //  algo suyo justo antes o después —en la prueba 182, con Cinematic— y entonces lo último no era esta frase)
+    const say = async (o, w = o.estilo) => {
       const v0 = (await VE()) || {}; const n0 = v0.said || 0; const l0 = JSON.stringify(v0.last || {}); const t1 = Date.now();
       await U('nvSay', o);
-      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && (s.ve.said >= ${n0 + 1} || (s.ve.last && s.ve.last.fb && JSON.stringify(s.ve.last) !== ${JSON.stringify(l0)})));`, 150000);
+      const es = w ? ` && !!s.ve.last && s.ve.last.estilo === ${JSON.stringify(w)}` : '';
+      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && (s.ve.said >= ${n0 + 1} || (s.ve.last && s.ve.last.fb && JSON.stringify(s.ve.last) !== ${JSON.stringify(l0)}))${es});`, 150000);
       const v = await VE();
       return { ok, last: v && v.last, s: Math.round((Date.now() - t1) / 100) / 10 };
     };
@@ -831,7 +848,7 @@ try {
     const a1b = await say(FH);
     log('  la misma frase, ya hecha: empieza en ' + (a1b.last && a1b.last.firstMs) + ' ms');
     check('lo preparado suena con la voz HD y al momento (como las presentaciones de las canciones)', a1b.ok && !!a1b.last && a1b.last.fb === '' && a1b.last.firstMs < 1500, JSON.stringify(a1b));
-    const a2 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
+    const a2 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' }, 'studio');
     log('  con la voz HD, en el chat: empieza en ' + (a2.last && a2.last.firstMs) + ' ms');
     check('y en el chat, con Studio (con la voz HD, o con la del sistema si aquí no está a tiempo)', a2.ok && !!a2.last && a2.last.estilo === 'studio' && (a2.last.fb === '' || a2.last.fb === 'lenta'), JSON.stringify(a2));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
@@ -1045,6 +1062,8 @@ try {
     check('el menú «⋮» tiene «Crear un remix» y abre su ventana con la canción que suena ya elegida', moUp && rxUp && !!r0 && r0.open && r0.picked.length === 1 && r0.picked[0] === now,
       JSON.stringify({ moUp, rxUp, moXY, rxXY, now, r0 }));
     // tres canciones (las de la prueba: 40 s cada una) y a hacerlo
+    // (8.2 · el remix dura lo que elijas, de 5 a 20 min; en el emulador se hace muy despacio: aquí, de 2 min)
+    await U('remixOpts', { minPrueba: 2 });
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(1200); shot('remix-elegidas');
     const t0 = Date.now();
     await U('remixStart'); await sleep(2500); shot('remix-haciendo');
@@ -1064,6 +1083,12 @@ try {
     check('«Crear un remix» con 3 canciones: se hace (con su progreso) y se guarda como «DJ Nova Remix · …» en tu música, con su portada',
       done && mid && !!r2 && !!r2.result && !r2.err && r2.dur > 20 && /^DJ .+ Remix · .+ × .+ × .+/.test(r2.title || '') && r2.cover > 1000,
       JSON.stringify({ done, mid, secs, r1: r1 && { busy: r1.busy, step: r1.step, prog: r1.prog }, r2: r2 && { result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, cover: r2.cover, coverErr: r2.coverErr } }));
+    // 8.2 beta 1 · Nova QC (en «¡Tu remix está listo!») y su voz con el estilo DJ
+    const q2 = (() => { try { return JSON.parse(r2 && r2.qc || '{}'); } catch (e) { return {}; } })();
+    log('  Nova QC: ' + (r2 && r2.qc) + ' · ' + (r2 && r2.qcText) + ' · estilos de voz: ' + (r2 && r2.vozEstilos));
+    check('8.2: «¡Tu remix está listo!» lleva Nova QC (lo que dura frente a lo pedido, su voz sobre quien canta, efectos sobre la voz…) y su voz va con el estilo DJ',
+      !!r2 && q2.dura > 1.5 && q2.dura < 2.6 && q2.pide === 2 && typeof q2.sobreVoz === 'number' && typeof q2.efectosSobreVoz === 'number' && /QC: dura/.test(r2.qcText || '') && /DJ/.test(r2.vozEstilos || ''),
+      JSON.stringify(r2 && { qc: r2.qc, qcText: r2.qcText, estilos: r2.vozEstilos }));
     // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
     await U('remixPlay'); await sleep(3000);
     const sp = await js(NI).catch(() => null);
@@ -1079,12 +1104,13 @@ try {
     // ===== 7.0 beta 1 · Remix 2.0: el plan, las opciones, «otra versión» y el estilo pedido a Nova
     const pj = (r) => { try { return JSON.parse(r && r.info || '{}'); } catch (e) { return {}; } };
     const ri = pj(r2);
-    check('Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una; hasta 15 canciones',
-      ri.style === 'fiesta' && (ri.songs || []).length === 3 && (ri.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.secs > 5) && !!r2.opts && r2.opts.max === 15,
+    // (8.2 · por secciones: si las canciones no dan para lo que dura, alguna vuelve en otra de sus partes: más de 3 trozos, de 3 canciones)
+    check('Remix 2.0: el plan lleva el estilo, el tono de cada canción (8A…) y lo que dura cada una (8.2: alguna puede volver en otra de sus partes); hasta 15 canciones',
+      ri.style === 'fiesta' && (ri.songs || []).length >= 3 && new Set((ri.songs || []).map(x => x.id)).size === 3 && (ri.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.secs > 5) && !!r2.opts && r2.opts.max === 15,
       JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
     // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
     await U('remixOpen'); await sleep(900);
-    await U('remixOpts', { dur: 'larga', style: 'regueton', names: true }); await sleep(900);
+    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await sleep(900);
     shot('remix-opciones');
     const ro = await R();
     await U('remixOther'); await sleep(400);
@@ -1095,8 +1121,8 @@ try {
     log('  otra versión: ' + JSON.stringify(r3 && { result: r3.result, title: r3.title, dur: r3.dur, err: r3.err, ms: r3.ms, seed: r3.seed, heard: r3.heard, voces: r3.voices, medio: rMid && rMid.step }));
     log('  plan: ' + (r3 && r3.info || '').slice(0, 1500));
     meter.remixOtra = { ms: r3 && r3.ms, dur: r3 && r3.dur };
-    check('Remix 2.0: «Otra versión» (larga y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres',
-      done2 && !!ro && ro.opts.dur === 'larga' && ro.opts.style === 'regueton' && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
+    check('Remix 2.0: «Otra versión» (8 min y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres (8.2: con el estilo Radio)',
+      done2 && !!ro && ro.opts.dur === '8' && ro.opts.style === 'regueton' && /Radio/.test(r3 && r3.vozEstilos || '') && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
       ri3.style === 'regueton' && r3.seed !== 0 && r3.heard >= 3 && !!rMid && !/Escuchando/.test(rMid.step || '') && /Ahora suena|Y ahora|Con ustedes|Sigue la fiesta/.test(r3.voices || ''),
       JSON.stringify({ done2, ro: ro && ro.opts, r3: r3 && { result: r3.result, title: r3.title, err: r3.err, seed: r3.seed, heard: r3.heard }, medio: rMid && rMid.step, style: ri3.style, trans: ri3.trans }));
     // pidiéndoselo a Nova: «hazme un remix chill» → lo dice y abre la ventana con ese estilo
@@ -1107,6 +1133,11 @@ try {
     check('«hazme un remix chill» a Nova abre «Crear un remix» con el estilo «Chill» (sin meter el propio remix que suena)', !!sn && (sn.wins || []).includes('remix') && !!sn.remix && !(sn.remix.picked || []).includes(r2 && r2.result) && sn.remix.opts && sn.remix.opts.style === 'chill',
       JSON.stringify(sn && { wins: sn.wins, picked: sn.remix && sn.remix.picked, opts: sn.remix && sn.remix.opts, chat: (sn.chat || []).slice(-2) }));
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '' });
+    // (8.2 beta 1) lo que dura, con tus palabras: «un remix de 20 minutos»
+    await U('remixOpts', { pide: 'un remix de 20 minutos' }); await sleep(500);
+    const o20 = ((await R()) || {}).opts || {};
+    check('8.2: «un remix de 20 minutos», con tus palabras, elige 20 min (las opciones: 5, 8, 12 y 20 min)', o20.dur === '20' && /20 minutos/.test(o20.entiende || ''), JSON.stringify(o20));
+    await U('remixOpts', { dur: '5', pide: '' });
     await U('remixClose'); await sleep(600);
     // (8.0 fase 5) pedírselo con tus palabras: «convierte esta pop en techno melódico y mantén la voz»
     try {
@@ -1114,15 +1145,35 @@ try {
       const sp5 = await js(NI).catch(() => null);
       await sleep(600); shot('remix-pide-techno');
       const o5 = sp5 && sp5.remix && sp5.remix.opts || {};
-      check('«convierte esta pop en techno melódico y mantén la voz»: Nova abre «Crear un remix» con Techno y entiende «melódico» y «con la voz»',
-        !!sp5 && (sp5.wins || []).includes('remix') && o5.perso === 'techno' && /Techno melódico/.test(o5.entiende || '') && /con la voz/.test(o5.entiende || ''),
+      // (8.2 beta 2 · «techno melódico» es ya el género Melodic Techno, y «convierte…» lo dice: «Convertir en Melodic Techno»)
+      check('«convierte esta pop en techno melódico y mantén la voz»: Nova abre «Crear un remix» con Melodic Techno y su banda, y entiende «convertir» y «con la voz»',
+        !!sp5 && (sp5.wins || []).includes('remix') && o5.perso === 'melodic' && o5.banda === true && o5.minNeed === 1 && /Convertir en Melodic Techno/.test(o5.entiende || '') && /con la voz/.test(o5.entiende || ''),
         JSON.stringify(sp5 && { wins: sp5.wins, opts: o5, chat: (sp5.chat || []).slice(-2) }));
+      // 8.2 beta 2 · «Convierte esta canción en…»: con un género y su banda basta una canción, que se convierte entera
+      // (una de las de la prueba, con su pulso a 120: la importada de la versión web no tiene ritmo)
+      await U('remixPick', { titles: ['Pulso'], n: 1 }); await sleep(1200); shot('remix-convertir');
+      const rc0 = await R();
+      const tc0 = Date.now();
+      await U('remixStart'); await sleep(2500); shot('remix-convirtiendo');
+      const rc1 = await R();
+      const cdone = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 300000);
+      await sleep(1500); shot('remix-convertida');
+      const rc2 = await R(); const ric = pj(rc2);
+      log('  convertida: ' + JSON.stringify(rc2 && { result: rc2.result, title: rc2.title, dur: rc2.dur, err: rc2.err, ms: rc2.ms, conv: rc2.conv, s: Math.round((Date.now() - tc0) / 1000) }));
+      log('  plan: ' + (rc2 && rc2.info || '').slice(0, 900));
+      meter.convierte = { s: Math.round((Date.now() - tc0) / 1000), ms: rc2 && rc2.ms, dur: rc2 && rc2.dur };
+      check('8.2 beta 2: con una canción y Melodic Techno, «Convertir a Melodic Techno» la convierte entera con la banda de Nova (su intro, su batería, su bajo y sus acordes) y la guarda como «… (Melodic Techno · DJ Nova Remix)»',
+        cdone && !!rc0 && rc0.picked.length === 1 && rc0.accion === 'Convertir a Melodic Techno' && !!rc1 && rc1.busy && rc1.conv === 'Melodic Techno' &&
+        !!rc2 && !!rc2.result && !rc2.err && rc2.conv === 'Melodic Techno' && /\(Melodic Techno · DJ .+ Remix\)$/.test(rc2.title || '') &&
+        ric.banda === true && ric.convierte === true && ric.genero === 'melodic' && (ric.nBanda || 0) >= 4 && (ric.songs || []).length === 1 && rc2.dur > 30 && rc2.dur < 100,
+        JSON.stringify({ cdone, rc0: rc0 && { picked: rc0.picked, accion: rc0.accion, opts: rc0.opts }, paso: rc1 && { busy: rc1.busy, step: rc1.step, conv: rc1.conv }, rc2: rc2 && { result: rc2.result, title: rc2.title, dur: rc2.dur, err: rc2.err, conv: rc2.conv }, plan: { banda: ric.banda, convierte: ric.convierte, genero: ric.genero, nBanda: ric.nBanda, songs: (ric.songs || []).length } }));
+      await U('remixAgain'); await sleep(400);
       await U('remixOpts', { perso: 'hiphop' }); await sleep(600);
       const o6 = ((await R()) || {}).opts || {};
       await sleep(500); shot('remix-personalidad');
       check('en «Crear un remix» se elige la personalidad de Nova (Hip-Hop)', o6.perso === 'hiphop', JSON.stringify(o6));
     } catch (e) { check('la prueba de pedirlo con tus palabras terminó', false, e && e.stack || e); }
-    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '' });
+    await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
     await U('tab', { view: 'inicio' }); await sleep(1500);
@@ -1173,10 +1224,14 @@ try {
     // desde «Crear un remix»: tres canciones y «Abrir la Cabina» (las del remix de antes ya están escuchadas)
     await U('remixAgain'); await U('remixOpen'); await sleep(900);
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
+    await sinTeclado('en «Crear un remix»');
     // (el botón queda abajo de la ventana: si no se ve, se abre igual que con él)
     const tapped = await tapAt('remix-cabina'); if (!tapped) await U('cabOpen');
     log('  «Abrir la Cabina» tocado: ' + tapped);
-    const up = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 150000);
+    const upQ = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
+    let up = await until(upQ, 150000);
+    // (8.2 beta 2 · y si al abrirse el Estudio está el teclado, se cierra; si con eso se cerrase el Estudio, se vuelve a abrir)
+    if (await sinTeclado('al abrir el Estudio')) { await sleep(600); if (!(await until(upQ, 1500))) { await U('cabOpen'); up = await until(upQ, 150000); } }
     await sleep(1500); shot('cabina-arriba');
     const c0 = await C(); const p0 = pj(c0);
     log('  cabina: ' + JSON.stringify(c0 && { ids: c0.ids, marks: c0.marks, total: c0.total, trozos: c0.trozos, err: c0.err, plan: (JSON.stringify(c0.plan) || '').slice(0, 900) }));
@@ -1929,7 +1984,10 @@ try {
     //  y luego otra vez desde su icono. Sus tiempos, del registro de Android)
     const entradaLog = () => { const l = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')); const t = l.length ? l[l.length - 1] : ''; try { return JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { return null; } };
     const ef = entradaLog();
-    sh('input keyevent KEYCODE_HOME'); await sleep(3000); adb('logcat -c');
+    // (8.2 beta 2 · como la de antes: se cierra con «atrás» —la pantalla se cierra y Órbita sigue en marcha— y se abre desde
+    //  su icono. Si solo se sale al inicio del móvil, Órbita vuelve tal cual, sin la animación, como las demás apps)
+    for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
+    await sleep(1000); adb('logcat -c');
     sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`); await sleep(12000);
     const et = entradaLog();
     const verE = e => e ? `${e.frames} fotogramas, ${e.f1} en su primer segundo, el hueco más largo ${e.gap} ms, lo de debajo a los ${e.calm} ms, se fue a los ${e.gone} ms · cada fotograma: ${JSON.stringify(e.coste)}` : 'sin datos';
@@ -1939,7 +1997,7 @@ try {
     //  cientos de ms —no tiene gráfica de verdad—; lo que cuesta dibujarla se mide aparte, sin la pantalla)
     check('la animación de entrada sale y se va sola en la compilada como la que se publica (abierta desde cero, sin fotos ni la página de las pruebas)',
       !!ef && ef.how === 'cpu' && ef.frames > 5 && ef.gone > ef.start, JSON.stringify(ef));
-    check('otra vez desde su icono (con Órbita en marcha), en la compilada como la que se publica, la animación de entrada sale',
+    check('otra vez desde su icono (cerrada con «atrás», con Órbita en marcha), en la compilada como la que se publica, la animación de entrada sale',
       !!et && et.warm === true && et.frames > 5, JSON.stringify(et));
     // encima de la 5.3 publicada (con sus datos de prueba)
     const old = OLD.find(o => o[0] === '5.3');
@@ -2344,6 +2402,13 @@ try {
           const rit = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'ritmo' && c.pv && c.pv.state === 'sonando';`, 20000);
           check('en el Estudio se escucha la caja de ritmos de Nova', rit, JSON.stringify((await C() || {}).pv));
           await U('cabStop'); await sleep(400);
+          // (8.2 beta 2 · con EDM toca su banda: lo dice, y su batería se escucha, la de EDM)
+          await U('cabSon', { t: 'bateria' });
+          const bat = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'bateria' && c.pv && c.pv.state === 'sonando';`, 20000);
+          await see('cab-banda-texto', 420); await sleep(400); shot('estudio-banda');
+          check('8.2 beta 2: en el Estudio, con EDM, toca su banda («Su banda toca batería, bajo… de EDM») y su batería se escucha',
+            cs5.bandaPlan === true && /de EDM/.test(cs5.bandaText || '') && bat, JSON.stringify({ banda: cs5.banda, bandaPlan: cs5.bandaPlan, bandaText: cs5.bandaText, pv: (await C() || {}).pv }));
+          await U('cabStop'); await sleep(400);
           await U('cabPerso', { perso: '' }); await sleep(1200);
           await U('cabClose'); await sleep(400);
         } catch (e) { check('la prueba de los sonidos de Nova terminó', false, e && e.stack || e); }
@@ -2412,10 +2477,12 @@ try {
     for (const t of ['sintonia', 'cortinilla', 'cierre']) { try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-firma-${t}.wav ${OUT}/voz-estudio/nova-firma-${t}.wav`, { timeout: 60000 }); } catch (e) { } }
     // hablar con un estilo (con música): empieza, lo dice entero y no se pasa a la voz de antes
     await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(2500);
-    const say = async (o) => {
+    // (8.2 beta 2 · y que lo último dicho sea esta frase, con su estilo [w]: Nova puede decir algo suyo a la vez)
+    const say = async (o, w = o.estilo) => {
       const n0 = ((await VE()) || {}).said || 0; const t1 = Date.now();
       await U('nvSay', o);
-      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.said >= ${n0 + 1});`, 120000);
+      const es = w ? ` && !!s.ve.last && s.ve.last.estilo === ${JSON.stringify(w)}` : '';
+      const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.said >= ${n0 + 1}${es});`, 120000);
       const v = await VE();
       return { ok, last: v && v.last, s: Math.round((Date.now() - t1) / 100) / 10 };
     };
@@ -2425,7 +2492,7 @@ try {
     const a2 = await say({ text: 'Ahora suena «Marea lenta», de Los Rayos. ¡Arriba esas manos!', kind: 'siguiente', estilo: 'dj' });
     log('  la segunda vez (ya hecha): empieza en ' + (a2.last && a2.last.firstMs) + ' ms (la primera, ' + (a1.last && a1.last.firstMs) + ' ms)');
     check('la segunda vez, la frase ya está hecha y empieza enseguida (menos de 1,5 s)', a2.ok && !!a2.last && a2.last.firstMs < 1500, JSON.stringify(a2));
-    const a3 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' });
+    const a3 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' }, 'studio');
     check('con «Automático», en el chat habla con Studio', a3.ok && !!a3.last && a3.last.estilo === 'studio', JSON.stringify(a3));
     const a4 = await say({ text: 'Esto es Órbita FM. Empezamos con «Marea lenta».', kind: 'saludo', cortinilla: 'sintonia' });
     check('en el modo radio, al empezar: primero su sintonía con «NOVA» y luego lo dice', a4.ok && !!a4.last && a4.last.cortinilla === 'sintonia' && a4.last.fb === '', JSON.stringify(a4));

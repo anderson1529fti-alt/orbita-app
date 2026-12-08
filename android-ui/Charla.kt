@@ -450,6 +450,8 @@ object Charla {
     // 6.2 b4 · «hazme un remix», «DJ Nova remix»: la ventana para elegir las canciones (con la que suena ya elegida)
     private val REMIX_RE = Regex("(^| )(hazme|haz|hacer|hagamos|crea|creame|crear|monta|montame|montar|prepara|preparame|quiero|me haces|puedes hacer|podrias hacer|un) (un |una |otro |el )?(remix|remezcla)( |$)|^(dj )?nova remix$|^remix$")
     private val PIDE_RE = Regex("^(convierte|conviertela|conviertelo|conviertelas|transforma|transformala|transformalo|transformalas|remezcla|remezclala|remezclalo|remezclalas|versiona|versionala)( esta| esa| estas| esas| la| el| las| mi| mis)?( cancion| canciones| tema| temas| musica| pop| rock| balada| mezcla)? (en|a|al|como|estilo|version|a lo|al estilo) ")
+    // (8.2 beta 2 · «hazla deep house», «pásala a big room», «conviértemela en techno»: con un género, convertirla)
+    private val PIDE2_RE = Regex("^(hazla|hazlo|hazmela|hazmelo|pasala|pasalo|pasamela|pasamelo|conviertemela|conviertemelo|transformamela|transformamelo)( en| a| al| como| estilo| version| a lo| al estilo)? ")
     fun follow(q: String): Boolean {
         val t = Player.current(); val c = ctx?.takeIf { now() - Json.d(it["ts"]) < 20 * 60000 }
         // 7.0 b2 · «abre la cabina», «la cabina de DJ»: la Cabina como la dejaste, o elegir las canciones para abrirla
@@ -462,12 +464,16 @@ object Charla {
         }
         // (8.0 fase 5 · «convierte esta pop en techno melódico y mantén la voz»: también es pedir un remix, si dice cómo)
         val pd = NovaRemix.Pide.de(q)
-        if (REMIX_RE.containsMatchIn(q) || (PIDE_RE.containsMatchIn(q) && (pd.perso >= 0 || pd.style >= 0))) {
+        if (REMIX_RE.containsMatchIn(q) || (PIDE_RE.containsMatchIn(q) && (pd.perso >= 0 || pd.style >= 0)) || (PIDE2_RE.containsMatchIn(q) && pd.perso >= 0)) {
             if (Remix.busy) { say(pick(listOf("Ya estoy en ello: el remix va por la mitad. Te aviso al acabar.", "Estoy terminando tu remix. ¡Un momento!"))); Remix.open(); return true }
             // 7.0 · «hazme un remix de reguetón», «un remix chill»…: con ese estilo ya elegido. 8.0 fase 5: y con su
             // personalidad, «melódico», la voz, lo largo… (lo que entiende de tus palabras, que se quedan en «Pídeselo»)
             val ent = pd.texto()
-            if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
+            // (8.2 beta 2 · «conviértela en deep house»: con un género y su banda basta una canción, la que suena)
+            val gen = if (pd.perso >= 0 && !pd.sinBanda && (pd.convierte || PIDE2_RE.containsMatchIn(q))) NovaRemix.PTITULO[pd.perso] else ""
+            if (gen.isNotEmpty()) say(if (t != null && Remix.usable(t)) pick(listOf("¡Hecho! Te la paso entera a $gen, con mi banda. Toca «Convertir a $gen».", "Me encanta: «${Remix.spokenTitle(t.title)}» en $gen. Toca «Convertir a $gen» y mi banda toca encima."))
+                else "¡Hecho! Elige la canción que quieres pasar a $gen y toca «Convertir a $gen». Si eliges tres o más, te hago un remix en $gen.")
+            else if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
             else say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
             main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
             return true
