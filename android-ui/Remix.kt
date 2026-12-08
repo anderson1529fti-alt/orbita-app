@@ -453,6 +453,8 @@ internal object Remix {
             val arr = arrayOfNulls<NovaRemix.Clip>(plan.order.size)
             for (i in 1 until plan.order.size) {
                 if (stop) break
+                // (8.2 · por secciones: la que vuelve en otra de sus partes ya se ha presentado; su nombre, solo la primera vez)
+                if (plan.order[i].vez > 0) continue
                 set("Preparando la voz de ${Nova.djName()} (${i} de ${plan.order.size - 1})", 0.4f + 0.05f * i / plan.order.size)
                 arr[i] = clip(intro[(i - 1) % intro.size] + ": «" + spokenTitle(plan.order[i].title) + "»", papel = "radio")
             }
