@@ -165,11 +165,15 @@ final class NovaQC {
             else if (pb) lp = Math.min(lp, valor(f, "frec", x, 1200));
             else db += 0.3 * valor(f, "graves", x, 0) + 0.5 * valor(f, "medios", x, 0) + 0.2 * valor(f, "agudos", x, 0);
         }
-        // (sus graves: los quita un paso alto, 12 dB por octava desde 40 Hz; con las 4 pistas, una rotura sin batería ni bajo)
+        // (sus graves: los quita un paso alto, 12 dB por octava desde 40 Hz; con las 4 pistas, donde no suenan su batería o
+        // su bajo: una rotura o, con la banda, donde toca ella —se multiplican, como al tocarlo—)
         double gdb = db - (hp > 40 ? Math.min(40, 12 * Math.log(hp / 40) / Math.log(2)) : 0);
         if (lp < 8000) db -= Math.min(15, 3 * Math.log(8000 / Math.max(40, lp)) / Math.log(2));
         if (hp > 120) db -= Math.min(9, 2.5 * Math.log(hp / 120) / Math.log(2));
-        if (p.pistas) { if (d.bat.at(t) < 0.5) { db -= 4; gdb -= 12; } if (d.baj.at(t) < 0.5) { db -= 2; gdb -= 8; } }
+        if (p.pistas) {
+            if (d.bat.at(t) * d.bBat.at(t) < 0.5) { db -= 4; gdb -= 12; }
+            if (d.baj.at(t) * d.bBaj.at(t) < 0.5) { db -= 2; gdb -= 8; }
+        }
         graves[0] = gdb;
         return db;
     }

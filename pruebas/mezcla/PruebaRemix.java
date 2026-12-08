@@ -1638,6 +1638,20 @@ public class PruebaRemix {
                 String.format(Locale.US, "elegida v%d (semilla %d, %.0f puntos), segunda semilla %d · %d pruebas %s · %d ms (pruebas %d) · por: %s · %s", e.num, e.semilla, e.f.puntos, s2.semilla, e.pruebas.size(),
                     e.pruebas.isEmpty() ? "" : e.pruebas.get(0).json(), ms, pr.msPruebas, pr.por, e.corr));
         }
+        // 8 · con las 4 pistas: Nova sabe que, donde toca su banda, a la canción se le quitan su batería y su bajo (como al
+        // tocarlo), así que sus respiros bajan de verdad y sus drops se notan: no los «corrige» sin hacer falta
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.minutos = 5; NovaRemix.Pide.de("convierte esta canción en melodic techno").aplica(op);
+            NovaRemix.Opts o4 = op.copia(); o4.stems = true; o4.pistas = true;
+            // (una canción de un solo estribillo largo, como la del respiro: su banda hace un respiro y vuelve el drop)
+            List<NovaRemix.Song> uno = copies(base.subList(0, 1));
+            NovaRemix.Song su = uno.get(0); su.secT = new double[] { su.barT[0] }; su.secK = new byte[] { (byte) NovaRemix.Frases.ESTRIBILLO };
+            NovaQC.Version v4 = NovaQC.version(uno, o4, 0, null), v0 = NovaQC.version(uno, op, 0, null);
+            boolean corr = false; for (String c : v4.corr) if (c.contains("respiro") || c.contains("no se notaba")) corr = true;
+            check("con las 4 pistas: sabe que su banda quita la batería y el bajo de la canción (sus respiros bajan de verdad y sus drops se notan), así que no corrige de más",
+                v4.plan.pistas && v4.plan.banda && v4.f.respiros >= 1 && v4.f.respirosOk == v4.f.respiros && v4.f.drops >= 1 && v4.f.fuertes == v4.f.drops && !corr && v4.corr.size() <= v0.corr.size(),
+                String.format(Locale.US, "%s · %d respiros (%d se notan) · %d drops (%d se notan) · %s · sin las 4 pistas: %s", v4.plan.order.get(0).id, v4.f.respiros, v4.f.respirosOk, v4.f.drops, v4.f.fuertes, v4.corr, v0.corr));
+        }
         // 7 · la Cabina: una sola ficha, junta con lo técnico
         {
             NovaRemix.Plan p = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
