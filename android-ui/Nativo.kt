@@ -284,6 +284,8 @@ object Nativo {
             "next" -> Player.next(false)
             "prev" -> Player.prev()
             "seek" -> Player.seek(o.optDouble("pos", 0.0))
+            // (8.1 final · para las pruebas: lo que cuesta dibujar la entrada, sin la pantalla del emulador)
+            "introBanco" -> act?.let { IntroView.banco(it, o.optInt("n", 40)) }
             "shuffle" -> Player.setShuffle(!Prefs.bool("shuffle", false))
             "repeat" -> Player.cycleRepeat()
             "sleep-open" -> Ventanas.open("sleep")

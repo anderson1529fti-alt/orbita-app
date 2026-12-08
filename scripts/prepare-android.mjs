@@ -22,12 +22,15 @@ for (const f of ['drawable-v24/ic_launcher_foreground.xml', 'drawable/ic_launche
 }
 
 // 2) Tema oscuro en el arranque
+// (8.1 final · la pantalla de arranque de Android, sin el planeta: solo el fondo de la entrada. Antes Android enseñaba el
+//  planeta quieto en el centro, desaparecía de golpe y la animación de entrada lo volvía a sacar desde abajo; ahora la
+//  entrada empieza desde ese mismo fondo, sin saltos)
 const stylesPath = path.join(res, 'values', 'styles.xml');
 let styles = fs.readFileSync(stylesPath, 'utf8');
 if (!styles.includes('windowSplashScreenBackground')) {
   styles = styles.replace(
     /(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)/,
-    `$1\n        <item name="windowSplashScreenBackground">@color/orbita_bg</item>\n        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>\n        <item name="android:windowBackground">@color/orbita_bg</item>`
+    `$1\n        <item name="windowSplashScreenBackground">@color/orbita_bg</item>\n        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>\n        <item name="android:windowBackground">@color/orbita_bg</item>`
   );
   styles = styles.replace(
     /(<style name="AppTheme\.NoActionBar"[^>]*>)/,

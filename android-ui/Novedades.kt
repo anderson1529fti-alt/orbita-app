@@ -6,13 +6,6 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
-        "8.2" to listOf(
-            "**Nova Remix Studio (beta 1): Nova entiende tus canciones.** Escucha dónde canta la voz de cada una, sus acordes y su gancho (dónde entra el estribillo o el drop). La primera vez vuelve a escuchar las que ya conocía, así que tarda un poco más.",
-            "**Los efectos, solo en su sitio:** los redobles, los bucles cortos y las roturas ya no caen encima de una voz, y al pasar de una canción a otra no cantan las dos a la vez.",
-            "**La voz de Nova, limpia y en su hueco:** sin el efecto que la deformaba, con tu estilo de voz, y nunca encima de quien canta: si no hay hueco, mueve su frase o se la calla.",
-            "**Tú eliges lo que dura:** 5, 8, 12 o 20 minutos. Si las canciones no dan para tanto, Nova vuelve a alguna en otra de sus partes. También con tus palabras: «un remix de 12 minutos».",
-            "**Nova QC:** al acabar, Nova mide su remix y te dice lo que dura, si su voz ha pisado a alguien y si algún efecto cae sobre una voz.",
-        ),
         "8.1" to listOf(
             "**NOVA Voice Studio: la voz de Nova, más viva.** Nova ya no lo dice todo de un tirón: hace sus pausas (más largas al acabar una frase, una corta antes del nombre de la canción), dice los títulos con énfasis, sube el tono en las preguntas y lo baja al acabar, y va más deprisa en las frases de paso («ahora suena», «te dejo con»…).",
             "**Cinco estilos de voz** (Ajustes › Tu DJ › Estilo de voz), cada uno con su cadena de estudio: Radio (cálida, de locutora), DJ (con energía, presencia y eco al compás), Cinematic (profunda, lenta y con sala), Studio (cercana y limpia) y Signature (sintética, con su armonía y su vocoder). Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.",
@@ -24,7 +17,7 @@ object Novedades {
             "**«Para ti hoy», por tu gusto:** la mezcla y la canción del día miran los estilos que más escuchas, tus artistas y cómo suenan tus canciones; las que casi no has escuchado salen si se parecen a lo tuyo.",
             "**El Estudio de DJ Nova, a la vista:** una tarjeta grande en Inicio para crear tu remix.",
             "**Arreglos:** la cinta de titulares vuelve a moverse y llega de borde a borde (también en la tablet); «Cinta de titulares», «Para ti hoy» y «Mezcla a medida» de Ajustes ya se quitan al apagarlas; y un título largo pasa de lado a lado en la barra de la canción.",
-            "**La entrada, fluida:** la animación de entrada se dibuja en su propio hilo y sale cada vez que abres Órbita desde su icono, también con la música sonando.",
+            "**La entrada, sin saltos:** la animación de entrada se dibuja en su propio hilo, empieza desde el fondo de la pantalla de arranque (sin el planeta quieto de antes) y sale cada vez que abres Órbita desde su icono, también con la música sonando.",
             "**Botones más redondos:** los de Ajustes, como sus interruptores; y las opciones pegadas de toda la app, con la marcada que se desliza. Al tocarlos, los botones, la portada de Inicio y lo que dice Nova se hunden y rebotan.",
             "**¿No se mueve nada?** Si tu móvil tiene quitadas sus animaciones, Órbita las respeta. En Ajustes › Tu forma de usarla › Animaciones puedes pedir «Animar Órbita aunque el móvil no anime».",
         ),
@@ -101,8 +94,6 @@ object Novedades {
         if (mm == "8.0" && seen != "7.0") list = list + NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList())
         // (y quien llega a la 8.1 sin la 8.0 final ve también lo de la 8.0, y lo de antes si tampoco lo tuvo)
         if (mm == "8.1" && seen != "8.0") list = list + NEWS.getValue("8.0") + (if (seen != "7.0") NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList()) else emptyList())
-        // (y quien llega a la 8.2 sin la 8.1 ve también lo de la 8.1, y lo de la 8.0 si tampoco la tuvo)
-        if (mm == "8.2" && seen != "8.1") list = list + NEWS.getValue("8.1") + (if (seen != "8.0") NEWS.getValue("8.0") else emptyList())
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

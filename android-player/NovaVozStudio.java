@@ -47,18 +47,6 @@ final class NovaVozStudio {
         double ruido = 1, ritmo = 1;                      // fase C · la expresividad de la voz Piper (× noise_scale y × noise_w)
         Estilo(String id, String nombre, String cuando) { this.id = id; this.nombre = nombre; this.cuando = cuando; }
         boolean natural() { return id.equals("natural"); }
-        /** 8.2 beta 1 · Una copia (para cambiarle algo sin tocar el estilo, como la voz seca del «Diyéi» del remix). */
-        Estilo copia() {
-            Estilo c = new Estilo(id, nombre, cuando);
-            c.vel = vel; c.semis = semis; c.pausas = pausas;
-            c.hp = hp; c.fGraves = fGraves; c.graves = graves; c.fMedios = fMedios; c.medios = medios; c.fAgudos = fAgudos; c.agudos = agudos;
-            c.deEss = deEss; c.umbral = umbral; c.ratio = ratio; c.ataque = ataque; c.relaj = relaj;
-            c.satura = satura; c.saturaMix = saturaMix; c.valvula = valvula; c.exciter = exciter;
-            c.sala = sala; c.salaTam = salaTam; c.salaOscuro = salaOscuro; c.salaMix = salaMix;
-            c.eco = eco; c.ecoGolpes = ecoGolpes; c.ecoRealim = ecoRealim; c.armonia = armonia; c.vocoder = vocoder;
-            c.nivel = nivel; c.ruido = ruido; c.ritmo = ritmo;
-            return c;
-        }
     }
 
     static final Estilo NATURAL = new Estilo("natural", "Sin efectos", "La voz tal cual, sin cadena");

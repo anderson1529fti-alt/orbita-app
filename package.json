@@ -1,7 +1,7 @@
 {
   "name": "orbita-app",
-  "version": "8.2.0",
-  "beta": true,
+  "version": "8.1.0",
+  "beta": false,
   "private": true,
   "description": "Órbita: tu música, tu DJ. App de Android (Kotlin y Jetpack Compose); Capacitor solo se usa para preparar el proyecto de Android al compilar.",
   "dependencies": {

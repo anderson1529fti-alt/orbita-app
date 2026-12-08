@@ -371,7 +371,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun natInfoObj(): JSObject {
         val r = JSObject()
         r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
-        r.put("intro", introState); r.put("introT", Intro.times()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
+        r.put("intro", introState); r.put("introT", Intro.times()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
             val b = JSObject(); val c = Buscar.cur

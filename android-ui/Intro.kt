@@ -78,6 +78,8 @@ object Intro {
         }
     }
     @Volatile var coste = Coste()
+    /** 8.1 final · (para las pruebas) lo que le cuesta al procesador dibujar la entrada sin pasar por la pantalla ([IntroView.banco]); null: aún no. */
+    @Volatile var banco: JSONObject? = null
     /** 8.1 · Qué vez es (cada vez que sale, una más): lo que se programó para una vez anterior no toca esta. */
     @Volatile var gen = 0; private set
     private val waiting = ArrayList<() -> Unit>()
@@ -188,6 +190,42 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         if (leaveNs >= 0) return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) tapped = true
         return true
+    }
+
+    companion object {
+        /**
+         * 8.1 final · (para las pruebas) Lo que le cuesta al procesador dibujar la entrada, sin pasar por la pantalla: n
+         * fotogramas de su primer segundo y medio en una imagen del tamaño de la pantalla (después del primero, solo lo que
+         * se mueve, como la de verdad). En el emulador, pasar cada fotograma a la pantalla es muy lento —no tiene gráfica de
+         * verdad— y no dice nada de un móvil; esto mide solo el dibujo. En otro hilo; lo deja en [Intro.banco].
+         */
+        fun banco(ctx: Context, n: Int) {
+            Intro.banco = null
+            val v = IntroView(ctx, false, {}, {})
+            val w = ctx.resources.displayMetrics.widthPixels; val h = ctx.resources.displayMetrics.heightPixels
+            Thread { Intro.banco = try { v.medir(w, h, max(3, n)) } catch (t: Throwable) { JSONObject().put("n", 0).put("err", t.toString()) } }.start()
+        }
+    }
+
+    private fun medir(w: Int, h: Int, n: Int): JSONObject {
+        val bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bm)
+        sw = w; sh = h
+        var cpu = 0L; var cpuMax = 0L; var pared = 0L
+        for (i in 0 until n) {
+            val t = 1.5f * i / (n - 1)
+            val c0 = Debug.threadCpuTimeNanos(); val w0 = System.nanoTime()
+            c.save()
+            if (i > 0 && !area.isEmpty) c.clipRect(area)
+            c.drawColor(0, PorterDuff.Mode.CLEAR); paint(c, t, -1f)
+            c.restore()
+            val c1 = Debug.threadCpuTimeNanos(); val w1 = System.nanoTime()
+            if (i > 0) { cpu += c1 - c0; cpuMax = max(cpuMax, c1 - c0); pared += w1 - w0 }
+        }
+        bm.recycle()
+        val k = n - 1
+        fun ms(ns: Long) = Math.round(ns / 1e5) / 10.0
+        return JSONObject().put("n", k).put("cpu", ms(cpu / k)).put("cpuMax", ms(cpuMax)).put("pared", ms(pared / k)).put("w", w).put("h", h)
     }
 
     private val frame = object : Choreographer.FrameCallback {

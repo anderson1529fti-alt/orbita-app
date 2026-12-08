@@ -917,14 +917,17 @@ private fun EstudioCard(sk: Skin) {
         .border(sk.b * 1.5f, p.accent.copy(alpha = 0.7f), RoundedCornerShape(r)).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 32f, p.onAccent, sw = 2.2f) }
+        // (8.1 final · el botón va debajo, para que el título tenga todo el ancho: a su lado salía «Crea tu re…»; y si aun
+        //  así no cabe —un móvil estrecho o la letra grande—, en dos líneas, nunca cortado)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T("ESTUDIO DE ${Nova.djName().uppercase()}", 11.2f * sk.tk, p.accent, family = Mono, weight = FontWeight.SemiBold, ls = 0.14f, maxLines = 1)
-            T(if (busy) "Creando tu remix…" else "Crea tu remix", 22f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.01f, maxLines = 1)
+            T(if (busy) "Creando tu remix…" else "Crea tu remix", 22f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.2f, ls = -0.01f, maxLines = 2)
             T(if (busy) Remix.step.ifEmpty { "Nova está escuchando tus canciones" } else "Elige tus canciones y Nova las mezcla con su voz, sus efectos y su sintetizador.",
-                13.12f * sk.tk, p.muted, maxLines = 2)
-        }
-        Box(Modifier.clip(CircleShape).background(p.grad).padding(horizontal = 14.dp, vertical = 8.dp)) {
-            T(if (busy) "Ver" else "Entrar", 14f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
+                13.12f * sk.tk, p.muted, maxLines = 3)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.clip(CircleShape).background(p.grad).padding(horizontal = 18.dp, vertical = 8.dp)) {
+                T(if (busy) "Ver" else "Entrar", 14f * sk.tk, p.onAccent, weight = FontWeight.ExtraBold, maxLines = 1)
+            }
         }
     }
 }

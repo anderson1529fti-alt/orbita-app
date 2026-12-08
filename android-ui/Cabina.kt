@@ -552,7 +552,7 @@ internal object Cabina {
         val id = projId.ifEmpty { "p" + java.lang.Long.toString(System.currentTimeMillis(), 36) }
         val nm = name.ifEmpty { defaultName() }
         val m = linkedMapOf<String, Any?>(
-            "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.durCab, "names" to Remix.names,
+            "id" to id, "name" to nm, "at" to System.currentTimeMillis(), "style" to Remix.style, "dur" to Remix.dur, "names" to Remix.names,
             "ids" to ids.toList(), "seg" to seg.mapValues { it.value.toList() },
             "pasos" to pasos.mapValues { (_, p) -> mapOf("t" to p.t, "x" to p.x, "c" to p.c?.toList(), "v" to p.v) },
             "noVoz" to noVoz.filter { it.value && it.key in ids }.keys.toList(),
@@ -570,7 +570,7 @@ internal object Cabina {
     fun load(pid: String) {
         val m = projects().firstOrNull { Json.s(it["id"]) == pid } ?: return
         Json.s(m["style"]).takeIf { d -> Remix.STYLES.any { it.first == d } }?.let { Remix.pickStyle(it) }
-        Json.s(m["dur"]).takeIf { d -> Remix.DURS_CAB.any { it.first == d } }?.let { Remix.pickDurCab(it) }
+        Json.s(m["dur"]).takeIf { d -> Remix.DURS.any { it.first == d } }?.let { Remix.pickDur(it) }
         (m["names"] as? Boolean)?.let { Remix.pickNames(it) }
         Remix.pickPerso(Json.s(m["perso"]))   // (8.0 fase 5; los proyectos de antes, sin personalidad)
         val list = Json.list(m["ids"])?.map { Json.s(it) } ?: return
@@ -1010,7 +1010,7 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
         if (Remix.perso.isNotEmpty()) Note(Remix.persoNote() + if (pl.arreglos.isNotEmpty()) " En este remix: ${Cabina.arreglosText(pl)}." else "", sk)
         else if (pl.arreglos.isNotEmpty()) Note("Sus arreglos en este remix: ${Cabina.arreglosText(pl)}.", sk)
         Lbl("Duración de cada canción (si no eliges su trozo)", sk)
-        Seg(Remix.DURS_CAB, Remix.durCab, sk, stretch = true) { Remix.pickDurCab(it); Cabina.replan() }
+        Seg(Remix.DURS, Remix.dur, sk, stretch = true) { Remix.pickDur(it); Cabina.replan() }
     }
     // (7.0 beta 3) las voces separadas: descargar el separador, o si se usa
     VocesRow(sk, cabina = true)
