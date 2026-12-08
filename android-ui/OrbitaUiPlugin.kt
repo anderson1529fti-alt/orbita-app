@@ -596,6 +596,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun introHide() {
         if (!introUp) return
         introUp = false; introState = "hecho"
+        // (8.2 · cómo ha ido, en el registro de Android: así se puede medir también sin la página de las pruebas)
+        try { android.util.Log.i("Orbita", "entrada " + Intro.times()) } catch (ignored: Throwable) { }
         val v = introView; introView = null
         if (v != null) try { v.stop(); (v.parent as? ViewGroup)?.removeView(v) } catch (ignored: Throwable) { }
         Intro.down()

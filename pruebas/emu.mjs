@@ -342,10 +342,12 @@ try {
     const it = s && s.introT;
     check('recién instalada: sale la animación de entrada de siempre (hecha por Android) y se va sola', !!s && s.intro === 'hecho' && !!it && it.start >= 0 && it.gone > it.start && !it.fast && it.frames > 5 && it.leave - it.start >= 1400 && it.leave - it.start <= 8600,
       JSON.stringify({ intro: s && s.intro, tiempos: it, topCut: s && s.topCut }));
-    // (8.1 · fluida: la dibuja el procesador en su hilo, sin esperar a lo que Órbita dibuja debajo, y lo pesado de debajo
-    //  espera a que haya entrado. Antes, en este emulador, 3 fotogramas en su primer segundo y un hueco de más de 1 s)
-    if (it) log(`  la entrada: ${it.frames} fotogramas, ${it.f1} en su primer segundo, el hueco más largo ${it.gap} ms, dibujada por «${it.how}», lo de debajo a los ${it.calm} ms`);
-    check('recién instalada: la animación de entrada va fluida (en su propio hilo; lo de debajo se monta cuando ya ha entrado)', !!it && it.how === 'cpu' && it.f1 >= 8 && it.calm > it.start && it.calm - it.start >= 1000 && it.calm - it.start <= 2700,
+    // (8.1 · la dibuja el procesador en su hilo, sin esperar a lo que Órbita dibuja debajo, y lo pesado de debajo espera a
+    //  que haya entrado. 8.2 · Aquí solo se mira eso: lo fluida que va no se puede medir en esta vuelta, recién instalada en
+    //  modo de pruebas y con la prueba haciendo fotos a la vez —cada foto para el emulador entero—; se mide en la compilada
+    //  como la que se publica, abierta sin fotos (más abajo, «la animación de entrada va fluida…»))
+    if (it) log(`  la entrada: ${it.frames} fotogramas, ${it.f1} en su primer segundo, el hueco más largo ${it.gap} ms, dibujada por «${it.how}», lo de debajo a los ${it.calm} ms · cada fotograma: ${JSON.stringify(it.coste)}`);
+    check('recién instalada: la animación de entrada se dibuja en su propio hilo y lo pesado de debajo espera a que haya entrado', !!it && it.how === 'cpu' && it.calm > it.start && it.calm - it.start >= 1000 && it.calm - it.start <= 2700,
       JSON.stringify(it));
     log('  la vista web del emulador: ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || ['?'])[0].trim() + ' · lo que tapa la barra de arriba: ' + (s && s.topCut) + ' px');
     meter.fresh = { tt, mb: pss() };
@@ -896,7 +898,7 @@ try {
     const wi = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.intro === 'hecho' && s.ready && s.shown;`, 15000);
     await sleep(800); shot('icono-dentro');
     const sw = await js(NI).catch(() => null); const iw = sw && sw.introT;
-    if (iw) log(`  desde el icono: ${iw.frames} fotogramas, ${iw.f1} en su primer segundo, el hueco más largo ${iw.gap} ms, lo de debajo a los ${iw.calm} ms, se fue a los ${iw.gone} ms`);
+    if (iw) log(`  desde el icono: ${iw.frames} fotogramas, ${iw.f1} en su primer segundo, el hueco más largo ${iw.gap} ms, lo de debajo a los ${iw.calm} ms, se fue a los ${iw.gone} ms · cada fotograma: ${JSON.stringify(iw.coste)}`);
     check('al volver a abrir Órbita desde su icono con la música sonando, sale la animación de entrada y debajo está como estaba', wi && !!iw && iw.warm === true && iw.frames > 5 && iw.gone > iw.start && iw.leave - iw.start >= 1400 && iw.leave - iw.start <= 8600 && !!sw && sw.screen === 'inicio' && sessState().includes('PLAYING'),
       JSON.stringify({ wi, intro: sw && sw.intro, tiempos: iw, screen: sw && sw.screen, sesion: sessState().slice(0, 80) }));
     // (y abierta por otra cosa —aquí, sin «desde el icono»— con Órbita en marcha, no sale: se ve enseguida)
@@ -1141,7 +1143,9 @@ try {
       shot('estudio-desde-inicio');
       check('la tarjeta grande «Estudio de DJ Nova» de Inicio se ve y abre «Crear un remix»', !!r && !!s8 && (s8.wins || []).includes('remix'), JSON.stringify({ rect: r, wins: s8 && s8.wins }));
       await U('remixClose'); await sleep(600);
-      sh('input swipe 540 700 540 1600 600'); sh('input swipe 540 700 540 1600 600'); await sleep(800);
+      // (8.2 · y otra vez arriba del todo: lo que viene después mira lo de arriba de Inicio)
+      for (let k = 0; k < 6; k++) { sh('input swipe 540 600 540 1900 250'); await sleep(450); }
+      await sleep(1200);
     } catch (e) { check('la prueba de la tarjeta del Estudio terminó', false, e && e.stack || e); }
     check('sin cierres por error con el remix', crashes() === 0, crashText().slice(0, 1500));
   };
@@ -1569,7 +1573,10 @@ try {
     // Inicio: los tres diseños
     const home = {};
     for (const v of ['clasico', 'minimal', 'portada']) {
-      await U('disenoInicio', { v }); await U('tab', { view: 'inicio' }); await sleep(2400);
+      await U('disenoInicio', { v }); await U('tab', { view: 'inicio' }); await sleep(1400);
+      // (8.2 · desde arriba del todo, como se ve al llegar)
+      for (let k = 0; k < 4; k++) { sh('input swipe 540 600 540 1900 250'); await sleep(400); }
+      await sleep(1400);
       shot(`diseno-inicio-${v}`);
       const s = await js(NI).catch(() => null);
       home[v] = { d: s && s.diseno && s.diseno.home, ahora: rect(s, 'inicio-ahora'), portada: rect(s, 'inicio-portada'), play: rect(s, 'inicio-play') };
@@ -1917,6 +1924,23 @@ try {
     sh(`am force-stop ${PKG}`); await sleep(1500);
     { const st = sh(`am start -W -n ${PKG}/.MainActivity --ez orbita_sin_pruebas true`); m.ttSinPruebas = +((st.match(/TotalTime: (\d+)/) || [])[1] || -1); }
     await sleep(25000); m.sinPruebas = memDump('real-sin-pruebas'); shot('real-sin-pruebas');
+    // (8.2 · la animación de entrada como la ve quien la usa: compilada como la que se publica, sin la página escondida de las
+    //  pruebas —que arranca una vista web justo mientras entra— y sin fotos —cada foto para el emulador entero—. Desde cero
+    //  y luego otra vez desde su icono. Sus tiempos, del registro de Android)
+    const entradaLog = () => { const l = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')); const t = l.length ? l[l.length - 1] : ''; try { return JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { return null; } };
+    const ef = entradaLog();
+    sh('input keyevent KEYCODE_HOME'); await sleep(3000); adb('logcat -c');
+    sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`); await sleep(12000);
+    const et = entradaLog();
+    const verE = e => e ? `${e.frames} fotogramas, ${e.f1} en su primer segundo, el hueco más largo ${e.gap} ms, lo de debajo a los ${e.calm} ms, se fue a los ${e.gone} ms · cada fotograma: ${JSON.stringify(e.coste)}` : 'sin datos';
+    log('  la entrada en la compilada como la que se publica, sin la página de las pruebas ni fotos: desde cero ' + verE(ef) + ' · otra vez desde su icono ' + verE(et));
+    m.entrada = { fria: ef && [ef.frames, ef.f1, ef.gap], icono: et && [et.frames, et.f1, et.gap] };
+    check('la animación de entrada va fluida en la compilada como la que se publica (abierta desde cero, sin fotos ni la página de las pruebas): 20 fotogramas o más en su primer segundo y ningún hueco de más de 250 ms',
+      !!ef && ef.how === 'cpu' && ef.f1 >= 20 && ef.gap <= 250, JSON.stringify(ef));
+    check('cada fotograma de la animación de entrada se dibuja deprisa (de media, menos de 10 ms del procesador)',
+      !!ef && !!ef.coste && ef.coste.n >= 10 && ef.coste.cpu <= 10, JSON.stringify(ef && ef.coste));
+    check('otra vez desde su icono (con Órbita en marcha), la animación de entrada sale y va fluida: 20 fotogramas o más en su primer segundo y ningún hueco de más de 250 ms',
+      !!et && et.warm === true && et.f1 >= 20 && et.gap <= 250, JSON.stringify(et));
     // encima de la 5.3 publicada (con sus datos de prueba)
     const old = OLD.find(o => o[0] === '5.3');
     if (old && fs.existsSync(old[1])) {

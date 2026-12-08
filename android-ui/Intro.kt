@@ -14,6 +14,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -56,6 +57,27 @@ object Intro {
     @Volatile var warm = false
     /** 8.1 · Cómo se dibuja (para el diagnóstico): «cpu», su propio hilo, sin esperar a lo que dibuja Órbita debajo. */
     @Volatile var how = ""
+    /**
+     * 8.2 · En qué se le va el tiempo a cada fotograma mientras entra y se queda (hasta que se va), para el diagnóstico:
+     * lo que tarda en llegarle su turno desde el aviso de la pantalla, lo que trabaja el procesador en su hilo, lo que
+     * tarda en dibujar y lo que espera a la pantalla (al pedirle dónde dibujar y al entregárselo). Solo mide: no cambia nada.
+     */
+    class Coste {
+        @Volatile var n = 0
+        @Volatile var tarde = 0L; @Volatile var tardeMax = 0L
+        @Volatile var cpu = 0L; @Volatile var cpuMax = 0L
+        @Volatile var dibujo = 0L; @Volatile var dibujoMax = 0L
+        @Volatile var pide = 0L; @Volatile var pideMax = 0L
+        @Volatile var entrega = 0L; @Volatile var entregaMax = 0L
+        fun json(): JSONObject {
+            val k = max(1, n)
+            fun ms(ns: Long) = Math.round(ns / 1e5) / 10.0
+            return JSONObject().put("n", n).put("tarde", ms(tarde / k)).put("tardeMax", ms(tardeMax)).put("cpu", ms(cpu / k)).put("cpuMax", ms(cpuMax))
+                .put("dibujo", ms(dibujo / k)).put("dibujoMax", ms(dibujoMax)).put("pide", ms(pide / k)).put("pideMax", ms(pideMax))
+                .put("entrega", ms(entrega / k)).put("entregaMax", ms(entregaMax))
+        }
+    }
+    @Volatile var coste = Coste()
     /** 8.1 · Qué vez es (cada vez que sale, una más): lo que se programó para una vez anterior no toca esta. */
     @Volatile var gen = 0; private set
     private val waiting = ArrayList<() -> Unit>()
@@ -63,7 +85,7 @@ object Intro {
 
     /** 8.1 · Los tiempos de esta vez, desde cero: la entrada ya puede salir más de una vez en el mismo proceso. */
     fun reset(warm: Boolean) {
-        start = -1; leave = -1; gone = -1; fast = false; frames = 0; begun = 0; gap = 0; f1 = 0; ready = -1; drawn = 0
+        start = -1; leave = -1; gone = -1; fast = false; frames = 0; begun = 0; gap = 0; f1 = 0; ready = -1; drawn = 0; coste = Coste()
         synchronized(waiting) { calmAt = 0; waiting.clear() }
         up = true; this.warm = warm; how = ""; gen++
     }
@@ -89,7 +111,7 @@ object Intro {
     fun times(): JSONObject = JSONObject().put("start", start).put("leave", leave).put("gone", gone).put("fast", fast).put("frames", frames)
         .put("gap", gap).put("f1", f1).put("ready", ready).put("begun", if (begun > 0) begun - Anfitrion.t0 else -1)
         .put("drawn", if (drawn > 0) drawn - Anfitrion.t0 else -1).put("calm", if (calmAt > 0) calmAt - Anfitrion.t0 else -1)
-        .put("warm", warm).put("how", how)
+        .put("warm", warm).put("how", how).put("coste", coste.json())
     internal fun now() = SystemClock.uptimeMillis() - Anfitrion.t0
 }
 
@@ -172,6 +194,8 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
         override fun doFrame(ns: Long) {
             synchronized(lock) {
                 if (!alive) return
+                // (8.2 · para el diagnóstico: lo que ha tardado en llegarle su turno desde el aviso de la pantalla)
+                val n0 = System.nanoTime(); val c0 = Debug.threadCpuTimeNanos()
                 // (el reloj de la animación empieza cuando su primer fotograma ya está en pantalla: si la capa tarda en salir
                 //  —la gráfica del móvil arrancando—, empieza desde el principio, sin saltarse nada)
                 if (t0 < 0 && Intro.frames > 0) { t0 = ns; Intro.start = Intro.now() }
@@ -198,9 +222,21 @@ internal class IntroView(ctx: Context, private val rm: Boolean, private val onUp
                     val part = if (full || out >= 0f || Intro.frames == 0 || area.isEmpty) null else android.graphics.Rect(area)
                     val c: Canvas? = try { if (part != null) holder.lockCanvas(part) else holder.lockCanvas() } catch (e: Throwable) { full = true; null }
                     if (c != null) {
+                        val n1 = System.nanoTime()
                         full = false
                         try { c.drawColor(0, PorterDuff.Mode.CLEAR); paint(c, t, out) } catch (ignored: Throwable) { }
+                        val n2 = System.nanoTime()
                         try { holder.unlockCanvasAndPost(c) } catch (ignored: Throwable) { }
+                        // (8.2 · solo mide, mientras entra y se queda: el turno, el procesador, el dibujo y las esperas a la pantalla)
+                        if (t0 >= 0 && leaveNs < 0) {
+                            val n3 = System.nanoTime(); val c1 = Debug.threadCpuTimeNanos(); val k = Intro.coste
+                            k.n++
+                            val late = max(0L, n0 - ns); k.tarde += late; k.tardeMax = max(k.tardeMax, late)
+                            if (c0 >= 0 && c1 >= c0) { k.cpu += c1 - c0; k.cpuMax = max(k.cpuMax, c1 - c0) }
+                            k.dibujo += n2 - n1; k.dibujoMax = max(k.dibujoMax, n2 - n1)
+                            k.pide += n1 - n0; k.pideMax = max(k.pideMax, n1 - n0)
+                            k.entrega += n3 - n2; k.entregaMax = max(k.entregaMax, n3 - n2)
+                        }
                         // (con el primer fotograma ya en pantalla, Órbita empieza a arrancar debajo)
                         if (Intro.frames++ == 0) { Intro.how = "cpu"; main.post { try { onUp() } catch (ignored: Throwable) { } } }
                         if (t0 >= 0 && t < 1f) Intro.f1++
