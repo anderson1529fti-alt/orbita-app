@@ -909,7 +909,7 @@ internal object Remix {
         if (sayNames && !poco && plan.order.size > 1) {
             val intro = if (!nuevo) listOf("Ahora suena", "Y ahora", "Con ustedes", "Sigue la fiesta con")
                 else if (plan.style == NovaRemix.CHILL) listOf("Ahora suena", "Y ahora, tranquilos", "Sigue sonando", "Os dejo con", "Para seguir").shuffled(rf)
-                else listOf("Ahora suena", "Y ahora", "Con ustedes", "Sigue la fiesta con", "Atentos, que llega", "Que suene", "Subid el volumen:", "Seguimos con").shuffled(rf)
+                else listOf("Ahora suena", "Y ahora", "Con ustedes", "Sigue la fiesta con", "Llega", "Que suene", "Subid el volumen", "Seguimos con").shuffled(rf)
             val arr = arrayOfNulls<NovaRemix.Clip>(plan.order.size)
             for (i in 1 until plan.order.size) {
                 if (stop) break

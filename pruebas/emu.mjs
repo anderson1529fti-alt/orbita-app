@@ -1131,7 +1131,7 @@ try {
     meter.remixOtra = { ms: r3 && r3.ms, dur: r3 && r3.dur };
     check('Remix 2.0: «Otra versión» (8 min y reguetón) hace otro remix sin volver a escuchar las canciones, y Nova dice sus nombres (8.2: con el estilo Radio)',
       done2 && !!ro && ro.opts.dur === '8' && ro.opts.style === 'regueton' && /Radio/.test(r3 && r3.vozEstilos || '') && !!r3 && !!r3.result && !r3.err && r3.result !== (r2 && r2.result) && / \(otra versión\)$/.test(r3.title || '') &&
-      ri3.style === 'regueton' && r3.seed !== 0 && r3.heard >= 3 && !!rMid && !/Escuchando/.test(rMid.step || '') && /Ahora suena|Y ahora|Con ustedes|Sigue la fiesta/.test(r3.voices || ''),
+      ri3.style === 'regueton' && r3.seed !== 0 && r3.heard >= 3 && !!rMid && !/Escuchando/.test(rMid.step || '') && /(Ahora suena|Y ahora|Con ustedes|Sigue la fiesta con|Llega|Que suene|Subid el volumen|Seguimos con|Sigue sonando|Os dejo con|Para seguir|Y ahora, tranquilos): [^:]/.test(r3.voices || ''),
       JSON.stringify({ done2, ro: ro && ro.opts, r3: r3 && { result: r3.result, title: r3.title, err: r3.err, seed: r3.seed, heard: r3.heard }, medio: rMid && rMid.step, style: ri3.style, trans: ri3.trans }));
     // pidiéndoselo a Nova: «hazme un remix chill» → lo dice y abre la ventana con ese estilo
     await U('remixAgain'); await U('remixClose'); await sleep(500);
