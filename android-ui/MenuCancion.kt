@@ -217,7 +217,7 @@ private const val M_TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
 
 /** (para las pruebas) el nombre de cada renglón del menú, por su icono. */
 private fun spotName(icon: String): String = when (icon) {
-    M_LIST -> "list"; I_REMIX -> "remix"; M_SHARE -> "share"; M_VIZ -> "viz"; M_SPEED -> "speed"; M_BELL -> "ring"; M_MOON -> "sleep"; M_HIDE -> "hide"; M_TRASH -> "del"; else -> "x"
+    M_LIST -> "list"; I_REMIX -> "remix"; I_PRODUCTOR -> "nova"; I_LINEA -> "retocar"; M_SHARE -> "share"; M_VIZ -> "viz"; M_SPEED -> "speed"; M_BELL -> "ring"; M_MOON -> "sleep"; M_HIDE -> "hide"; M_TRASH -> "del"; else -> "x"
 }
 
 /** Un renglón del menú: su icono, lo que hace y, a la derecha, cómo está (si hace falta). */
@@ -255,6 +255,9 @@ internal fun MoreWindow(sk: Skin) {
             if (!t.net) MenuItem(sk, M_LIST, "Añadir a una lista") { MenuCancion.go("addlist") }
             if (!t.demo) MenuItem(sk, M_SHARE, "Compartir") { Ventanas.gone("more"); MenuCancion.share(t) }
             if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", if (Remix.picked.isNotEmpty() && !Remix.busy) "${Remix.picked.size} elegidas" else "") { Ventanas.gone("more"); Remix.open(t.id) }
+            // (8.2 beta 4 · el productor: con esta canción, Nova lo hace todo sola; y un remix suyo se retoca por secciones)
+            if (Remix.usable(t)) MenuItem(sk, I_PRODUCTOR, "Que lo haga ${Nova.name()}") { Ventanas.gone("more"); Remix.open(t.id, nova = true) }
+            if (t.srcKey.startsWith("remix|") && Remix.tieneProyecto(t.id)) MenuItem(sk, I_LINEA, "Retocar por secciones") { Ventanas.gone("more"); Remix.abreProyecto(t.id) }
             if (t.kind != "yt") MenuItem(sk, M_VIZ, "Visualizador", if (MiniVisual.on()) (MiniVisual.STYLES.firstOrNull { it.first == MiniVisual.style() }?.second ?: "") else "Apagado") { MenuCancion.go("miniviz") }
             if (cur != null && !cur.net) MenuItem(sk, M_SPEED, "Velocidad", MenuCancion.x(MenuCancion.speed)) { MenuCancion.go("speed") }
             if (local) MenuItem(sk, M_BELL, "Poner de tono de llamada") { Ventanas.gone("more"); MenuCancion.ringtone(t) }

@@ -189,6 +189,8 @@ public class PruebaRemix {
         if ("banda".equals(System.getenv("SOLO"))) { banda82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         // (y solo Nova QC de la 8.2 beta 3: SOLO=qc)
         if ("qc".equals(System.getenv("SOLO"))) { qc82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
+        // (y solo el productor de la 8.2 beta 4: SOLO=prod)
+        if ("prod".equals(System.getenv("SOLO"))) { prod82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
 
         // --- 2 · el plan
         NovaRemix.Plan p = NovaRemix.plan(ss);
@@ -1519,6 +1521,119 @@ public class PruebaRemix {
         p.sonidos.removeIf(so -> !so.banda() && (so.t.equals("subida") || so.t.equals("redoble") || so.t.equals("arpegio")));
         for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.parte.equals("subida")) so.parte = "groove";
     }
+
+    // ============================================================ 8.2 beta 4 · el productor: la línea por secciones, el género que elige y los retoques
+    static void prod82(List<NovaRemix.Song> base, String dir) throws Exception {
+        System.out.println("\n== 8.2 beta 4 · el productor: la línea por secciones, el género que elige Nova y los retoques por secciones");
+        List<NovaRemix.Song> b3 = base.subList(0, 3), b1 = base.subList(0, 1);
+        NovaAudioEngine.DecoderFactory fac = src -> new Dec(SONGS.get(src));
+        // 1 · la línea por secciones (con su banda): seguidas, de principio a fin, con su intro, sus subidas y sus drops
+        {
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = NovaRemix.FESTIVAL;
+            NovaRemix.Plan p = NovaRemix.plan(copies(b3), op);
+            NovaQC.Ficha f = NovaQC.mira(p, null);
+            List<NovaQC.Seccion> l = f.secs;
+            boolean seguidas = !l.isEmpty() && l.get(0).j0 == 0 && l.get(l.size() - 1).j1 == f.linea.n && Math.abs(l.get(l.size() - 1).t1 - f.dura) < 0.01;
+            for (int q = 1; q < l.size(); q++) if (l.get(q).j0 != l.get(q - 1).j1) seguidas = false;
+            Set<String> ks = new HashSet<>(); for (NovaQC.Seccion s : l) ks.add(s.k);
+            String js = "{" + NovaQC.lineaJson(f, p) + "}";
+            String forma = NovaQC.forma(l);
+            check("la línea por secciones (con su banda): seguidas de principio a fin, con su intro, sus subidas y sus drops, su forma y su JSON válido",
+                seguidas && ks.contains("intro") && ks.contains("subida") && ks.contains("drop") && jsonOk(js) && forma.startsWith("Intro") && js.contains("\"genero\":\"Festival EDM\""),
+                l.size() + " secciones · " + forma);
+            NovaRemix.Plan ps = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
+            NovaQC.Ficha fs = NovaQC.mira(ps, null);
+            boolean sinB = !fs.secs.isEmpty(); for (NovaQC.Seccion s : fs.secs) if (s.banda) sinB = false;
+            check("sin su banda, la línea va por las partes de cada canción", sinB && jsonOk("{" + NovaQC.lineaJson(fs, ps) + "}"), fs.secs.size() + " secciones · " + NovaQC.forma(fs.secs));
+        }
+        // 2 · el género que elige Nova (con su banda, sin pasar del 25 % de ritmo) y lo que pides «para qué»
+        {
+            List<Integer> none = new ArrayList<>();
+            int g1 = NovaQC.eligeGenero(copies(b1), -1, none), g3 = NovaQC.eligeGenero(copies(b3), -1, none);
+            int gd = NovaQC.eligeGenero(copies(base.subList(3, 4)), -1, none);
+            int gf = NovaQC.eligeGenero(copies(b1), NovaRemix.FIESTA, none), gc = NovaQC.eligeGenero(copies(b1), NovaRemix.CHILL, none);
+            List<Integer> ev = new ArrayList<>(); ev.add(g1);
+            int g1b = NovaQC.eligeGenero(copies(b1), -1, ev);
+            boolean ritmo = true;
+            for (int[] x : new int[][] { { 0, g1 }, { 3, gd } }) {
+                double[] rg = NovaRemix.PRITMO[x[1]]; double bp = base.get(x[0]).bpm;
+                if (rg != null) { double d = 9; for (double y : new double[] { bp, bp * 2, bp / 2 }) d = Math.min(d, y < rg[0] ? rg[0] / y - 1 : y > rg[1] ? y / rg[1] - 1 : 0); if (d > 0.25) ritmo = false; }
+            }
+            NovaRemix.Pide q1 = NovaRemix.Pide.de("algo para correr"), q2 = NovaRemix.Pide.de("para estudiar tranquilo"), q3 = NovaRemix.Pide.de("para conducir de noche");
+            check("el productor elige un género con su banda que casa con el ritmo (como mucho un 25 %), y otro si el último fue ese; «para correr», «para estudiar» y «para conducir de noche» se entienden",
+                ritmo && g1b != g1 && (gf == NovaRemix.FESTIVAL || gf == NovaRemix.EDM || gf == NovaRemix.HOUSE) && (gc == NovaRemix.DEEP || gc == NovaRemix.AMBIENT || gc == NovaRemix.MELODIC)
+                    && q1.style == NovaRemix.FIESTA && q2.style == NovaRemix.CHILL && q3.style == NovaRemix.ELECTRO,
+                "1: " + NovaRemix.PNAME[g1] + " · 3: " + NovaRemix.PNAME[g3] + " · 96 BPM: " + NovaRemix.PNAME[gd] + " · fiesta: " + NovaRemix.PNAME[gf] + " · chill: " + NovaRemix.PNAME[gc] + " · sin repetir: " + NovaRemix.PNAME[g1b]);
+        }
+        // 3 · rehacer un proyecto: la elegida de tres versiones, hecha otra vez solo con su semilla, sale igual
+        long seed;
+        NovaRemix.Opts op3 = new NovaRemix.Opts(); op3.perso = NovaRemix.MELODIC;
+        {
+            NovaQC.Produccion pr = NovaQC.produce(copies(b3), op3, new long[] { 0, 1234567, 7654321 }, null, fac, null, null);
+            seed = pr.elegida.semilla; String part = firma(pr.plan());
+            NovaQC.Produccion p1 = NovaQC.produce(copies(b3), op3, new long[] { seed }, null, fac, null, null);
+            String part1 = firma(p1.plan());
+            // (y la segunda, la de «Otra versión», igual)
+            long s2 = pr.segunda.semilla;
+            String sg1 = firma(NovaQC.produce(copies(b3), op3, new long[] { s2 }, null, fac, null, null).plan());
+            check("rehacer un proyecto: la elegida de las tres versiones (y la segunda), hecha otra vez solo con su semilla (y sus pruebas en corto), sale igual", part1.equals(part) && sg1.equals(firma(pr.segunda.plan)),
+                "semillas " + seed + " y " + s2 + " · " + (part1.equals(part) ? "igual" : "DISTINTA") + " · " + (sg1.equals(firma(pr.segunda.plan)) ? "igual" : "DISTINTA"));
+        }
+        // 4 · los retoques: solo cambia esa sección
+        {
+            NovaRemix.Plan p = NovaQC.produce(copies(b3), op3, new long[] { seed }, null, fac, null, null).plan();
+            NovaQC.Ficha f = NovaQC.mira(p, null);
+            NovaQC.Seccion drop = null; for (NovaQC.Seccion s : f.secs) if (s.k.equals("drop") && s.j0 > 8) { drop = s; break; }
+            if (drop == null) { check("hay un drop para retocar", false, NovaQC.forma(f.secs)); return; }
+            String antes = fuera(f.linea, drop.j0, drop.j1);
+            String m1 = NovaQC.retoca(p, drop.j0, drop.j1, "otro");
+            NovaQC.Ficha f2 = NovaQC.mira(p, null);
+            int alt = 0; for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.alt > 0) alt++;
+            check("«otro drop»: su banda toca otra variante en ese drop y lo demás no cambia", m1 != null && antes.equals(fuera(f2.linea, drop.j0, drop.j1)) && alt > 0, m1 + " · " + alt + " sonidos con otra variante");
+            int sub0 = subidaAntes(f2.linea, drop.j0);
+            String m2 = NovaQC.retoca(p, drop.j0, drop.j1, "subida");
+            NovaQC.Ficha f3 = NovaQC.mira(p, null);
+            int sub1 = subidaAntes(f3.linea, drop.j0);
+            check("«subida más larga»: la subida antes de ese drop dura más (hasta 8 compases)", m2 != null && sub1 > sub0 && sub1 <= 8, m2 + " · " + sub0 + " → " + sub1 + " compases");
+            NovaQC.Seccion sd = null; for (NovaQC.Seccion s : f3.secs) if (s.k.equals("drop")) { sd = s; break; }
+            NovaRemix.Renderer r0 = new NovaRemix.Renderer(p, fac, voices(p.T, p.order.size()));
+            double ca = Math.max(0, sd.j0 - 2) * f3.linea.bar;
+            int en0 = voicesEn(r0, ca, sd.t1); r0.close();
+            String m3 = NovaQC.retoca(p, Math.max(0, sd.j0 - 2), sd.j1, "calla");
+            NovaRemix.Renderer r1 = new NovaRemix.Renderer(p, fac, voices(p.T, p.order.size()));
+            int en1 = voicesEn(r1, ca, sd.t1), tot1 = r1.voices.size(); r1.close();
+            check("«sin mi voz aquí»: Nova no dice nada en esa sección (y sí en lo demás)", m3 != null && en0 > 0 && en1 == 0 && tot1 > 0, m3 + " · antes " + en0 + " frases ahí, después " + en1 + " (en todo el remix " + tot1 + ")");
+            NovaRemix.Plan q = NovaQC.produce(copies(b3), op3, new long[] { seed }, null, fac, null, null).plan();
+            NovaQC.retoca(q, drop.j0, drop.j1, "otro"); NovaQC.retoca(q, drop.j0, drop.j1, "subida"); NovaQC.retoca(q, Math.max(0, sd.j0 - 2), sd.j1, "calla");
+            check("un proyecto con sus retoques, rehecho (su semilla y sus retoques en orden), sale igual", firma(q).equals(firma(p)), "");
+            // (que respire más: en uno de 8 minutos, con sus respiros)
+            NovaRemix.Opts o8 = new NovaRemix.Opts(); o8.perso = NovaRemix.FESTIVAL; o8.minutos = 8;
+            NovaRemix.Plan p8 = NovaRemix.plan(copies(b3), o8);
+            NovaQC.Ficha f8 = NovaQC.mira(p8, null);
+            NovaQC.Seccion rs = null; for (NovaQC.Seccion s : f8.secs) if ((s.k.equals("respiro") || s.k.equals("ritmo")) && s.pista >= 0) { rs = s; break; }
+            int fx0 = 0; for (List<NovaFx.Spec> l : p8.fx) fx0 += l.size();
+            String m4 = rs == null ? null : NovaQC.retoca(p8, rs.j0, rs.j1, "respiro");
+            int fx1 = 0; for (List<NovaFx.Spec> l : p8.fx) fx1 += l.size();
+            StringBuilder ks8 = new StringBuilder(); for (NovaQC.Seccion s : f8.secs) ks8.append(s.k).append(s.pista).append(' ');
+            check("«que respire más» (o «un respiro aquí», en un ritmo): la canción se aparta ahí", m4 != null && fx1 == fx0 + 1, m4 + " · " + ks8);
+        }
+    }
+    /** Lo que suena en un plan, en una firma: su partitura, su resumen, sus sonidos (con su variante), sus efectos y donde calla. */
+    static String firma(NovaRemix.Plan p) {
+        StringBuilder b = new StringBuilder(p.partitura()).append('|').append(p.info());
+        for (NovaSynth.Sonido so : p.sonidos) b.append('|').append(so.t).append(so.pista).append('@').append(so.compas).append('+').append(so.compases).append(so.parte).append(so.alt);
+        for (List<NovaFx.Spec> l : p.fx) b.append('|').append(l.size());
+        for (double[] x : p.calla) b.append('|').append(x[0]).append('-').append(x[1]);
+        return b.toString();
+    }
+    /** La banda de la línea fuera de los compases [j0, j1): su parte y su variante, compás a compás. */
+    static String fuera(NovaQC.Linea L, int j0, int j1) {
+        StringBuilder b = new StringBuilder();
+        for (int j = 0; j < L.n; j++) { if (j >= j0 && j < j1) continue; b.append(L.banda[j]).append(L.bq[j] >= 0 ? L.bs.get(L.bq[j]).alt : -1).append(','); }
+        return b.toString();
+    }
+    static int subidaAntes(NovaQC.Linea L, int jd) { int n = 0; for (int j = jd - 1; j >= 0 && "subida".equals(L.banda[j]); j--) n++; return n; }
+    static int voicesEn(NovaRemix.Renderer r, double a, double b) { int n = 0; for (NovaRemix.Voice v : r.voices) { double va = v.at / (double) SR, vb = (v.at + v.c.dryEnd) / (double) SR; if (va < b && vb > a) n++; } return n; }
 
     static void qc82(List<NovaRemix.Song> base, String dir) throws Exception {
         System.out.println("\n== 8.2 beta 3 · Nova QC completo: lo creativo, tres versiones y correcciones solas");

@@ -875,6 +875,8 @@ final class NovaRemix {
         final List<String> warn = new ArrayList<>();
         // (8.2 beta 1 · por secciones: lo pedido, en minutos, y si va por secciones; y lo que Nova cambió por la voz de las canciones)
         double minutos;
+        /** (8.2 beta 4) donde Nova no habla (retocando una sección: «sin mi voz aquí»): {desde, hasta}, en s del remix */
+        final List<double[]> calla = new ArrayList<>();
         boolean secciones;
         int porVoz;
         int outro, style = FIESTA;
@@ -1038,6 +1040,10 @@ final class NovaRemix {
                 else if (has(t, " (chill|relajad[oa]s?|relajante|tranquil[oa]s?|suave|lofi|lo fi|para dormir) ")) q.style = CHILL;
                 else if (has(t, " (electronic[oa]s?|electro) ")) q.style = ELECTRO;
                 else if (has(t, " (fiesta|party|bailar|bailable|marcha|energia|energetic[oa]s?|potente|a tope|canero|canera|fuerte) ")) q.style = FIESTA;
+                // (8.2 beta 4 · y para qué lo quieres: «algo para correr», «para estudiar», «para conducir de noche»)
+                else if (has(t, " (correr|running|entrenar|entreno|gym|gimnasio|deporte|ejercicio|cardio|pesas|motivar\\w*|animar\\w*) ")) q.style = FIESTA;
+                else if (has(t, " (estudiar|concentrar\\w*|leer|trabajar|relajar\\w*|descansar|meditar|dormir|calma) ")) q.style = CHILL;
+                else if (has(t, " (conducir|coche|carretera|viaje|viajar|noche|nocturn[oa]s?|oscur[oa]s?) ")) q.style = ELECTRO;
             }
             q.melodico = has(t, " (melodic[oa]s?|con melodia|mas melodia|melodioso|melodiosa|emotiv[oa]s?|armonios[oa]s?) ");
             if (q.perso == TECHNO && q.melodico) q.perso = MELODIC;   // (8.2 beta 2 · «techno con melodía»: el Melodic Techno)
@@ -3104,6 +3110,8 @@ final class NovaRemix {
             }
             // 8.2 beta 1 · lo que dice Nova, solo donde no canta nadie
             huecos(60 / T);
+            // (8.2 beta 4 · y nada donde le has pedido que se calle al retocar una sección: lo que caiga ahí, fuera)
+            if (!p.calla.isEmpty()) voices.removeIf(v -> { double va = v.at / (double) SR, vb = (v.at + v.c.dryEnd) / (double) SR; for (double[] x : p.calla) if (va < x[1] && vb > x[0]) return true; return false; });
             // (y para la revisión: desde cuándo manda cada una y hasta cuándo, sin su entrada ni su final)
             manda = anchor.clone(); manda[0] = drop0;
             acaba = new double[n];

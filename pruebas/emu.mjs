@@ -21,7 +21,8 @@ function finish(why) {
   process.exit(0);
 }
 // (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135;
-//  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145)
+//  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145;
+//  8.2 beta 4: lo mismo, con los tres pasos, «Que lo haga Nova» y el retoque por secciones: unos 5 minutos más)
 setTimeout(() => finish('pasó de 120 minutos'), 120 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
@@ -1117,7 +1118,7 @@ try {
       JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
     // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
     await U('remixOpen'); await sleep(900);
-    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await sleep(900);
+    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await U('remixPaso', { n: 2, mas: true }); await sleep(900);
     shot('remix-opciones');
     const ro = await R();
     await U('remixOther'); await sleep(400);
@@ -1158,7 +1159,7 @@ try {
         JSON.stringify(sp5 && { wins: sp5.wins, opts: o5, chat: (sp5.chat || []).slice(-2) }));
       // 8.2 beta 2 · «Convierte esta canción en…»: con un género y su banda basta una canción, que se convierte entera
       // (una de las de la prueba, con su pulso a 120: la importada de la versión web no tiene ritmo)
-      await U('remixPick', { titles: ['Pulso'], n: 1 }); await sleep(1200); shot('remix-convertir');
+      await U('remixPick', { titles: ['Pulso'], n: 1 }); await U('remixPaso', { n: 2, mas: false }); await sleep(1200); shot('remix-convertir');
       const rc0 = await R();
       const tc0 = Date.now();
       await U('remixStart'); await sleep(2500); shot('remix-convirtiendo');
@@ -1201,6 +1202,102 @@ try {
       await sleep(500); shot('remix-personalidad');
       check('en «Crear un remix» se elige la personalidad de Nova (Hip-Hop)', o6.perso === 'hiphop', JSON.stringify(o6));
     } catch (e) { check('la prueba de pedirlo con tus palabras terminó', false, e && e.stack || e); }
+    // ===== 8.2 beta 4 · «Crear un remix» en tres pasos, «Que lo haga Nova» (el productor), su línea y el retoque por secciones
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      const vis = (s, n) => { const r = rect(s, n); return !!r && r[1] > 60 && r[1] < 2340 && r[3] > 4; };
+      // (en la ventana del remix solo se desliza hacia arriba)
+      const seeUp = async (n, top = 700) => {
+        for (let k = 0; k < 3; k++) {
+          const r = rect(await js(NI), n); if (!r) return false;
+          const dy = Math.round(r[1] - top); if (dy < 120) return true;
+          sh(`input swipe 540 1900 540 ${1900 - Math.min(1000, dy)} 900`); await sleep(1100);
+        }
+        return true;
+      };
+      const DONE = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`;
+      // paso 1: tus canciones, con «Que lo haga Nova» arriba; «Siguiente» (abajo, siempre a la vista) lleva al paso 2
+      await U('remixAgain'); await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true }); await U('remixOpen'); await sleep(1200);
+      await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(1000); shot('rx4-paso1');
+      const s1 = await js(NI).catch(() => ({})); const q1 = s1.remix || {};
+      const sigXY = at(s1, 'remix-siguiente'); if (sigXY && sigXY[1] > 80 && sigXY[1] < 2340) tap(...sigXY); else await U('remixPaso', { n: 2 });
+      await sleep(1300); shot('rx4-paso2');
+      const s2 = await js(NI).catch(() => ({})); const q2 = s2.remix || {};
+      // una tarjeta (Deep House: chill, con su banda) y la voz de Nova (poco, con la voz Cinematic)
+      const tjXY = at(s2, 'remix-tarjeta-deep'); if (tjXY && tjXY[1] > 80 && tjXY[1] < 1950) tap(...tjXY); else await U('remixTarjeta', { id: 'deep' });
+      await sleep(700); await U('remixHabla', { v: 'poco' }); await U('remixVozRx', { v: 'cine' }); await sleep(800); shot('rx4-tarjeta');
+      const q3 = (await R()) || {};
+      await U('remixPaso', { n: 2, mas: true }); await sleep(900); await seeUp('remix-opciones'); await sleep(700); shot('rx4-mas-opciones');
+      const s4 = await js(NI).catch(() => ({})); const q4 = s4.remix || {};
+      check('8.2 beta 4: «Crear un remix» en tres pasos: tus canciones (con «Que lo haga Nova» arriba), cómo lo quieres (tarjetas con su dibujo, lo que dura y la voz de Nova; lo demás, en «Más opciones») y crear',
+        q1.paso === 1 && !!rect(s1, 'remix-nova-panel') && !!rect(s1, 'remix-pasos') && vis(s1, 'remix-siguiente') && q2.paso === 2 && !!rect(s2, 'remix-tarjeta-festival') && !!rect(s2, 'remix-habla') &&
+        q3.tarjeta === 'deep' && !!q3.opts && q3.opts.perso === 'deep' && q3.opts.style === 'chill' && q3.habla === 'poco' && q3.vozRx === 'cine' && q4.masOpc === true && !!rect(s4, 'remix-opciones'),
+        JSON.stringify({ q1: { paso: q1.paso, picked: (q1.picked || []).length }, sigXY, q2: { paso: q2.paso }, tjXY, q3: { tarjeta: q3.tarjeta, opts: q3.opts, habla: q3.habla, vozRx: q3.vozRx }, q4: { masOpc: q4.masOpc } }));
+      await U('remixHabla', { v: 'mucho' }); await U('remixVozRx', { v: 'auto' }); await U('remixPaso', { n: 1, mas: false });
+      await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
+      // «Que lo haga Nova» desde el menú «⋮» de una canción: con ella sola y «para correr», Nova lo hace todo (y con «Cuánto habla: Nada», sin hablar)
+      await U('remixAgain'); await U('remixPick', { titles: ['Pulso'], n: 1 }); const pulso = (((await R()) || {}).picked || [])[0];
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      await U('remixMenu', { id: pulso }); await sleep(1300); shot('rx4-menu-nova');
+      const nvXY = at(await js(NI), 'menu-nova'); if (nvXY) tap(...nvXY);
+      const nvUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
+      if (!nvUp) { await U('win-close', { id: 'more' }); await U('remixOpenNova', { id: pulso }); }
+      await sleep(1100); shot('rx4-nova');
+      const n0 = (await R()) || {};
+      await U('remixHabla', { v: 'nada' });
+      const tn = Date.now();
+      await U('remixNova', { frase: 'para correr' }); await sleep(2500);
+      // (mientras: lo que entiende de la canción y la línea del remix, que se dibuja y se enciende)
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && (!r.busy || (!!r.linea && r.linea.n > 0 && r.rprog > 0.1));`, 300000);
+      await sleep(800); shot('rx4-nova-haciendo');
+      const nMid = (await R()) || {};
+      const ndone = await until(DONE, 360000);
+      await sleep(1500); shot('rx4-nova-listo');
+      const n1 = (await R()) || {};
+      meter.productor = { s: Math.round((Date.now() - tn) / 1000), ms: n1.ms, dur: n1.dur };
+      log('  productor: ' + JSON.stringify({ result: n1.result, title: n1.title, err: n1.err, conv: n1.conv, perso: n1.opts && n1.opts.perso, entiendo: nMid.entiendo, linea: n1.linea, ficha: n1.ficha, proyecto: n1.proyecto, voces: n1.voices, s: meter.productor.s }));
+      log('  Nova QC del productor: ' + (n1.qcCrea || ''));
+      check('8.2 beta 4: «Que lo haga Nova» (en el menú «⋮» de cada canción): con una canción y «para correr», lo hace todo ella: entiende la canción, elige un género de fiesta (con su banda), dibuja la línea del remix y lo hace',
+        !!nvXY && nvUp && n0.paso === 1 && n0.novaFoco === true && (n0.picked || []).length === 1 && n0.picked[0] === pulso && ndone && !!n1.result && !n1.err && n1.auto === true &&
+        (nMid.entiendo || []).length >= 1 && /BPM/.test((nMid.entiendo || [])[0] || '') && ['festival', 'edm', 'house'].includes(n1.opts && n1.opts.perso) && !!n1.conv &&
+        !!n1.linea && n1.linea.n >= 3 && !!n1.ficha && /^Intro/.test(n1.ficha.forma || '') && !!n1.ficha.genero && n1.ficha.puntos >= 0 &&
+        !!n1.proyecto && n1.proyecto.auto === true && n1.proyecto.modo === 'qc' && n1.tieneProyecto === true,
+        JSON.stringify({ nvXY, nvUp, n0: { paso: n0.paso, foco: n0.novaFoco, picked: n0.picked }, pulso, mid: { entiendo: nMid.entiendo, linea: nMid.linea && nMid.linea.n, rprog: nMid.rprog, step: nMid.step },
+          n1: { result: n1.result, title: n1.title, err: n1.err, auto: n1.auto, conv: n1.conv, opts: n1.opts, linea: n1.linea, ficha: n1.ficha, proyecto: n1.proyecto, tiene: n1.tieneProyecto } }));
+      check('8.2 beta 4: con «Cuánto habla: Nada», Nova no habla en ese remix', n1.voices === 'sin voz (nada)' && n1.proyecto && n1.proyecto.habla === 'nada', JSON.stringify({ voces: n1.voices, proyecto: n1.proyecto }));
+      await U('remixHabla', { v: 'mucho' });
+      // el retoque por secciones: toca un drop de la línea y «Otro drop»: Nova lo rehace con ese cambio, sin tocar lo demás
+      const secs0 = (n1.linea && n1.linea.secs) || [];
+      const kd = secs0.findIndex(x => x.k === 'drop');
+      await U('remixSel', { k: kd >= 0 ? kd : 0 }); await sleep(800); await seeUp('remix-retoque', 1000); await sleep(700); shot('rx4-retoque');
+      const tr = Date.now();
+      await U('remixRetoca', kd >= 0 ? { k: kd, que: 'otro' } : { kind: 'ritmo', que: 'otro' }); await sleep(2500);
+      const rMid = (await R()) || {};
+      const rdone = await until(DONE, 360000);
+      await sleep(1500); shot('rx4-retocado');
+      const n2 = (await R()) || {};
+      const secs2 = (n2.linea && n2.linea.secs) || [];
+      const igual = secs0.length > 0 && JSON.stringify(secs0.map(x => [x.k, x.j0, x.j1])) === JSON.stringify(secs2.map(x => [x.k, x.j0, x.j1]));
+      meter.retoque = { s: Math.round((Date.now() - tr) / 1000), ms: n2.ms };
+      log('  retoque: ' + JSON.stringify({ result: n2.result, title: n2.title, err: n2.err, retocado: n2.retocado, crea: n2.qcCrea, proyecto: n2.proyecto, antes: n2.antes, igual, medio: rMid.step, s: meter.retoque.s }));
+      check('8.2 beta 4: el remix se retoca por secciones: «Otro drop» en su línea y Nova lo rehace con otra batería y otro bajo de su banda, sin tocar lo demás (la misma línea), y lo guarda como «… (retocado)»',
+        rdone && !!n2.result && !n2.err && n2.result !== n1.result && / \(retocado\)$/.test(n2.title || '') && /He cambiado mi banda/.test(n2.retocado || '') &&
+        !!n2.proyecto && n2.proyecto.retoques === 1 && igual && /Lo he retocado como me pediste/.test(n2.qcCrea || '') && n2.antes === n1.result && !/Escuchando|Diseñando tres/.test(rMid.step || ''),
+        JSON.stringify({ rdone, kd, medio: rMid.step, n2: { result: n2.result, title: n2.title, err: n2.err, retocado: n2.retocado, proyecto: n2.proyecto, antes: n2.antes, crea: n2.qcCrea }, igual, secs0, secs2 }));
+      // «Quitar el de antes» lo borra; y el retocado se vuelve a abrir desde su menú «⋮»: «Retocar por secciones»
+      await U('remixQuitaAntes'); await sleep(900);
+      const n3 = (await R()) || {};
+      await U('remixClose'); await sleep(500);
+      await U('remixMenu', { id: n2.result }); await sleep(1300); shot('rx4-menu-retocar');
+      const rtXY = at(await js(NI), 'menu-retocar'); if (rtXY) tap(...rtXY);
+      const rtUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
+      await sleep(1300); shot('rx4-proyecto');
+      const n4 = (await R()) || {};
+      check('8.2 beta 4: «Quitar el de antes» lo borra, y el remix retocado se vuelve a abrir desde su menú «⋮» («Retocar por secciones») con su línea y su proyecto',
+        n3.antes === '' && !!rtXY && rtUp && n4.result === n2.result && !!n4.proyecto && n4.proyecto.retoques === 1 && !!n4.linea && n4.linea.n === secs2.length && n4.paso === 3,
+        JSON.stringify({ antes: n3.antes, rtXY, rtUp, n4: { result: n4.result, proyecto: n4.proyecto, linea: n4.linea && n4.linea.n, paso: n4.paso } }));
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+    } catch (e) { check('la prueba de la 8.2 beta 4 terminó', false, e && e.stack || e); }
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)
@@ -1412,7 +1509,7 @@ try {
     };
     // «Crear un remix»: sin el separador, la tarjeta para descargarlo
     await U('remixAgain'); await U('remixOpen'); await sleep(900);
-    await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
+    await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await U('remixPaso', { n: 2, mas: true }); await sleep(900);
     await seeUp('remix-voces'); await sleep(700); shot('remix-voces-descargar');
     const v0 = await V();
     log('  antes: ' + JSON.stringify(v0));
@@ -1440,7 +1537,7 @@ try {
     }
     const v2 = await V();
     if (!(v2 && v2.ready)) { check('voces separadas: hay separador para seguir probando', false, JSON.stringify(v2)); return; }
-    await U('vocesOn', { on: true }); await sleep(800);
+    await U('vocesOn', { on: true }); await U('remixPaso', { n: 2, mas: true }); await sleep(800);
     await seeUp('remix-voces'); await sleep(700); shot('remix-voces');
     // un remix de Nova con voces separadas (la fiesta: quita la voz de la que se va en algún paso o hace un mashup)
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true }); await sleep(500);
@@ -1550,7 +1647,7 @@ try {
       if (((await all()).wins || []).includes('np')) { await U('np-close'); await sleep(1000); }
       // «Crear un remix»: la tarjeta para descargar el separador de pistas (debajo de las voces)
       await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixOpen'); await sleep(900);
-      await U('remixPick', { n: 3 }); await sleep(900);
+      await U('remixPick', { n: 3 }); await U('remixPaso', { n: 2, mas: true }); await sleep(900);
       await seeUp('remix-pistas'); await sleep(700); shot('remix-pistas-descargar');
       const p0 = await P();
       log('  antes: ' + JSON.stringify(p0));
@@ -1576,7 +1673,7 @@ try {
       }
       const p2 = await P();
       if (!(p2 && p2.ready)) { check('las 4 pistas: hay separador para seguir probando', false, JSON.stringify(p2)); return; }
-      await U('pistasOn', { on: true }); await sleep(800);
+      await U('pistasOn', { on: true }); await U('remixPaso', { n: 2, mas: true }); await sleep(800);
       await seeUp('remix-pistas'); await sleep(700); shot('remix-pistas');
       check('«Las 4 pistas» se enciende y Nova las puede usar', (await P()).usable === true, JSON.stringify(await P()));
       // el Estudio: un fundido de 8 compases (Nova lo hace por pistas), el volumen de las pistas de una canción y escuchar su batería

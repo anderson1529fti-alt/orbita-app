@@ -7,6 +7,9 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.2" to listOf(
+            "**Que lo haga Nova:** elige una canción (o varias), dile qué quieres («para correr», «algo melódico»…) o nada, y Nova lo hace todo sola: entiende la canción, elige el género, diseña tres versiones y se queda con la mejor. En «Crear un remix» y en el menú «⋮» de cada canción.",
+            "**Crear un remix, en tres pasos:** tus canciones (tus favoritas arriba y las que te propone Nova), cómo lo quieres (tarjetas con su dibujo, lo que dura, cuánto habla Nova y con qué voz) y crear. Lo demás, en «Más opciones».",
+            "**La línea del remix y el retoque por secciones:** ves sus partes (intro, subidas, drops, respiros) y su ficha. Toca una parte para cambiarla («Otro drop», «Subida más larga», «Sin mi voz aquí»…) y Nova la rehace sin tocar lo demás. También desde el menú «⋮» del remix: «Retocar por secciones».",
             "**Nova Remix Studio: Nova entiende tus canciones.** Escucha dónde canta la voz de cada una, sus acordes y su gancho (dónde entra el estribillo o el drop). La primera vez vuelve a escuchar las que ya conocía, así que tarda un poco más.",
             "**Tres versiones, y se queda con la mejor:** Nova diseña tres versiones de cada remix, las puntúa como un productor, prueba en corto la entrada, un drop y un paso de las dos mejores y se queda con la que mejor suena. Te dice cuál y por qué. «Otra versión» te da la segunda, al momento.",
             "**Arregla ella sola lo que falla:** un drop que entra sin avisar (pone a su banda a subir), uno que no se nota (vacía los compases de antes), 8 compases que suenan igual por tercera vez (cambia su banda), un colchón fuera de tono… Al acabar, te cuenta lo que ha corregido.",
