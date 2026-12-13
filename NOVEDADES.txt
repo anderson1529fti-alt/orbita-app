@@ -1,3 +1,19 @@
+Órbita 8.2 beta 5: remixes más vivos (tanda 1 de 4). Va encima de la 8.2 beta 4: lleva todo lo de antes (más abajo).
+
+- Adiós al «tum tum tum tum»: los remix ya no empiezan siempre con el bombo solo. Nova elige cómo entra según el género y la canción, y no repite la de tus últimos remix:
+  · Aire: un colchón de acordes que respira, sin batería, y luego el ritmo.
+  · Filtro: el ritmo entero, primero tapado, y el filtro se va abriendo hasta que entra la canción.
+  · Percusión: charles, shaker, palmas y percusión, sin bombo, hasta la subida.
+  · Golpe: un golpe de platillo y el ritmo entero desde el principio.
+  · La intro de tu canción tal cual, si ya tiene una buena (por ejemplo en House, Hip-Hop o Ambient).
+  La ficha del remix dice cómo empieza. Sin la banda de Nova, también cambia: su caja de ritmos, un colchón o la intro de la canción sola.
+- Efectos que no se repiten: en cada paso de una canción a otra, Nova elige entre varios efectos (eco dub, placa, shimmer, un filtro que se apaga, un barrido metálico, eco de cinta, eco al revés, muelle, beat repeat que se acelera, slicer, filtro resonante, frenazo de vinilo o de cinta, puerta que bombea…), el que mejor casa con el género, y no repite el mismo en el mismo remix. El final también varía (sala, placa, eco dub o de cinta).
+- Las frases de DJ Nova al empezar cambian según el estilo («Desde la cabina, DJ Nova», «Que empiece el viaje», «Prende la fiesta con DJ Nova», «¡Esto es DJ Nova!»…), y también las de cuando entra cada canción. Si no quieres que hable, en «Cuánto habla» elige «Nada»: solo suena el remix.
+- «Que lo haga Nova», del todo sola: si no eliges ninguna canción, las elige ella (las que te propone por tu gusto o tus favoritas) y lo hace todo.
+- El Estudio, con cualquier canción: en el menú «⋮» de cada canción, «Abrir en el Estudio». Basta una; dentro, «Añadir canciones» para sumar más. «Abrir el Estudio» del paso 1 también funciona ya con una sola.
+- Los remix de antes de esta beta se retocan igual que sonaban (con su entrada y sus efectos de entonces).
+- Arreglo: el aviso de «Remix listo» ya no dice «1 canciones».
+
 Órbita 8.2 beta 4: Nova Remix Studio, fase 4: el productor autónomo. «Que lo haga Nova», «Crear un remix» en tres pasos, la línea del remix y el retoque por secciones. Lleva dentro la 8.2 beta 3, la beta 2 y la beta 1 (más abajo) y toda la 8.1 final.
 
 - «Que lo haga Nova»: elige una canción (o varias), dile qué quieres con tus palabras («para correr», «para relajarme», «melodic techno»…) o no le digas nada, y Nova lo hace todo sola: escucha la canción, te enseña lo que entiende (por ejemplo «122 BPM · La menor · estribillo en 0:48»), elige el género que mejor le va (siempre con su banda, y sin repetir el de tus últimos remix), diseña tres versiones y se queda con la mejor. Está arriba del todo en «Crear un remix» y en el menú «⋮» de cada canción.
