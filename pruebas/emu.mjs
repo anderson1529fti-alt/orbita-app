@@ -1233,6 +1233,10 @@ try {
         q1.paso === 1 && !!rect(s1, 'remix-nova-panel') && !!rect(s1, 'remix-pasos') && vis(s1, 'remix-siguiente') && q2.paso === 2 && !!rect(s2, 'remix-tarjeta-festival') && !!rect(s2, 'remix-habla') &&
         q3.tarjeta === 'deep' && !!q3.opts && q3.opts.perso === 'deep' && q3.opts.style === 'chill' && q3.habla === 'poco' && q3.vozRx === 'cine' && q4.masOpc === true && !!rect(s4, 'remix-opciones'),
         JSON.stringify({ q1: { paso: q1.paso, picked: (q1.picked || []).length }, sigXY, q2: { paso: q2.paso }, tjXY, q3: { tarjeta: q3.tarjeta, opts: q3.opts, habla: q3.habla, vozRx: q3.vozRx }, q4: { masOpc: q4.masOpc } }));
+      // (y la ventana, larga y bajada, no se mete bajo la barra de arriba —la hora, la batería— ni bajo la raya de gestos)
+      const vw = rect(s4, 'ventana'), vBajo = (s4.webY || 0) + (s4.webH || 0) - (s4.inset || 0) * (s4.dens || 1);
+      check('8.2 beta 4: la ventana larga (con «Más opciones» abierto y bajada) no queda bajo la barra de arriba ni bajo la raya de gestos',
+        !!vw && vw[1] >= (s4.topCut || 0) && vw[1] + vw[3] <= vBajo + 1, JSON.stringify({ ventana: vw, topCut: s4.topCut, inset: s4.inset, dens: s4.dens, webH: s4.webH, webY: s4.webY }));
       await U('remixHabla', { v: 'mucho' }); await U('remixVozRx', { v: 'auto' }); await U('remixPaso', { n: 1, mas: false });
       await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
       // «Que lo haga Nova» desde el menú «⋮» de una canción: con ella sola y «para correr», Nova lo hace todo (y con «Cuánto habla: Nada», sin hablar)

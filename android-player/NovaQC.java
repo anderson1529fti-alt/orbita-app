@@ -1398,11 +1398,17 @@ final class NovaQC {
         int dk = L.deck[jd]; if (dk < 0 || Double.isNaN(L.kb[jd])) return null;
         NovaRemix.Song s = p.order.get(dk);
         int c = (int) Math.floor(L.kb[jd]) - s.body;
-        if (c - 4 < 0) return null;
-        final int fdk = dk, fc = c;
-        p.sonidos.removeIf(so -> !so.banda() && so.pista == fdk && (so.t.equals("subida") || so.t.equals("redoble")) && so.compas >= fc - 4 && so.compas < fc);
+        // (8.2 beta 4 · sin su banda, también donde empieza lo suyo o entra la canción: la subida va antes, a su ritmo, aunque
+        //  ahí suene todavía la de antes —los sonidos de Nova van aparte de las canciones—; con su banda, como antes)
+        boolean entra = c - 4 < 0;
+        if (entra && (p.banda || jd < 4)) return null;
+        final int fdk = dk, fc = c; final double tA = td - 4 * L.bar;
+        p.sonidos.removeIf(so -> !so.banda() && (so.t.equals("subida") || so.t.equals("redoble")) && (so.pista == fdk ? so.compas >= fc - 4 && so.compas < fc
+            : entra && so.pista >= 0 && so.pista < L.r.decks.size() && ini(L.r, so) < td - 0.05 && ini(L.r, so) + so.compases * L.bar > tA + 0.05));
         p.sonidos.add(new NovaSynth.Sonido("subida", dk, c - 4, 4, 0.36f, s.keyOut));
-        boolean red = !s.cantaEn(s.body + c - 1, s.body + c, true);
+        int dp = L.deck[jd - 1];
+        boolean red = !s.cantaEn(s.body + c - 1, s.body + c, true)
+            && !(entra && dp >= 0 && dp != dk && !Double.isNaN(L.kb[jd - 1]) && p.order.get(dp).cantaEn(Math.floor(L.kb[jd - 1]), Math.floor(L.kb[jd - 1]) + 1, true));
         if (red) p.sonidos.add(new NovaSynth.Sonido("redoble", dk, c - 1, 1, 0.3f, s.keyOut));
         if (!hay(p, "golpe", dk, c)) p.sonidos.add(new NovaSynth.Sonido("golpe", dk, c, 2, 0.5f, s.keyOut));
         return "Antes del momento de " + mmss(td) + " ahora sube durante 4 compases" + (red ? ", con un redoble" : "");

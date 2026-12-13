@@ -6,9 +6,9 @@
   · 2, cómo lo quieres: «Pídeselo con tus palabras» arriba; unas tarjetas con su dibujo (Fiesta, Festival, Club, Melodic, House, Deep House, Reguetón, Hip-Hop, Chill y Ambient); lo que dura; y la voz de Nova: cuánto habla (nada, poco o mucho) y con qué voz (la de siempre, DJ, Radio o Cinematic). Lo demás (el estilo, el género, su banda, los nombres de las canciones, las voces separadas y las 4 pistas) está en «Más opciones».
   · 3, crear: mientras lo hace, ves lo que entiende de cada canción y la línea del remix, que se enciende mientras lo mezcla.
 - La línea del remix: sus partes en bloques (intro, ritmo, subidas, drops, respiros y final), más altos los drops y en rampa las subidas.
-- La ficha de cada remix: su género, su forma (por ejemplo «Intro → Subida → Drop → Respiro → …»), su nota de Nova QC y por qué eligió esa versión. Lo de antes (lo que midió, lo que corrigió sola y lo que probó en corto) sigue ahí, en «Lo que he hecho, con detalle».
+- La ficha de cada remix: su género, su forma (por ejemplo «Intro → Subida → Drop → Respiro → …»; en uno de varias canciones sin su banda, el orden de las canciones), su nota de Nova QC y por qué eligió esa versión. Lo de antes (lo que midió, lo que corrigió sola y lo que probó en corto) sigue ahí, en «Lo que he hecho, con detalle».
 - Retócalo por secciones: toca una parte de la línea y elige qué cambiar: «Otro drop» (otra batería, otro bajo y otros golpes de su banda), «Subida más larga», «Que respire más» o «Un respiro aquí», o «Sin mi voz aquí». Nova lo rehace con ese cambio, sin tocar lo demás, y lo guarda como «… (retocado)». El de antes se queda en tu biblioteca; «Quitar el de antes» lo borra.
-- Cada remix guarda su proyecto: desde su menú «⋮», «Retocar por secciones» lo vuelve a abrir cuando quieras. Los remix de antes de esta beta no tienen proyecto: esos se retocan en el Estudio.
+- Cada remix guarda su proyecto: desde su menú «⋮», «Retocar por secciones» lo vuelve a abrir cuando quieras. Los remix de antes de esta beta no tienen proyecto, así que esos no se pueden retocar así.
 - El Estudio sigue igual, para hacerlo tú a mano («Abrir el Estudio», abajo en el paso 1).
 - Con tus palabras, también: «para correr», «para entrenar» o «para el gimnasio» (fiesta), «para estudiar», «para relajarme» o «para dormir» (chill) y «para conducir de noche» (electrónica).
 

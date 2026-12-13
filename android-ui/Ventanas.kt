@@ -931,10 +931,12 @@ internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, scroll: Scrol
     remember { Cascada.enter(); 0 }
     val own = rememberScrollState()
     val sc = scroll ?: own
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }.padding(16.dp),
+    // (8.2 beta 4 · aunque sea larga, sin meterse bajo la barra de arriba —la hora, la batería— ni bajo la raya de gestos)
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }
+        .padding(start = 16.dp, end = 16.dp, top = maxOf(16f, Nativo.topInset() + 8f).dp, bottom = maxOf(16f, Bar.inset.toFloat() + 8f).dp),
         contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape((20f * sk.round).dp)
-        val panel = Modifier.widthIn(max = 440.dp).fillMaxWidth().semantics { contentDescription = label }
+        val panel = Modifier.widthIn(max = 440.dp).fillMaxWidth().spot("ventana").semantics { contentDescription = label }
             .graphicsLayer {
                 val v = a.value
                 if (v < 1f && lv >= 2) { translationY = (1f - v) * Mov.dist(lv, 18f).dp.toPx(); val k = (if (lv == 3) 0.9f else 0.95f) + (if (lv == 3) 0.1f else 0.05f) * v; scaleX = k; scaleY = k }

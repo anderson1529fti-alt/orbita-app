@@ -1616,6 +1616,30 @@ public class PruebaRemix {
             int fx1 = 0; for (List<NovaFx.Spec> l : p8.fx) fx1 += l.size();
             StringBuilder ks8 = new StringBuilder(); for (NovaQC.Seccion s : f8.secs) ks8.append(s.k).append(s.pista).append(' ');
             check("«que respire más» (o «un respiro aquí», en un ritmo): la canción se aparta ahí", m4 != null && fx1 == fx0 + 1, m4 + " · " + ks8);
+            // (sin su banda, de varias canciones: en cada estribillo, «otra variante», «subida antes» —también donde empieza o
+            //  entra la canción: su subida acaba justo donde empieza— y «sin mi voz aquí» hacen su cambio)
+            NovaRemix.Opts os = new NovaRemix.Opts(); os.seed = 11;
+            NovaQC.Ficha fs = NovaQC.mira(NovaRemix.plan(copies(b3), os), null);
+            int hechos = 0, total = 0, justas = 0, subs = 0; StringBuilder no = new StringBuilder();
+            for (NovaQC.Seccion s : fs.secs) {
+                if (!s.k.equals("estribillo") || s.j0 < 4) continue;
+                for (String que : new String[] { "otro", "subida", "calla" }) {
+                    NovaRemix.Plan q2 = NovaRemix.plan(copies(b3), os);
+                    String m = NovaQC.retoca(q2, s.j0, s.j1, que);
+                    total++;
+                    if (m != null) hechos++; else no.append(s.j0).append('/').append(que).append(' ');
+                    if (m != null && que.equals("subida")) {
+                        subs++;
+                        NovaSynth.Sonido su = null; for (NovaSynth.Sonido so : q2.sonidos) if (so.t.equals("subida") && !so.banda()) su = so;
+                        NovaQC.Linea L2 = NovaQC.linea(q2); NovaRemix.Deck d = L2.r.decks.get(su.pista);
+                        double fin = d.outBarF(d.s.body + su.compas + su.compases);
+                        if (Math.abs(fin - s.j0 * L2.bar) < 0.3 * L2.bar) justas++;
+                        L2.r.close();
+                    }
+                }
+            }
+            check("sin su banda (de varias canciones): «otra variante», «subida antes» (también donde entra la canción, y acaba justo ahí) y «sin mi voz aquí», en cada estribillo",
+                total >= 9 && hechos == total && subs > 0 && justas == subs, hechos + " de " + total + " · subidas que acaban en su sitio: " + justas + " de " + subs + (no.length() > 0 ? " · no: " + no : ""));
         }
     }
     /** Lo que suena en un plan, en una firma: su partitura, su resumen, sus sonidos (con su variante), sus efectos y donde calla. */

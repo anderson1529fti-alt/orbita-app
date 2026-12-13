@@ -244,7 +244,10 @@ internal object Remix {
     class FichaUi(val genero: String, val forma: String, val puntos: Int, val por: String)
     fun fichaUi(): FichaUi? {
         val o = try { org.json.JSONObject(qc) } catch (e: Throwable) { return null }
-        val forma = o.optString("forma"); if (forma.isEmpty()) return null
+        val forma0 = o.optString("forma"); if (forma0.isEmpty()) return null
+        // (de varias canciones y sin su banda, su forma es el orden de las canciones: dice más que «Estribillo»)
+        val cs = secciones(qc).map { it.c.trim() }.filter { it.isNotEmpty() }.fold(mutableListOf<String>()) { l, c -> if (l.lastOrNull() != c) l.add(c); l }
+        val forma = if (o.optBoolean("banda") || cs.toSet().size < 2) forma0 else (if (cs.size > 6) cs.take(5) + listOf("…", cs.last()) else cs).joinToString(" → ")
         val gen = o.optString("genero").ifEmpty { STYLES.getOrNull(o.optInt("estilo", -1))?.second ?: "" }
         val pts = o.optJSONObject("creativa")?.let { c -> if (c.has("puntos")) c.optDouble("puntos").roundToInt().coerceIn(0, 100) else -1 } ?: -1
         val nv = o.optInt("versiones", 1); val nr = o.optJSONArray("retoques")?.length() ?: 0
@@ -750,7 +753,8 @@ internal object Remix {
                 val title = if (rt != null) rt.titulo.replace(Regex(" \\(retocado( \\d+)?\\)$"), "").take(112) + (if (rts.size <= 1) " (retocado)" else " (retocado ${rts.size})")
                     else if (plan.convierte && plan.order.size == 1 && gen.isNotEmpty())
                     plan.order[0].title.trim().let { x -> if (x.length > 60) x.take(59).trimEnd() + "…" else x } + " ($gen · ${Nova.djName()} Remix" + (if (again) ", otra versión)" else ")")
-                    else (Nova.djName() + " Remix · " + plan.order.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(if (again) 104 else 120) + (if (again) " (otra versión)" else "")
+                    // (cada canción una vez, aunque vuelva en otra de sus partes)
+                    else (Nova.djName() + " Remix · " + plan.order.distinctBy { s -> s.id }.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(if (again) 104 else 120) + (if (again) " (otra versión)" else "")
                 val id = addTrack(act, out, title, plan, r.total / NovaRemix.SR.toDouble())
                 tmp = null
                 if (aj != null) { ultimo = Ultimo(crudo, aj, title, id, r.total); crudoTmp = null }
