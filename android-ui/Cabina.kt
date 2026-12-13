@@ -97,6 +97,11 @@ internal object Cabina {
     class Paso(val t: Int, val x: Int, val c: FloatArray?, val v: Int = -1)
 
     val ids = mutableStateListOf<String>()
+    /** 8.2 beta 5 · Las que hacen falta en el Estudio: basta una (las demás se añaden dentro). */
+    const val MIN = 1
+    /** 8.2 beta 5 · La lista para añadir canciones, abierta, y lo que buscas en ella. */
+    var anadir by mutableStateOf(false)
+    var anadirQ by mutableStateOf("")
     private val songs = HashMap<String, NovaRemix.Song>()          // lo escuchado, tal cual
     /** El trozo elegido de cada canción: {desde, hasta} en segundos de la canción. */
     val seg = mutableStateMapOf<String, DoubleArray>()
@@ -165,8 +170,9 @@ internal object Cabina {
         if (busy) { Ventanas.open("cabina"); return }
         stopPv()
         val ok = list.filter { Lib.byId(it) != null }.distinct().take(Remix.MAX)
-        if (ok.size < Remix.MIN) { Nativo.toast("Hacen falta al menos ${Remix.MIN} canciones de tu biblioteca"); return }
-        ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); niveles.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""
+        // (8.2 beta 5 · con cualquier canción: basta una; las demás se añaden dentro)
+        if (ok.size < MIN) { Nativo.toast("Elige una canción de tu biblioteca"); return }
+        ids.clear(); ids.addAll(ok); seg.clear(); pasos.clear(); noVoz.clear(); niveles.clear(); sel = ""; err = ""; plan = null; projId = ""; name = ""; anadir = false; anadirQ = ""
         fx.clear(); fxTotal = null; novaFx = true; novaSynth = true; master = true; masterLufs = -14.0; fxAdd = ""; fxAuto = ""
         if (project != null) {
             projId = Json.s(project["id"]); name = Json.s(project["name"])
@@ -234,7 +240,7 @@ internal object Cabina {
                     while (songs.size > 40) songs.remove(songs.keys.first { it !in order })
                     ids.clear(); ids.addAll(order)
                     busy = false; step = ""; prog = 1f
-                    if (ids.size < Remix.MIN) err = "No he podido escuchar bastantes canciones (hacen falta ${Remix.MIN})."
+                    if (ids.size < MIN) err = "No he podido escuchar la canción."
                     replan()
                 }
             } catch (e: InterruptedException) {
@@ -283,7 +289,7 @@ internal object Cabina {
     /** Vuelve a hacer el plan con lo elegido (es rápido: no escucha nada). */
     fun replan() {
         val list = ids.mapNotNull { id -> songs[id]?.copy() }
-        if (list.size < 2 || list.size != ids.size) { plan = null; ver++; return }
+        if (list.isEmpty() || list.size != ids.size) { plan = null; ver++; return }
         try {
             val pl = NovaRemix.plan(list, opts())
             plan = pl
@@ -309,9 +315,17 @@ internal object Cabina {
         Nativo.haptic(longArrayOf(0, 6)); replan()
     }
 
+    /** 8.2 beta 5 · Añadir una canción al Estudio (al final): la escucha —si ya la escuchó, al momento— y rehace el plan. */
+    fun add(id: String) {
+        if (busy || id in ids || Lib.byId(id) == null) return
+        if (ids.size >= Remix.MAX) { Nativo.toast("En un remix van como mucho ${Remix.MAX} canciones"); return }
+        ids.add(id); sel = ""; Toque.tick()
+        if (songs.containsKey(id)) replan() else listen(false)
+    }
+
     fun remove(i: Int) {
         if (busy || i !in ids.indices) return
-        if (ids.size <= Remix.MIN) { Nativo.toast("En un remix van al menos ${Remix.MIN} canciones"); return }
+        if (ids.size <= MIN) { Nativo.toast("Deja al menos una canción"); return }
         val id = ids.removeAt(i); seg.remove(id); sel = ""
         replan()
     }
@@ -530,7 +544,7 @@ internal object Cabina {
     // ---------------------------------------------------------------- hacer el remix
     fun make() {
         if (Remix.busy) { Nativo.toast("Ya estoy haciendo un remix: espera a que acabe"); return }
-        if (plan == null || ids.size < Remix.MIN) return
+        if (plan == null || ids.size < MIN) return
         save(auto = true)
         stopPv()
         Remix.picked.clear(); Remix.picked.addAll(ids)
@@ -548,7 +562,7 @@ internal object Cabina {
     }
 
     fun save(auto: Boolean = false) {
-        if (ids.size < Remix.MIN) return
+        if (ids.size < MIN) return
         val id = projId.ifEmpty { "p" + java.lang.Long.toString(System.currentTimeMillis(), 36) }
         val nm = name.ifEmpty { defaultName() }
         val m = linkedMapOf<String, Any?>(
@@ -867,6 +881,8 @@ internal object Cabina {
             "cabSegReset" -> plan?.order?.getOrNull(o.optInt("i"))?.let { resetSeg(it.id) }
             "cabParte" -> setPart(o.optInt("i"), o.optInt("j"))
             "cabRemove" -> remove(o.optInt("i"))
+            "cabAdd" -> add(o.optString("id"))
+            "cabAnadir" -> anadir = o.optBoolean("on", true)
             "cabListen" -> listenPaso(o.optInt("i"))
             "cabStop" -> stopPv()
             "cabSave" -> save()
@@ -1064,12 +1080,45 @@ private fun CabMain(sk: Skin, pl: NovaRemix.Plan) {
             }
         }
     }
+    // (8.2 beta 5 · añadir más canciones, aquí mismo)
+    CabAnadir(sk)
     HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
-        Box(Modifier.spot("cab-ordena")) { SmallBtn(sk, "${Nova.djName()} lo ordena") { Cabina.autoOrder() } }
+        if (n >= 2) Box(Modifier.spot("cab-ordena")) { SmallBtn(sk, "${Nova.djName()} lo ordena") { Cabina.autoOrder() } }
         Box(Modifier.spot("cab-guardar")) { SmallBtn(sk, "Guardar proyecto") { Cabina.save() } }
         Box(Modifier.spot("cab-hacer")) { SmallBtn(sk, "Hacer el remix", primary = true, enabled = !Remix.busy) { Cabina.make() } }
     }
     Note("El proyecto se guarda también al hacer el remix. Lo tienes en «Crear un remix» para volver otro día.", sk)
+}
+
+/** 8.2 beta 5 · Añadir canciones al Estudio: el botón y, abierta, tu biblioteca para buscar (tocar una la añade al final). */
+@Composable
+private fun CabAnadir(sk: Skin) {
+    val p = sk.pal
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.spot("cab-anadir")) {
+            SmallBtn(sk, if (Cabina.anadir) "Cerrar la lista" else "Añadir canciones", primary = !Cabina.anadir && Cabina.ids.size < 2) { Cabina.anadir = !Cabina.anadir; Toque.tick() }
+        }
+        if (!Cabina.anadir) return@Column
+        Field(Cabina.anadirQ, { Cabina.anadirQ = it }, sk, Modifier.fillMaxWidth(), placeholder = "Buscar en tu biblioteca", mono = false)
+        val q = Biblio.norm(Cabina.anadirQ)
+        val all = Biblio.visible().filter { Remix.usable(it) && it.id !in Cabina.ids && (q.isEmpty() || Biblio.norm(it.title + " " + it.artist).contains(q)) }
+        val list = if (q.isEmpty()) all.filter { Biblio.liked(it) }.take(8).let { f -> f + all.filter { it !in f }.take(30 - f.size) } else all.take(30)
+        if (list.isEmpty()) Note(if (q.isEmpty()) "No quedan más canciones en tu biblioteca para añadir." else "No encuentro ninguna con «${Cabina.anadirQ}».", sk)
+        for (t in list) {
+            val shape = sk.r(12f)
+            Row(Modifier.fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).press(0.98f) { Cabina.add(t.id) }
+                .spot("cab-anadir-${t.id}").semantics { contentDescription = "Añadir ${t.title}" }.padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Cover(Player.uiTrack(t), sk, 34f, 8f)
+                Column(Modifier.weight(1f)) {
+                    T(t.title, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
+                    T(t.artist, Tipo.DATO * sk.tk, p.muted, maxLines = 1)
+                }
+                T("+", Tipo.TITULO * sk.tk, p.accent, weight = FontWeight.Bold)
+            }
+        }
+        if (q.isEmpty() && all.size > list.size) Note("Busca por el nombre para encontrar las demás.", sk)
+    }
 }
 
 /** Una canción: su puesto, su ritmo, su tono, su trozo y las flechas para moverla. */
@@ -1403,7 +1452,7 @@ private fun CabTrozo(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         }
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
             Box(Modifier.spot("cab-trozo-nova")) { SmallBtn(sk, "El que elige ${Nova.djName()}", enabled = s.id in Cabina.seg) { Cabina.resetSeg(s.id) } }
-            Box(Modifier.spot("cab-quitar")) { SmallBtn(sk, "Quitar del remix", enabled = pl.order.size > Remix.MIN) { Cabina.remove(i) } }
+            Box(Modifier.spot("cab-quitar")) { SmallBtn(sk, "Quitar del remix", enabled = pl.order.size > Cabina.MIN) { Cabina.remove(i) } }
         }
     }
 }

@@ -1302,6 +1302,46 @@ try {
         JSON.stringify({ antes: n3.antes, rtXY, rtUp, n4: { result: n4.result, proyecto: n4.proyecto, linea: n4.linea && n4.linea.n, paso: n4.paso } }));
       await U('remixAgain'); await U('remixClose'); await sleep(500);
     } catch (e) { check('la prueba de la 8.2 beta 4 terminó', false, e && e.stack || e); }
+    // ===== 8.2 beta 5 · el Estudio desde cualquier canción (con una sola, y se añaden más dentro) y «Que lo haga Nova» del todo sola
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      const CAB = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
+      await U('remixAgain'); await U('remixPick', { titles: ['Pulso'], n: 2 }); const dos = (((await R()) || {}).picked || []).slice(0, 2);
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      await U('remixMenu', { id: dos[0] }); await sleep(1300); shot('est83-menu');
+      const esXY = at(await js(NI), 'menu-estudio'); if (esXY) tap(...esXY); else { await U('win-close', { id: 'more' }); await U('cabOpen', { ids: [dos[0]] }); }
+      const up1 = await until(CAB, 90000);
+      await sleep(1500); shot('est83-una');
+      const c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
+      await U('cabAnadir', { on: true }); await sleep(900);
+      for (let k = 0; k < 6; k++) { const r = rect(await js(NI), 'cab-anadir'); if (r && r[1] < 1500) break; sh('input swipe 540 1900 540 900 900'); await sleep(1100); }
+      await sleep(700); shot('est83-anadir');
+      const sA = await js(NI).catch(() => ({}));
+      await U('cabAdd', { id: dos[1] }); await sleep(1500);
+      const up2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan && c.ids.length === 2;`, 90000);
+      await sleep(1000); shot('est83-dos');
+      const c2 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
+      check('8.2 beta 5: «Abrir en el Estudio» en el menú «⋮» de una canción abre el Estudio con ella sola, y dentro se añaden más',
+        !!esXY && up1 && (c1.ids || []).length === 1 && c1.ids[0] === dos[0] && !c1.err && !!rect(sA, 'cab-anadir') && up2 && (c2.ids || []).length === 2 && c2.ids[1] === dos[1] && !c2.err,
+        JSON.stringify({ esXY, up1, c1: { ids: c1.ids, err: c1.err, total: c1.total }, anadir: rect(sA, 'cab-anadir'), up2, c2: { ids: c2.ids, err: c2.err, total: c2.total } }));
+      await U('cabClose'); await sleep(800);
+      // «Que lo haga Nova» sin elegir ninguna canción: las elige ella y lo hace todo (con una entrada que no es la de antes y
+      // sus efectos elegidos)
+      await U('remixAgain'); await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true }); await U('remixOpen'); await sleep(1000);
+      const tz = Date.now();
+      await U('remixNova', { frase: '' }); await sleep(2500);
+      const z0 = (await R()) || {};
+      const zdone = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 420000);
+      await sleep(1500); shot('est83-nova-sola');
+      const z1 = (await R()) || {};
+      const inf = (() => { try { return JSON.parse(z1.info || '{}'); } catch (e) { return {}; } })();
+      meter.novaSola = { s: Math.round((Date.now() - tz) / 1000), ms: z1.ms };
+      log('  Nova sola: ' + JSON.stringify({ picked: z0.picked, result: z1.result, title: z1.title, err: z1.err, perso: z1.opts && z1.opts.perso, entrada: inf.entrada, recetas: inf.recetas, ficha: z1.ficha, voces: z1.voices, s: meter.novaSola.s }));
+      check('8.2 beta 5: «Que lo haga Nova» sin elegir canciones: las elige ella y lo hace todo, con una entrada nueva (no el bombo solo) que dice su ficha',
+        (z0.picked || []).length >= 1 && zdone && !!z1.result && !z1.err && z1.auto === true && !!inf.entrada && inf.entrada !== 'bombo' && !!z1.ficha && !!z1.ficha.entrada,
+        JSON.stringify({ picked: z0.picked, zdone, result: z1.result, err: z1.err, auto: z1.auto, entrada: inf.entrada, recetas: inf.recetas, ficha: z1.ficha }));
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+    } catch (e) { check('la prueba de la 8.2 beta 5 terminó', false, e && e.stack || e); }
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)

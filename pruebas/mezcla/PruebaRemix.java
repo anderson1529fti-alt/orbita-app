@@ -189,6 +189,8 @@ public class PruebaRemix {
         if ("banda".equals(System.getenv("SOLO"))) { banda82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         // (y solo Nova QC de la 8.2 beta 3: SOLO=qc)
         if ("qc".equals(System.getenv("SOLO"))) { qc82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
+        // (y solo las entradas de la 8.2 beta 5: SOLO=entradas)
+        if ("entradas".equals(System.getenv("SOLO"))) { entradas83(pristine.subList(0, 3)); estudio83(pristine); recetas83(pristine); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         // (y solo el productor de la 8.2 beta 4: SOLO=prod)
         if ("prod".equals(System.getenv("SOLO"))) { prod82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
 
@@ -525,6 +527,7 @@ public class PruebaRemix {
             int[] tts = { NovaRemix.CORTE, NovaRemix.ECO, NovaRemix.BLEND, NovaRemix.ROLL };
             for (int sty = 0; sty < 4; sty++) for (int tt : tts) {
                 NovaRemix.Opts o = new NovaRemix.Opts(); o.style = sty; o.order = new int[] { 0, 1, 2 }; o.tType = new int[] { tt, tt }; o.tBars = new int[] { 4, 4 };
+                o.entrada = NovaBanda.E_BOMBO;   // (8.2 beta 5 · los efectos de siempre, los de los remix de antes; los nuevos, en recetas83)
                 NovaRemix.Plan q = NovaRemix.plan(copies(b3), o);
                 NovaFx.Spec f0 = null; for (NovaFx.Spec x : q.fx.get(0)) if (x.t.equals("paso_bajo") && x.quien.equals("nova") && x.c.containsKey("frec")) f0 = x;
                 if (q.order.get(0).pre > 0 && (f0 == null || f0.c.get("frec")[1] > 400 || f0.c.get("frec")[3] < 19000)) open = false;
@@ -625,6 +628,7 @@ public class PruebaRemix {
         NovaRemix.Plan[] byP = new NovaRemix.Plan[5];
         for (int pz = 0; pz < 5; pz++) {
             NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = pz; op.banda = false;   // (8.2 beta 2 · sin su banda: la banda tiene sus pruebas)
+            op.entrada = NovaBanda.E_BOMBO;   // (8.2 beta 5 · con sus efectos de siempre: los variados tienen su prueba, recetas83)
             NovaRemix.Plan p = NovaRemix.plan(copies(b3), op); byP[pz] = p;
             renderR(p, st);
             if (st[2] != 0 || st[3] != 1 || st[1] > 0.892) rendOk = false;
@@ -661,7 +665,8 @@ public class PruebaRemix {
         check("parón: el último golpe antes del corte se queda en silencio y la nueva entra de golpe (sin parón, el frenazo suena)", pp.paron[0] && pp.paron[1] && !pb.paron[0] && sil < antes * 0.03 && luego > antes * 0.3 && frena > antes * 0.2 && st[2] == 0,
             String.format(Locale.US, "%s · último golpe %.5f · antes %.4f · después %.4f · con frenazo %.4f", ids(pp), sil, antes, luego, frena));
         // 3 · la intro y el final de DJ: su caja de ritmos, y el remix dura hasta que acaba el golpe del final
-        NovaRemix.Plan pf = NovaRemix.plan(copies(b3), new NovaRemix.Opts());
+        NovaRemix.Opts of = new NovaRemix.Opts(); of.entrada = NovaBanda.E_BOMBO;   // (8.2 beta 5 · la entrada de antes; las nuevas, en entradas83)
+        NovaRemix.Plan pf = NovaRemix.plan(copies(b3), of);
         float[] wf = renderR(pf, st); NovaRemix.Renderer rf = lastR;
         NovaRemix.Arreglo in = NovaRemix.arreglo(pf, "intro", 0), fin = NovaRemix.arreglo(pf, "final", 2);
         boolean intro = false, finR = false; NovaRemix.Son golpeFin = null;
@@ -670,7 +675,7 @@ public class PruebaRemix {
             if (so.t.equals("ritmo") && so.pista == 2 && fin != null && so.compas == fin.compas) finR = true;
         }
         for (NovaRemix.Son so : rf.son) if (so.s.t.equals("golpe") && so.s.pista == 2 && fin != null && Math.abs(so.s.compas - (fin.compas + fin.compases)) < 1e-4) golpeFin = so;
-        NovaRemix.Opts nsf = new NovaRemix.Opts(); nsf.novaSynth = false;
+        NovaRemix.Opts nsf = new NovaRemix.Opts(); nsf.novaSynth = false; nsf.entrada = NovaBanda.E_BOMBO;
         float[] wn = renderR(NovaRemix.plan(copies(b3), nsf), new double[5]);
         double drop0 = rf.decks.get(0).outBar(pf.order.get(0).body), iEnd = drop0 - 9 * rf.decks.get(0).beatSec;   // (hasta el redoble: 2 compases antes)
         // (la primera entra sorda: lo agudo de la entrada es casi todo de su caja de ritmos)
@@ -1365,6 +1370,147 @@ public class PruebaRemix {
         for (int i = Math.max(0, (int) (a * SR) - SR / 4); i < Math.min(w.length / 2, (int) (b * SR)); i++) { float y = h2.l(h.l(w[2 * i])); if (i >= (int) (a * SR)) { e += y * y; n++; } }
         return Math.sqrt(e / Math.max(1, n));
     }
+    /**
+     * 8.2 beta 5 · Las entradas: ya no siempre el bombo solo («tum tum tum tum»). Cada una suena como dice: «aire» sin batería y con
+     * su colchón; «percusion» con charles y palmas pero sin bombo; «filtro» con todo tras un paso bajo que se abre; «golpe»
+     * con un golpe y el ritmo entero; «cancion» sin la banda en la intro. Y Nova varía: en cada género, varias distintas,
+     * nunca la de antes, y sin repetir las de tus últimos remix.
+     */
+    static void entradas83(List<NovaRemix.Song> b3) throws Exception {
+        StringBuilder d = new StringBuilder(); boolean ok = true;
+        for (int pz : new int[] { NovaRemix.TECHNO, NovaRemix.MELODIC, NovaRemix.HIPHOP }) {
+            for (int e = 1; e < NovaBanda.ENTRADAS.length; e++) {
+                NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = pz; op.entrada = e;
+                NovaRemix.Plan p = NovaRemix.plan(copies(b3), op);
+                NovaRemix.Song s0 = p.order.get(0);
+                double beat = 60.0 / s0.bpm;
+                if (e == NovaBanda.E_CANCION && s0.pre < 4) { if (p.entrada != NovaBanda.E_AIRE) ok = false; continue; }
+                int kicks = 0, nIntro = 0; double batE = 0, armE = 0, hi0 = -1, hi1 = -1, golpe0 = 0, golpeResto = 0; float lpMin = 1e9f, lpMax = 0;
+                List<NovaSynth.Sonido> intro = new ArrayList<>();
+                for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.pista == 0 && so.compas < 0 && so.parte.equals("intro")) intro.add(so);
+                intro.sort((x, y) -> Float.compare(x.compas, y.compas));
+                if (System.getenv("DBG") != null) { System.out.println(NovaRemix.PNAME[pz] + "/" + NovaBanda.ENTRADAS[e] + " pre " + s0.pre + " introBanda " + p.introBanda); for (NovaSynth.Sonido so : intro) System.out.println("   " + so.t + " " + so.compas + "+" + so.compases + " ent " + so.entrada + " lp " + so.lp0 + "→" + so.lp1 + " rms " + rms(NovaBanda.toca(so, beat, 7))); }
+                for (NovaSynth.Sonido so : intro) {
+                    nIntro++;
+                    if (so.entrada != e) ok = false;
+                    float[] w = NovaBanda.toca(so, beat, 7);
+                    double rm = rms(w);
+                    if (so.t.equals("bateria")) {
+                        kicks += NovaBanda.bombos(so, beat).length; batE = Math.max(batE, rm);
+                        if (so == firstOf(intro, "bateria")) { int c = (int) (0.25 * SR); golpe0 = rms(Arrays.copyOfRange(w, 0, Math.min(w.length, 2 * c))); golpeResto = rms(Arrays.copyOfRange(w, Math.min(w.length, 2 * c), w.length)); }
+                    } else if (so.t.equals("acordes") || so.t.equals("textura")) armE = Math.max(armE, rm);
+                    if (so.lp0 > 0) { lpMin = Math.min(lpMin, so.lp0); lpMax = Math.max(lpMax, so.lp1); }
+                }
+                // (lo brillante del principio y del final de la intro: toda la banda de la intro sumada, con su filtro)
+                if (e == NovaBanda.E_FILTRO && !intro.isEmpty()) {
+                    float k0 = intro.get(0).compas, kEnd = intro.get(intro.size() - 1).compas + intro.get(intro.size() - 1).compases;
+                    int n = (int) Math.ceil((kEnd - k0) * 4 * beat * SR) + SR; float[] mix = new float[2 * n];
+                    for (NovaSynth.Sonido so : intro) { float[] w = NovaBanda.toca(so, beat, 7); int at = (int) Math.round((so.compas - k0) * 4 * beat * SR); for (int i = 0; i < w.length && 2 * at + i < mix.length; i++) mix[2 * at + i] += w[i]; }
+                    double bar = 4 * beat, tot = (kEnd - k0) * bar;
+                    hi0 = brillo(mix, 0, bar); hi1 = brillo(mix, tot - bar, tot);
+                }
+                boolean bien;
+                switch (e) {
+                    case NovaBanda.E_AIRE: bien = kicks == 0 && batE < 1e-6 && armE > 0.005 && nIntro > 0; break;
+                    case NovaBanda.E_PERCU: bien = kicks == 0 && batE > 0.012; break;
+                    case NovaBanda.E_FILTRO: bien = kicks > 0 && lpMin < 400 && lpMax > 15000 && hi1 > hi0 * 3 && hi1 > 0; break;
+                    case NovaBanda.E_GOLPE: bien = kicks > 0 && golpe0 > golpeResto * 1.2 && p.introBanda == 4; break;
+                    case NovaBanda.E_CANCION: bien = nIntro == 0 && p.introBanda == 0; break;
+                    default: bien = false;
+                }
+                if (!bien) ok = false;
+                d.append(bien ? "" : "✗ ").append(NovaRemix.PNAME[pz]).append('/').append(NovaBanda.ENTRADAS[e])
+                    .append(String.format(Locale.US, " (%d sonidos, %d bombos, batería %.3f, colchón %.3f%s) · ", nIntro, kicks, batE, armE,
+                        e == NovaBanda.E_FILTRO ? String.format(Locale.US, ", filtro %.0f→%.0f Hz, brillo %.3f→%.3f", lpMin, lpMax, hi0, hi1) : e == NovaBanda.E_GOLPE ? String.format(Locale.US, ", golpe %.3f / resto %.3f", golpe0, golpeResto) : ""));
+            }
+        }
+        check("entradas (8.2 beta 5): cada una suena como dice (aire sin batería y con colchón, percusión sin bombo, filtro que se abre, golpe, la intro de la canción sola)", ok, d.toString());
+        // (Nova elige: varias distintas en cada género, nunca «bombo», y evita las de tus últimos)
+        StringBuilder v = new StringBuilder(); boolean vOk = true;
+        for (int g = 0; g < NovaBanda.ENTRADAS_DE.length; g++) {
+            Set<Integer> vistas = new TreeSet<>(); boolean evitaOk = true;
+            for (long sd = 0; sd < 24; sd++) {
+                int a = NovaBanda.eligeEntrada(g, true, sd * 7919 + 12345, null);
+                vistas.add(a);
+                int b = NovaBanda.eligeEntrada(g, true, sd * 7919 + 12345, new int[] { a });
+                if (b == a) evitaOk = false;
+                if (NovaBanda.eligeEntrada(g, false, sd * 7919 + 12345, null) == NovaBanda.E_CANCION) evitaOk = false;
+            }
+            boolean gOk = vistas.size() >= Math.min(3, NovaBanda.ENTRADAS_DE[g].length) && !vistas.contains(NovaBanda.E_BOMBO) && evitaOk;
+            if (!gOk) vOk = false;
+            v.append(gOk ? "" : "✗ ").append(NovaBanda.GENEROS[g]).append(':');
+            for (int x : vistas) v.append(' ').append(NovaBanda.ENTRADAS[x]);
+            v.append(" · ");
+        }
+        check("entradas (8.2 beta 5): Nova varía (en cada género, varias distintas; nunca la de antes; sin repetir la de tu último remix; «cancion» solo si tiene intro)", vOk, v.toString());
+    }
+    static NovaSynth.Sonido firstOf(List<NovaSynth.Sonido> l, String t) { for (NovaSynth.Sonido s : l) if (s.t.equals(t)) return s; return null; }
+    static double rms(float[] w) { double e = 0; for (float x : w) e += x * x; return Math.sqrt(e / Math.max(1, w.length)); }
+    /** Lo brillante de un trozo (de a a b s): lo que hay por encima de 3 kHz frente a todo. */
+    static double brillo(float[] w, double a, double b) {
+        NovaAudioEngine.Biquad h = new NovaAudioEngine.Biquad(), h2 = new NovaAudioEngine.Biquad();
+        h.set(NovaAudioEngine.Biquad.HIGHPASS, 3000, 0.707, 0, SR); h2.set(NovaAudioEngine.Biquad.HIGHPASS, 3000, 0.707, 0, SR);
+        double eh = 0, et = 0;
+        for (int i = Math.max(0, (int) (a * SR)); i < Math.min(w.length / 2, (int) (b * SR)); i++) { float y = h2.l(h.l(w[2 * i])); eh += y * y; et += w[2 * i] * w[2 * i]; }
+        return et <= 0 ? 0 : Math.sqrt(eh / et);
+    }
+    /**
+     * 8.2 beta 5 · El Estudio con cualquier canción: con una sola (sin género, con género y sin banda, y con su banda) o dos, como
+     * lo pide el Estudio (su orden y su trozo), el plan sale y suena bien, sin pasarse ni romperse.
+     */
+    /**
+     * 8.2 beta 5 · Los efectos de Nova ya no son siempre los mismos: en cada clase de paso elige de un repertorio (lo que casa con
+     * el género pesa más) sin repetir en el mismo remix, y cada receta suena limpia (sin pasarse ni romperse).
+     */
+    static void recetas83(List<NovaRemix.Song> base) throws Exception {
+        int nb = Math.min(4, base.size());
+        StringBuilder d = new StringBuilder(); boolean ok = true; double[] st = new double[5];
+        int[] tts = { NovaRemix.BLEND, NovaRemix.FILTRO, NovaRemix.ROLL, NovaRemix.ECO, NovaRemix.CORTE };
+        String[] tn = { "fundido", "filtro", "bucle", "eco", "corte" };
+        Set<String> todas = new TreeSet<>(); int planes = 0, repes = 0; boolean limpio = true; double pico = 0;
+        for (int q = 0; q < tts.length; q++) {
+            Set<String> vistas = new TreeSet<>();
+            for (long sd = 1; sd <= 8; sd++) {
+                NovaRemix.Opts o = new NovaRemix.Opts(); o.style = q == 4 ? NovaRemix.FIESTA : (int) (sd % 4 == 1 ? NovaRemix.CHILL : sd % 4); o.seed = sd * 101;
+                if (q == 4 && o.style == NovaRemix.CHILL) o.style = NovaRemix.FIESTA;
+                o.order = new int[nb]; for (int i = 0; i < nb; i++) o.order[i] = i;
+                o.tType = new int[nb - 1]; o.tBars = new int[nb - 1]; Arrays.fill(o.tType, tts[q]); Arrays.fill(o.tBars, 4);
+                NovaRemix.Plan p = NovaRemix.plan(copies(base.subList(0, nb)), o);
+                List<String> mias = new ArrayList<>(); for (String r : p.recetas) if (r.startsWith(tn[q] + ":")) mias.add(r);
+                vistas.addAll(mias); todas.addAll(p.recetas); planes++;
+                if (mias.size() >= 2 && new HashSet<>(mias).size() == 1) repes++;
+                // (cada receta, sonando: una vez por semilla en las dos primeras)
+                if (sd <= 2) { renderR(p, st); pico = Math.max(pico, st[1]); if (st[2] != 0 || st[3] != 1 || st[1] > 0.892) limpio = false; }
+            }
+            boolean bien = vistas.size() >= 3;
+            if (!bien) ok = false;
+            d.append(bien ? "" : "✗ ").append(tn[q]).append(": ").append(vistas.size()).append(" distintos ").append(vistas).append(" · ");
+        }
+        check("efectos variados (8.2 beta 5): en cada clase de paso, Nova elige entre varios y casi nunca repite el mismo en un remix", ok && repes <= planes / 8,
+            d + String.format(Locale.US, "remixes con el mismo efecto en todos sus pasos: %d de %d", repes, planes));
+        check("efectos variados (8.2 beta 5): cada receta suena limpia (sin pasarse ni romperse)", limpio, String.format(Locale.US, "pico %.3f · %d recetas probadas", pico, todas.size()));
+        // (los remix de antes de la 8.2 beta 5 —entrada «bombo»— siguen con sus efectos de siempre: así, al retocarlos, suenan igual)
+        NovaRemix.Opts ol = new NovaRemix.Opts(); ol.entrada = NovaBanda.E_BOMBO;
+        NovaRemix.Plan pl = NovaRemix.plan(copies(base.subList(0, 3)), ol);
+        check("efectos variados (8.2 beta 5): los remix de antes siguen con los de siempre", pl.recetas.isEmpty() && pl.entrada == NovaBanda.E_BOMBO, String.join(" ", pl.recetas));
+    }
+    static void estudio83(List<NovaRemix.Song> base) throws Exception {
+        StringBuilder d = new StringBuilder(); boolean ok = true; double[] st = new double[5];
+        Object[][] casos = { { 1, -1, false }, { 1, NovaRemix.HOUSE, false }, { 1, NovaRemix.TECHNO, true }, { 2, -1, false }, { 2, NovaRemix.EDM, true } };
+        for (Object[] c : casos) {
+            int n = (Integer) c[0], pz = (Integer) c[1]; boolean banda = (Boolean) c[2];
+            NovaRemix.Opts op = new NovaRemix.Opts(); op.perso = pz; op.banda = banda; op.perSong = 60;
+            op.order = new int[n]; for (int i = 0; i < n; i++) op.order[i] = i;
+            op.segT = new double[n][]; op.segT[0] = new double[] { 20, 70 };
+            NovaRemix.Plan p = NovaRemix.plan(copies(base.subList(0, n)), op);
+            renderR(p, st);
+            boolean bien = p.order.size() == n && st[2] == 0 && st[3] == 1 && st[1] <= 0.892 && st[0] > 30;
+            if (!bien) ok = false;
+            d.append(bien ? "" : "✗ ").append(n).append(n == 1 ? " canción" : " canciones").append(pz >= 0 ? " " + NovaRemix.PNAME[pz] : " sin género").append(banda ? " con banda" : "")
+                .append(String.format(Locale.US, ": %.1f s, pico %.2f, entrada %s · ", st[0], st[1], NovaBanda.ENTRADAS[p.entrada]));
+        }
+        check("Estudio con cualquier canción (8.2 beta 5): con una o dos, con o sin género y banda, sale y suena bien", ok, d.toString());
+    }
     static void banda82(List<NovaRemix.Song> base, String dir) throws Exception {
         System.out.println("\n== 8.2 beta 2 · la banda de Nova: los géneros, «convierte esta canción en…» y la mezcla por capas");
         List<NovaRemix.Song> b3 = base.subList(0, 3);
@@ -1380,7 +1526,8 @@ public class PruebaRemix {
             Set<String> partes = new TreeSet<>(); boolean forma = true, acOk = true;
             for (NovaSynth.Sonido so : p.sonidos) if (so.banda()) {
                 partes.add(so.parte);
-                if (!so.forma.equals(NovaBanda.GENEROS[g]) || so.compases > 8 || so.palmas) forma = false;
+                // (8.2 beta 5 · con palmas solo en la entrada nueva, antes de que suene la canción)
+                if (!so.forma.equals(NovaBanda.GENEROS[g]) || so.compases > 8 || (so.palmas && !(so.entrada != 0 && so.compas < 0))) forma = false;
                 // (los acordes de cada golpe: los de la canción en ese golpe, ya en su tono)
                 NovaRemix.Song sg = p.order.get(so.pista);
                 if (so.ac == null || so.ac.length != Math.round(so.compases) * 4) { acOk = false; continue; }
@@ -1391,17 +1538,20 @@ public class PruebaRemix {
             }
             boolean bat = NovaBanda.NIVEL[g][0] > 0;
             boolean ok = p.banda && p.genero == g && st[2] == 0 && st[3] == 1 && st[1] <= 0.892 && forma && acOk
-                && (capa(p, "bateria") > 0) == bat && capa(p, "bajo") > 0 && partes.contains("drop") && partes.contains("intro")
+                && (capa(p, "bateria") > 0) == bat && capa(p, "bajo") > 0 && partes.contains("drop") && (partes.contains("intro") || p.entrada == NovaBanda.E_CANCION)
                 && (!bat || (r.kAt.length > 50 && Math.abs(r.bombeo - NovaBanda.BOMBEO[g]) < 1e-9))
                 && p.partitura().contains("\"banda\":{\"genero\":\"" + NovaBanda.GENEROS[g] + "\"") && p.info().contains("\"banda\":true");
             if (!ok) gOk = false;
             msMax = Math.max(msMax, st[4] / st[0]); segs += st[0];
             gi.append(ok ? "" : "✗ ").append(NovaBanda.GENEROS[g]).append(String.format(Locale.US, " %.1f: ", p.T)).append(NovaRemix.nBanda(p)).append(" de la banda ")
-                .append(partes).append(String.format(Locale.US, " · %d bombos · pico %.2f · ", r.kAt.length, st[1]));
+                .append(partes).append(" · entrada ").append(NovaBanda.ENTRADAS[p.entrada]).append(String.format(Locale.US, " · %d bombos · pico %.2f · ", r.kAt.length, st[1]));
         }
         check("géneros: cada uno con su banda (sus capas, por partes, en piezas de hasta 8 compases y con los acordes de la canción), sin pasarse ni romperse y con su bombeo", gOk,
             gi + String.format(Locale.US, "(lo más lento: %.0f ms por segundo de remix)", msMax));
         check("géneros: hacer el remix con la banda no tarda mucho más (en el ordenador, menos de 120 ms por segundo de remix)", msMax < 120, String.format(Locale.US, "%.0f ms/s", msMax));
+        entradas83(b3);
+        estudio83(base);
+        recetas83(base);
         // 2 · sin las 4 pistas: ni palmas ni caja, ni acordes ni melodía en grooves y drops, y de las canciones se quitan los graves
         NovaRemix.Opts o0 = new NovaRemix.Opts(); o0.perso = NovaRemix.MELODIC; o0.novaSynth = false; o0.novaFx = false;
         NovaRemix.Plan p0 = NovaRemix.plan(copies(b3), o0);

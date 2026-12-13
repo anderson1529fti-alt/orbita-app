@@ -911,7 +911,7 @@ final class NovaQC {
         else { shift = 0; s.pre = Math.min(s0.pre, -w0); w.introBanda = -w0 - s.pre; s.len = w1; }
         if (s.body - s.pre < 0 || s.body + s.len > s.bars()) return null;
         w.T = full.T; w.style = full.style; w.perSong = full.perSong; w.seed = full.seed; w.perso = full.perso; w.melodico = full.melodico;
-        w.novaFx = full.novaFx; w.novaSynth = full.novaSynth; w.banda = full.banda; w.genero = full.genero; w.convierte = full.convierte;
+        w.novaFx = full.novaFx; w.novaSynth = full.novaSynth; w.banda = full.banda; w.genero = full.genero; w.convierte = full.convierte; w.entrada = full.entrada;
         w.stems = false; w.pistas = false; w.master = false; w.outro = 0;
         w.order.add(s);
         w.trans = new int[0]; w.xBars = new int[0]; w.phrase = new boolean[0]; w.curves = new float[0][]; w.vz = new int[0]; w.paron = new boolean[0]; w.pt = new int[0];
@@ -1251,7 +1251,10 @@ final class NovaQC {
         StringBuilder b = new StringBuilder();
         String gen = p != null && p.perso >= 0 && p.perso < NovaRemix.PTITULO.length ? NovaRemix.PTITULO[p.perso] : "";
         b.append("\"forma\":\"").append(esc(forma(f.secs))).append("\",\"genero\":\"").append(esc(gen)).append("\",\"estilo\":").append(p != null ? p.style : 0)
-            .append(",\"banda\":").append(p != null && p.banda).append(",\"secciones\":[");
+            .append(",\"banda\":").append(p != null && p.banda);
+        // (8.2 beta 5 · cómo empieza, dicho para la ficha; la de antes, «con el bombo», no se dice)
+        if (p != null && p.entrada > 0 && p.entrada < NovaBanda.ENTRADA_DICHA.length) b.append(",\"entrada\":\"").append(esc(NovaBanda.ENTRADA_DICHA[p.entrada])).append('"');
+        b.append(",\"secciones\":[");
         for (int q = 0; q < f.secs.size(); q++) {
             Seccion s = f.secs.get(q);
             String c = p != null && s.pista >= 0 && s.pista < p.order.size() ? p.order.get(s.pista).title : "";

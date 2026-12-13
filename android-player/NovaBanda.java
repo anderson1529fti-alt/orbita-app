@@ -39,6 +39,67 @@ final class NovaBanda {
     static final String[] CAPAS = { "bateria", "bajo", "acordes", "melodia", "textura" };
     static boolean esCapa(String t) { for (String c : CAPAS) if (c.equals(t)) return true; return false; }
 
+    // ======================================================================================== 1b · las entradas (8.2 beta 5)
+    /**
+     * Cómo empieza el remix (la intro de la banda, antes de que suene la canción): ya no siempre con el bombo solo, sino
+     * con una entrada que casa con su género y con la canción. «bombo» es la de antes (la de los remix hechos antes de la
+     * 8.2 beta 5: así, al retocarlos, empiezan igual); Nova ya no la elige.
+     */
+    static final int E_BOMBO = 0, E_AIRE = 1, E_FILTRO = 2, E_PERCU = 3, E_CANCION = 4, E_GOLPE = 5;
+    static final String[] ENTRADAS = { "bombo", "aire", "filtro", "percusion", "cancion", "golpe" };
+    static final String[] ENTRADA_DICHA = { "con el bombo, que va subiendo", "con un colchón de sus acordes que respira, y luego el ritmo",
+        "con su ritmo entero tras un filtro que se va abriendo", "con su percusión, sin bombo, hasta la subida", "con la intro de tu canción tal cual",
+        "con un golpe y el ritmo entero desde el principio" };
+    /** Las entradas que casan con cada género, de más a menos: Nova elige con los dados, sin repetir las de tus últimos remix. */
+    static final int[][] ENTRADAS_DE = {
+        { E_AIRE, E_FILTRO, E_CANCION, E_PERCU },     // melodic
+        { E_FILTRO, E_GOLPE, E_AIRE },                // festival
+        { E_PERCU, E_FILTRO, E_AIRE, E_CANCION },     // deep
+        { E_FILTRO, E_PERCU, E_GOLPE },               // industrial
+        { E_FILTRO, E_PERCU, E_AIRE },                // techno
+        { E_PERCU, E_FILTRO, E_CANCION, E_GOLPE },    // house
+        { E_GOLPE, E_FILTRO, E_AIRE },                // edm
+        { E_CANCION, E_GOLPE, E_AIRE },               // hip-hop
+        { E_AIRE, E_CANCION },                        // ambient
+    };
+    /**
+     * La entrada de un remix en el género g: «cancion» solo si la canción tiene su propia intro (introPropia, de 4
+     * compases o más); evita las de evita (las de tus últimos remix) mientras quede otra. Siempre la misma con la misma semilla.
+     */
+    static int eligeEntrada(int g, boolean introPropia, long seed, int[] evita) {
+        if (g < 0 || g >= ENTRADAS_DE.length) return E_AIRE;
+        List<Integer> ok = new ArrayList<>(), libres = new ArrayList<>();
+        for (int e : ENTRADAS_DE[g]) if (e != E_CANCION || introPropia) ok.add(e);
+        if (ok.isEmpty()) ok.add(E_AIRE);
+        for (int e : ok) { boolean usada = false; if (evita != null) for (int x : evita) if (x == e) usada = true; if (!usada) libres.add(e); }
+        List<Integer> l = libres.isEmpty() ? ok : libres;
+        // (las primeras de su lista, un poco más a menudo)
+        NovaSynth.Azar az = new NovaSynth.Azar(seed * 31 + 7 + g * 101L);
+        double tot = 0; double[] w = new double[l.size()];
+        for (int i = 0; i < l.size(); i++) { w[i] = 1.0 / (1 + 0.35 * ok.indexOf(l.get(i))); tot += w[i]; }
+        double u = az.u() * tot;
+        for (int i = 0; i < l.size(); i++) { u -= w[i]; if (u <= 0) return l.get(i); }
+        return l.get(l.size() - 1);
+    }
+    /** Si el sonido s es de la intro y entra con e (de las de la 8.2 beta 5). */
+    static boolean entra(NovaSynth.Sonido s, int e) { return s.entrada == e && "intro".equals(s.parte); }
+    /** La energía con la que deciden sus capas en la intro: en «filtro» y «golpe» suena todo desde el principio. */
+    static double eDe(NovaSynth.Sonido s, double e) { return entra(s, E_FILTRO) || entra(s, E_GOLPE) ? Math.max(e, 0.85) : e; }
+    /**
+     * 8.2 beta 5 · El filtro de la entrada «filtro»: un paso bajo que va de lp0 a lp1 Hz a lo largo del sonido (y se queda en lp1
+     * en su cola); casi abierto (16 kHz o más), sin filtro.
+     */
+    static void filtra(float[] out, NovaSynth.Sonido s, double beat) {
+        if (s.lp0 <= 0 || s.lp1 <= 0 || (s.lp0 >= 16000 && s.lp1 >= 16000)) return;
+        int n = out.length / 2, nd = Math.max(1, (int) Math.round(Math.max(1, s.compases) * 4 * beat * SR));
+        NovaFx.Svf l = new NovaFx.Svf(), r = new NovaFx.Svf();
+        for (int i = 0; i < n; i++) {
+            if ((i & 31) == 0) { double u = Math.min(1, i / (double) nd), f = s.lp0 * Math.pow(s.lp1 / (double) s.lp0, u); l.set(f, 0.9); r.set(f, 0.9); }
+            l.run(out[2 * i]); r.run(out[2 * i + 1]);
+            out[2 * i] = (float) l.lp; out[2 * i + 1] = (float) r.lp;
+        }
+    }
+
     /** Lo que eligen los dados para una canción en un género: siempre lo mismo con la misma semilla. */
     static final class Dados {
         final int g, kit, bajo, acorde, melodia;
@@ -151,7 +212,11 @@ final class NovaBanda {
             if (hueco(g) && desdeFin <= 1 && bars >= 2) return 0;   // (el hueco antes del drop; 8.2 beta 3: también en las de 2 compases, y en industrial)
             if (g == HIPHOP && desdeFin <= 1) return st == 0 ? 0.9 : 0;
         }
-        if (parte.equals("intro") && e < 0.18) return 0;
+        if (parte.equals("intro")) {
+            // (8.2 beta 5 · las entradas: sin bombo hasta la subida, o con él desde el principio)
+            if (s.entrada == E_AIRE || s.entrada == E_PERCU || s.entrada == E_CANCION) return 0;
+            if (s.entrada == E_BOMBO && e < 0.18) return 0;
+        }
         double v = vel(pat.charAt(st));
         return v;
     }
@@ -296,8 +361,20 @@ final class NovaBanda {
         float[] wet = new float[out.length];
         String parte = s.parte;
         boolean drop = parte.equals("drop"), intro = parte.equals("intro"), sube = parte.equals("subida"), fin = parte.equals("final");
+        // (8.2 beta 5 · las entradas: en «aire», sin batería; en «percusion», todo menos el bombo, y antes de tiempo; en «filtro»
+        // y «golpe», todo desde el principio. En «cancion» la banda no toca en la intro: suena la de tu canción)
+        if (entra(s, E_AIRE)) return out;
+        boolean percu = entra(s, E_PERCU);
+        // (en «percusion», sin bombo que la sostenga: si su kit no lleva shaker o percusión, se los pone —siempre en su
+        // sitio del compás, con sus dados— y suben un poco los charles)
+        if (percu) {
+            pt = pt.clone();
+            String[] sh = { "x.o.x.o.x.o.x.o.", "o.x.o.x.o.x.o.xo", "xoxoxoxoxoxoxoxo" }, pc = { "..x...x.x..x..x.", "...x..x....x.x..", "..x..x....x..x.." };
+            if (pt[K_SHAKER].replace(".", "").replace("-", "").isEmpty()) pt[K_SHAKER] = sh[(int) Math.floorMod(s.var, 3L)];
+            if (pt[K_PERC].replace(".", "").replace("-", "").isEmpty()) pt[K_PERC] = pc[(int) Math.floorMod(s.var / 3, 3L)];
+        }
         for (int b = 0; b < bars; b++) {
-            double e = energia(s, b + 0.5);
+            double e = eDe(s, energia(s, b + 0.5));
             boolean ultimoDeFrase = drop && ((s.compas0 + b) % 8 == 7);
             for (int st = 0; st < 16; st++) {
                 double t = (b * 16 + st) * paso + swingDe(dd, st, paso);
@@ -312,6 +389,7 @@ final class NovaBanda {
                         if (parte.equals("paron")) { if (!(g == DEEP && v == K_SHAKER) && !(g == MELODIC && v == K_RIDE)) continue; a *= 0.6; }
                         // (lo que entra con la energía: los charles primero; las palmas, la percusión y los metales, después)
                         double need = v == K_CERRADO || v == K_SHAKER ? 0.2 : v == K_ABIERTO ? 0.42 : v == K_RIDE ? 0.8 : 0.55;
+                        if (percu) need = v == K_ABIERTO ? 0.3 : v == K_PALMAS || v == K_CAJA ? 0.32 : v == K_RIDE ? 1.1 : 0;
                         if ((intro || fin || sube) && e < need) continue;
                         if (!drop && (v == K_RIDE)) continue;
                         if ((v == K_PALMAS || v == K_CAJA) && !s.palmas) continue;
@@ -320,6 +398,7 @@ final class NovaBanda {
                     }
                     if (a <= 0) continue;
                     a *= MIXK[v] * (0.9 + 0.1 * az.u());
+                    if (percu && (v == K_CERRADO || v == K_ABIERTO || v == K_SHAKER || v == K_PERC)) a *= 1.35;
                     if (v == K_BOMBO) {
                         if (kLast >= 0) {
                             int f = Math.min(220, Math.max(0, kb.length / 2 - at));
@@ -338,8 +417,9 @@ final class NovaBanda {
                     NovaSynth.suma(out, g == FESTIVAL || g == EDM || g == INDUSTRIAL ? snd[K_CAJA] : snd[K_PALMAS], at, a);
                 }
             }
-            // (el platillo al entrar en el drop)
+            // (el platillo al entrar en el drop; 8.2 beta 5: y el golpe de la entrada «golpe», con su bombo)
             if (drop && b == 0 && s.compas0 == 0 && dd.crash && solo < 0) NovaSynth.suma(out, crash, 0, 0.42);
+            if (entra(s, E_GOLPE) && b == 0 && s.compas0 == 0 && solo < 0) NovaSynth.suma(out, crash, 0, 0.5);
         }
         // (8.2 beta 3 · en festival y EDM, el redoble de bombo va perdiendo sus graves en sus 2 últimos compases —un filtro
         // que sube, como en los temas de festival—: así el drop entra con todo su bombo y su bajo)
@@ -467,7 +547,7 @@ final class NovaBanda {
             char c = pat.charAt(st);
             if (c == '.' || c == '-') continue;
             double e = energia(s, b + st / 16.0);
-            if (parte.equals("intro") && e < 0.45) continue;
+            if (parte.equals("intro") && eDe(s, e) < (s.entrada == E_AIRE ? 0.62 : 0.45)) continue;   // (8.2 beta 5: en «aire», más tarde)
             if (parte.equals("final") && e < 0.35) continue;
             if (parte.equals("subida") && bars - b <= (bars >= 2 ? 1 : 0)) continue;   // (8.2 beta 3: también en las de 2 compases)
             // (lo que dura: hasta la siguiente nota o el siguiente silencio, como mucho lo que diga el patrón)
@@ -540,7 +620,7 @@ final class NovaBanda {
         double centro = g == DEEP || g == HOUSE ? 63 : g == FESTIVAL || g == EDM ? 66 : 62;
         double e0 = energia(s, 0);
         // el colchón (o el dron)
-        boolean colchon = g == MELODIC || g == AMBIENT || pausa || (g == HIPHOP) || (g == INDUSTRIAL);
+        boolean colchon = g == MELODIC || g == AMBIENT || pausa || (g == HIPHOP) || (g == INDUSTRIAL) || entra(s, E_AIRE);   // (8.2 beta 5: y la entrada «aire»)
         if (colchon) {
             NovaSynth.Patch p = new NovaSynth.Patch();
             if (g == INDUSTRIAL && !pausa) {
@@ -600,7 +680,7 @@ final class NovaBanda {
             for (int k = 0; k < bars * 16; k++) {
                 int st = k % 16; if (pat.charAt(st) != 'x') continue;
                 double e = energia(s, k / 16.0);
-                if ((parte.equals("intro") || parte.equals("final") || parte.equals("groove")) && e < 0.5 && st % 8 != 2) continue;
+                if ((parte.equals("intro") || parte.equals("final") || parte.equals("groove")) && eDe(s, e) < 0.5 && st % 8 != 2) continue;
                 int j = Math.min(nb - 1, (int) Math.floor(k / 4.0));
                 int[] v = voz(acorde(s, j), dd.septimas, prev == null ? centro : media(prev)); prev = v;
                 int len = 1; while (st + len < 16 && pat.charAt(st + len) == '.' && len < 3) len++;
@@ -688,7 +768,7 @@ final class NovaBanda {
             double t0 = k * pasoM;
             double e = energia(s, t0 / (4 * beat));
             if (parte.equals("groove") && g != AMBIENT) continue;
-            if (parte.equals("intro") && e < 0.4) continue;
+            if (parte.equals("intro") && eDe(s, e) < (s.entrada == E_AIRE ? 0.3 : 0.4)) continue;
             if (parte.equals("paron") && g != MELODIC && g != AMBIENT) continue;
             int j = Math.min(nb - 1, (int) Math.floor(t0 / beat));
             int c = acorde(s, j);
@@ -723,11 +803,11 @@ final class NovaBanda {
         double dur = bars * 4 * beat;
         int n = (int) Math.ceil((dur + 2) * SR);
         float[] out = new float[n * 2];
-        if (g != INDUSTRIAL && g != MELODIC && g != AMBIENT) return out;
+        if (g != INDUSTRIAL && g != MELODIC && g != AMBIENT && !entra(s, E_AIRE)) return out;   // (8.2 beta 5: y la entrada «aire», en todos)
         NovaSynth.Azar az = new NovaSynth.Azar(seed);
         NovaFx.Svf l = new NovaFx.Svf(), r = new NovaFx.Svf();
         int nd = (int) Math.round(dur * SR);
-        if (g == INDUSTRIAL) {
+        if (g == INDUSTRIAL && !entra(s, E_AIRE)) {
             boolean sube = s.parte.equals("subida");
             for (int i = 0; i < nd; i++) {
                 double tb = i / (double) SR / (4 * beat), u = tb - Math.floor(tb);
@@ -769,6 +849,8 @@ final class NovaBanda {
         { 0.48, 0.35, 0.6, 0, 0 },          // hip-hop
         { 0, 0.36, 1.04, 0.6, 1.7 },        // ambient
     };
+    /** El volumen de la capa c del sonido s en el género g (8.2 beta 5: en la entrada «aire», su aire suena en todos los géneros). */
+    static double nivel(NovaSynth.Sonido s, int g, int c) { return c == 4 && entra(s, E_AIRE) ? Math.max(NIVEL[g][c], 0.9) : NIVEL[g][c]; }
     static int capa(String t) { for (int i = 0; i < CAPAS.length; i++) if (CAPAS[i].equals(t)) return i; return -1; }
 
     /** El sonido de la banda s ya tocado (estéreo intercalado), con su volumen. */
@@ -783,7 +865,8 @@ final class NovaBanda {
             case "textura": out = textura(s, beat, seed); break;
             default: out = new float[2];
         }
-        double v = s.vol * (g >= 0 && c >= 0 ? NIVEL[g][c] : 0);
+        filtra(out, s, beat);   // (8.2 beta 5 · la entrada «filtro»)
+        double v = s.vol * (g >= 0 && c >= 0 ? nivel(s, g, c) : 0);
         for (int i = 0; i < out.length; i++) {
             // (y un techo suave: lo que pase de 0,7 se redondea, nunca de 0,95)
             double y = out[i] * v, ay = Math.abs(y);

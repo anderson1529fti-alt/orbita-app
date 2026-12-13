@@ -582,11 +582,14 @@ final class NovaSynth {
         // 8.2 beta 3 · otra variante de su receta (0: la de sus dados): Nova QC la cambia en un bloque que ya ha sonado igual
         // dos veces (otro charles, otro bajo, otros golpes de acorde u otra melodía; el bombo sigue igual)
         int alt;
+        // 8.2 beta 5 · cómo entra el remix (NovaBanda.E_…: 0, la de antes) y, en la entrada «filtro», el paso bajo al empezar y al
+        // acabar el sonido (Hz; 0: sin filtro)
+        int entrada; float lp0, lp1;
         Sonido(String t, int pista, float compas, float compases, float vol, int tono) { this.t = t; this.pista = pista; this.compas = compas; this.compases = compases; this.vol = vol; this.tono = tono; }
         Sonido forma(String f) { forma = f; return this; }
         Sonido copia() {
             Sonido c = new Sonido(t, pista, compas, compases, vol, tono).forma(forma);
-            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0; c.alt = alt;
+            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0; c.alt = alt; c.entrada = entrada; c.lp0 = lp0; c.lp1 = lp1;
             return c;
         }
         /** 8.2 beta 2 · Si es de la banda de Nova. */
@@ -597,6 +600,8 @@ final class NovaSynth {
                 StringBuilder q = new StringBuilder(String.format(Locale.US, ",\"parte\":\"%s\",\"energia\":[%s,%s],\"dados\":%d,\"palmas\":%b,\"desde\":%d", parte,
                     NovaFx.num(energia), NovaFx.num(energia2), var, palmas, compas0));
                 if (alt != 0) q.append(",\"variante\":").append(alt);
+                if (entrada != 0) q.append(",\"entrada\":\"").append(NovaBanda.ENTRADAS[Math.max(0, Math.min(entrada, NovaBanda.ENTRADAS.length - 1))]).append('"');
+                if (lp0 > 0) q.append(",\"filtro\":[").append(Math.round(lp0)).append(',').append(Math.round(lp1)).append(']');
                 // (los acordes, donde cambian: «golpe:acorde»)
                 if (ac != null) { q.append(",\"acordes\":\""); int last = -99; boolean first = true; for (int j = 0; j < ac.length; j++) if (ac[j] != last) { q.append(first ? "" : ",").append(j).append(':').append(NovaRemix.keyCode(ac[j])); last = ac[j]; first = false; } q.append('"'); }
                 b = q.toString();
