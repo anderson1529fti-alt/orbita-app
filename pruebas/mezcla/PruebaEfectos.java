@@ -210,6 +210,59 @@ public class PruebaEfectos {
             check(id + ": suena, se va poniendo grave y se para", Math.abs(before) < 0.1 && fMid < 400 && after < -80, "antes " + f1(before) + " dB · a mitad " + f1(fMid) + " Hz · después " + f1(after) + " dB");
         }
 
+        // ---------------------------------------------------------------- 7b · (8.2 beta 7) de mesa de DJ
+        System.out.println("== 7b · de mesa de DJ");
+        {
+            double lo = rms(run(fx("filtro_dj", "color", -0.8), sine(100, 0.5, 1)), 0.3, 1) - ref100, hi = rms(run(fx("filtro_dj", "color", -0.8), sine(5000, 0.5, 1)), 0.3, 1) - ref5k;
+            double lo2 = rms(run(fx("filtro_dj", "color", 0.8), sine(100, 0.5, 1)), 0.3, 1) - ref100, hi2 = rms(run(fx("filtro_dj", "color", 0.8), sine(5000, 0.5, 1)), 0.3, 1) - ref5k;
+            float[] in = noise(0.3, 1);
+            check("filtro de mesa: a la izquierda tapa, a la derecha afina, en medio no toca nada", Math.abs(lo) < 3 && hi < -30 && lo2 < -30 && Math.abs(hi2) < 3 && maxDiff(run(fx("filtro_dj", "color", 0), in), in) < 1e-6,
+                "izquierda: 100 Hz " + f1(lo) + " · 5 kHz " + f1(hi) + " dB · derecha: 100 Hz " + f1(lo2) + " · 5 kHz " + f1(hi2) + " dB · " + NovaFx.tipo("filtro_dj").p[0].texto(-0.4f) + " · " + NovaFx.tipo("filtro_dj").p[0].texto(0));
+            for (String id : new String[] { "flanger", "phaser" }) {
+                // (un tono fijo: el barrido lo hace subir y bajar a lo largo de su ciclo, 4 golpes = 2 s)
+                float[] o = run(fx(id, "cada", 4, "fondo", 1, "realim", 0.5), sine(1000, 0.3, 4.5));
+                double mn = 99, mx = -99;
+                for (double t = 0.5; t < 4.4; t += 0.05) { double v = rms(o, t, t + 0.05); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+                check(id + ": barre al ritmo (el tono sube y baja de nivel)", mx - mn > 6 && finite(o) && peak(o) < 1.5, "de " + f1(mn) + " a " + f1(mx) + " dB");
+            }
+            // espiral: un tono corto de 440 Hz; con un golpe de tiempo (0,5 s) y +5 semitonos, cada eco sube: 587 y 784 Hz
+            float[] tn = new float[2 * SR * 3]; for (int i = 0; i < SR / 10; i++) { float v = (float) (0.5 * Math.sin(2 * Math.PI * 440 * i / SR)); tn[2 * i] = v; tn[2 * i + 1] = v; }
+            float[] sp = minus(run(fx("espiral", "tiempo", 1, "realim", 0.8, "subida", 5), tn), tn);
+            double eSp = argmax(sp, 0, 0.3, 0.8), f1z = zeroCross(sp, 0.52, 0.58), f2z = zeroCross(sp, 1.02, 1.08);
+            check("espiral: un eco por golpe y cada uno más agudo", Math.abs(eSp - 0.55) < 0.06 && Math.abs(f1z / 587.3 - 1) < 0.06 && Math.abs(f2z / 784 - 1) < 0.07 && NovaFx.tipo("espiral").p[2].texto(5).equals("+5 semitonos"),
+                "primer eco " + f3(eSp) + " s · " + f1(f1z) + " Hz · segundo " + f1(f2z) + " Hz · " + NovaFx.tipo("espiral").p[2].texto(-1));
+            // hélice: ruido 1 s y silencio; congelada desde 0,9 s, a los 3 s sigue repitiendo su golpe (0,5 s) igual
+            NovaFx.Reloj r = c -> c * 4 * BEAT;
+            float[] hin = noise(0.3, 4); for (int i = SR; i < 4 * SR; i++) { hin[2 * i] = 0; hin[2 * i + 1] = 0; }
+            float[] hz = run(fx("helice", r, "tiempo", 1, "realim", 0.3, "congela", new float[] { 0, 0, 0.449f, 0, 0.45f, 1 }), hin), hn = run(fx("helice", "tiempo", 1, "realim", 0.3), hin);
+            double cr = 0, ea = 0, eb = 0; int d = (int) (0.5 * SR); for (int i = 3 * SR; i < (int) (3.4 * SR); i++) { double x = hz[2 * i], y = hz[2 * (i + d)]; cr += x * y; ea += x * x; eb += y * y; }
+            cr /= Math.sqrt(ea * eb + 1e-20);
+            check("hélice: congelada, repite su último golpe sin apagarse", rms(hz, 3, 3.5) > -25 && cr > 0.95 && rms(hn, 3, 3.5) < rms(hz, 3, 3.5) - 20,
+                "congelada a los 3 s " + f1(rms(hz, 3, 3.5)) + " dB (parecido " + f3(cr) + ") · sin congelar " + f1(rms(hn, 3, 3.5)) + " dB");
+            // ruido: sobre silencio, un soplido con su filtro (más agudos que graves) y siempre el mismo
+            float[] nz0 = new float[2 * SR], nzA = run(fx("ruido", "frec", 3000, "nivel", -14), nz0), nzB = run(fx("ruido", "frec", 3000, "nivel", -14), nz0);
+            double gl = goertzel(nzA, 200, 0.1, 1), gh = goertzel(nzA, 8000, 0.1, 1);
+            check("barrido de ruido: suena, sin graves, y siempre igual", rms(nzA, 0.1, 1) > -30 && rms(nzA, 0.1, 1) < -8 && gh > gl + 20 && maxDiff(nzA, nzB) == 0,
+                f1(rms(nzA, 0.1, 1)) + " dB · 200 Hz " + f1(gl) + " · 8 kHz " + f1(gh) + " dB");
+            // tono: una octava arriba y abajo, sin cambiar lo que dura; en 0, tal cual
+            float[] s440 = sine(440, 0.4, 1.5);
+            double tUp = zeroCross(run(fx("tono", "st", 12), s440), 0.3, 1.4), dn = zeroCross(run(fx("tono", "st", -12), s440), 0.3, 1.4);
+            check("tono: +12 y −12 semitonos (440 Hz a 880 y 220), y en 0 no toca nada", Math.abs(tUp / 880 - 1) < 0.03 && Math.abs(dn / 220 - 1) < 0.03 && maxDiff(run(fx("tono", "st", 0), s440), s440) < 1e-6,
+                f1(tUp) + " Hz · " + f1(dn) + " Hz");
+            // rebobinado y scratch, con una rampa (el valor dice de qué momento es): desde 1 s, durante 2 golpes (1 s)
+            float[] rp = new float[2 * SR * 4]; for (int i = 0; i < SR * 4; i++) { rp[2 * i] = (float) (0.2 * i / SR); rp[2 * i + 1] = rp[2 * i]; }
+            float[] rb = run(fx("rebobinado", r, "dura", 2, "activo", new float[] { 0, 0, 0.4999f, 0, 0.5f, 1 }), rp);
+            double v1 = rb[2 * (int) (1.1 * SR)], v2 = rb[2 * (int) (1.3 * SR)], v3 = rb[2 * (int) (1.5 * SR)], in1 = rp[2 * SR];
+            check("rebobinado: igual hasta que entra, luego hacia atrás cada vez más despacio, y se para", maxDiff(Arrays.copyOf(rb, 2 * (SR - 100)), Arrays.copyOf(rp, 2 * (SR - 100))) < 1e-6 && v1 < in1 && v2 < v1 && v3 < v2 && rms(rb, 2.05, 3.5) < -80,
+                "valor a 1,1 s " + f3(v1) + " · 1,3 s " + f3(v2) + " · 1,5 s " + f3(v3) + " (al entrar " + f3(in1) + ") · después " + f1(rms(rb, 2.05, 3.5)) + " dB");
+            float[] sc = run(fx("scratch", r, "dura", 2, "cada", 0.25, "activo", new float[] { 0, 0, 0.4999f, 0, 0.5f, 1 }), rp);
+            double mxv = 0, mnv = 9; int vueltas = 0; double prev = 0, dir = 0;
+            for (int i = (int) (1.01 * SR); i < (int) (1.99 * SR); i += 32) { double v = sc[2 * i]; mxv = Math.max(mxv, v); mnv = Math.min(mnv, v); }
+            for (int i = (int) (1.01 * SR); i < (int) (1.99 * SR); i += 64) { double v = sc[2 * i]; double dd = Math.signum(v - prev); if (i > (int) (1.01 * SR) + 64 && dd != 0 && dd != dir && dir != 0) vueltas++; if (dd != 0) dir = dd; prev = v; }
+            check("scratch: adelante y atrás sobre lo que acaba de sonar, y luego vuelve tal cual", mxv <= in1 + 1e-3 && vueltas >= 8 && maxDiff(Arrays.copyOfRange(sc, (int) (2.05 * SR) * 2, 4 * SR * 2), Arrays.copyOfRange(rp, (int) (2.05 * SR) * 2, 4 * SR * 2)) < 1e-6,
+                "de " + f3(mnv) + " a " + f3(mxv) + " (al entrar " + f3(in1) + ") · " + vueltas + " cambios de sentido");
+        }
+
         // ---------------------------------------------------------------- 8 · curvas, mezcla y partitura
         System.out.println("== 8 · curvas, mezcla y partitura");
         {
@@ -300,7 +353,7 @@ public class PruebaEfectos {
             StringBuilder sb = new StringBuilder(); double worst = 0; String wn = "";
             for (NovaFx.Tipo t : NovaFx.TIPOS) {
                 NovaFx.Spec s = new NovaFx.Spec(t.id);
-                if (t.id.startsWith("frenazo")) s.c("activo", 0, 1, 1000, 1);
+                if (NovaFx.unaVez(t.id)) s.c("activo", 0, 1, 1000, 1);
                 NovaFx.Efecto e = NovaFx.crear(s, BEAT, 0, c -> c * 2);
                 long a0 = System.nanoTime(); run(e, big); double x = (System.nanoTime() - a0) / 1e6;
                 sb.append(t.id).append(' ').append(String.format(Locale.US, "%.0f", x)).append(" ms · ");

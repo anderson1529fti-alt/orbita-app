@@ -192,6 +192,7 @@ public class PruebaRemix {
         // (y solo las entradas de la 8.2 beta 5: SOLO=entradas)
         if ("entradas".equals(System.getenv("SOLO"))) { entradas83(pristine.subList(0, 3)); estudio83(pristine); recetas83(pristine); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         // (y solo los latinos de la 8.2 beta 6: SOLO=latinos)
+        if ("mesa".equals(System.getenv("SOLO"))) { mesa87(pristine); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         if ("latinos".equals(System.getenv("SOLO"))) { latinos86(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
         // (y solo el productor de la 8.2 beta 4: SOLO=prod)
         if ("prod".equals(System.getenv("SOLO"))) { prod82(pristine, dir); System.out.println(fails == 0 ? "\nTODO BIEN" : "\nFALLOS: " + fails); System.exit(fails == 0 ? 0 : 1); }
@@ -1469,7 +1470,7 @@ public class PruebaRemix {
         StringBuilder d = new StringBuilder(); boolean ok = true; double[] st = new double[5];
         int[] tts = { NovaRemix.BLEND, NovaRemix.FILTRO, NovaRemix.ROLL, NovaRemix.ECO, NovaRemix.CORTE };
         String[] tn = { "fundido", "filtro", "bucle", "eco", "corte" };
-        Set<String> todas = new TreeSet<>(); int planes = 0, repes = 0; boolean limpio = true; double pico = 0;
+        Set<String> todas = new TreeSet<>(); int planes = 0, repes = 0, dobles = 0; boolean limpio = true; double pico = 0;
         for (int q = 0; q < tts.length; q++) {
             Set<String> vistas = new TreeSet<>();
             for (long sd = 1; sd <= 8; sd++) {
@@ -1481,6 +1482,8 @@ public class PruebaRemix {
                 List<String> mias = new ArrayList<>(); for (String r : p.recetas) if (r.startsWith(tn[q] + ":")) mias.add(r);
                 vistas.addAll(mias); todas.addAll(p.recetas); planes++;
                 if (mias.size() >= 2 && new HashSet<>(mias).size() == 1) repes++;
+                // (8.2 beta 7 · y ya no repite ninguno mientras queden otros sin usar: aquí hay como mucho 3 pasos de la clase)
+                if (new HashSet<>(mias).size() < mias.size()) dobles++;
                 // (cada receta, sonando: una vez por semilla en las dos primeras)
                 if (sd <= 2) { renderR(p, st); pico = Math.max(pico, st[1]); if (st[2] != 0 || st[3] != 1 || st[1] > 0.892) limpio = false; }
             }
@@ -1490,11 +1493,50 @@ public class PruebaRemix {
         }
         check("efectos variados (8.2 beta 5): en cada clase de paso, Nova elige entre varios y casi nunca repite el mismo en un remix", ok && repes <= planes / 8,
             d + String.format(Locale.US, "remixes con el mismo efecto en todos sus pasos: %d de %d", repes, planes));
+        check("efectos variados (8.2 beta 7): en un mismo remix no repite ningún efecto mientras le quedan otros", dobles == 0,
+            String.format(Locale.US, "remixes con un efecto repetido: %d de %d", dobles, planes));
         check("efectos variados (8.2 beta 5): cada receta suena limpia (sin pasarse ni romperse)", limpio, String.format(Locale.US, "pico %.3f · %d recetas probadas", pico, todas.size()));
         // (los remix de antes de la 8.2 beta 5 —entrada «bombo»— siguen con sus efectos de siempre: así, al retocarlos, suenan igual)
         NovaRemix.Opts ol = new NovaRemix.Opts(); ol.entrada = NovaBanda.E_BOMBO;
         NovaRemix.Plan pl = NovaRemix.plan(copies(base.subList(0, 3)), ol);
         check("efectos variados (8.2 beta 5): los remix de antes siguen con los de siempre", pl.recetas.isEmpty() && pl.entrada == NovaBanda.E_BOMBO, String.join(" ", pl.recetas));
+    }
+    /**
+     * 8.2 beta 7 · Los efectos de mesa de DJ en los remix de Nova: con el repertorio nuevo salen (filtro de mesa, flanger, phaser,
+     * espiral, hélice, ruido, tono, rebobinado y scratch) y cada uno suena limpio; con el de antes (los remix guardados antes de
+     * la beta 7) no sale ninguno, y elige lo mismo que entonces.
+     */
+    static final String[] DJ87 = { "filtro_mesa", "flanger", "phaser", "espiral", "helice", "ruido", "tono", "rebobinado", "scratch" };
+    static boolean esDj87(String r) { String k = r.substring(r.indexOf(':') + 1); for (String d : DJ87) if (k.equals(d)) return true; return false; }
+    static void mesa87(List<NovaRemix.Song> base) throws Exception {
+        int nb = Math.min(4, base.size()); double[] st = new double[5];
+        int[] tts = { NovaRemix.BLEND, NovaRemix.FILTRO, NovaRemix.ROLL, NovaRemix.ECO, NovaRemix.CORTE };
+        Set<String> nuevas = new TreeSet<>(), probadas = new TreeSet<>(); boolean limpio = true, viejoBien = true; double pico = 0; String malo = "";
+        for (int fv = 0; fv <= 1; fv++) for (int q = 0; q < tts.length; q++) for (long sd = 1; sd <= 12; sd++) {
+            NovaRemix.Opts o = new NovaRemix.Opts(); o.fxv = fv; o.seed = sd * 131 + q;
+            o.style = q == 4 ? (sd % 3 == 0 ? NovaRemix.REGUETON : NovaRemix.FIESTA) : (int) (sd % 4);
+            if (q == 4 && o.style == NovaRemix.CHILL) o.style = NovaRemix.FIESTA;
+            if (sd % 5 == 0) o.perso = NovaRemix.TECHNO; else if (sd % 5 == 1) o.perso = NovaRemix.HOUSE;
+            o.order = new int[nb]; for (int i = 0; i < nb; i++) o.order[i] = i;
+            o.tType = new int[nb - 1]; o.tBars = new int[nb - 1]; Arrays.fill(o.tType, tts[q]); Arrays.fill(o.tBars, 4);
+            NovaRemix.Plan p = NovaRemix.plan(copies(base.subList(0, nb)), o);
+            boolean hay = false;
+            for (String r : p.recetas) if (esDj87(r)) { hay = true; if (fv == 1) nuevas.add(r); else { viejoBien = false; malo = r; } }
+            // (cada receta nueva, sonando, la primera vez que sale)
+            if (fv == 1 && hay) {
+                boolean falta = false; for (String r : p.recetas) if (esDj87(r) && !probadas.contains(r)) falta = true;
+                if (falta) { renderR(p, st); pico = Math.max(pico, st[1]); if (st[2] != 0 || st[3] != 1 || st[1] > 0.892) { limpio = false; malo = String.join(" ", p.recetas); } for (String r : p.recetas) if (esDj87(r)) probadas.add(r); }
+            }
+        }
+        Set<String> tipos = new TreeSet<>(); for (String r : nuevas) tipos.add(r.substring(r.indexOf(':') + 1));
+        check("mesa de DJ (8.2 beta 7): Nova usa los efectos nuevos en sus pasos", tipos.size() >= 8, tipos.size() + " de " + DJ87.length + ": " + nuevas);
+        check("mesa de DJ (8.2 beta 7): cada uno suena limpio (sin pasarse ni romperse)", limpio, String.format(Locale.US, "pico %.3f · %d recetas probadas %s", pico, probadas.size(), limpio ? "" : malo));
+        check("mesa de DJ (8.2 beta 7): los remix guardados antes no los usan (suenan igual que entonces)", viejoBien, malo);
+        // (en el Estudio: los que suenan una vez, sin curva, se activan al final de su trozo)
+        List<NovaFx.Spec> l = new ArrayList<>(); l.add(new NovaFx.Spec("scratch").p("dura", 2)); l.add(new NovaFx.Spec("rebobinado")); l.add(new NovaFx.Spec("flanger"));
+        List<NovaFx.Spec> f = NovaRemix.Renderer.frenos(l, 16, 0.5);
+        check("mesa de DJ (8.2 beta 7): en el Estudio, el scratch y el rebobinado suenan al final de su trozo", f.get(0).c.containsKey("activo") && Math.abs(f.get(0).c.get("activo")[2] - 15.5f) < 1e-4
+            && f.get(1).c.containsKey("activo") && Math.abs(f.get(1).c.get("activo")[2] - 15.75f) < 1e-4 && !f.get(2).c.containsKey("activo"), "");
     }
     static void estudio83(List<NovaRemix.Song> base) throws Exception {
         StringBuilder d = new StringBuilder(); boolean ok = true; double[] st = new double[5];
@@ -1674,6 +1716,7 @@ public class PruebaRemix {
         entradas83(b3);
         estudio83(base);
         recetas83(base);
+        mesa87(base);
         latinos86(base, dir);
         // 2 · sin las 4 pistas: ni palmas ni caja, ni acordes ni melodía en grooves y drops, y de las canciones se quitan los graves
         NovaRemix.Opts o0 = new NovaRemix.Opts(); o0.perso = NovaRemix.MELODIC; o0.novaSynth = false; o0.novaFx = false;

@@ -52,6 +52,8 @@ final class NovaFx {
                 case "vocal": s = "a e i o u".split(" ")[Math.round(v)]; break;
                 case "patron": s = "Patrón " + (Math.round(v) + 1); break;
                 case "golpes": s = golpes(v); break;
+                case "st": s = Math.abs(v) < 0.05 ? "0 semitonos" : (v > 0 ? "+" : "") + fmt(Math.abs(v - Math.round(v)) < 0.05 ? "%.0f" : "%.1f", v) + (Math.abs(Math.abs(v) - 1) < 0.05 ? " semitono" : " semitonos"); break;
+                case "color": s = Math.abs(v) < 0.02 ? "Abierto" : (v < 0 ? "Tapa " : "Afina ") + fmt("%.0f %%", Math.abs(v) * 100); break;
                 default: s = fmt("%.2f", v);
             }
             return s;
@@ -77,8 +79,8 @@ final class NovaFx {
     private static Par L(String id, String n, float a, float b, float d, String u) { return new Par(id, n, a, b, d, true, u, false); }
     private static Par H(String id, String n, float a, float b, float d, String u) { return new Par(id, n, a, b, d, false, u, true); }
 
-    static final String[] FAMILIAS = { "filtros", "ecos", "reverbs", "distorsion", "dinamica", "creativos" };
-    static final String[] FAMILIA_NOMBRE = { "Filtros", "Ecos", "Reverbs", "Distorsión", "Dinámica", "Creativos" };
+    static final String[] FAMILIAS = { "filtros", "ecos", "reverbs", "distorsion", "dinamica", "creativos", "dj" };
+    static final String[] FAMILIA_NOMBRE = { "Filtros", "Ecos", "Reverbs", "Distorsión", "Dinámica", "Creativos", "Mesa de DJ" };
 
     static final Tipo[] TIPOS = {
         // --- filtros
@@ -148,7 +150,30 @@ final class NovaFx {
             H("activo", "Frenar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 8, 2, "golpes")),
         new Tipo("frenazo_vinilo", "Frenazo de vinilo", "creativos", false, "Al final de su trozo, el disco se para como al pulsar stop.",
             H("activo", "Frenar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 4, 1, "golpes")),
+        // --- 8.2 beta 7 · de mesa de DJ: los de las mesas de club (el filtro de un solo mando, flanger, phaser, ecos que suben
+        // o se congelan, el barrido de ruido, el tono, el rebobinado y el scratch)
+        new Tipo("filtro_dj", "Filtro de mesa", "dj", false, "Un solo mando, como en la mesa: a la izquierda tapa el sonido, a la derecha lo afina.",
+            P("color", "Filtro", -1, 1, 0, "color"), P("reso", "Resonancia", 0, 1, 0.3f, "%")),
+        new Tipo("flanger", "Flanger", "dj", false, "Un barrido de avión que sube y baja al ritmo.",
+            L("cada", "Ciclo", 1, 32, 16, "golpes"), P("fondo", "Profundidad", 0, 1, 0.7f, "%"), P("realim", "Realimentación", -0.9f, 0.9f, 0.6f, "%")),
+        new Tipo("phaser", "Phaser", "dj", false, "El sonido gira, como si diera vueltas, al ritmo.",
+            L("cada", "Ciclo", 1, 32, 8, "golpes"), P("fondo", "Profundidad", 0, 1, 0.8f, "%"), P("realim", "Realimentación", 0, 0.9f, 0.5f, "%")),
+        new Tipo("espiral", "Espiral", "dj", true, "Un eco que sube de tono en cada repetición.",
+            L("tiempo", "Tiempo", 1 / 16f, 2, 0.5f, "golpes"), P("realim", "Repeticiones", 0, 0.95f, 0.6f, "%"), P("subida", "Subida", -12, 12, 5, "st")),
+        new Tipo("helice", "Hélice", "dj", true, "Un eco que, al congelarlo, se queda repitiendo su último trozo sin parar.",
+            L("tiempo", "Tiempo", 1 / 8f, 2, 1, "golpes"), P("realim", "Repeticiones", 0, 0.95f, 0.5f, "%"), P("congela", "Congelar", 0, 1, 0, "%")),
+        new Tipo("ruido", "Barrido de ruido", "dj", false, "Un soplido de ruido blanco que sube o baja con su filtro: el de las subidas.",
+            L("frec", "Frecuencia", 200, 16000, 2000, "Hz"), P("reso", "Resonancia", 0, 1, 0.4f, "%"), P("nivel", "Volumen", -36, 0, -14, "dB")),
+        new Tipo("tono", "Tono", "dj", false, "Sube o baja el tono sin cambiar el ritmo.",
+            P("st", "Tono", -12, 12, 0, "st")),
+        new Tipo("rebobinado", "Rebobinado", "dj", false, "Al final de su trozo, el disco gira hacia atrás y se para, como al rebobinarlo con la mano.",
+            H("activo", "Rebobinar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 2, 1, "golpes")),
+        new Tipo("scratch", "Scratch", "dj", false, "Al final de su trozo, el disco va adelante y atrás bajo la mano.",
+            H("activo", "Rascar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 4, 1, "golpes"), L("cada", "Cada", 1 / 8f, 1, 1 / 4f, "golpes")),
     };
+
+    /** 8.2 beta 7 · Los que suenan una vez, al final de su trozo (frenazos, rebobinado y scratch): su mando oculto «activo». */
+    static boolean unaVez(String id) { return id.startsWith("frenazo") || id.equals("rebobinado") || id.equals("scratch"); }
 
     static Tipo tipo(String id) { for (Tipo t : TIPOS) if (t.id.equals(id)) return t; return null; }
 
@@ -515,7 +540,16 @@ final class NovaFx {
             case "slicer": return new Slicer(t, b, g);
             case "puerta": return new Puerta(t, b, g);
             case "frenazo_cinta": return new Frenazo(t, b, g, false);
-            default: return new Frenazo(t, b, g, true);
+            case "frenazo_vinilo": return new Frenazo(t, b, g, true);
+            case "filtro_dj": return new FiltroDj(t, b, g);
+            case "flanger": return new Flanger(t, b, g);
+            case "phaser": return new Phaser(t, b, g);
+            case "espiral": return new Espiral(t, b, g);
+            case "helice": return new Helice(t, b, g);
+            case "ruido": return new Ruido(t, b, g);
+            case "tono": return new TonoFx(t, b, g);
+            case "rebobinado": return new Rebobina(t, b, g);
+            default: return new Scratch(t, b, g);
         }
     }
 
@@ -1103,6 +1137,249 @@ final class NovaFx {
                     fade = Math.min(1, fade + 1 / (0.01 * SR));
                 }
                 w++;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------- 8.2 beta 7 · de mesa de DJ
+    /** Una onda triángulo de 0 a 1 (0 al empezar cada vuelta). */
+    static double tri(double ph) { ph -= Math.floor(ph); return ph < 0.5 ? 2 * ph : 2 - 2 * ph; }
+
+    /** El filtro de un solo mando de las mesas: a la izquierda paso bajo (hasta 80 Hz), a la derecha paso alto (hasta 8 kHz). */
+    static final class FiltroDj extends Efecto {
+        final Svf l = new Svf(), r = new Svf(); double c;
+        FiltroDj(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void listo() {
+            c = p[0];
+            double a = Math.abs(c), q = 0.707 + p[1] * 5 * Math.min(1, a * 4);
+            double f = c < 0 ? 20000 * Math.pow(80 / 20000.0, a) : 20 * Math.pow(8000 / 20.0, a);
+            l.set(f, q); r.set(f, q);
+        }
+        @Override void limpia() { l.limpia(); r.limpia(); }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            if (Math.abs(c) < 0.01) { l.limpia(); r.limpia(); return; }
+            final boolean lp = c < 0;
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                l.run(b[j]); r.run(b[j + 1]);
+                b[j] = (float) (lp ? l.lp : l.hp); b[j + 1] = (float) (lp ? r.lp : r.hp);
+            }
+        }
+    }
+
+    /** Flanger: un retraso de 0,3 a 7 ms que sube y baja al ritmo (en triángulo; el lado derecho, un cuarto de vuelta después), realimentado. */
+    static final class Flanger extends Efecto {
+        final Linea a = new Linea(1024);
+        Flanger(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void limpia() { a.limpia(); }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            final double cada = p[0], fondo = p[1], fb = p[2], norm = 1 - 0.45 * Math.abs(fb), ms = SR / 1000.0;
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                double ph = golpe(t0 + i) / cada;
+                double dL = (0.3 + 6.7 * fondo * tri(ph)) * ms, dR = (0.3 + 6.7 * fondo * tri(ph + 0.25)) * ms;
+                double yL = a.L(dL), yR = a.R(dR), xL = b[j], xR = b[j + 1];
+                a.put((float) (xL + fb * yL), (float) (xR + fb * yR));
+                b[j] = (float) (0.5 * (xL + yL) * norm); b[j + 1] = (float) (0.5 * (xR + yR) * norm);
+            }
+        }
+    }
+
+    /** Phaser: 6 pasatodos que barren de 180 Hz hacia arriba al ritmo (el lado derecho, un cuarto de vuelta después), realimentado. */
+    static final class Phaser extends Efecto {
+        final double[] xl = new double[6], yl = new double[6], xr = new double[6], yr = new double[6]; double fbl, fbr;
+        Phaser(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void limpia() { Arrays.fill(xl, 0); Arrays.fill(yl, 0); Arrays.fill(xr, 0); Arrays.fill(yr, 0); fbl = fbr = 0; }
+        private static double coef(double f) { double k = Math.tan(Math.PI * Math.min(f, SR * 0.45) / SR); return (k - 1) / (k + 1); }
+        private static double cadena(double x, double a, double[] xs, double[] ys) {
+            for (int s = 0; s < 6; s++) { double y = a * x + xs[s] - a * ys[s]; xs[s] = x; ys[s] = y; x = y; }
+            return x;
+        }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            final double ph = golpe(t0) / p[0], top = Math.log(1 + p[1] * 25);
+            final double aL = coef(180 * Math.exp(top * tri(ph))), aR = coef(180 * Math.exp(top * tri(ph + 0.25))), fb = p[2];
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                double xL = b[j], xR = b[j + 1];
+                double yL = cadena(xL + fb * fbl, aL, xl, yl), yR = cadena(xR + fb * fbr, aR, xr, yr);
+                fbl = yL; fbr = yR;
+                b[j] = (float) (0.5 * (xL + yL)); b[j + 1] = (float) (0.5 * (xR + yR));
+            }
+        }
+    }
+
+    /**
+     * Cambia el tono sin cambiar el ritmo: dos lecturas de una línea que corren a otra velocidad (ratio: 2, una octava arriba)
+     * y se cruzan en una ventana de 60 ms, con el volumen de las dos siempre igual. Retrasa unos 30 ms.
+     */
+    static final class Desplaza {
+        final Linea a = new Linea(4096); double ph; static final double W = 0.06 * SR;
+        void limpia() { a.limpia(); ph = 0; }
+        void run(double inL, double inR, double ratio, double[] out) {
+            a.put((float) inL, (float) inR);
+            ph += (1 - ratio) / W; ph -= Math.floor(ph);
+            double p2 = ph + 0.5; p2 -= Math.floor(p2);
+            double d1 = 2 + ph * W, d2 = 2 + p2 * W, g1 = Math.sin(Math.PI * ph), g2 = Math.sin(Math.PI * p2);
+            out[0] = g1 * a.L(d1) + g2 * a.L(d2); out[1] = g1 * a.R(d1) + g2 * a.R(d2);
+        }
+    }
+
+    /** Tono: sube o baja hasta una octava sin cambiar el ritmo (cerca de 0, se queda con el original). */
+    static final class TonoFx extends Efecto {
+        final Desplaza d = new Desplaza(); final double[] o = new double[2]; double r = 1, w;
+        TonoFx(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void listo() { r = Math.pow(2, p[0] / 12.0); w = Math.min(1, Math.abs(p[0]) / 0.5); }
+        @Override void limpia() { d.limpia(); }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                double xL = b[j], xR = b[j + 1];
+                d.run(xL, xR, r, o);
+                if (w <= 0) continue;
+                b[j] = (float) (xL + (o[0] - xL) * w); b[j + 1] = (float) (xR + (o[1] - xR) * w);
+            }
+        }
+    }
+
+    /** Espiral: un eco cuyas repeticiones suben (o bajan) de tono cada vez, sin graves ni agudos de más en la vuelta. */
+    static final class Espiral extends Efecto {
+        final Linea a; final Desplaza d = new Desplaza(); final double[] o = new double[2]; double dl = -1, hl, hr, ll, lr;
+        Espiral(Tipo t, double b, double g) { super(t, b, g); a = new Linea(frames(2) + 4096); }
+        @Override void limpia() { a.limpia(); d.limpia(); dl = -1; hl = hr = ll = lr = 0; }
+        @Override double cola() { double fb = Math.min(0.97, p[1]); return fb <= 0 ? p[0] * beat : Math.min(12, p[0] * beat * Math.log(0.001) / Math.log(fb)); }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            // (el cambio de tono retrasa media ventana: el retraso se acorta lo mismo, para que cada eco caiga a su tiempo)
+            final double want = Math.max(16, p[0] * beat * SR - Desplaza.W / 2), fb = p[1], ratio = Math.pow(2, p[2] / 12.0);
+            final double ch = 1 - Math.exp(-2 * Math.PI * 160 / SR), cl = 1 - Math.exp(-2 * Math.PI * 9000 / SR);
+            if (dl < 0) dl = want;
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                dl += (want - dl) * 0.0006;
+                // (lo que sale ya va cambiado de tono: así cada repetición, también la primera, sube un poco más)
+                d.run(a.L(dl), a.R(dl), ratio, o);
+                ll += cl * (o[0] - ll); lr += cl * (o[1] - lr);
+                hl += ch * (ll - hl); hr += ch * (lr - hr);
+                a.put((float) (b[j] + fb * th((ll - hl) * 1.1) / 1.1), (float) (b[j + 1] + fb * th((lr - hr) * 1.1) / 1.1));
+                b[j] = (float) o[0]; b[j + 1] = (float) o[1];
+            }
+        }
+    }
+
+    /** Hélice: un eco que, al congelarlo, deja de escuchar y se queda repitiendo su último trozo sin apagarse. */
+    static final class Helice extends Efecto {
+        final Linea a; double dl = -1, k;
+        Helice(Tipo t, double b, double g) { super(t, b, g); a = new Linea(frames(2) + 2048); }
+        @Override void limpia() { a.limpia(); dl = -1; k = 0; }
+        @Override double cola() { if (p[2] >= 0.5f) return 30; double fb = Math.min(0.97, p[1]); return fb <= 0 ? p[0] * beat : Math.min(12, p[0] * beat * Math.log(0.001) / Math.log(fb)); }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            final double want = Math.max(16, p[0] * beat * SR), fb = p[1], kz = p[2] >= 0.5f ? 1 : 0, dk = 1 / (0.012 * SR);
+            if (dl < 0) dl = want;
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                // (congelado, el tiempo no se mueve: si se moviera, el trozo que se repite cambiaría de tono)
+                if (k <= 0) dl += (want - dl) * 0.0006;
+                k += kz > k ? Math.min(dk, kz - k) : -Math.min(dk, k - kz);
+                double oL = a.L(dl), oR = a.R(dl);
+                a.put((float) (k * oL + (1 - k) * (b[j] + fb * oL)), (float) (k * oR + (1 - k) * (b[j + 1] + fb * oR)));
+                b[j] = (float) oL; b[j + 1] = (float) oR;
+            }
+        }
+    }
+
+    /** Barrido de ruido: ruido blanco (siempre el mismo) por un paso alto resonante, encima del sonido. */
+    static final class Ruido extends Efecto {
+        final Svf l = new Svf(), r = new Svf(); long z = 0x2545F4914F6CDD1DL; double g;
+        Ruido(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void listo() { double q = 0.6 + p[1] * 6; l.set(p[0], q); r.set(p[0], q); g = db(p[2]) * 1.7 / (1 + p[1] * 1.5); }
+        @Override void limpia() { l.limpia(); r.limpia(); z = 0x2545F4914F6CDD1DL; }
+        private double u() { z ^= z << 13; z ^= z >>> 7; z ^= z << 17; return ((z >>> 11) * 0x1.0p-53) * 2 - 1; }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                l.run(u() * g); r.run(u() * g);
+                b[j] += (float) l.hp; b[j + 1] += (float) r.hp;
+            }
+        }
+    }
+
+    /** Rebobinado (backspin): al activarse, el disco sale hacia atrás de un manotazo (hasta 3 veces su velocidad) y se va frenando hasta pararse. */
+    static final class Rebobina extends Efecto {
+        float[] bl, br; int mask; long w; boolean para; double rp, el, fade = 1;
+        Rebobina(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void limpia() { para = false; fade = 1; }
+        private void sitio() {
+            int need = Integer.highestOneBit((int) (frames(tipo.p[1].max) * 1.4) + 4096) << 1;
+            if (bl == null || bl.length < need) { bl = new float[need]; br = new float[need]; mask = need - 1; }
+        }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            boolean act = p[0] >= 0.5f;
+            sitio();
+            // (siempre guarda lo que suena: al rebobinar, lee lo de antes)
+            if (!act && !para && fade >= 1) { for (int i = 0; i < n; i++) { int j = 2 * (off + i); bl[(int) (w & mask)] = b[j]; br[(int) (w & mask)] = b[j + 1]; w++; } return; }
+            final double D = Math.max(64, p[1] * beat * SR);
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                if (act && !para) { para = true; rp = w - 1; el = 0; }
+                if (!act && para) { para = false; fade = 0; }
+                // (mientras rebobina no guarda nada: así lo de antes sigue ahí)
+                if (!para) { bl[(int) (w & mask)] = b[j]; br[(int) (w & mask)] = b[j + 1]; w++; }
+                if (para) {
+                    double u = el / D; el++;
+                    double v = u >= 1 ? 0 : u < 0.08 ? -3.2 * u / 0.08 : -3.2 * Math.pow((1 - u) / 0.92, 1.6);
+                    double amp = u >= 1 ? 0 : Math.min(1, Math.abs(v) * 4 + (u < 0.08 ? 1 : 0));
+                    if (rp < w - mask + 2) rp = w - mask + 2;
+                    long k = (long) Math.floor(rp); double f = rp - k;
+                    float l0 = bl[(int) (k & mask)], l1 = bl[(int) ((k + 1) & mask)], r0 = br[(int) (k & mask)], r1 = br[(int) ((k + 1) & mask)];
+                    b[j] = (float) ((l0 + (l1 - l0) * f) * amp); b[j + 1] = (float) ((r0 + (r1 - r0) * f) * amp);
+                    rp += v;
+                } else if (fade < 1) {
+                    b[j] *= (float) fade; b[j + 1] *= (float) fade;
+                    fade = Math.min(1, fade + 1 / (0.01 * SR));
+                }
+            }
+        }
+    }
+
+    /**
+     * Scratch: al activarse, la mano lleva el disco adelante y atrás sobre un trozo de lo que acaba de sonar (una ida y vuelta
+     * cada «cada» golpes; a la vuelta, el fader casi cerrado), durante «dura» golpes; luego vuelve el sonido de verdad.
+     */
+    static final class Scratch extends Efecto {
+        float[] bl, br; int mask; long w; boolean para, hecho; double base, el, fade = 1, ga;
+        Scratch(Tipo t, double b, double g) { super(t, b, g); }
+        @Override void limpia() { para = hecho = false; fade = 1; }
+        private void sitio() {
+            int need = Integer.highestOneBit(frames(tipo.p[2].max) + 4096) << 1;
+            if (bl == null || bl.length < need) { bl = new float[need]; br = new float[need]; mask = need - 1; }
+        }
+        @Override void proc(float[] b, int off, int n, long t0) {
+            boolean act = p[0] >= 0.5f;
+            if (!act) hecho = false;
+            sitio();
+            // (siempre guarda lo que suena: la mano rasca lo de justo antes)
+            if (!act && !para && fade >= 1) { for (int i = 0; i < n; i++) { int j = 2 * (off + i); bl[(int) (w & mask)] = b[j]; br[(int) (w & mask)] = b[j + 1]; w++; } return; }
+            final double D = Math.max(64, p[1] * beat * SR), C = Math.max(64, p[2] * beat * SR), S = 1.8 * C / Math.PI, kg = 1 / (0.003 * SR);
+            for (int i = 0; i < n; i++) {
+                int j = 2 * (off + i);
+                if (act && !para && !hecho) { para = true; base = w - S - 16; el = 0; ga = 0; }
+                if (para && (!act || el >= D)) { para = false; hecho = act; fade = 0; }
+                // (mientras rasca no guarda nada: así el trozo sigue ahí)
+                if (!para) { bl[(int) (w & mask)] = b[j]; br[(int) (w & mask)] = b[j + 1]; w++; }
+                if (para) {
+                    double ph = el / C; el++;
+                    double pos = base + S * (1 - Math.cos(2 * Math.PI * ph)) / 2;
+                    // (a la vuelta, el fader casi cerrado; el volumen cambia en unos 3 ms, sin chasquidos)
+                    double fr = ph - Math.floor(ph);
+                    ga += ((fr < 0.5 ? 1 : 0.3) - ga) * kg;
+                    double amp = ga;
+                    if (pos < w - mask + 2) pos = w - mask + 2;
+                    long k = (long) Math.floor(pos); double f = pos - k;
+                    float l0 = bl[(int) (k & mask)], l1 = bl[(int) ((k + 1) & mask)], r0 = br[(int) (k & mask)], r1 = br[(int) ((k + 1) & mask)];
+                    b[j] = (float) ((l0 + (l1 - l0) * f) * amp); b[j + 1] = (float) ((r0 + (r1 - r0) * f) * amp);
+                } else if (fade < 1) {
+                    b[j] *= (float) fade; b[j + 1] *= (float) fade;
+                    fade = Math.min(1, fade + 1 / (0.01 * SR));
+                }
             }
         }
     }

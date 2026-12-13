@@ -62,6 +62,8 @@ final class NovaRemix {
      * (fundidos que respiran: es música para bailar en pareja, sin golpes de club), y el dembow como el hip-hop.
      */
     static final int CUMBIA = 9, SALSA = 10, MERENGUE = 11, VALLENATO = 12, BACHATA = 13, DEMBOW = 14;
+    /** 8.2 beta 7 · El repertorio de efectos de Nova de ahora (ver Opts.fxv). */
+    static final int FXV = 1;
     static final String[] PNAME = { "techno", "house", "edm", "hiphop", "ambient", "melodic", "festival", "deep", "industrial",
         "cumbia", "salsa", "merengue", "vallenato", "bachata", "dembow" };
     static final String[] PTITULO = { "Techno", "House", "EDM", "Hip-Hop", "Ambient", "Melodic Techno", "Festival EDM", "Deep House", "Industrial Techno",
@@ -146,6 +148,9 @@ final class NovaRemix {
         // 8.2 beta 5 · cómo entra el remix (NovaBanda.E_…; -1: la elige Nova, sin repetir las de evitaEntradas, las de tus últimos)
         int entrada = -1;
         int[] evitaEntradas;
+        // 8.2 beta 7 · el repertorio de efectos de Nova: 0, el de la 8.2 beta 5 y 6; 1, con los de mesa de DJ (los remix guardados
+        // antes de la beta 7 se rehacen con el suyo, para que al retocarlos suenen igual)
+        int fxv = FXV;
 
         /** 8.2 beta 3 · Una copia (el plan cambia algunas: así cada una de las tres versiones de Nova QC parte de lo mismo). */
         Opts copia() {
@@ -159,6 +164,7 @@ final class NovaRemix {
             o.pistas = pistas; o.tPistas = tPistas == null ? null : tPistas.clone(); o.niveles = niveles == null ? null : niveles.clone();
             o.master = master; o.masterLufs = masterLufs; o.minutos = minutos; o.banda = banda; o.convierte = convierte;
             o.entrada = entrada; o.evitaEntradas = evitaEntradas == null ? null : evitaEntradas.clone();
+            o.fxv = fxv;
             return o;
         }
     }
@@ -922,6 +928,8 @@ final class NovaRemix {
         int entrada;
         // (8.2 beta 5 · los efectos que eligió Nova en cada paso y en la despedida, por su nombre: «fundido:dub»…)
         final List<String> recetas = new ArrayList<>();
+        // (8.2 beta 7 · con qué repertorio: Opts.fxv)
+        int fxv = FXV;
 
         String info() {
             StringBuilder b = new StringBuilder();
@@ -1810,9 +1818,16 @@ final class NovaRemix {
      * 8.2 beta 5 · Elige con los dados entre opciones con su peso (lo que casa con el remix pesa más); las ya usadas en este remix
      * (por su nombre en nombres) pesan mucho menos: así no se repite el mismo efecto en cada paso.
      */
-    static int elige(NovaSynth.Azar az, double[] w, String[] nombres, Set<String> usadas) {
+    static int elige(NovaSynth.Azar az, double[] w, String[] nombres, Set<String> usadas) { return elige(az, w, nombres, usadas, false); }
+    /**
+     * 8.2 beta 7 · «estricto»: si queda alguna sin usar (con peso), las usadas no salen (antes podían salir con 0,12 de su
+     * peso, y en un remix de hip hop el scratch salía dos veces). Si ya se usaron todas, como antes.
+     */
+    static int elige(NovaSynth.Azar az, double[] w, String[] nombres, Set<String> usadas, boolean estricto) {
         double[] ww = w.clone(); double tot = 0;
-        for (int k = 0; k < ww.length; k++) { if (nombres != null && usadas != null && usadas.contains(nombres[k])) ww[k] *= 0.12; tot += Math.max(0, ww[k]); }
+        boolean libre = false;
+        if (estricto && nombres != null && usadas != null) for (int k = 0; k < ww.length; k++) if (ww[k] > 0 && !usadas.contains(nombres[k])) libre = true;
+        for (int k = 0; k < ww.length; k++) { if (nombres != null && usadas != null && usadas.contains(nombres[k])) ww[k] *= libre ? 0 : 0.12; tot += Math.max(0, ww[k]); }
         if (tot <= 0) return 0;
         double u = az.u() * tot;
         for (int k = 0; k < ww.length; k++) { u -= Math.max(0, ww[k]); if (u <= 0) return k; }
@@ -1827,12 +1842,17 @@ final class NovaRemix {
     static String receta(Plan p, int i, Song a, int x, float end, float half, int pz, NovaSynth.Azar az, Set<String> usadas) {
         List<NovaFx.Spec> L = p.fx.get(i);
         boolean chill = p.style == CHILL, electro = p.style == ELECTRO, club = pz == TECHNO || pz == EDM || electro;
+        // (8.2 beta 7 · los de mesa de DJ, solo en el repertorio nuevo: con peso 0 los dados eligen igual que antes)
+        final double nu = p.fxv >= 1 ? 1 : 0;
+        final boolean urbano = pz == HIPHOP || p.style == REGUETON;
         switch (p.trans[i]) {
             case BLEND: {
-                String[] nm = { "fundido:dub", "fundido:placa", "fundido:shimmer", "fundido:sala", "fundido:se_apaga", "fundido:peine", "fundido:cinta" };
+                String[] nm = { "fundido:dub", "fundido:placa", "fundido:shimmer", "fundido:sala", "fundido:se_apaga", "fundido:peine", "fundido:cinta",
+                    "fundido:filtro_mesa", "fundido:flanger", "fundido:phaser", "fundido:espiral" };
                 double[] w = { pz == TECHNO ? 3 : p.perso == DEEP ? 1.5 : 0.8, pz == HOUSE ? 3 : 1, pz == AMBIENT || chill ? 3 : p.melodico ? 1.6 : 0.4, 1.4,
-                    chill ? 2 : 1.2, club ? 1.2 : 0.3, pz == HIPHOP ? 2.2 : 0.6 };
-                int k = elige(az, w, nm, usadas);
+                    chill ? 2 : 1.2, club ? 1.2 : 0.3, pz == HIPHOP ? 2.2 : 0.6,
+                    nu * (chill ? 0.8 : 2), nu * (pz == TECHNO || pz == HOUSE ? 1.4 : 0.6), nu * (p.perso == DEEP || chill || pz == HOUSE ? 1.4 : 0.6), nu * (pz == TECHNO || pz == EDM ? 1.2 : 0.4) };
+                int k = elige(az, w, nm, usadas, p.fxv >= 1);
                 switch (k) {
                     case 0: L.add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.6f).p("tono", 1600).m(0).c("m", end - half, 0, end, 0.4f).nova()); break;
                     case 1: L.add(new NovaFx.Spec("placa").p("tamano", 0.55f).p("oscuro", 0.35f).m(0).c("m", end - half, 0, end, 0.36f).nova()); break;
@@ -1842,27 +1862,37 @@ final class NovaRemix {
                     case 4: L.add(new NovaFx.Spec("paso_bajo").p("frec", 20000).p("reso", 0.3f).c("frec", end - x, 20000, end, 650).nova()); break;
                     // (un barrido metálico, de avión, en la que se va)
                     case 5: L.add(new NovaFx.Spec("peine").p("frec", 80).p("realim", 0.6f).p("suave", 0.35f).m(0).c("frec", end - half, 80, end, 1400).c("m", end - half, 0, end - half / 2, 0.45f, end, 0.45f).nova()); break;
-                    default: L.add(new NovaFx.Spec("cinta").p("tiempo", 0.5f).p("realim", 0.5f).p("vaiven", 0.4f).m(0).c("m", end - half, 0, end, 0.45f).nova());
+                    case 6: L.add(new NovaFx.Spec("cinta").p("tiempo", 0.5f).p("realim", 0.5f).p("vaiven", 0.4f).m(0).c("m", end - half, 0, end, 0.45f).nova()); break;
+                    // (8.2 beta 7 · como en la mesa: a la que se va le quita los graves con el filtro de un solo mando mientras entra la otra)
+                    case 7: L.add(new NovaFx.Spec("filtro_dj").p("color", 0).p("reso", 0.35f).c("color", end - x, 0, end, 0.72f).nova()); break;
+                    // (un flanger que va entrando en la que se va, con un ciclo de 2 o 4 compases)
+                    case 8: L.add(new NovaFx.Spec("flanger").p("cada", x >= 4 ? 16 : 8).p("fondo", 0.85f).p("realim", 0.65f).m(0).c("m", end - x, 0, end - half, 0.75f, end, 0.85f).nova()); break;
+                    case 9: L.add(new NovaFx.Spec("phaser").p("cada", 8).p("fondo", 0.8f).p("realim", 0.55f).m(0).c("m", end - x, 0, end - half, 0.7f, end, 0.8f).nova()); break;
+                    // (un eco que sube de tono en cada vuelta, sobre el último medio paso)
+                    default: L.add(new NovaFx.Spec("espiral").p("tiempo", 0.75f).p("realim", 0.55f).p("subida", 5).m(0).c("m", end - half, 0, end, 0.42f).nova());
                 }
                 // (en chill, la que se va respira: un filtro que se cierra y se abre despacio, cada dos compases)
-                if (chill && k != 4) L.add(new NovaFx.Spec("paso_bajo").p("frec", 3500).p("reso", 0.25f).v("frec", 0, 8, 0.3f).m(0).c("m", end - x, 0, end - half, 1).nova());
+                if (chill && k != 4 && k != 7) L.add(new NovaFx.Spec("paso_bajo").p("frec", 3500).p("reso", 0.25f).v("frec", 0, 8, 0.3f).m(0).c("m", end - x, 0, end - half, 1).nova());
                 return nm[k];
             }
             case FILTRO: {
-                String[] nm = { "filtro:ping_pong", "filtro:dub", "filtro:eco_reverso", "filtro:resonante" };
-                int k = elige(az, new double[] { 2, pz == TECHNO ? 2 : 1, 1, club ? 1.5 : 0.7 }, nm, usadas);
+                String[] nm = { "filtro:ping_pong", "filtro:dub", "filtro:eco_reverso", "filtro:resonante", "filtro:phaser", "filtro:espiral" };
+                int k = elige(az, new double[] { 2, pz == TECHNO ? 2 : 1, 1, club ? 1.5 : 0.7, nu * (p.perso == DEEP || pz == HOUSE ? 1.4 : 0.8), nu * (pz == TECHNO || pz == EDM ? 1.4 : 0.6) }, nm, usadas, p.fxv >= 1);
                 switch (k) {
                     case 0: L.add(new NovaFx.Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.5f).p("tono", 5000).m(0).c("m", end - half, 0, end, 0.42f).nova()); break;
                     case 1: L.add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.65f).p("tono", 2000).m(0).c("m", end - half, 0, end, 0.4f).nova()); break;
                     case 2: L.add(new NovaFx.Spec("eco_reverso").p("tiempo", 1).p("realim", 0.35f).m(0).c("m", end - half, 0, end, 0.4f).nova()); break;
-                    default: L.add(new NovaFx.Spec("resonante").p("frec", 9000).p("reso", 0.7f).p("empuje", 0.3f).m(0).c("frec", end - x, 9000, end, 420).c("m", end - x, 0, end - half, 0.75f).nova());
+                    case 3: L.add(new NovaFx.Spec("resonante").p("frec", 9000).p("reso", 0.7f).p("empuje", 0.3f).m(0).c("frec", end - x, 9000, end, 420).c("m", end - x, 0, end - half, 0.75f).nova()); break;
+                    case 4: L.add(new NovaFx.Spec("phaser").p("cada", 4).p("fondo", 0.85f).p("realim", 0.6f).m(0).c("m", end - x, 0, end - half, 0.7f).nova()); break;
+                    default: L.add(new NovaFx.Spec("espiral").p("tiempo", 0.5f).p("realim", 0.6f).p("subida", 5).m(0).c("m", end - half, 0, end, 0.42f).nova());
                 }
                 return nm[k];
             }
             case ROLL: {
-                String[] nm = { "bucle:bitcrusher", "bucle:puerta", "bucle:beat_repeat", "bucle:sube_filtro", "bucle:slicer", "bucle:resonante" };
-                double[] w = { electro && pz != EDM ? 2 : 0.4, 2, pz == EDM || p.perso == FESTIVAL ? 2 : 1.2, 1.2, pz == HOUSE ? 1.6 : 0.9, club ? 1.3 : 0.6 };
-                int k = elige(az, w, nm, usadas);
+                String[] nm = { "bucle:bitcrusher", "bucle:puerta", "bucle:beat_repeat", "bucle:sube_filtro", "bucle:slicer", "bucle:resonante", "bucle:ruido", "bucle:flanger", "bucle:tono" };
+                double[] w = { electro && pz != EDM ? 2 : 0.4, 2, pz == EDM || p.perso == FESTIVAL ? 2 : 1.2, 1.2, pz == HOUSE ? 1.6 : 0.9, club ? 1.3 : 0.6,
+                    nu * (pz == EDM || pz == TECHNO || p.perso == FESTIVAL ? 2.2 : chill ? 0.3 : 1), nu * (pz == TECHNO || pz == HOUSE ? 1.2 : 0.6), nu * (pz == EDM ? 1 : 0.5) };
+                int k = elige(az, w, nm, usadas, p.fxv >= 1);
                 switch (k) {
                     case 0: L.add(new NovaFx.Spec("bitcrusher").p("bits", 16).p("muestreo", 44100).c("bits", end - x, 16, end, 5).c("muestreo", end - x, 44100, end, 7000).nova()); break;
                     case 1: {
@@ -1879,14 +1909,23 @@ final class NovaRemix {
                         L.add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", end - x, 20, end - 0.02f, pz == EDM ? 1400 : 900).nova());
                         L.add(new NovaFx.Spec("reverb_sala").p("tamano", 0.6f).p("oscuro", 0.35f).m(0).c("m", end - x, 0, end, 0.3f).nova()); break;
                     case 4: L.add(new NovaFx.Spec("slicer").p("trozo", 0.25f).p("patron", (float) Math.floor(az.u() * 8)).p("fondo", 0).c("fondo", end - x, 0, end, 0.9f).nova()); break;
-                    default: L.add(new NovaFx.Spec("resonante").p("frec", 300).p("reso", 0.8f).p("empuje", 0.35f).m(0).c("frec", end - x, 300, end, 8000).c("m", end - x, 0, end - half, 0.8f).nova());
+                    case 5: L.add(new NovaFx.Spec("resonante").p("frec", 300).p("reso", 0.8f).p("empuje", 0.35f).m(0).c("frec", end - x, 300, end, 8000).c("m", end - x, 0, end - half, 0.8f).nova()); break;
+                    // (8.2 beta 7 · el soplido de ruido que sube hasta el drop, y la que se va pierde los graves con el filtro de la mesa; en el drop, ni uno ni otro)
+                    case 6:
+                        L.add(new NovaFx.Spec("ruido").p("frec", 400).p("reso", 0.5f).p("nivel", -17).m(0).c("frec", end - x, 400, end - 0.02f, 12000).c("m", end - x, 0, end - 0.02f, 1, end, 0).nova());
+                        L.add(new NovaFx.Spec("filtro_dj").p("color", 0).p("reso", 0.3f).c("color", end - x, 0, end - 0.02f, 0.55f, end, 0).nova()); break;
+                    // (un flanger que barre cada compás, cada vez más hondo)
+                    case 7: L.add(new NovaFx.Spec("flanger").p("cada", 4).p("fondo", 0.4f).p("realim", 0.7f).m(0).c("fondo", end - x, 0.4f, end, 1).c("m", end - x, 0, end - half, 0.8f, end - 0.02f, 0.9f, end, 0).nova()); break;
+                    // (el tono sube una quinta en el último compás, como el «pitch» de la mesa, y vuelve en el drop)
+                    default: L.add(new NovaFx.Spec("tono").p("st", 0).c("st", end - 1, 0, end - 0.02f, 7, end, 0).nova());
                 }
                 return nm[k];
             }
             case ECO: {
-                String[] nm = { "eco:shimmer", "eco:cinta", "eco:ping_pong", "eco:dub", "eco:eco_reverso", "eco:muelle" };
-                double[] w = { chill ? 3 : 0.3, pz == HIPHOP ? 3 : p.perso == DEEP ? 1.2 : 0.6, chill ? 0.5 : 2, pz == TECHNO ? 2 : 1, 1, pz == HIPHOP ? 1 : 0.4 };
-                int k = elige(az, w, nm, usadas);
+                String[] nm = { "eco:shimmer", "eco:cinta", "eco:ping_pong", "eco:dub", "eco:eco_reverso", "eco:muelle", "eco:espiral", "eco:helice" };
+                double[] w = { chill ? 3 : 0.3, pz == HIPHOP ? 3 : p.perso == DEEP ? 1.2 : 0.6, chill ? 0.5 : 2, pz == TECHNO ? 2 : 1, 1, pz == HIPHOP ? 1 : 0.4,
+                    nu * (pz == TECHNO || pz == EDM ? 1.6 : chill ? 0.4 : 0.8), nu * (pz == TECHNO || pz == HOUSE ? 1.3 : 0.6) };
+                int k = elige(az, w, nm, usadas, p.fxv >= 1);
                 float e0 = end - Math.max(1, Math.min(2, x));
                 switch (k) {
                     case 0: L.add(new NovaFx.Spec("shimmer").p("tamano", 0.7f).p("brillo", 0.45f).m(0).c("m", end - x, 0, end, 0.45f).nova()); break;
@@ -1894,7 +1933,11 @@ final class NovaRemix {
                     case 2: L.add(new NovaFx.Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.4f).p("tono", 8000).m(0).c("m", e0, 0, end, 0.5f).c("realim", e0, 0.4f, end, 0.72f).c("tono", e0, 8000, end + 2, 2200).nova()); break;
                     case 3: L.add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.6f).p("tono", 2600).m(0).c("m", e0, 0, end, 0.5f).c("realim", e0, 0.55f, end, 0.8f).c("tono", e0, 2600, end + 2, 900).nova()); break;
                     case 4: L.add(new NovaFx.Spec("eco_reverso").p("tiempo", 1).p("realim", 0.4f).m(0).c("m", e0, 0, end, 0.5f).nova()); break;
-                    default: L.add(new NovaFx.Spec("muelle").p("tension", 0.55f).p("dura", 0.6f).p("tono", 3000).m(0).c("m", e0, 0, end, 0.45f).nova());
+                    case 5: L.add(new NovaFx.Spec("muelle").p("tension", 0.55f).p("dura", 0.6f).p("tono", 3000).m(0).c("m", e0, 0, end, 0.45f).nova()); break;
+                    case 6: L.add(new NovaFx.Spec("espiral").p("tiempo", 0.75f).p("realim", 0.65f).p("subida", chill ? -5 : 5).m(0).c("m", e0, 0, end, 0.5f).nova()); break;
+                    // (8.2 beta 7 · la hélice: se congela en su último golpe y lo repite un compás sobre la nueva; luego se apaga)
+                    default: L.add(new NovaFx.Spec("helice").p("tiempo", 1).p("realim", 0.45f).p("congela", 0).m(0).c("m", e0, 0, end - 0.25f, 0.55f)
+                        .c("congela", end - 0.25f - 0.001f, 0, end - 0.25f, 1, end + 0.75f - 0.001f, 1, end + 0.75f, 0).nova());
                 }
                 return nm[k];
             }
@@ -1903,9 +1946,10 @@ final class NovaRemix {
                 float Lc = Math.max(2, Math.min(4, a.len / 2f));
                 float q = i < p.paron.length && p.paron[i] ? 0.25f : 0;   // (con parón, sube hasta el silencio)
                 float fin = end - q;
-                String[] nm = { "corte:sube_filtro", "corte:vinilo", "corte:cinta", "corte:beat_repeat", "corte:dub" };
-                double[] w = { 2, pz == HIPHOP || p.style == REGUETON ? 2 : 0.9, pz == HOUSE || p.perso == DEEP ? 1.2 : 0.7, pz == EDM ? 1.6 : 1, pz == TECHNO ? 1.5 : 0.8 };
-                int k = elige(az, w, nm, usadas);
+                String[] nm = { "corte:sube_filtro", "corte:vinilo", "corte:cinta", "corte:beat_repeat", "corte:dub", "corte:rebobinado", "corte:scratch" };
+                double[] w = { 2, pz == HIPHOP || p.style == REGUETON ? 2 : 0.9, pz == HOUSE || p.perso == DEEP ? 1.2 : 0.7, pz == EDM ? 1.6 : 1, pz == TECHNO ? 1.5 : 0.8,
+                    nu * (urbano || pz == HOUSE ? 2 : 0.9), nu * (urbano ? 2.2 : 0.5) };
+                int k = elige(az, w, nm, usadas, p.fxv >= 1);
                 switch (k) {
                     case 0:
                         L.add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.3f).c("frec", end - Lc, 20, fin, pz == EDM ? 1200 : electro ? 900 : 600).nova());
@@ -1921,7 +1965,13 @@ final class NovaRemix {
                         L.add(new NovaFx.Spec("beat_repeat").p("largo", 0.5f).p("cada", 1).p("cuanto", 0).c("cuanto", fin - 1, 0, fin - 0.5f, 1).c("largo", fin - 1, 0.5f, fin - 0.5f, 0.25f, fin - 0.25f, 0.125f).nova());
                         L.add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.3f).c("frec", end - Lc, 20, fin, 500).nova()); break;
                     // (un golpe de eco dub en su último compás, que sigue sonando sobre la nueva)
-                    default: L.add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.7f).p("tono", 2200).m(0).c("m", fin - 1.001f, 0, fin - 1, 0.55f, fin, 0.55f, fin + 0.01f, 0).nova());
+                    case 4: L.add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.7f).p("tono", 2200).m(0).c("m", fin - 1.001f, 0, fin - 1, 0.55f, fin, 0.55f, fin + 0.01f, 0).nova()); break;
+                    // (8.2 beta 7 · en sus dos últimos golpes, el disco gira hacia atrás y se para; la nueva entra de golpe)
+                    case 5:
+                        L.add(new NovaFx.Spec("rebobinado").p("dura", 2).c("activo", fin - 0.5f - 0.001f, 0, fin - 0.5f, 1).nova());
+                        L.add(new NovaFx.Spec("reverb_sala").p("tamano", 0.45f).p("oscuro", 0.5f).m(0).c("m", fin - 1, 0, fin, 0.2f).nova()); break;
+                    // (en sus dos últimos golpes, un scratch sobre lo que acaba de sonar)
+                    default: L.add(new NovaFx.Spec("scratch").p("dura", 2).p("cada", 0.25f).c("activo", fin - 0.5f - 0.001f, 0, fin - 0.5f, 1).nova());
                 }
                 return nm[k];
             }
@@ -1940,6 +1990,7 @@ final class NovaRemix {
         final boolean legado = p.entrada == NovaBanda.E_BOMBO;
         final NovaSynth.Azar azFx = new NovaSynth.Azar(p.seed * 7717 + 99 + n * 31L + (n > 0 ? p.order.get(0).id.hashCode() : 0));
         final Set<String> usadas = new HashSet<>();
+        p.fxv = op.fxv;
         if (op.novaFx) {
             for (int i = 0; i + 1 < n; i++) {
                 Song a = p.order.get(i);
@@ -2010,6 +2061,19 @@ final class NovaRemix {
                     // ((8.0 fase 6) por pistas no hace falta el filtro: se van la batería y el bajo de verdad)
                     if (!p.pistas) p.fx.get(ar.pista).add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, at - 0.05f, pz == EDM ? 1200 : pz == TECHNO ? 800 : 500, at, 20).nova());
                     p.fx.get(ar.pista).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.65f).p("oscuro", 0.4f).m(0).c("m", c0, 0, at - 0.02f, 0.3f, at, 0).nova());
+                    // (8.2 beta 7 · y, a veces, un toque de mesa encima: un flanger o un phaser que entra, o el soplido de ruido
+                    // en su último compás; al volver, nada)
+                    if (p.fxv >= 1 && !legado && p.style != CHILL && azFx.u() < 0.55) {
+                        String[] rn = { "rotura:flanger", "rotura:phaser", "rotura:ruido" };
+                        int k = elige(azFx, new double[] { pz == TECHNO || pz == HOUSE ? 1.4 : 0.8, p.perso == DEEP || pz == HOUSE ? 1.3 : 0.7, pz == EDM || pz == TECHNO ? 1.6 : 0.9 }, rn, p.recetas.isEmpty() ? null : new HashSet<>(p.recetas), true);
+                        if (k == 0) p.fx.get(ar.pista).add(new NovaFx.Spec("flanger").p("cada", 8).p("fondo", 0.8f).p("realim", 0.6f).m(0).c("m", c0, 0, at - 0.02f, 0.7f, at, 0).nova());
+                        else if (k == 1) p.fx.get(ar.pista).add(new NovaFx.Spec("phaser").p("cada", 4).p("fondo", 0.8f).p("realim", 0.5f).m(0).c("m", c0, 0, at - 0.02f, 0.7f, at, 0).nova());
+                        else {
+                            float r0 = Math.max(c0, at - 1);
+                            p.fx.get(ar.pista).add(new NovaFx.Spec("ruido").p("frec", 500).p("reso", 0.5f).p("nivel", -18).m(0).c("frec", r0, 500, at - 0.02f, 10000).c("m", r0, 0, at - 0.02f, 1, at, 0).nova());
+                        }
+                        p.recetas.add(rn[k]);
+                    }
                 } else if (ar.t.equals("variacion")) {
                     List<Float> v = vari.get(ar.pista);
                     float a0 = ar.compas, a1 = ar.compas + ar.compases;
@@ -2032,12 +2096,14 @@ final class NovaRemix {
             if (legado || p.style == CHILL) p.fx.get(n - 1).add(new NovaFx.Spec(p.style == CHILL ? "shimmer" : "reverb_sala").p("tamano", 0.75f).p("oscuro", 0.45f).m(0).c("m", e0 - 1, 0, e1, 0.45f).nova());
             else {
                 // (8.2 beta 5 · y no siempre igual: una sala, una placa, un eco dub que se oscurece o un eco de cinta)
-                int d = elige(azFx, new double[] { 1.2, pz == HOUSE ? 1.5 : 0.6, pz == TECHNO ? 1.6 : 0.6, pz == HIPHOP ? 1.8 : 0.5 }, null, null);
-                String[] dn = { "sala", "placa", "dub", "cinta" };
+                int d = elige(azFx, new double[] { 1.2, pz == HOUSE ? 1.5 : 0.6, pz == TECHNO ? 1.6 : 0.6, pz == HIPHOP ? 1.8 : 0.5, p.fxv >= 1 ? (pz == TECHNO || pz == EDM ? 1.2 : 0.5) : 0 }, null, null);
+                String[] dn = { "sala", "placa", "dub", "cinta", "espiral" };
                 if (d == 0) p.fx.get(n - 1).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.75f).p("oscuro", 0.45f).m(0).c("m", e0 - 1, 0, e1, 0.45f).nova());
                 else if (d == 1) p.fx.get(n - 1).add(new NovaFx.Spec("placa").p("tamano", 0.7f).p("oscuro", 0.3f).m(0).c("m", e0 - 1, 0, e1, 0.42f).nova());
                 else if (d == 2) p.fx.get(n - 1).add(new NovaFx.Spec("dub").p("tiempo", 0.75f).p("realim", 0.65f).p("tono", 2400).m(0).c("m", e0 - 1, 0, e1, 0.45f).c("tono", e0, 2400, e1, 700).nova());
-                else p.fx.get(n - 1).add(new NovaFx.Spec("cinta").p("tiempo", 0.5f).p("realim", 0.55f).p("vaiven", 0.45f).m(0).c("m", e0 - 1, 0, e1, 0.5f).nova());
+                else if (d == 3) p.fx.get(n - 1).add(new NovaFx.Spec("cinta").p("tiempo", 0.5f).p("realim", 0.55f).p("vaiven", 0.45f).m(0).c("m", e0 - 1, 0, e1, 0.5f).nova());
+                // (8.2 beta 7 · un eco que sube de tono en cada vuelta y se va)
+                else p.fx.get(n - 1).add(new NovaFx.Spec("espiral").p("tiempo", 0.75f).p("realim", 0.6f).p("subida", 5).m(0).c("m", e0 - 1, 0, e1, 0.42f).nova());
                 p.recetas.add("despedida:" + dn[d]);
             }
             // el total, según el estilo
@@ -3563,7 +3629,7 @@ final class NovaRemix {
         static List<NovaFx.Spec> frenos(List<NovaFx.Spec> l, double end, double beat) {
             List<NovaFx.Spec> out = new ArrayList<>();
             for (NovaFx.Spec s : l) {
-                if (s.t.startsWith("frenazo") && !s.c.containsKey("activo")) {
+                if (NovaFx.unaVez(s.t) && !s.c.containsKey("activo")) {
                     NovaFx.Tipo t = NovaFx.tipo(s.t);
                     Float du = s.p.get("dura");
                     double bars = (du != null ? du : t.p[1].def) / 4.0, a = Math.max(0, end - bars);

@@ -378,7 +378,7 @@ internal object Remix {
     private fun opJson(o: NovaRemix.Opts): org.json.JSONObject = org.json.JSONObject().put("perSong", o.perSong).put("style", o.style).put("keyShift", o.keyShift).put("stems", o.stems)
         .put("novaFx", o.novaFx).put("novaSynth", o.novaSynth).put("perso", o.perso).put("melodico", o.melodico).put("voz", o.voz).put("arreglos", o.arreglos)
         .put("pistas", o.pistas).put("master", o.master).put("masterLufs", o.masterLufs).put("minutos", o.minutos).put("banda", o.banda).put("convierte", o.convierte)
-        .put("entrada", o.entrada)
+        .put("entrada", o.entrada).put("fxv", o.fxv)
     private fun opDe(j: org.json.JSONObject): NovaRemix.Opts = NovaRemix.Opts().also { o ->
         o.perSong = j.optDouble("perSong", 60.0); o.style = j.optInt("style", NovaRemix.FIESTA); o.keyShift = j.optBoolean("keyShift", true); o.stems = j.optBoolean("stems")
         o.novaFx = j.optBoolean("novaFx", true); o.novaSynth = j.optBoolean("novaSynth", true); o.perso = j.optInt("perso", -1); o.melodico = j.optBoolean("melodico"); o.voz = j.optInt("voz", -1)
@@ -386,6 +386,8 @@ internal object Remix {
         o.minutos = j.optDouble("minutos", 0.0); o.banda = j.optBoolean("banda", true); o.convierte = j.optBoolean("convierte")
         // (8.2 beta 5 · su entrada; los de antes de la 8.2 beta 5 entraban con el bombo: así, al retocarlos, empiezan igual)
         o.entrada = j.optInt("entrada", NovaBanda.E_BOMBO)
+        // (8.2 beta 7 · su repertorio de efectos; los de antes, con el suyo: así, al retocarlos, suenan igual)
+        o.fxv = j.optInt("fxv", 0)
     }
     private fun guardaProyecto(id: String, p: Proyecto) {
         try {
@@ -1646,6 +1648,17 @@ private fun RemixComo(sk: Skin) {
     if (Remix.habla != "nada") {
         Lbl("Con qué voz", sk)
         Chips(Modifier.spot("remix-vozrx")) { for ((id, nm) in Remix.VOCES_RX) Chip(nm, Remix.vozRx == id, sk, padV = 7.dp, padH = 12.dp) { Remix.pickVozRx(id) } }
+        // (8.2 beta 8 · si aún habla con la voz del móvil, su voz natural a un toque: la HD, que se descarga una vez)
+        @Suppress("UNUSED_VARIABLE") val vv = VozPropia.ver
+        if (!VozPropia.tieneHd()) {
+            val dl = VozPropia.dl
+            Row(Modifier.fillMaxWidth().spot("remix-voz-hd"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                T(if (dl != null) "Descargando su voz natural: ${if (dl.total > 0) minOf(100, Math.round(dl.done * 100.0 / dl.total).toInt()) else 0} %. Puedes seguir mientras."
+                  else "¿Suena robótica? Descarga su voz natural (HD, unos ${VozPropia.mbHd()} MB, mejor con wifi). Funciona sin internet.",
+                  Tipo.DETALLE * sk.tk, p.muted, Modifier.weight(1f))
+                if (dl == null) SmallBtn(sk, "Descargar") { VozPropia.instalaHd() }
+            }
+        }
     }
     // lo demás, plegado
     val shape = sk.r(14f)

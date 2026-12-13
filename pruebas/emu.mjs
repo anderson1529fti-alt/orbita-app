@@ -821,7 +821,7 @@ try {
     meter.vozHD = { s: Math.round((Date.now() - t0) / 1000), rtf: nv && nv.rtf, threads: nv && nv.threads };
     log('  voz HD: ' + meter.vozHD.s + ' s · ' + JSON.stringify(nv) + '\n' + files);
     check('la voz HD (Kokoro, Dora) se baja sola desde «Cambiar de voz», se carga y se queda puesta', got && !!nv && nv.hd === true && nv.ready === true && nv.fails === 0, JSON.stringify(nv));
-    check('se guardan el modelo y las 3 voces HD en español, sin la de Piper ni el paquete entero', /kokoro-v1\.0\.fp16\.onnx/.test(files) && /kokoro-ef_dora\.bin/.test(files) && /kokoro-em_alex\.bin/.test(files) && /kokoro-em_santa\.bin/.test(files) && !/\.part|voices-v1|sharvard/.test(files), files.slice(0, 800));
+    check('se guardan el modelo y las 3 voces HD en español y (8.2 beta 8) sus 3 mezclas, sin la de Piper ni el paquete entero', /kokoro-v1\.0\.fp16\.onnx/.test(files) && /kokoro-ef_dora\.bin/.test(files) && /kokoro-em_alex\.bin/.test(files) && /kokoro-em_santa\.bin/.test(files) && /kokoro-mx_luna\.bin/.test(files) && /kokoro-mx_vera\.bin/.test(files) && /kokoro-mx_mateo\.bin/.test(files) && !/\.part|voices-v1|sharvard/.test(files), files.slice(0, 800));
     if (!(nv && nv.ready)) return;
     // hablar con ella, con música: con un estilo, entera y sin pasarse a la voz del sistema (y el estilo, en «Automático»)
     await U('vozEstilo', { id: 'auto' }); await sleep(500);
@@ -871,6 +871,21 @@ try {
     meter.vozHD.rtf = ((await NV()) || {}).rtf;
     meter.vozHD.mb = memDump('voz-hd');
     log('  memoria con la voz HD cargada: ' + meter.vozHD.mb + ' MB · ' + JSON.stringify(meter.vozHD));
+    // (8.2 beta 8 · una voz mezclada, Luna: ya está calculada, así que se pone sin bajar nada y habla con ella)
+    try {
+      const tl = Date.now();
+      await U('nvInstall', { key: 'kokoro-mx_luna', speaker: 0 });
+      const gl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nv && s.nv.key === 'kokoro-mx_luna' && !s.nv.dl && (s.nv.ready || s.nv.fails > 0));`, 180000);
+      await sleep(3000);
+      const nl = await NV();
+      await U('vozMuestra', { text: FR, estilo: 'natural', name: 'nova-hd-luna' });
+      const ml = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.muestras && s.ve.muestras.some(m => m.name === 'nova-hd-luna'));`, 240000);
+      const mu = ((((await VE()) || {}).muestras) || []).find(m => m.name === 'nova-hd-luna') || {};
+      try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-hd-luna.wav ${OUT}/voz-estudio/nova-hd-luna.wav`, { timeout: 60000 }); } catch (e) { }
+      log('  voz mezclada Luna: ' + Math.round((Date.now() - tl) / 1000) + ' s · ' + JSON.stringify(nl) + ' · ' + JSON.stringify(mu));
+      check('8.2 beta 8: la voz HD mezclada «Luna» se pone sin volver a bajar nada, se carga y habla (su muestra sale bien)',
+        gl && !!nl && nl.hd === true && nl.ready === true && nl.fails === 0 && ml && mu.ok && mu.own && mu.pico <= -0.9 && Date.now() - tl < 200000, JSON.stringify({ gl, nl, mu }));
+    } catch (e) { check('la prueba de la voz mezclada terminó', false, e && e.stack || e); }
     check('sin cierres por error con la voz HD', crashes() === 0, crashText().slice(0, 1500));
   };
 
@@ -1374,6 +1389,51 @@ try {
         JSON.stringify({ bdone, result: b1.result, err: b1.err, perso: b1.opts && b1.opts.perso, banda: inf.banda, genero: inf.genero, ficha: b1.ficha }));
       await U('remixAgain'); await U('remixClose'); await sleep(500);
     } catch (e) { check('la prueba de la 8.2 beta 6 terminó', false, e && e.stack || e); }
+    // ===== 8.2 beta 7 · los efectos de mesa de DJ: su familia en el Estudio, y se añade uno (el scratch) a una canción
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      const fxl = (c, id) => { try { return JSON.parse(((c && c.fx) || {})[id] || '[]'); } catch (e) { return null; } };
+      const tapR = async (n) => { const r = rect(await js(NI), n); if (!r || r[1] < 80 || r[1] + r[3] > 2330) return false; tap(Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)); return true; };
+      const CAB = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
+      await U('remixAgain'); await U('remixPick', { n: 1 }); const una = (((await R()) || {}).picked || []).slice(0, 1);
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      await U('cabOpen', { ids: una });
+      const up = await until(CAB, 90000); await sleep(1200);
+      const W = 's:' + una[0];
+      await U('cabSel', { sel: W }); await sleep(900);
+      await U('cabFxPick', { where: W, fam: 'dj' }); await sleep(1000);
+      // (la lista de la familia «Mesa de DJ»: se baja hasta ella)
+      let sl = await js(NI).catch(() => ({}));
+      for (let k = 0; k < 5 && (!rect(sl, 'cab-fx-tipo-scratch') || rect(sl, 'cab-fx-tipo-scratch')[1] > 1900); k++) { sh('input swipe 1000 1800 1000 1000 900'); await sleep(1100); sl = await js(NI).catch(() => ({})); }
+      shot('mesa87-lista');
+      const ids = ['filtro_dj', 'flanger', 'phaser', 'espiral', 'helice', 'ruido', 'tono', 'rebobinado', 'scratch'];
+      const vistos = ids.filter(x => !!rect(sl, 'cab-fx-tipo-' + x));
+      const chip = !!rect(sl, 'cab-fx-fam-dj');
+      const ts = await tapR('cab-fx-tipo-scratch'); await sleep(1300);
+      let c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
+      if (!(fxl(c1, una[0]) || []).some(x => x.t === 'scratch')) { await U('cabFxAdd', { where: W, t: 'scratch' }); await sleep(1000); c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {}; }
+      const up2 = await until(CAB, 60000); await sleep(800); shot('mesa87-scratch');
+      c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
+      const f1 = fxl(c1, una[0]) || [];
+      check('8.2 beta 7: en el Estudio está la familia «Mesa de DJ» con sus 9 efectos, y el scratch se añade a una canción',
+        up && chip && vistos.length === ids.length && f1.length === 1 && f1[0].t === 'scratch' && up2 && !c1.err,
+        JSON.stringify({ up, chip, vistos, ts, fx: f1, up2, err: c1.err }));
+      await U('cabClose'); await sleep(800);
+    } catch (e) { check('la prueba de la 8.2 beta 7 terminó', false, e && e.stack || e); }
+    // ===== 8.2 beta 8 · la voz natural: en el remix (paso 2), si Nova aún no tiene la voz HD, se ofrece bajarla a un toque
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      await U('remixAgain'); await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true }); await U('remixOpen'); await sleep(1000);
+      await U('remixHabla', { v: 'mucho' }); await U('remixPick', { n: 1 }); await sleep(800);
+      await U('remixPaso', { n: 2 }); await sleep(1200);
+      let sl = await js(NI).catch(() => ({})); let r = rect(sl, 'remix-voz-hd');
+      for (let k = 0; k < 4 && (!rect(sl, 'remix-vozrx') || rect(sl, 'remix-vozrx')[1] > 1900); k++) { sh('input swipe 540 1700 540 1000 900'); await sleep(1100); sl = await js(NI).catch(() => ({})); }
+      r = rect(sl, 'remix-voz-hd'); shot('voz88-remix');
+      const hd = !!(sl.nv && sl.nv.hd);
+      check('8.2 beta 8: en el remix (paso 2), si Nova no tiene la voz HD, se ofrece bajarla a un toque (y si ya la tiene, no)',
+        !!rect(sl, 'remix-vozrx') && (hd ? !r : !!r), JSON.stringify({ hd, r, vozrx: rect(sl, 'remix-vozrx'), nv: sl.nv && { key: sl.nv.key, hd: sl.nv.hd } }));
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+    } catch (e) { check('la prueba de la 8.2 beta 8 terminó', false, e && e.stack || e); }
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)

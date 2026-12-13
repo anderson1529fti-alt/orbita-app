@@ -48,7 +48,18 @@ object VozPropia {
     private const val KMODEL_B = 177464787L
     private const val KVOICES_B = 28214398L
     private const val KSTYLE_B = 510L * 256 * 4
-    private val HD = listOf(Triple("ef_dora", "Dora", "mujer"), Triple("em_alex", "Álex", "hombre"), Triple("em_santa", "Santa", "hombre"))
+    /**
+     * Una voz HD: su clave, su nombre, si es de mujer o de hombre y de qué voces del paquete sale. 8.2 beta 8: además de
+     * las tres en español, mezclas (la española con un poco de otra, como hace Kokoro con sus voces) para tener más
+     * donde elegir; se calculan al bajar el paquete y ocupan lo mismo que una voz (510 × 256 números).
+     */
+    private class HdVoz(val v: String, val nombre: String, val genero: String, val mezcla: List<Pair<String, Float>> = listOf(v to 1f))
+    private val HD = listOf(HdVoz("ef_dora", "Dora", "mujer"), HdVoz("em_alex", "Álex", "hombre"), HdVoz("em_santa", "Santa", "hombre")
+,
+        // (medidas en el ordenador con Whisper: se entienden igual o mejor que Dora y Álex; ver pruebas/voz-hd)
+        HdVoz("mx_luna", "Luna", "mujer", listOf("ef_dora" to 0.7f, "if_sara" to 0.3f)),
+        HdVoz("mx_vera", "Vera", "mujer", listOf("ef_dora" to 0.7f, "af_bella" to 0.3f)),
+        HdVoz("mx_mateo", "Mateo", "hombre", listOf("em_alex" to 0.5f, "im_nicola" to 0.5f)))
     fun isHd(k: String) = k.startsWith("kokoro-")
     /** Los símbolos que entiende Kokoro y su número (los de su config.json, en orden). */
     private val KVOCAB: Map<String, IntArray> by lazy {
@@ -64,20 +75,31 @@ object VozPropia {
         out.add(0)
         return out.toIntArray()
     }
-    /** De su paquete de voces (un .npz: un zip con un .npy por voz) se sacan las tres en español: 510 × 256 números. */
+    /** De su paquete de voces (un .npz: un zip con un .npy por voz) se sacan las de español y las mezclas: 510 × 256 números. */
     private fun hdVoces(vf: File) {
         java.util.zip.ZipFile(vf).use { z ->
-            for ((v, _, _) in HD) {
-                val en = z.getEntry("$v.npy") ?: continue
+            val leidas = HashMap<String, FloatArray?>()
+            fun lee(v: String): FloatArray? = leidas.getOrPut(v) {
+                val en = z.getEntry("$v.npy") ?: return@getOrPut null
                 val b = z.getInputStream(en).use { it.readBytes() }
                 // (un .npy: «\x93NUMPY», su versión, lo que ocupa la cabecera, la cabecera y los números en float32)
-                if (b.size < 16 || b[0] != 0x93.toByte() || String(b, 1, 5, Charsets.ISO_8859_1) != "NUMPY") continue
+                if (b.size < 16 || b[0] != 0x93.toByte() || String(b, 1, 5, Charsets.ISO_8859_1) != "NUMPY") return@getOrPut null
                 val v1 = b[6].toInt() == 1
                 val hl = if (v1) (b[8].toInt() and 255) or ((b[9].toInt() and 255) shl 8) else ByteBuffer.wrap(b, 8, 4).order(ByteOrder.LITTLE_ENDIAN).int
                 val at = (if (v1) 10 else 12) + hl
                 val head = String(b, if (v1) 10 else 12, hl, Charsets.ISO_8859_1)
-                if (!head.contains("<f4") || head.contains("True") || b.size - at != KSTYLE_B.toInt()) continue
-                File(dir(), "kokoro-$v.bin.part").writeBytes(b.copyOfRange(at, b.size))
+                if (!head.contains("<f4") || head.contains("True") || b.size - at != KSTYLE_B.toInt()) return@getOrPut null
+                val fb = ByteBuffer.wrap(b, at, b.size - at).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                FloatArray(fb.remaining()).also { fb.get(it) }
+            }
+            for (h in HD) {
+                // (la suma de sus voces, cada una con su peso; si falta alguna, esa voz no se guarda)
+                val partes = h.mezcla.map { (v, w) -> (lee(v) ?: return@map null) to w }
+                if (partes.any { it == null }) continue
+                val out = FloatArray(KSTYLE_B.toInt() / 4)
+                for (pw in partes) { val (a, w) = pw!!; for (i in out.indices) out[i] += a[i] * w }
+                val bb = ByteBuffer.allocate(out.size * 4).order(ByteOrder.LITTLE_ENDIAN); bb.asFloatBuffer().put(out)
+                File(dir(), "kokoro-${h.v}.bin.part").writeBytes(bb.array())
             }
         }
     }
@@ -126,7 +148,7 @@ object VozPropia {
         fun rank(o: Opt) = (if (o.key == "es_ES-sharvard-medium" && o.speaker == 1) -10 else 0) + (if (o.accent == "España") -2 else 0) - (mapOf("muy buena" to 3, "buena" to 2, "normal" to 1)[o.quality] ?: 0)
         val l = out.sortedBy { rank(it) }.toMutableList()
         // (las HD, detrás de la recomendada)
-        l.addAll(minOf(1, l.size), HD.map { (v, n, g) -> Opt("kokoro-$v", v, (KMODEL_B + KVOICES_B) / 1048576, "España", "HD", true, n, 0, "$n · voz HD ($g)", hd = true) })
+        l.addAll(minOf(1, l.size), HD.map { h -> Opt("kokoro-${h.v}", h.v, (KMODEL_B + KVOICES_B) / 1048576, "España", "HD", true, h.nombre, 0, "${h.nombre} · voz HD (${h.genero})", hd = true) })
         return l
     }
     /** (para las pruebas) descargar una voz por su clave. */
@@ -565,6 +587,12 @@ object VozPropia {
         }
     }
     fun cancel() { dlStop = true }
+    /** 8.2 beta 8 · Si la voz que tiene puesta es una HD. */
+    fun tieneHd(): Boolean = st()?.let { Json.b(it["hd"]) } == true
+    /** 8.2 beta 8 · Lo que se baja la primera voz HD (MB). */
+    fun mbHd(): Long = (KMODEL_B + KVOICES_B) / 1048576
+    /** 8.2 beta 8 · Descargar una voz HD (el botón «Descargar» de la voz natural del remix): la de mujer, si no se dice otra. */
+    fun instalaHd(v: String = "ef_dora") { val o = options(KNOWN).firstOrNull { it.key == "kokoro-$v" } ?: return; install(o) }
     private fun clearPhrases() { try { phraseDir().listFiles()?.forEach { it.delete() } } catch (ignored: Throwable) { }; synchronized(queue) { cache.clear() } }
     fun remove() {
         reset()
