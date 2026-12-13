@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -915,8 +916,12 @@ private fun NpQueue(sk: Skin) {
 }
 
 // ---------------------------------------------------------------- las ventanas pequeñas (con fondo oscuro)
+/**
+ * (8.2 beta 4) scroll: para volver arriba al cambiar de paso; footer: lo de abajo que siempre se ve (los botones de los
+ * pasos de «Crear un remix»), fuera de lo que se desliza.
+ */
 @Composable
-internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Composable () -> Unit) {
+internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, scroll: ScrollState? = null, footer: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val p = sk.pal
     // 7.0 · el fondo aparece y la ventana llega desde un poco más abajo y algo más pequeña (según «Tu forma de usarla»:
     // con «suaves» solo aparece; sin animaciones, ya está); lo de dentro entra en cascada
@@ -924,10 +929,14 @@ internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Com
     val a = remember { Animatable(if (lv == 0) 1f else 0f) }
     LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(Mov.ms(lv, 260), easing = CURVA)) }
     remember { Cascada.enter(); 0 }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }.padding(16.dp),
+    val own = rememberScrollState()
+    val sc = scroll ?: own
+    // (8.2 beta 4 · aunque sea larga, sin meterse bajo la barra de arriba —la hora, la batería— ni bajo la raya de gestos)
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }
+        .padding(start = 16.dp, end = 16.dp, top = maxOf(16f, Nativo.topInset() + 8f).dp, bottom = maxOf(16f, Bar.inset.toFloat() + 8f).dp),
         contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape((20f * sk.round).dp)
-        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().semantics { contentDescription = label }
+        val panel = Modifier.widthIn(max = 440.dp).fillMaxWidth().spot("ventana").semantics { contentDescription = label }
             .graphicsLayer {
                 val v = a.value
                 if (v < 1f && lv >= 2) { translationY = (1f - v) * Mov.dist(lv, 18f).dp.toPx(); val k = (if (lv == 3) 0.9f else 0.95f) + (if (lv == 3) 0.1f else 0.05f) * v; scaleX = k; scaleY = k }
@@ -936,8 +945,12 @@ internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, content: @Com
             .clip(shape).background(p.panelSolid)
             .border(sk.b, Brush.linearGradient(0f to p.accent, .4f to Color.Transparent, .6f to Color.Transparent, 1f to p.accent2), shape)
             .pointerInput(Unit) { detectTapGestures { } }
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        if (footer == null) Column(panel.verticalScroll(sc).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        else Column(panel) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(sc).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+            Box(Modifier.fillMaxWidth().height(sk.b).background(p.line))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { footer() }
+        }
     }
 }
 
