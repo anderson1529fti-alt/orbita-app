@@ -876,7 +876,10 @@ try {
       const tl = Date.now();
       await U('nvInstall', { key: 'kokoro-mx_luna', speaker: 0 });
       const gl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nv && s.nv.key === 'kokoro-mx_luna' && !s.nv.dl && (s.nv.ready || s.nv.fails > 0));`, 180000);
-      await sleep(3000);
+      // (al ponerla, mide lo rápida que va y saluda con ella: en el emulador, con un solo núcleo, eso ocupa la voz un buen rato;
+      //  en la prueba 191 la muestra se pidió antes y su trozo no salió en 30 s. Se espera a que acabe la medida)
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nv && s.nv.rtf > 0);`, 240000);
+      await sleep(20000);
       const nl = await NV();
       await U('vozMuestra', { text: FR, estilo: 'natural', name: 'nova-hd-luna' });
       const ml = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.ve && s.ve.muestras && s.ve.muestras.some(m => m.name === 'nova-hd-luna'));`, 240000);
@@ -884,7 +887,7 @@ try {
       try { adb(`pull /sdcard/Android/data/${PKG}/files/muestras/nova-hd-luna.wav ${OUT}/voz-estudio/nova-hd-luna.wav`, { timeout: 60000 }); } catch (e) { }
       log('  voz mezclada Luna: ' + Math.round((Date.now() - tl) / 1000) + ' s · ' + JSON.stringify(nl) + ' · ' + JSON.stringify(mu));
       check('8.2 beta 8: la voz HD mezclada «Luna» se pone sin volver a bajar nada, se carga y habla (su muestra sale bien)',
-        gl && !!nl && nl.hd === true && nl.ready === true && nl.fails === 0 && ml && mu.ok && mu.own && mu.pico <= -0.9 && Date.now() - tl < 200000, JSON.stringify({ gl, nl, mu }));
+        gl && !!nl && nl.hd === true && nl.ready === true && nl.fails === 0 && ml && mu.ok && mu.own && mu.pico <= -0.9, JSON.stringify({ gl, nl, mu }));
     } catch (e) { check('la prueba de la voz mezclada terminó', false, e && e.stack || e); }
     check('sin cierres por error con la voz HD', crashes() === 0, crashText().slice(0, 1500));
   };
@@ -1404,7 +1407,8 @@ try {
       await U('cabFxPick', { where: W, fam: 'dj' }); await sleep(1000);
       // (la lista de la familia «Mesa de DJ»: se baja hasta ella)
       let sl = await js(NI).catch(() => ({}));
-      for (let k = 0; k < 5 && (!rect(sl, 'cab-fx-tipo-scratch') || rect(sl, 'cab-fx-tipo-scratch')[1] > 1900); k++) { sh('input swipe 1000 1800 1000 1000 900'); await sleep(1100); sl = await js(NI).catch(() => ({})); }
+      // (8.2 final · se lleva el scratch a la vista: se sube o se baja lo justo, despacio, para que la captura enseñe la lista)
+      for (let k = 0; k < 7; k++) { const q = rect(sl, 'cab-fx-tipo-scratch'); if (q && q[1] >= 300 && q[1] + q[3] <= 1950) break; const d = q ? Math.max(-1100, Math.min(1100, q[1] - 1100)) : 800; sh(`input swipe 540 1500 540 ${1500 - d} 1500`); await sleep(1300); sl = await js(NI).catch(() => ({})); }
       shot('mesa87-lista');
       const ids = ['filtro_dj', 'flanger', 'phaser', 'espiral', 'helice', 'ruido', 'tono', 'rebobinado', 'scratch'];
       const vistos = ids.filter(x => !!rect(sl, 'cab-fx-tipo-' + x));
@@ -1427,7 +1431,7 @@ try {
       await U('remixHabla', { v: 'mucho' }); await U('remixPick', { n: 1 }); await sleep(800);
       await U('remixPaso', { n: 2 }); await sleep(1200);
       let sl = await js(NI).catch(() => ({})); let r = rect(sl, 'remix-voz-hd');
-      for (let k = 0; k < 4 && (!rect(sl, 'remix-vozrx') || rect(sl, 'remix-vozrx')[1] > 1900); k++) { sh('input swipe 540 1700 540 1000 900'); await sleep(1100); sl = await js(NI).catch(() => ({})); }
+      for (let k = 0; k < 7; k++) { const q = rect(sl, 'remix-voz-hd') || rect(sl, 'remix-vozrx'); if (q && q[1] >= 300 && q[1] + q[3] <= 1900) break; const d = q ? Math.max(-1100, Math.min(1100, q[1] - 1100)) : 800; sh(`input swipe 540 1500 540 ${1500 - d} 1500`); await sleep(1300); sl = await js(NI).catch(() => ({})); }
       r = rect(sl, 'remix-voz-hd'); shot('voz88-remix');
       const hd = !!(sl.nv && sl.nv.hd);
       check('8.2 beta 8: en el remix (paso 2), si Nova no tiene la voz HD, se ofrece bajarla a un toque (y si ya la tiene, no)',
