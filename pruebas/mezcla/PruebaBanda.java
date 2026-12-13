@@ -66,7 +66,7 @@ public class PruebaBanda {
 
     public static void main(String[] args) throws Exception {
         String dir = args.length > 0 ? args[0] : null;
-        double[] BPM = { 122, 128, 122, 138, 128, 124, 128, 90, 100 };
+        double[] BPM = { 122, 128, 122, 138, 128, 124, 128, 90, 100, 96, 94, 132, 104, 126, 94 };
         // 1 · cada género y cada capa: sin romperse, sin pasarse, y lo que tarda
         StringBuilder bad = new StringBuilder(), lv = new StringBuilder();
         long msMax = 0; String msQue = "";
@@ -104,7 +104,9 @@ public class PruebaBanda {
             NovaSynth.Sonido s = son("bajo", NovaBanda.GENEROS[g], "drop", 4, prog(4), 21, 5);
             float[] x = NovaSynth.toca(s, beat, 3);
             int ok = 0; StringBuilder q = new StringBuilder();
-            for (int b = 0; b < 4; b++) { double f = tono(x, (b * 4 + 0.3) * beat, (b * 4 + 3.9) * beat, 27, 200); int c = pc(f); if (c == raices[b]) ok++; q.append(NovaEscucha.NOTA[c]).append(' '); }
+            // (8.2 beta 6 · el tumbao de la salsa se adelanta al acorde que viene en el último medio golpe: se escucha hasta ahí)
+            double fin = g == NovaBanda.SALSA ? 3.45 : 3.9;
+            for (int b = 0; b < 4; b++) { double f = tono(x, (b * 4 + 0.3) * beat, (b * 4 + fin) * beat, 27, 200); int c = pc(f); if (c == raices[b]) ok++; q.append(NovaEscucha.NOTA[c]).append(' '); }
             if (ok < 4) bajoOk = false;
             bb.append(NovaBanda.GENEROS[g]).append(": ").append(q.toString().trim()).append(" · ");
         }

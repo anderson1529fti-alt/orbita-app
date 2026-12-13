@@ -1342,6 +1342,38 @@ try {
         JSON.stringify({ picked: z0.picked, zdone, result: z1.result, err: z1.err, auto: z1.auto, entrada: inf.entrada, recetas: inf.recetas, ficha: z1.ficha }));
       await U('remixAgain'); await U('remixClose'); await sleep(500);
     } catch (e) { check('la prueba de la 8.2 beta 5 terminó', false, e && e.stack || e); }
+    // ===== 8.2 beta 6 · los géneros latinos: su tarjeta (Salsa) y «Que lo haga Nova» con «conviértela en bachata»
+    try {
+      const rect = (s, n) => s && s.rects && s.rects[n] || null;
+      await U('remixAgain'); await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true }); await U('remixOpen'); await sleep(1000);
+      await U('remixPick', { n: 1 }); await sleep(800);
+      await U('remixPaso', { n: 2 }); await sleep(1200);
+      // (la tarjeta de Salsa va más abajo: se baja hasta ella, como haría quien la busca)
+      let sl = await js(NI).catch(() => ({})); let r = rect(sl, 'remix-tarjeta-salsa');
+      for (let k = 0; k < 4 && (!r || r[1] + r[3] > 1900); k++) { sh('input swipe 540 1700 540 1000 900'); await sleep(1100); sl = await js(NI).catch(() => ({})); r = rect(sl, 'remix-tarjeta-salsa'); }
+      shot('lat86-tarjetas');
+      if (r && r[1] > 80 && r[1] + r[3] < 2000) tap(Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)); else await U('remixTarjeta', { id: 'salsa' });
+      await sleep(900); shot('lat86-salsa');
+      const t1 = (await R()) || {};
+      check('8.2 beta 6: la tarjeta «Salsa» (con su dibujo) elige la salsa con su banda; también están Cumbia, Bachata y Dembow',
+        !!r && t1.tarjeta === 'salsa' && !!t1.opts && t1.opts.perso === 'salsa' && !!rect(sl, 'remix-tarjeta-cumbia') && !!rect(sl, 'remix-tarjeta-bachata') && !!rect(sl, 'remix-tarjeta-dembow'),
+        JSON.stringify({ r, tarjeta: t1.tarjeta, opts: t1.opts, otras: ['cumbia', 'bachata', 'dembow'].map(x => !!rect(sl, 'remix-tarjeta-' + x)) }));
+      // «Que lo haga Nova» con tus palabras: una canción, a bachata, con su banda
+      await U('remixAgain'); await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true }); await U('remixOpen'); await sleep(1000);
+      await U('remixPick', { n: 1 }); await sleep(800);
+      const tz = Date.now();
+      await U('remixNova', { frase: 'conviértela en bachata' }); await sleep(2500);
+      const bdone = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 420000);
+      await sleep(1500); shot('lat86-bachata');
+      const b1 = (await R()) || {};
+      const inf = (() => { try { return JSON.parse(b1.info || '{}'); } catch (e) { return {}; } })();
+      meter.bachata = { s: Math.round((Date.now() - tz) / 1000), ms: b1.ms };
+      log('  bachata: ' + JSON.stringify({ result: b1.result, title: b1.title, err: b1.err, perso: b1.opts && b1.opts.perso, banda: inf.banda, genero: inf.genero, entrada: inf.entrada, ficha: b1.ficha, voces: b1.voices, s: meter.bachata.s }));
+      check('8.2 beta 6: «Que lo haga Nova» con «conviértela en bachata»: la hace Bachata, con su banda, y su ficha lo dice',
+        bdone && !!b1.result && !b1.err && !!b1.opts && b1.opts.perso === 'bachata' && inf.banda === true && inf.genero === 'bachata' && !!b1.ficha && JSON.stringify(b1.ficha).includes('Bachata'),
+        JSON.stringify({ bdone, result: b1.result, err: b1.err, perso: b1.opts && b1.opts.perso, banda: inf.banda, genero: inf.genero, ficha: b1.ficha }));
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+    } catch (e) { check('la prueba de la 8.2 beta 6 terminó', false, e && e.stack || e); }
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)

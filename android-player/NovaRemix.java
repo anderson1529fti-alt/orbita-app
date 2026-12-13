@@ -57,13 +57,39 @@ final class NovaRemix {
      * (fam: melodic e industrial como el techno, festival como el EDM, deep como el house), con su ritmo y su banda.
      */
     static final int MELODIC = 5, FESTIVAL = 6, DEEP = 7, INDUSTRIAL = 8;
-    static final String[] PNAME = { "techno", "house", "edm", "hiphop", "ambient", "melodic", "festival", "deep", "industrial" };
-    static final String[] PTITULO = { "Techno", "House", "EDM", "Hip-Hop", "Ambient", "Melodic Techno", "Festival EDM", "Deep House", "Industrial Techno" };
-    static final int[] PBASE = { ELECTRO, FIESTA, ELECTRO, REGUETON, CHILL, ELECTRO, ELECTRO, FIESTA, ELECTRO };
-    static final double[][] PRITMO = { { 124, 132 }, { 120, 126 }, { 126, 130 }, { 84, 100 }, null, { 120, 126 }, { 126, 130 }, { 118, 124 }, { 130, 140 } };
+    /**
+     * 8.2 beta 6 · Los latinos, con su banda (NovaBanda): cumbia, salsa, merengue, vallenato y bachata pinchan como el house
+     * (fundidos que respiran: es música para bailar en pareja, sin golpes de club), y el dembow como el hip-hop.
+     */
+    static final int CUMBIA = 9, SALSA = 10, MERENGUE = 11, VALLENATO = 12, BACHATA = 13, DEMBOW = 14;
+    static final String[] PNAME = { "techno", "house", "edm", "hiphop", "ambient", "melodic", "festival", "deep", "industrial",
+        "cumbia", "salsa", "merengue", "vallenato", "bachata", "dembow" };
+    static final String[] PTITULO = { "Techno", "House", "EDM", "Hip-Hop", "Ambient", "Melodic Techno", "Festival EDM", "Deep House", "Industrial Techno",
+        "Cumbia", "Salsa", "Merengue", "Vallenato", "Bachata", "Dembow" };
+    static final int[] PBASE = { ELECTRO, FIESTA, ELECTRO, REGUETON, CHILL, ELECTRO, ELECTRO, FIESTA, ELECTRO, FIESTA, FIESTA, FIESTA, FIESTA, FIESTA, REGUETON };
+    // (la salsa, contada a medio tiempo: 88–100 son 176–200 de salsa; el vallenato, el paseo)
+    static final double[][] PRITMO = { { 124, 132 }, { 120, 126 }, { 126, 130 }, { 84, 100 }, null, { 120, 126 }, { 126, 130 }, { 118, 124 }, { 130, 140 },
+        { 90, 104 }, { 88, 100 }, { 124, 136 }, { 96, 110 }, { 120, 132 }, { 90, 100 } };
     static int persoDe(String s) { for (int i = 0; i < PNAME.length; i++) if (PNAME[i].equals(s)) return i; return -1; }
     /** 8.2 beta 2 · La familia de una personalidad (cómo pincha: sus pasos, sus efectos y sus sonidos); -1 si no tiene. */
-    static int fam(int p) { switch (p) { case MELODIC: case INDUSTRIAL: return TECHNO; case FESTIVAL: return EDM; case DEEP: return HOUSE; default: return p; } }
+    static int fam(int p) {
+        switch (p) {
+            case MELODIC: case INDUSTRIAL: return TECHNO; case FESTIVAL: return EDM; case DEEP: return HOUSE;
+            case CUMBIA: case SALSA: case MERENGUE: case VALLENATO: case BACHATA: return HOUSE; case DEMBOW: return HIPHOP;
+            default: return p;
+        }
+    }
+    /**
+     * 8.2 beta 6 · El ritmo que le gusta a la personalidad p cerca de T: el suyo (PRITMO), salvo la salsa, que tiene dos: la
+     * de siempre (88–100, contada a medias: 176–200) y, con canciones más rápidas, la salsa lenta (116–136; ver NovaBanda.div).
+     */
+    static double[] rango(int p, double T) {
+        if (p < 0 || p >= PRITMO.length) return null;
+        if (p == SALSA && T > 108) return new double[] { 116, 136 };
+        return PRITMO[p];
+    }
+    /** 8.2 beta 6 · Si p es uno de los latinos de banda (no el dembow). */
+    static boolean latino(int p) { return p >= CUMBIA && p <= BACHATA; }
 
     /**
      * 7.0 beta 3 · Lo que separa la voz de un trozo (NovaVoces, con su modelo): de block() + 2·ctx() tramas estéreo
@@ -1037,7 +1063,14 @@ final class NovaRemix {
             if (t.trim().isEmpty()) return q;
             final String V = "(la |su |las |sus |el )?(voz|voces|cantante|vocal|vocales)";
             // (8.2 beta 2 · los géneros nuevos primero: «deep house» antes que «house», «techno industrial» antes que «techno»…)
-            if (has(t, " (big room|festival|festivales|festivalero|festivalera|festivaleros|festivaleras) ")) q.perso = FESTIVAL;
+            // (8.2 beta 6 · los latinos, antes que nada: «salsa» no es otra cosa)
+            if (has(t, " (salsa|salsera|salsero|salseras|salseros|salsa brava|mambo|son cubano|timba) ")) q.perso = SALSA;
+            else if (has(t, " (cumbia|cumbias|cumbiera|cumbiero|cumbion|sonidera|sonidero) ")) q.perso = CUMBIA;
+            else if (has(t, " (merengue|merengues|merenguera|merenguero|perico ripiao|tipico dominicano) ")) q.perso = MERENGUE;
+            else if (has(t, " (vallenato|vallenatos|vallenata|vallenatas|paseo vallenato) ")) q.perso = VALLENATO;
+            else if (has(t, " (bachata|bachatas|bachatera|bachatero|bachateras|bachateros) ")) q.perso = BACHATA;
+            else if (has(t, " (dembow|dembo) ")) q.perso = DEMBOW;
+            else if (has(t, " (big room|festival|festivales|festivalero|festivalera|festivaleros|festivaleras) ")) q.perso = FESTIVAL;
             else if (has(t, " (industrial|hard techno|hardtechno|techno duro|tecno duro|techno oscuro|tecno oscuro) ")) q.perso = INDUSTRIAL;
             else if (has(t, " (deep house|deep|house profundo) ")) q.perso = DEEP;
             else if (has(t, " (melodic techno|melodic|techno melodic[oa]|tecno melodic[oa]|tekno melodic[oa]) ")) q.perso = MELODIC;
@@ -1047,7 +1080,7 @@ final class NovaRemix {
             else if (has(t, " (hip hop|hiphop|rap|trap|boom bap) ")) q.perso = HIPHOP;
             else if (has(t, " (ambient|ambiental|atmosferic[oa]s?) ")) q.perso = AMBIENT;
             if (q.perso < 0) {
-                if (has(t, " (reggaeton|regueton|reguet[oó]n|perreo|dembow|urbano|urbana) ")) q.style = REGUETON;
+                if (has(t, " (reggaeton|regueton|reguet[oó]n|perreo|urbano|urbana) ")) q.style = REGUETON;
                 else if (has(t, " (chill|relajad[oa]s?|relajante|tranquil[oa]s?|suave|lofi|lo fi|para dormir) ")) q.style = CHILL;
                 else if (has(t, " (electronic[oa]s?|electro) ")) q.style = ELECTRO;
                 else if (has(t, " (fiesta|party|bailar|bailable|marcha|energia|energetic[oa]s?|potente|a tope|canero|canera|fuerte) ")) q.style = FIESTA;
@@ -1062,6 +1095,8 @@ final class NovaRemix {
             // (8.2 beta 2 · «convierte esta canción en…», «transfórmala en…», «hazla techno»; y «sin tu banda»)
             q.convierte = has(t, " (conviert\\w*|convertir\\w*|convertid[oa]s?|transform\\w*|hazl[ao]s?|pasal[ao]s? (a|al)) ");
             q.sinBanda = has(t, " sin (tu |la |su )?(banda|bateria de nova|tu bateria) ");
+            // (8.2 beta 6 · «conviértela en reguetón»: con banda, es el dembow)
+            if (q.convierte && q.perso < 0 && q.style == REGUETON) { q.perso = DEMBOW; q.style = -1; }
             if (has(t, " (manten\\w*|mantener|conserv\\w*|deja\\w*|respet\\w*|guarda\\w*) " + V + " |( con | que se oiga\\w* | que suene\\w* )" + V + " | no (le |les )?quit\\w* " + V + " | que cante")) q.voz = 1;
             else if (has(t, " sin " + V + " | sin (la )?letra | quit\\w* " + V + " | instrumental\\w* | solo (la )?musica ")) q.voz = 0;
             if (has(t, " (largo|larga|largos|largas|extendid[oa]s?|que dure mucho|mas tiempo) ")) { q.perSong = 90; q.minutos = 12; }
@@ -1187,7 +1222,6 @@ final class NovaRemix {
         p.master = op.master; p.masterLufs = op.masterLufs < -24 || op.masterLufs > -6 ? -14 : op.masterLufs;
         int n = songs.size();
         for (int i = 0; i < n; i++) songs.get(i).idx = i;
-        final double[] rg = perso >= 0 ? PRITMO[perso] : null;
         // (8.2 beta 2 · con un género, la banda de Nova —si no la quitas—; y con una sola canción, se convierte entera. Al
         // convertir una o dos, el ritmo puede ir más lejos para llegar al de su género: hasta un 25 %)
         p.genero = perso >= 0 ? NovaBanda.genero(PNAME[perso]) : -1;
@@ -1205,7 +1239,8 @@ final class NovaRemix {
             int cnt = 0; double dev = 0;
             for (Song s : songs) { if (!s.grid) continue; double d = Math.abs(Math.log(c / (s.bpm * octave(s.bpm, c)))); if (d <= Math.log(MAX_STRETCH)) { cnt++; dev += d; } }
             // (a igualdad, el que cae en el ritmo que le gusta a su personalidad)
-            boolean in = rg != null && c >= rg[0] / MAX_STRETCH && c <= rg[1] * MAX_STRETCH;
+            final double[] rc = rango(perso, c);   // (8.2 beta 6: la salsa, con sus dos)
+            boolean in = rc != null && c >= rc[0] / MAX_STRETCH && c <= rc[1] * MAX_STRETCH;
             if (cnt > bestN || (cnt == bestN && ((in && !bestIn) || (in == bestIn && dev < bestDev - 1e-9)))) { bestN = cnt; bestDev = dev; bestT = c; bestIn = in; }
         }
         // (afinado: la media de los que encajan, para cambiar lo menos posible a cada una)
@@ -1216,7 +1251,9 @@ final class NovaRemix {
         }
         // (8.0 fase 5 · y lo acerca al ritmo de su personalidad si se llega sin que ninguna deje de encajar; si no se llega,
         // como siempre: estirar más las canciones para quedarse a medio camino sonaría peor y no llegaría)
-        if (rg != null) {
+        final double[] rg2 = rango(perso, bestT);
+        if (rg2 != null) {
+            final double[] rg = rg2;
             double lo = 0, hi = 1e9;
             for (Song s : songs) { if (!s.grid) continue; double e = s.bpm * octave(s.bpm, bestT); if (Math.abs(Math.log(bestT / e)) <= Math.log(MAX_STRETCH)) { lo = Math.max(lo, e / maxSt); hi = Math.min(hi, e * maxSt); } }
             lo *= 1.002; hi *= 0.998;

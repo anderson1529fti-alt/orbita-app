@@ -1,3 +1,19 @@
+Órbita 8.2 beta 6: géneros latinos con su banda (tanda 2 de 4). Va encima de la 8.2 beta 5: lleva todo lo de antes (más abajo).
+
+- Seis géneros nuevos, con su banda de verdad: Cumbia, Salsa, Merengue, Vallenato, Bachata y Dembow. Como los demás géneros, Nova toca encima de tus canciones siguiendo sus acordes:
+  · Cumbia: guacharaca que raspa, llamador a contratiempo, alegre, un bajo de raíz y quinta, su teclado y una flauta.
+  · Salsa: la clave, las congas con su tumbao, güiro, cáscara y, en el montuno, la campana; el bajo que se adelanta al acorde que viene, el piano del montuno y los metales.
+  · Merengue: güira que no para, tambora, un bajo que salta y acordeón.
+  · Vallenato: guacharaca, caja, un bajo de paseo y acordeón.
+  · Bachata: bongó, güira, un bajo sincopado, guitarra rasgueada y el requinto (también en las entradas y en las pausas).
+  · Dembow: bombo a negras con el golpe del reguetón, un 808 y un pluck.
+  Antes de cada subida, en vez de un silencio, el «cierre» de la orquesta: todos a la vez en tres golpes. Todo está hecho con el sintetizador de Nova, sin sonidos grabados.
+- Cada uno lleva tus canciones a su ritmo si pueden (por ejemplo la salsa a 176–200, la bachata a 120–132), con sus propias entradas (por ejemplo la cumbia, la salsa y el merengue empiezan muchas veces solo con su percusión).
+- Están en las tarjetas de «Cómo lo quieres» (Salsa, Cumbia, Bachata y Dembow) y en «Más opciones › Género» (los seis), también en el Estudio.
+- «Que lo haga Nova»: si tus canciones son latinas por su etiqueta de género (Salsa, Bachata, Reggaeton, Latin…), elige entre los latinos; si no, puede elegir también el Dembow.
+- Con tus palabras: «hazla salsa», «conviértela en bachata», «algo de cumbia», «merengue», «vallenato», «dembow». «Conviértela en reguetón» ahora la hace Dembow, con su banda.
+- DJ Nova tiene frases para los latinos («Que suene la orquesta», «Para bailar pegaditos», «¡Wepa!»…).
+
 Órbita 8.2 beta 5: remixes más vivos (tanda 1 de 4). Va encima de la 8.2 beta 4: lleva todo lo de antes (más abajo).
 
 - Adiós al «tum tum tum tum»: los remix ya no empiezan siempre con el bombo solo. Nova elige cómo entra según el género y la canción, y no repite la de tus últimos remix:
