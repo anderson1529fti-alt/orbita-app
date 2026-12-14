@@ -96,34 +96,6 @@ internal fun VisualSeek(sk: Skin, style: String, frac: Float, held: Boolean, mod
     }
 }
 
-/**
- * Una tira del visualizador pequeño. Con [demo], se mueve sola (las muestras para elegir estilo); si no, con lo que
- * suena (el espectro del motor) y, si el motor no lo da (una radio, un vídeo), con un movimiento suave de adorno.
- */
-@Composable
-internal fun MiniVisualStrip(sk: Skin, style: String, modifier: Modifier, demo: Boolean = false) {
-    val p = sk.pal
-    val st = remember { MvState(MV_N) }
-    var frame by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(style, demo) {
-        while (true) {
-            val go = withFrameMillis { ms -> val g = mvStep(st, ms, demo); frame = ms; g }
-            if (!go) delay(200)
-        }
-    }
-    // (en su propia capa: así, en cada fotograma, solo se vuelve a pintar la tira y no todo lo que la rodea)
-    Canvas(modifier.graphicsLayer { }) {
-        @Suppress("UNUSED_VARIABLE") val f = frame   // (se vuelve a pintar en cada fotograma, sin rehacer nada más)
-        val brush = Brush.horizontalGradient(listOf(p.accent, p.accent2, p.accent), 0f, size.width)
-        when (style) {
-            "sube" -> mvRise(st, brush, p.fg)
-            "ondas" -> mvWaves(st, p.accent, p.accent2, p.fg)
-            "flujo" -> mvFlow(st, p.accent, p.accent2)
-            else -> mvBars(st, brush)
-        }
-    }
-}
-
 /** Un paso: lee el espectro (o lo inventa, suave) y mueve cada barra hacia él. Devuelve si aún se mueve algo. */
 private fun mvStep(st: MvState, ms: Long, demo: Boolean): Boolean {
     val dt = min(0.05f, if (st.last > 0) (ms - st.last) / 1000f else 0.016f); st.last = ms; st.t += dt

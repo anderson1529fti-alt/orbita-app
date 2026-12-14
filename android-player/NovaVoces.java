@@ -21,7 +21,7 @@ import java.util.Collections;
  * Usa ONNX Runtime (el mismo que ya lleva la app para la voz de Nova); lo demás es Java sin Android (se prueba en el
  * ordenador: pruebas/mezcla/voces.sh).
  */
-final class NovaVoces implements NovaRemix.Separator, AutoCloseable {
+public final class NovaVoces implements NovaRemix.Separator, AutoCloseable {
     static final int NFFT = 6144, HOP = 1024, DIM_F = 2048, DIM_T = 256;
     static final int CHUNK = HOP * (DIM_T - 1);   // 261 120 tramas: lo que entra en cada tanda
     static final int TRIM = NFFT / 2;             // lo de cada lado que solo sirve de contexto

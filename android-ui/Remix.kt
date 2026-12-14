@@ -466,7 +466,6 @@ internal object Remix {
     }
 
     /** Lo que durará, más o menos (minutos), con n canciones. */
-    fun estMin(n: Int): Int = max(1, minutos().roundToInt())
     // lo ya escuchado (para «otra versión» y para no volver a escuchar las mismas): el análisis tal cual salió
     private val heard = LinkedHashMap<String, NovaRemix.Song>()
     var lastIds: List<String> = emptyList(); private set
@@ -1291,7 +1290,7 @@ internal object Remix {
      */
     fun qcText(): String {
         val o = try { org.json.JSONObject(qc) } catch (e: Throwable) { return "" }
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         val dura = o.optDouble("dura", 0.0); val mm = (dura * 60).roundToInt()
         val sb = StringBuilder("${Nova.djName()} QC: dura ${mm / 60}:${Momento.pad(mm % 60)}")
         if (o.optDouble("pide", 0.0) > 0) sb.append(" (pediste ${o.optDouble("pide").roundToInt()} min)")
@@ -1365,7 +1364,7 @@ internal object Remix {
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
         val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         if (o.has("obj")) return masterText(o)
         val sb = StringBuilder("Revisado por ${Nova.djName()}: volumen ${n1(o.optDouble("lufs", 0.0))} LUFS, picos ${n1(o.optDouble("pico", 0.0))} dB. ")
         when (o.optString("nota")) {
@@ -1386,7 +1385,7 @@ internal object Remix {
     }
     /** (8.0 fase 7) La revisión completa y el mastering, en dos o tres frases. */
     private fun masterText(o: org.json.JSONObject): String {
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         fun ord(i: Int) = "${i + 1}.ª"
         val dj = Nova.djName()
         val obj = o.optDouble("obj", -14.0)

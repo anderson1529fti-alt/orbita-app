@@ -1,3 +1,9 @@
+Órbita 8.3 beta 2: pulido. Va encima de la 8.3 beta 1: lleva todo lo de antes (más abajo).
+
+- Más fluida: Nova (en Inicio, al escucharte y en su pantalla), el disco de vinilo y las barritas que bailan mientras Nova piensa se mueven más suaves y gastan menos batería: lo que no cambia se pinta una vez y solo gira.
+- Limpieza: se ha quitado el código viejo que ya no se usaba (la copia de las pantallas de la web de cuando Órbita llevaba la web dentro, y funciones sueltas): unas 1.800 líneas menos. Tus datos no se tocan.
+- Arreglos internos para las próximas versiones de Kotlin y de Android (avisos que dentro de poco serían errores).
+
 Órbita 8.3 beta 1: menos es más. Tu canción manda en los remix. Va encima de la 8.2: lleva todo lo de antes (más abajo).
 
 - La banda de Nova ya no le quita a tu canción su batería ni su bajo. Toca sola al empezar el remix y, encima de tu canción, solo acompaña: su batería en las subidas y en el final, sin palmas, sin bajo y sin acordes. En los grooves y en los drops suena tu canción, tal cual.

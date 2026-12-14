@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,7 +33,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -58,8 +54,6 @@ import kotlin.math.sqrt
  */
 internal object Base {
     var on by mutableStateOf(false)
-    var fixed by mutableStateOf<List<WFix>>(emptyList())
-    val parts = mutableStateMapOf<Int, List<MNode>>()
     var bg by mutableStateOf(Bg())
     // (para las pruebas y el diagnóstico)
     @Volatile var syncs = 0
@@ -85,7 +79,6 @@ internal data class Bg(
 
 @Composable
 fun OrbitaBase() {
-    val sk = rememberMirrorSkin()
     val dens = LocalDensity.current.density
     val bg = Base.bg
     val noise = rememberNoise(dens)
@@ -119,41 +112,9 @@ fun OrbitaBase() {
         }
         return
     }
-    CompositionLocalProvider(LocalMSkin provides sk, LocalMPass provides true) {
-        // (lo que se toca aquí le llega a la web: lo que lee TalkBack, también lo de la web)
-        Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-            Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
-            BaseBar()
-        }
-    }
-}
-
-/** (Para las pruebas) los textos que Android tiene de la barra de abajo, en el orden en que los dibuja. */
-internal fun baseTexts(max: Int): List<String> {
-    val out = ArrayList<String>()
-    fun walk(ns: List<MNode>) { for (n in ns) { if (out.size >= max) return; if ((n.e == "t" || n.e == "ph") && n.s.isNotBlank()) out.add(n.s); walk(n.kids) } }
-    for (f in Base.fixed) walk(Base.parts[f.k] ?: emptyList())
-    return out
-}
-
-/** La barra de abajo: cada parte (la canción, los botones, la barra del tiempo, las pestañas) en su sitio exacto. */
-@Composable
-private fun BaseBar() {
-    val fixed = Base.fixed
-    Layout(content = {
-        for (f in fixed) key(f.k) { MGroup(Base.parts[f.k] ?: emptyList(), 0f, 0f, f.w, f.h, Modifier) }
-    }, modifier = Modifier.fillMaxSize()) { ms, cs ->
-        val d = density
-        val n = min(ms.size, fixed.size)
-        val ps = ArrayList<androidx.compose.ui.layout.Placeable>(n)
-        val at = ArrayList<IntArray>(n)
-        for (i in 0 until n) {
-            val r = fixed[i]
-            val l = (r.x * d).roundToInt(); val t = (r.y * d).roundToInt()
-            val pw = max(0, ((r.x + r.w) * d).roundToInt() - l); val ph = max(0, ((r.y + r.h) * d).roundToInt() - t)
-            ps.add(ms[i].measure(Constraints.fixed(pw, ph))); at.add(intArrayOf(l, t))
-        }
-        layout(cs.maxWidth, cs.maxHeight) { for (i in 0 until n) ps[i].place(at[i][0], at[i][1]) }
+    // (antes de que arranque la parte nativa, solo el fondo)
+    Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
     }
 }
 

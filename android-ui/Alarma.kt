@@ -360,10 +360,10 @@ object Alarma {
 @Composable
 internal fun FloatBg(sk: Skin, hueShift: Float) {
     val look = UiState.look
-    val tr = rememberInfiniteTransition(label = "bg")
-    val k by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "k")
     val lite = Nativo.lite()
-    Canvas(Modifier.fillMaxSize().graphicsLayer { if (!lite) { val kk = (1 - kotlin.math.cos(k * Math.PI.toFloat())) / 2; translationX = -0.04f * size.width * 1.4f * kk; translationY = 0.03f * size.height * 1.4f * kk; scaleX = 1f + 0.06f * kk; scaleY = scaleX } }) {
+    // (8.3 · con «menos movimiento», quieto: ni se pone en marcha)
+    val kS = if (lite) null else rememberInfiniteTransition(label = "bg").animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "k")
+    Canvas(Modifier.fillMaxSize().graphicsLayer { if (!lite) { val k = kS?.value ?: 0f; val kk = (1 - kotlin.math.cos(k * Math.PI.toFloat())) / 2; translationX = -0.04f * size.width * 1.4f * kk; translationY = 0.03f * size.height * 1.4f * kk; scaleX = 1f + 0.06f * kk; scaleY = scaleX } }) {
         val w = size.width * 1.4f; val h = size.height * 1.4f; val ox = -size.width * 0.2f; val oy = -size.height * 0.2f
         val a = hsl(look.h + hueShift, look.s * 0.9f, 0.6f, 0.55f); val b = hsl(look.h + hueShift - 50f, look.s * 0.9f, 0.6f, 0.42f)
         drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(ox + w * 0.78f, oy + h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f))

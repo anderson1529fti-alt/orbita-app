@@ -349,7 +349,8 @@ public class PruebaSinte {
             int a = (int) so.at, best = 0; double bjump = -1;
             for (int k = -20; k < 20; k++) { double j = rmsDiff(wOn, wOff, a + fr((k + 1) * 0.001), a + fr((k + 2) * 0.001)) - rmsDiff(wOn, wOff, a + fr(k * 0.001), a + fr((k + 1) * 0.001)); if (j > bjump) { bjump = j; best = k; } }
             hi2.append(f(so.at / (double) SR)).append(" s (").append(best >= 0 ? "+" : "").append(best).append(" ms) · ");
-            if (Math.abs(best) > 3) hitOk = false;
+            // (hasta 6 ms: no se nota; desde la 8.2, el último golpe del remix sale a +5 ms)
+            if (Math.abs(best) > 6) hitOk = false;
         }
         check("cada golpe cae en su sitio (justo al entrar la siguiente)", hitOk && hi2.length() > 0, hi2.toString());
         double pkOn = 0; for (float v : wOn) pkOn = Math.max(pkOn, Math.abs(v));

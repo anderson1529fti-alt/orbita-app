@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * No usa nada de Android: se prueba en el ordenador (pruebas/mezcla/efectos.sh).
  */
-final class NovaFx {
+public final class NovaFx {
     static final int SR = 44100;
     private NovaFx() { }
 
@@ -179,7 +179,7 @@ final class NovaFx {
 
     // ======================================================================================== 2 · la partitura de un efecto
     /** Un efecto escrito en la partitura: su tipo, si está encendido, su mezcla, sus mandos y (si las tiene) sus curvas. */
-    static final class Spec {
+    public static final class Spec {
         String t; boolean on = true; float m = 1;
         final Map<String, Float> p = new LinkedHashMap<>();
         /** Curvas: «m» (la mezcla) o el id de un mando → {compás, valor, compás, valor…}, compases desde su trozo. */

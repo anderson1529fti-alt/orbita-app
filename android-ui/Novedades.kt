@@ -12,6 +12,7 @@ object Novedades {
             "**Todo a tiempo:** si Nova no puede poner una canción al ritmo del remix, su banda no toca encima (se descuadraría).",
             "**Nova te recomienda:** al elegir tus canciones, en el paso 2 Nova te dice qué género y qué estilo les va mejor y por qué. Toca «Usar» o elige tú.",
             "**Tus remix de antes, igual:** los que hiciste antes se retocan como sonaban. Y al convertir una canción a otro género con las 4 pistas, la banda sigue tocando entera, como antes.",
+            "**Más fluida:** Nova, el disco y las barritas que bailan se mueven más suaves y gastan menos batería (se pintan una vez y solo giran). Y se ha quitado mucho código viejo que ya no se usaba.",
         ),
         "8.2" to listOf(
             "**Una voz más natural para Nova:** si aún no tiene su voz HD, en «Crear un remix» puedes bajar su voz natural (HD) con un toque; funciona sin internet. Y hay tres voces HD nuevas, Luna, Vera y Mateo, además de Dora, Álex y Santa (Ajustes › Tu DJ › Voz propia › Elegir voz).",

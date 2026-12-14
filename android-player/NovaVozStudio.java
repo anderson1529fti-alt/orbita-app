@@ -26,13 +26,13 @@ import java.util.regex.Pattern;
  *
  * No usa nada de Android: se prueba en el ordenador (pruebas/mezcla/vozestudio.sh).
  */
-final class NovaVozStudio {
+public final class NovaVozStudio {
     static final int SR = NovaFx.SR;
     private NovaVozStudio() { }
 
     // ======================================================================================== 1 · los estilos
     /** Un estilo de voz: cómo habla (velocidad, tono, pausas) y su cadena de estudio. */
-    static final class Estilo {
+    public static final class Estilo {
         final String id, nombre, cuando;
         double vel = 1, semis = 0, pausas = 1;
         double hp = 80, fGraves = 180, graves = 0, fMedios = 3000, medios = 0, fAgudos = 9000, agudos = 0;
@@ -523,16 +523,6 @@ final class NovaVozStudio {
                 b[j] = sh.l(b[j]); b[j + 1] = sh.r(b[j + 1]);
             }
         }
-    }
-
-    /** El de-esser con la voz llevada antes a −20 dB RMS (como en la cadena) y devuelta luego a su nivel (para el remix). */
-    static void deEsserNivelado(float[] st, int n, double maxDb) {
-        double r = rmsActivo(st, n);
-        if (r <= 0) return;
-        float g = (float) (Math.pow(10, -20 / 20.0) / r), inv = 1 / g;
-        for (int i = 0; i < n * 2; i++) st[i] *= g;
-        deEsser(st, n, maxDb);
-        for (int i = 0; i < n * 2; i++) st[i] *= inv;
     }
 
     /** Exciter: los agudos de arriba (desde 3 kHz), saturados, se suman (dan brillo sin subir el volumen). */

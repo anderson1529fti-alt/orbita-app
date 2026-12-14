@@ -122,7 +122,6 @@ public final class NovaAudioEngine {
     /** 3.5b3: la cola con sus fundidos (cuánto dura cada uno, dónde empieza y el volumen igualado de cada canción). */
     public void setItems(int slot, java.util.List<Item> items) { slots[slot].setItems(items); }
     public String source(int slot) { return slots[slot].src; }
-    public float normOf(int slot) { return slots[slot].norm; }
     public void setMaster(float v) { master = clamp(v, 0f, 1f); }
     public void setSleepGain(float v) { sleepGain = clamp(v, 0f, 1f); }
     /** 3.9 · Lleva el volumen del fundido a goal (0…1) en ms milisegundos; al llegar, done (en otro hilo). */
@@ -142,7 +141,6 @@ public final class NovaAudioEngine {
      *  los picos: el techo baja a -2 dB para que los auriculares nunca reciban algo que tengan que recortar. */
     private volatile boolean bt;
     public void setBluetooth(boolean on) { if (on != bt) { bt = on; limiter.ceiling(on ? -2f : -1f); } }
-    public boolean bluetooth() { return bt; }
     public void setViz(boolean on) { viz = on; }
     public boolean anyPlaying() { for (Slot s : slots) if (s.playing) return true; return false; }
     public double position(int slot) { return slots[slot].position(); }

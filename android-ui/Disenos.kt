@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,9 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -418,18 +418,19 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
     val spin = remember { Animatable(if (playing) 1f else 0f) }
     LaunchedEffect(playing) { if (lite) spin.snapTo(0f) else spin.animateTo(if (playing) 1f else 0f, tween(if (playing) 900 else 1400)) }
     val arm by animateFloatAsState(if (playing) 1f else 0f, tween(if (lite) 0 else 700, easing = DS_EASE), label = "brazo")
-    val ang = remember { floatArrayOf(0f) }
-    var frame by remember { mutableLongStateOf(0L) }
+    // (8.3 · en capas: el plato y sus surcos, quietos, se pintan una vez; la etiqueta y su brillo giran en su capa —el
+    //  móvil solo la gira, sin volver a pintarla—; y encima, el eje y el brazo, que solo se pintan si el brazo se mueve)
+    val ang = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
-            withFrameNanos { n -> if (last != 0L) ang[0] = (ang[0] + (n - last) / 1e9f * 200f * spin.value) % 360f; last = n; frame = n }
+            withFrameNanos { n -> if (last != 0L) ang.floatValue = (ang.floatValue + (n - last) / 1e9f * 200f * spin.value) % 360f; last = n }
             if (spin.value <= 0.001f) { delay(200); last = 0L }
         }
     }
     val hue = UiState.look.h
-    Canvas(modifier.semantics { contentDescription = "Disco" }) {
-        @Suppress("UNUSED_VARIABLE") val f = frame
+    Box(modifier.semantics { contentDescription = "Disco" }) {
+    Canvas(Modifier.matchParentSize()) {
         val s = min(size.width, size.height)
         val ctr = Offset(size.width * 0.47f, size.height / 2f)
         val R = s * 0.44f
@@ -439,8 +440,13 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
         val gw = max(1f, s / 420f)
         for (k in 0 until 30) drawCircle(Color.White.copy(alpha = if (k % 5 == 0) 0.075f else 0.032f), R * (0.44f + k * 0.0185f), ctr, style = Stroke(gw))
         drawCircle(Color.White.copy(alpha = 0.1f), R, ctr, style = Stroke(max(2f, s / 160f)))
+    }
+    Canvas(Modifier.matchParentSize().graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.47f, 0.5f); rotationZ = ang.floatValue }) {
+        val s = min(size.width, size.height)
+        val ctr = Offset(size.width * 0.47f, size.height / 2f)
+        val R = s * 0.44f
         val lR = R * 0.4f
-        rotate(ang[0], ctr) {
+        run {
             for (off in 0..1) {
                 drawArc(Brush.sweepGradient(listOf(Color.Transparent, hsl(hue, 0.6f, 0.82f, 0.16f), Color.Transparent), ctr), (if (off == 0) -25f else 155f), 50f, true,
                     Offset(ctr.x - R * 0.98f, ctr.y - R * 0.98f), Size(R * 1.96f, R * 1.96f))
@@ -456,6 +462,11 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
             }
             drawCircle(Color.Black.copy(alpha = 0.25f), lR, ctr, style = Stroke(max(1.5f, s / 200f)))
         }
+    }
+    Canvas(Modifier.matchParentSize()) {
+        val s = min(size.width, size.height)
+        val ctr = Offset(size.width * 0.47f, size.height / 2f)
+        val R = s * 0.44f
         drawCircle(Color(0xFFD9D6E0), s * 0.016f, ctr)
         drawCircle(Color(0xFF06050B), s * 0.008f, ctr)
         // el brazo: gira sobre su eje, arriba a la derecha (de fuera del disco a la zona de la música)
@@ -473,6 +484,7 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
             drawRoundRect(Color(0xFF2A2633), Offset(tip.x - s * 0.024f, tip.y - s * 0.01f), Size(s * 0.048f, s * 0.07f), CornerRadius(s * 0.008f))
             drawRoundRect(p.accent, Offset(tip.x - s * 0.006f, tip.y + s * 0.055f), Size(s * 0.012f, s * 0.016f), CornerRadius(s * 0.004f))
         }
+    }
     }
 }
 
@@ -492,4 +504,46 @@ internal fun Modifier.bleed(sideDp: Float, upPx: () -> Int, aspect: Float, under
     layout(c.maxWidth, max(0, h - up - (h * under).roundToInt())) { pl.place(-ex, -up) }
 }
 
-@Suppress("unused") private fun DrawScope.noop() {}
+// (8.3 · antes en MirrorScreen.kt, la copia de las pantallas de la web, que ya no se usa)
+/**
+ * Una imagen desenfocada como la de CSS (blur): se hace muy pequeña, se suaviza un poco más y se estira. Para un
+ * desenfoque así de grande (el fondo del reproductor) se ve igual y cuesta casi nada.
+ */
+private val blurCache = object : java.util.LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 6
+}
+internal fun blurredCover(key: String, src: ImageBitmap, wPx: Float, hPx: Float, blurPx: Float): ImageBitmap? {
+    if (wPx < 2f || hPx < 2f || src.width < 2 || src.height < 2) return null
+    val f = max(2f, blurPx * 0.75f)
+    val tw = (wPx / f).roundToInt().coerceIn(4, 256); val th = (hPx / f).roundToInt().coerceIn(4, 256)
+    val ck = "$key|$tw|$th"
+    blurCache[ck]?.let { return it }
+    return try {
+        // la parte de la imagen que cubre la caja (como «background-size: cover», centrada)
+        val sb = src.asAndroidBitmap()
+        val k = max(wPx / sb.width, hPx / sb.height)
+        val cw = (wPx / k).coerceAtMost(sb.width.toFloat()); val ch = (hPx / k).coerceAtMost(sb.height.toFloat())
+        val sx = ((sb.width - cw) / 2f).roundToInt().coerceAtLeast(0); val sy = ((sb.height - ch) / 2f).roundToInt().coerceAtLeast(0)
+        val crop = android.graphics.Bitmap.createBitmap(sb, sx, sy, cw.roundToInt().coerceIn(1, sb.width - sx), ch.roundToInt().coerceIn(1, sb.height - sy))
+        val small = android.graphics.Bitmap.createScaledBitmap(crop, tw, th, true)
+        // un par de pasadas de media de 3 × 3, para que al estirarla no se vean los cuadros
+        val px = IntArray(tw * th); small.getPixels(px, 0, tw, 0, 0, tw, th)
+        val tmp = IntArray(px.size)
+        repeat(2) {
+            for (y in 0 until th) for (x in 0 until tw) {
+                var a = 0; var r = 0; var g = 0; var b = 0; var n = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    val xx = (x + dx).coerceIn(0, tw - 1); val yy = (y + dy).coerceIn(0, th - 1); val v = px[yy * tw + xx]
+                    a += (v ushr 24) and 255; r += (v shr 16) and 255; g += (v shr 8) and 255; b += v and 255; n++
+                }
+                tmp[y * tw + x] = ((a / n) shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+            System.arraycopy(tmp, 0, px, 0, px.size)
+        }
+        val out = android.graphics.Bitmap.createBitmap(tw, th, android.graphics.Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, tw, 0, 0, tw, th)
+        val ib = out.asImageBitmap()
+        blurCache[ck] = ib
+        ib
+    } catch (t: Throwable) { null }
+}

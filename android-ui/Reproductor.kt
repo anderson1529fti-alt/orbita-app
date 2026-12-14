@@ -484,7 +484,6 @@ object Player {
     fun queueDel(i: Int) { if (i <= qi || i >= queue.size) return; val q = queue.toMutableList(); q.removeAt(i); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     /** Que suene después de la de ahora, o al final de la cola. */
     fun playNext(id: String) { if (current() == null) { playQueue(listOf(id)); return }; val q = queue.toMutableList(); q.add(qi + 1, id); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
-    fun enqueue(ids: List<String>) { if (current() == null) { playQueue(ids); return }; queue = queue + ids; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     /** Cambia lo que viene después de la de ahora (la radio, Nova…). */
     fun replaceAhead(ids: List<String>) { if (qi < 0) return; queue = queue.take(qi + 1) + ids; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     fun append(ids: List<String>) { queue = queue + ids; plKey = ""; syncPlaylist() }

@@ -364,8 +364,9 @@ private fun RecBtn(target: String, idle: String, primary: Boolean, small: Boolea
     Row(m.padding(horizontal = (if (small) 13.dp else 18.dp) + (if (on || !primary) sk.b else 0.dp), vertical = (if (small) 8.dp else 12.dp) + (if (on || !primary) sk.b else 0.dp)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // el punto (grabando, parpadea)
-        val blink = if (on && !Nativo.reduceMotion()) rememberInfiniteTransition(label = "rec").animateFloat(0f, 1f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "b").value else 0f
-        Box(Modifier.size(10.dp).graphicsLayer { alpha = if (on && blink >= 0.5f) 0f else 1f }.clip(CircleShape).background(fg))
+        // (8.3 · lo que parpadea se lee en su capa: no se rehace el botón entero en cada fotograma)
+        val blink = if (on && !Nativo.reduceMotion()) rememberInfiniteTransition(label = "rec").animateFloat(0f, 1f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "b") else null
+        Box(Modifier.size(10.dp).graphicsLayer { alpha = if (on && (blink?.value ?: 0f) >= 0.5f) 0f else 1f }.clip(CircleShape).background(fg))
         T(if (on) "Detener · ${Cerebro.fmt(R!!.secs)}" else idle, fs, fg, weight = FontWeight.ExtraBold, maxLines = 1)
     }
 }

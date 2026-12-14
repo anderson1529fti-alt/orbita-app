@@ -46,66 +46,10 @@ class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String)
 
-/**
- * 5.0 · El marco de la capa de las ventanas: lo que se toca en el hueco del vídeo (el videoclip del reproductor) no es
- * de Android, es del vídeo de la web que se ve por él; ese toque, entero (de que baja el dedo a que sube), va a la web.
- */
-internal class WinFrame(ctx: android.content.Context, private val web: () -> View?) : android.widget.FrameLayout(ctx) {
-    private var through = false
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-            val h = UiState.ytHole()
-            through = h != null && h.contains(androidx.compose.ui.geometry.Offset(ev.x, ev.y))
-            if (through) UiState.ytFwd++
-            else {
-                // 5.3 · la ventana de más arriba en ese punto: si es «de paso» (el resumen del año, la bienvenida, el
-                // despertador, el aviso de importar), lo que no es de aquí (escribir, una barra que se arrastra) le llega
-                // entero a la web, que la tiene debajo; fuera de las ventanas «de paso» pequeñas, lo de debajo (la
-                // pantalla nativa), como si no estuvieran
-                val w = UiState.winAt(ev.x, ev.y, resources.displayMetrics.density)
-                if (w != null && w.pass) {
-                    if (super.dispatchTouchEvent(ev)) return true
-                    through = true; UiState.passFwd++
-                } else if (w == null && UiState.wins.isNotEmpty() && UiState.wins.all { it.pass }) return false
-            }
-        }
-        if (!through) return super.dispatchTouchEvent(ev)
-        val wv = web()
-        if (wv != null) {
-            val e = android.view.MotionEvent.obtain(ev)
-            e.offsetLocation(x - wv.x, y - wv.y)
-            try { wv.dispatchTouchEvent(e) } catch (ignored: Throwable) { } finally { e.recycle() }
-        }
-        val a = ev.actionMasked
-        if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) through = false
-        return true
-    }
-}
-
 /** Lo que enseñan las pantallas nativas. Lo escribe la app (por el plugin) y lo lee Compose. */
 object UiState {
-    /** 5.3 · ¿la ventana de arriba es «de paso»? (lo que se toca en ella va a la web) · cuántos toques se le han pasado */
-    fun winPass(): Boolean = wins.lastOrNull()?.pass == true
-    /** La ventana de más arriba que tiene ese punto (en px de la capa), o null. */
-    internal fun winAt(x: Float, y: Float, d: Float): WDef? {
-        for (w in wins.asReversed()) for (f in w.fixed) if (x >= f.x * d && x < (f.x + f.w) * d && y >= f.y * d && y < (f.y + f.h) * d) return w
-        return null
-    }
-    @Volatile var passFwd = 0
     /** 5.0 · el dedo empezó en la letra del reproductor: no baja el reproductor (como en la web: .np-lyrics se salta). */
     @Volatile var npNoDrag = false
-    // ---- 5.0 · el videoclip: dónde tiene la web su vídeo y dónde está su sitio en el reproductor nativo (px de la capa)
-    var ytDock by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    var ytSlot by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
-    @Volatile var ytSlotR = 0f
-    @Volatile var ytFwd = 0
-    /** El hueco por el que se ve (y se toca) el vídeo: donde coinciden su sitio en el reproductor y el vídeo de la web. */
-    fun ytHole(): androidx.compose.ui.geometry.Rect? {
-        val a = ytDock ?: return null
-        val b = ytSlot ?: return null
-        val r = a.intersect(b)
-        return if (r.width >= 2f && r.height >= 2f) r else null
-    }
     var look by mutableStateOf(UiLook())
     var tracks by mutableStateOf<List<UiTrack>>(emptyList())
     var filter by mutableStateOf("all")
@@ -155,49 +99,6 @@ object UiState {
     val pages = mutableStateMapOf<String, JSONObject>()
     private val pageScrolls = HashMap<String, ScrollState>()
     fun pageScroll(name: String): ScrollState = pageScrolls.getOrPut(name) { ScrollState(0) }
-    // ---- 4.7 · «Buscar» y «Ajustes»: la pantalla entera, tal como la dibuja la web (MirrorScreen.kt)
-    val MIRROR = setOf("buscar", "ajustes", "voz")
-    /** Dónde va cada parte de cada una, y lo que mide la pantalla entera (en «px» de la web). */
-    internal val mirOrder = mutableStateMapOf<String, List<MPos>>()
-    internal val mirTotal = mutableStateMapOf<String, Float>()
-    /** Las piezas de cada parte, con la clave «pantalla.parte». */
-    internal val mirParts = mutableStateMapOf<String, List<MNode>>()
-    private val mirLists = HashMap<String, LazyListState>()
-    fun mirList(name: String): LazyListState = mirLists.getOrPut(name) { LazyListState() }
-    /** Dónde empieza la fila «i» de una pantalla copiada (la primera, arriba del todo). */
-    fun mirTop(name: String, i: Int): Float { val o = mirOrder[name] ?: return 0f; return if (i <= 0 || i >= o.size) 0f else o[i].y }
-    /** Por dónde va (en «px» de la web, contados como la web: desde arriba del todo). */
-    fun mirY(name: String, dpr: Float): Float { val ls = mirList(name); return mirTop(name, ls.firstVisibleItemIndex) + ls.firstVisibleItemScrollOffset / maxOf(0.5f, dpr) }
-    /** Llevarla a una altura (la que diga la web). */
-    fun mirGo(name: String, y: Float, dpr: Float) {
-        val o = mirOrder[name] ?: return
-        if (o.isEmpty()) return
-        var i = 0
-        while (i + 1 < o.size && o[i + 1].y <= y) i++
-        mirList(name).requestScrollToItem(i, ((y - mirTop(name, i)) * dpr).roundToInt().coerceAtLeast(0))
-    }
-    // ---- 4.8 · las ventanas y el reproductor a pantalla completa (WindowsScreen.kt), en su propia capa
-    internal var wins by mutableStateOf<List<WDef>>(emptyList())
-    /** Las piezas de cada parte de cada ventana, con la clave «ventana.parte». */
-    internal val winParts = mutableStateMapOf<String, List<MNode>>()
-    private val winLists = HashMap<String, LazyListState>()
-    fun winList(id: String): LazyListState = winLists.getOrPut(id) { LazyListState() }
-    /** Transparente mientras se baja el reproductor con el dedo (la web lo mueve, debajo). */
-    var winAlpha by mutableStateOf(1f)
-    /** (Para las pruebas) el número del último envío de la web que se ha puesto. */
-    @Volatile var winSeq = 0
-    /** Quitar la capa de las ventanas (la pone el plugin). */
-    var winGone: () -> Unit = {}
-    private fun winOrder(id: String): List<MPos>? = wins.firstOrNull { it.id == id }?.sc?.order
-    fun winTop(id: String, i: Int): Float { val o = winOrder(id) ?: return 0f; return if (i <= 0 || i >= o.size) 0f else o[i].y }
-    fun winY(id: String, dpr: Float): Float { val ls = winList(id); return winTop(id, ls.firstVisibleItemIndex) + ls.firstVisibleItemScrollOffset / maxOf(0.5f, dpr) }
-    fun winGo(id: String, y: Float, dpr: Float) {
-        val o = winOrder(id) ?: return
-        if (o.isEmpty()) return
-        var i = 0
-        while (i + 1 < o.size && o[i + 1].y <= y) i++
-        winList(id).requestScrollToItem(i, ((y - winTop(id, i)) * dpr).roundToInt().coerceAtLeast(0))
-    }
     /** Cada vez que la pantalla nativa se aparta (para que no se quede a la vista nada suyo: una lista desplegada). */
     var hideN by mutableStateOf(0)
     val homeList = LazyListState()
@@ -233,7 +134,7 @@ object UiState {
         val out = all.filter { t ->
             (filter != "liked" || t.liked) && (filter != "mine" || t.mine) && (filter != "dev" || t.dev) && (q.isEmpty() || t.key.contains(q))
         }
-        val coll = android.icu.text.Collator.getInstance(java.util.Locale("es"))
+        val coll = android.icu.text.Collator.getInstance(java.util.Locale.forLanguageTag("es"))
         coll.strength = android.icu.text.Collator.PRIMARY
         (coll as? android.icu.text.RuleBasedCollator)?.numericCollation = true
         val cmp: Comparator<UiTrack> = when (sort) {
@@ -560,7 +461,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         Bar.inset = (inset / dens).toDouble()
-        Base.bg = bg; Base.fixed = emptyList(); Base.parts.clear(); Base.on = true
+        Base.bg = bg; Base.on = true
         baseHost?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         baseHost?.visibility = View.VISIBLE
     }

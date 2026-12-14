@@ -346,11 +346,6 @@ object NovaCore : NovaAudioEngine.Listener {
         }
     }
 
-    /** La app pide el sonido otra vez (después de hablar Nova). */
-    fun refocus(): Boolean { hasFocus = false; requestFocus(); return hasFocus }
-
-    fun focusAck(id: Int) { if (id == 0 || id == focusPending) focusPending = 0 }
-
     /** 3.9 · Pausa todo lo que suene con un fundido (lo hace el motor: vale con la app dormida o cerrada). */
     private fun fadePauseAll(ms: Int, resumeLater: Boolean, why: String) {
         val e = engine ?: return
@@ -919,19 +914,4 @@ object NovaCore : NovaAudioEngine.Listener {
         }
     }
 
-    /** La app se cierra (la parte web): se suelta el servicio. Si está sonando, sigue (Media3 lo tiene en primer plano). */
-    fun appGone() {
-        sink = null
-        synchronized(lock) {
-            // la radio o un vídeo suenan dentro de la parte web: sin ella ya no suenan
-            if (external) { external = false; queue.clear() }
-        }
-        changed(false)
-        savePos()
-        main.post {
-            val f = controller ?: return@post
-            controller = null
-            try { MediaController.releaseFuture(f) } catch (ignored: Throwable) { }
-        }
-    }
 }

@@ -521,16 +521,7 @@ private fun PlayBtn(t: String, sk: Skin, enabled: Boolean = true, icon: Boolean 
 private fun Thinking(b: String, t: String?, sk: Skin) {
     val p = sk.pal
     Row(Modifier.fillMaxWidth().panel(sk).padding(18.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        val still = Nativo.reduceMotion()
-        val ph = rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e").value
-        Canvas(Modifier.size(41.dp, 28.dp)) {
-            val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
-            for (i in 0 until 5) {
-                val k = (ph + dl[i]) % 1f
-                val h = (if (still) 14f else 6f + 22f * (0.5f - 0.5f * cos(k * 2f * PI.toFloat()))).dp.toPx()
-                drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), Size(5.dp.toPx(), h), CornerRadius(3.dp.toPx() * sk.round))
-            }
-        }
+        EqBarras(sk)
         Column(Modifier.weight(1f)) {
             T(b, 15f * sk.tk, p.fg, weight = FontWeight.Bold)
             if (t != null) Note(t, sk)
@@ -739,17 +730,7 @@ private fun RadiosTab(sk: Skin) {
 /** Las barritas solas (para «Sintonizando…», sin columna de texto). */
 @Composable
 private fun Thinking0(sk: Skin) {
-    val p = sk.pal
-    val still = Nativo.reduceMotion()
-    val ph = rememberInfiniteTransition(label = "eq0").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e0").value
-    Canvas(Modifier.size(41.dp, 28.dp)) {
-        val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
-        for (i in 0 until 5) {
-            val k = (ph + dl[i]) % 1f
-            val h = (if (still) 14f else 6f + 22f * (0.5f - 0.5f * cos(k * 2f * PI.toFloat()))).dp.toPx()
-            drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), Size(5.dp.toPx(), h), CornerRadius(3.dp.toPx() * sk.round))
-        }
-    }
+    EqBarras(sk)
 }
 
 /** El país («select»): al tocarlo, la lista del móvil para elegir (como hace el navegador). */

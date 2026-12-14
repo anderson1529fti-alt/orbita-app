@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
@@ -354,27 +356,30 @@ private fun EarOrb(sk: Skin, step: String) {
     val spinS = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "s")
     val waveS = tr?.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "w")
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
-    Canvas(Modifier.size(66.dp)) {
-        val spin = spinS?.value ?: 0f
-        val wave = waveS?.value ?: 0f
-        val ctr = Offset(size.width / 2, size.height / 2)
-        rotate(spin - 50f, ctr) {
-            // el halo: una luz de cada color del aro, a su lado, difuminadas una a una (un degradado circular difuminado
-            // deja una raya fina donde empieza y acaba), girando y creciendo con tu voz
+    val halo = remember { Paint().also { it.asFrameworkPaint().isAntiAlias = true } }
+    // (8.3 · en capas que giran: el aro —120 tramos— se pinta una vez y el móvil solo lo gira; el halo se vuelve a pintar
+    //  solo cuando cambia tu voz; encima, el centro y las barras)
+    val giro: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { rotationZ = (spinS?.value ?: 0f) - 50f }
+    Box(Modifier.size(66.dp)) {
+        // el halo: una luz de cada color del aro, a su lado, difuminadas una a una (un degradado circular difuminado
+        // deja una raya fina donde empieza y acaba), girando y creciendo con tu voz
+        Canvas(Modifier.matchParentSize().graphicsLayer(giro)) {
+            val ctr = Offset(size.width / 2, size.height / 2)
             val rr = (size.width / 2 + 8.dp.toPx()) * (1f + 0.3f * lv)
             val al = if (step == "fail") 0.35f else 0.45f + 0.55f * lv
             drawIntoCanvas { cv ->
-                val pt = Paint()
-                pt.asFrameworkPaint().isAntiAlias = true
-                pt.asFrameworkPaint().maskFilter = BlurMaskFilter(17.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                if (halo.asFrameworkPaint().maskFilter == null) halo.asFrameworkPaint().maskFilter = BlurMaskFilter(17.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
                 val cols = listOf(lime, p.accent, p.accent2, teal)
                 for (k in cols.indices) {
                     val ang = k * PI / 2.0
-                    pt.color = cols[k].copy(alpha = (al * 0.85f).coerceIn(0f, 1f))
-                    cv.drawCircle(Offset(ctr.x + (cos(ang) * rr * 0.3).toFloat(), ctr.y + (sin(ang) * rr * 0.3).toFloat()), rr * 0.8f, pt)
+                    halo.color = cols[k].copy(alpha = (al * 0.85f).coerceIn(0f, 1f))
+                    cv.drawCircle(Offset(ctr.x + (cos(ang) * rr * 0.3).toFloat(), ctr.y + (sin(ang) * rr * 0.3).toFloat()), rr * 0.8f, halo)
                 }
             }
-            // el aro, en tramos de color que se solapan un poco (un degradado circular deja una rayita donde empieza y acaba)
+        }
+        // el aro, en tramos de color que se solapan un poco (un degradado circular deja una rayita donde empieza y acaba)
+        Canvas(Modifier.matchParentSize().graphicsLayer(giro)) {
+            val ctr = Offset(size.width / 2, size.height / 2)
             val ringCols = listOf(lime, p.accent, p.accent2, teal, lime)
             val segs = 120
             val sw = 6.dp.toPx(); val rm = size.width / 2 - sw / 2
@@ -385,23 +390,25 @@ private fun EarOrb(sk: Skin, step: String) {
                     Offset(ctr.x - rm, ctr.y - rm), Size(rm * 2, rm * 2), style = Stroke(sw))
             }
         }
-        clipPath(Path().apply { addOval(Rect(ctr, 29.dp.toPx())) }) {
-            drawRect(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814),
-                center = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f), radius = 58.dp.toPx() * 0.72f))
-        }
-        // las barras: con tu voz (al pensar, una ola tranquila)
-        val hs = floatArrayOf(8f, 16f, 22f, 14f, 8f)
-        val w = 4.dp.toPx(); val g = 3.dp.toPx()
-        var x = ctr.x - (5 * w + 4 * g) / 2
-        for (i in 0 until 5) {
-            val hh = when (step) {
-                "think" -> 6f + 10f * (0.5f + 0.5f * sin((wave + i * 0.18f) * 2f * PI.toFloat()))
-                "speech", "ready" -> 5f + (hs[i] - 3f) * (0.25f + 0.75f * lv) * (0.85f + 0.15f * cos((wave + i * 0.23f) * 2f * PI.toFloat()))
-                else -> hs[i] * 0.6f
+        Canvas(Modifier.matchParentSize()) {
+            val wave = waveS?.value ?: 0f
+            val ctr = Offset(size.width / 2, size.height / 2)
+            drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814),
+                center = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f), radius = 58.dp.toPx() * 0.72f), 29.dp.toPx(), ctr)
+            // las barras: con tu voz (al pensar, una ola tranquila)
+            val hs = floatArrayOf(8f, 16f, 22f, 14f, 8f)
+            val w = 4.dp.toPx(); val g = 3.dp.toPx()
+            var x = ctr.x - (5 * w + 4 * g) / 2
+            for (i in 0 until 5) {
+                val hh = when (step) {
+                    "think" -> 6f + 10f * (0.5f + 0.5f * sin((wave + i * 0.18f) * 2f * PI.toFloat()))
+                    "speech", "ready" -> 5f + (hs[i] - 3f) * (0.25f + 0.75f * lv) * (0.85f + 0.15f * cos((wave + i * 0.23f) * 2f * PI.toFloat()))
+                    else -> hs[i] * 0.6f
+                }
+                val hp = hh.dp.toPx()
+                drawRoundRect(if (step == "speech" && lv > 0.08f) p.accent else p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
+                x += w + g
             }
-            val hp = hh.dp.toPx()
-            drawRoundRect(if (step == "speech" && lv > 0.08f) p.accent else p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
-            x += w + g
         }
     }
 }

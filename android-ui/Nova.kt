@@ -67,8 +67,6 @@ object Nova {
     fun bubbleFinish() { bubRun?.let { main.removeCallbacks(it) }; bubRun = null; bubShown = bubText.length; Nativo.onNova() }
     fun bubble(text: String) = setBubble(text)
     /** El bocadillo de ahora (para los que lo leen fuera de «Ahora»). */
-    val bubbleText: String get() = bubText
-
     // ---------------------------------------------------------------- cuándo y qué dice
     private var talkCount = 0
     fun shouldTalk(t: Track): Boolean {
@@ -143,8 +141,6 @@ object Nova {
         return if (radioTalks % 4 == 0) NovaFirma.CORTINILLA else null
     }
     fun say(text: String, kind: String = "siguiente") = djTalk(text, kind)
-    fun stopTalk() = Voz.stop()
-
     // ---------------------------------------------------------------- la ruleta y la radio
     var spinning by mutableStateOf(false); private set
     var slotText by mutableStateOf(""); private set
@@ -238,7 +234,7 @@ object Voz {
         val a = Nativo.act ?: return
         tts = TextToSpeech(a.applicationContext) { st ->
             ready = st == TextToSpeech.SUCCESS
-            if (ready) try { tts?.language = Locale("es", "ES") } catch (ignored: Throwable) { }
+            if (ready) try { tts?.language = Locale.forLanguageTag("es-ES") } catch (ignored: Throwable) { }
             if (ready) { cache = null; applyVoice(); Ver.bump(); Inicio.mark() }
         }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

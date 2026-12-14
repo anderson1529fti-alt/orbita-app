@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -387,47 +388,61 @@ internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
         .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
-/** El aviso de arriba («update»): borde del color de la app, su luz y sus botones. */
-@Composable
-internal fun UpdateBox(b: String, t: String, sk: Skin, buttons: @Composable () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(16f)
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().glow(p.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(Brush.horizontalGradient(listOf(p.wash, hole(0.35f))))
-        .border(sk.b, p.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), grow = 0, basis = 240.dp) {
-        DText(b, t, sk, display = true)
-        buttons()
-    }
-}
-
-/** El círculo de Nova en grande (la bienvenida, el despertador): su aro de colores que gira y las barras que suben y bajan. */
+/**
+ * El círculo de Nova en grande (la bienvenida, el despertador): su aro de colores que gira y las barras que suben y bajan.
+ * (8.3 · en capas: el halo difuminado y el aro se pintan una vez y lo que gira es su capa —el móvil solo la gira, sin
+ * volver a difuminar en cada fotograma—; encima, el centro y las barras. Con «menos movimiento», quieto y sin gastar.)
+ */
 @Composable
 internal fun BigAvatar(sk: Skin, side: Float) {
     val p = sk.pal
-    val lite = Nativo.lite()
-    val tr = rememberInfiniteTransition(label = "av")
-    val spin by tr.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "s")
-    val bars = (0 until 5).map { i -> tr.animateFloat(6f, 26f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(150 * i)), label = "b$i") }
+    val quieto = Nativo.lite() || Nativo.reduceMotion()
+    val tr = if (quieto) null else rememberInfiniteTransition(label = "av")
+    val spin = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "s")
+    val bars = if (tr == null) null else (0 until 5).map { i -> tr.animateFloat(6f, 26f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(150 * i)), label = "b$i") }
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
-    Canvas(Modifier.size(side.dp)) {
-        val ctr = Offset(size.width / 2, size.height / 2)
-        val ring = Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
-        rotate((if (lite) 0f else spin) - 50f, ctr) {
+    val halo = remember { Paint() }
+    Box(Modifier.size(side.dp)) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = (spin?.value ?: 0f) - 50f }) {
+            val ctr = Offset(size.width / 2, size.height / 2)
+            val ring = Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
             drawIntoCanvas { cv ->
-                val pt = Paint()
-                ring.applyTo(size, pt, 0.7f)
-                pt.asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(10.dp.toPx() * 1.7f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                cv.drawCircle(ctr, size.width / 2 + 8.dp.toPx(), pt)
+                ring.applyTo(size, halo, 0.7f)
+                if (halo.asFrameworkPaint().maskFilter == null) halo.asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(10.dp.toPx() * 1.7f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                cv.drawCircle(ctr, size.width / 2 + 8.dp.toPx(), halo)
             }
             drawCircle(ring, size.width / 2, ctr)
         }
-        val inner = size.width / 2 - 4.dp.toPx()
-        drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = Offset(ctr.x - inner + 2 * inner * 0.35f, ctr.y - inner + 2 * inner * 0.30f), radius = 2 * inner * 0.72f), inner, ctr)
-        val w = 6.dp.toPx(); val g = 3.dp.toPx()
-        var x = ctr.x - (5 * w + 4 * g) / 2
+        Canvas(Modifier.matchParentSize()) {
+            val ctr = Offset(size.width / 2, size.height / 2)
+            val inner = size.width / 2 - 4.dp.toPx()
+            drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = Offset(ctr.x - inner + 2 * inner * 0.35f, ctr.y - inner + 2 * inner * 0.30f), radius = 2 * inner * 0.72f), inner, ctr)
+            val w = 6.dp.toPx(); val g = 3.dp.toPx()
+            var x = ctr.x - (5 * w + 4 * g) / 2
+            for (i in 0 until 5) {
+                val hp = (bars?.get(i)?.value ?: 14f).dp.toPx()
+                drawRoundRect(p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
+                x += w + g
+            }
+        }
+    }
+}
+
+/**
+ * 8.3 · Las cinco barritas que suben y bajan mientras se busca o se piensa (eran cinco copias iguales). Lo que se mueve
+ * se lee al pintar: solo se vuelven a pintar ellas, no lo que las rodea. Con «menos movimiento», quietas y sin gastar.
+ */
+@Composable
+internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
+    val p = sk.pal
+    val quieto = Nativo.reduceMotion()
+    val ph = if (quieto) null else rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e")
+    Canvas(modifier) {
+        val f = ph?.value
+        val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
         for (i in 0 until 5) {
-            val hp = (if (lite || Nativo.reduceMotion()) 14f else bars[i].value).dp.toPx()
-            drawRoundRect(p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
-            x += w + g
+            val h = (if (f == null) 14f else { val k = (f + dl[i]) % 1f; 6f + 22f * (0.5f - 0.5f * kotlin.math.cos(k * 2f * Math.PI.toFloat())) }).dp.toPx()
+            drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), Size(5.dp.toPx(), h), CornerRadius(3.dp.toPx() * sk.round))
         }
     }
 }

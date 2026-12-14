@@ -369,17 +369,7 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
 /** Las barritas de «Buscando…». */
 @Composable
 private fun EqBars(sk: Skin) {
-    val p = sk.pal
-    val still = Nativo.reduceMotion()
-    val ph = rememberInfiniteTransition(label = "lyeq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e").value
-    androidx.compose.foundation.Canvas(Modifier.size(41.dp, 28.dp)) {
-        val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
-        for (i in 0 until 5) {
-            val k = (ph + dl[i]) % 1f
-            val h = (if (still) 14f else 6f + 22f * (0.5f - 0.5f * kotlin.math.cos(k * 2f * Math.PI.toFloat()))).dp.toPx()
-            drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), androidx.compose.ui.geometry.Size(5.dp.toPx(), h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx() * sk.round))
-        }
-    }
+    EqBarras(sk)
 }
 /** «link» de la letra (pequeño, con borde; no se hunde). */
 @Composable

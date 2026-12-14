@@ -34,7 +34,7 @@ import java.util.TreeMap;
  *
  * No usa nada de Android: se prueba en el ordenador (pruebas/mezcla/remix.sh).
  */
-final class NovaRemix {
+public final class NovaRemix {
     static final int SR = 44100;
     static final int BLEND = 0, ROLL = 1, ECO = 2, FILTRO = 3, CORTE = 4, PERSONAL = 5, MASHUP = 6;
     static final String[] TNAME = { "fundido", "bucle", "eco", "filtro", "corte", "personal", "mashup" };
@@ -114,7 +114,7 @@ final class NovaRemix {
     static final int P_VOZ = 1, P_BAT = 2, P_BAJ = 4;
 
     /** Cómo se quiere el remix. */
-    static final class Opts {
+    public static final class Opts {
         double perSong = 60;      // segundos de cada canción, más o menos (35 corta · 60 normal · 90 larga)
         int style = FIESTA;
         long seed = 0;            // 0: el mejor plan; otro número: «otra versión» (otro orden y otros pasos)
@@ -180,7 +180,7 @@ final class NovaRemix {
     }
 
     // ======================================================================================== 1 · cada canción
-    static final class Song {
+    public static final class Song {
         final String id, src, title;
         double dur, bpm, energy = 0.5;
         int key = -1;
@@ -893,7 +893,7 @@ final class NovaRemix {
     }
 
     // ======================================================================================== 2 · el plan
-    static final class Plan {
+    public static final class Plan {
         final List<Song> order = new ArrayList<>();
         double T;
         int[] trans = new int[0], xBars = new int[0];
@@ -2715,7 +2715,7 @@ final class NovaRemix {
 
     // ======================================================================================== 3 · la voz de DJ
     /** Un trozo de voz ya con su efecto (estéreo a 44,1 kHz) y dónde va la voz sin eco (para bajar la música). */
-    static final class Clip {
+    public static final class Clip {
         final float[] st; final int frames, dryEnd;
         Clip(float[] st, int frames, int dryEnd) { this.st = st; this.frames = frames; this.dryEnd = dryEnd; }
     }
@@ -3140,7 +3140,7 @@ final class NovaRemix {
     }
 
     /** Hace el remix a trozos: read() da el sonido (estéreo a 44,1 kHz) hasta que devuelve -1. */
-    static final class Renderer {
+    public static final class Renderer {
         final Plan p; final NovaAudioEngine.DecoderFactory fac;
         final List<Deck> decks = new ArrayList<>();
         final List<Voice> voices = new ArrayList<>();

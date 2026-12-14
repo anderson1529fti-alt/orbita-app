@@ -54,7 +54,6 @@ import kotlin.math.roundToInt
  * el despertador, el sonido y las mezclas con su ecualizador, el tema y el aspecto, la DJ con su voz, el rendimiento, las
  * copias de seguridad y los permisos. Mismas piezas y mismas medidas que su CSS en el móvil.
  */
-private const val P_GEAR_EQ_CUSTOM = "M4 12v2M8 9v8M12 5v14M16 8v9M20 11v3"
 private val EQ_ICON = mapOf(
     "custom" to listOf("M4 12v2M8 9v8M12 5v14M16 8v9M20 11v3"),
     "graves" to listOf("M9 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M14.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", "M4 18c2.5 2.5 13.5 2.5 16 0"),
