@@ -321,8 +321,8 @@ internal object Karaoke {
         empieza(s.coerceIn(0.0, max(0.0, lim)))
         if (!was) { sonando = false; ver++ }
     }
-    fun setGuia(g: String) { guia = g; Prefs.set("karaokeGuia", g); fuente?.setGuia(guiaNivel(g)); ver++ }
-    fun setTono(t: Int) { tono = t.coerceIn(-NovaKaraoke.TONO_MAX, NovaKaraoke.TONO_MAX); fuente?.setTono(tono); ver++ }
+    fun pickGuia(g: String) { guia = g; Prefs.set("karaokeGuia", g); fuente?.setGuia(guiaNivel(g)); ver++ }
+    fun pickTono(t: Int) { tono = t.coerceIn(-NovaKaraoke.TONO_MAX, NovaKaraoke.TONO_MAX); fuente?.setTono(tono); ver++ }
 
     // ---------------------------------------------------------------- el foco del sonido (una llamada, otra app)
     private val alCambiar = AudioManager.OnAudioFocusChangeListener { c ->
@@ -356,8 +356,8 @@ internal object Karaoke {
             "karaokeAbrir" -> { val t = Lib.byId(o.optString("id")) ?: Player.current(); if (t != null) open(t) }
             "karaokePlay" -> playPause()
             "karaokeSeek" -> seek(o.optDouble("s", 0.0))
-            "karaokeGuia" -> setGuia(o.optString("g", "no"))
-            "karaokeTono" -> setTono(o.optInt("t", 0))
+            "karaokeGuia" -> pickGuia(o.optString("g", "no"))
+            "karaokeTono" -> pickTono(o.optInt("t", 0))
             "karaokeCerrar" -> Ventanas.close("karaoke")
             "karaokeBorrar" -> { parar(); dir().deleteRecursively() }
             else -> return false
@@ -568,15 +568,15 @@ private fun KaraokeMandos(sk: Skin, pos: Double) {
                 contentAlignment = Alignment.Center) { Ico(if (Karaoke.sonando) K_PAUSE else K_PLAY, 26f, p.onAccent, fill = true) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 T("VOZ GUÍA", 10.5f * sk.tk, Color.White.copy(alpha = .6f), family = Mono, weight = FontWeight.SemiBold, ls = .12f)
-                Box(Modifier.spot("kar-guia")) { Seg(listOf("no" to "Sin voz", "poco" to "Un poco", "toda" to "Toda"), Karaoke.guia, sk, padH = 11.dp) { Karaoke.setGuia(it) } }
+                Box(Modifier.spot("kar-guia")) { Seg(listOf("no" to "Sin voz", "poco" to "Un poco", "toda" to "Toda"), Karaoke.guia, sk, padH = 11.dp) { Karaoke.pickGuia(it) } }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             T("TONO", 10.5f * sk.tk, Color.White.copy(alpha = .6f), Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, ls = .12f)
-            Box(Modifier.spot("kar-tono-menos")) { HBtn("−", sk, kind = 1, enabled = Karaoke.tono > -NovaKaraoke.TONO_MAX) { Karaoke.setTono(Karaoke.tono - 1) } }
+            Box(Modifier.spot("kar-tono-menos")) { HBtn("−", sk, kind = 1, enabled = Karaoke.tono > -NovaKaraoke.TONO_MAX) { Karaoke.pickTono(Karaoke.tono - 1) } }
             T(when { Karaoke.tono == 0 -> "El de la canción"; Karaoke.tono > 0 -> "+${Karaoke.tono} (más agudo)"; else -> "${Karaoke.tono} (más grave)" },
                 13.5f * sk.tk, Color.White, Modifier.width(150.dp), align = TextAlign.Center, weight = FontWeight.Bold, maxLines = 1)
-            Box(Modifier.spot("kar-tono-mas")) { HBtn("+", sk, kind = 1, enabled = Karaoke.tono < NovaKaraoke.TONO_MAX) { Karaoke.setTono(Karaoke.tono + 1) } }
+            Box(Modifier.spot("kar-tono-mas")) { HBtn("+", sk, kind = 1, enabled = Karaoke.tono < NovaKaraoke.TONO_MAX) { Karaoke.pickTono(Karaoke.tono + 1) } }
         }
     }
 }
