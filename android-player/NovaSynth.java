@@ -585,11 +585,13 @@ final class NovaSynth {
         // 8.2 beta 5 · cómo entra el remix (NovaBanda.E_…: 0, la de antes) y, en la entrada «filtro», el paso bajo al empezar y al
         // acabar el sonido (Hz; 0: sin filtro)
         int entrada; float lp0, lp1;
+        // 8.3 · «menos es más»: un sonido de la banda que acompaña a la canción sin quitarle su batería ni su bajo
+        boolean apoyo;
         Sonido(String t, int pista, float compas, float compases, float vol, int tono) { this.t = t; this.pista = pista; this.compas = compas; this.compases = compases; this.vol = vol; this.tono = tono; }
         Sonido forma(String f) { forma = f; return this; }
         Sonido copia() {
             Sonido c = new Sonido(t, pista, compas, compases, vol, tono).forma(forma);
-            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0; c.alt = alt; c.entrada = entrada; c.lp0 = lp0; c.lp1 = lp1;
+            c.parte = parte; c.energia = energia; c.energia2 = energia2; c.var = var; c.ac = ac == null ? null : ac.clone(); c.palmas = palmas; c.compas0 = compas0; c.alt = alt; c.entrada = entrada; c.lp0 = lp0; c.lp1 = lp1; c.apoyo = apoyo;
             return c;
         }
         /** 8.2 beta 2 · Si es de la banda de Nova. */
@@ -601,6 +603,7 @@ final class NovaSynth {
                     NovaFx.num(energia), NovaFx.num(energia2), var, palmas, compas0));
                 if (alt != 0) q.append(",\"variante\":").append(alt);
                 if (entrada != 0) q.append(",\"entrada\":\"").append(NovaBanda.ENTRADAS[Math.max(0, Math.min(entrada, NovaBanda.ENTRADAS.length - 1))]).append('"');
+                if (apoyo) q.append(",\"apoyo\":true");
                 if (lp0 > 0) q.append(",\"filtro\":[").append(Math.round(lp0)).append(',').append(Math.round(lp1)).append(']');
                 // (los acordes, donde cambian: «golpe:acorde»)
                 if (ac != null) { q.append(",\"acordes\":\""); int last = -99; boolean first = true; for (int j = 0; j < ac.length; j++) if (ac[j] != last) { q.append(first ? "" : ",").append(j).append(':').append(NovaRemix.keyCode(ac[j])); last = ac[j]; first = false; } q.append('"'); }

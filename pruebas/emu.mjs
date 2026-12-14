@@ -1433,6 +1433,12 @@ try {
       let sl = await js(NI).catch(() => ({})); let r = rect(sl, 'remix-voz-hd');
       for (let k = 0; k < 7; k++) { const q = rect(sl, 'remix-voz-hd') || rect(sl, 'remix-vozrx'); if (q && q[1] >= 300 && q[1] + q[3] <= 1900) break; const d = q ? Math.max(-1100, Math.min(1100, q[1] - 1100)) : 800; sh(`input swipe 540 1500 540 ${1500 - d} 1500`); await sleep(1300); sl = await js(NI).catch(() => ({})); }
       r = rect(sl, 'remix-voz-hd'); shot('voz88-remix');
+      // (8.3 · y arriba, lo que recomienda Nova para esa canción: género y estilo, con un botón «Usar»)
+      const RC = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.rects && s.rects['remix-recom']);`;
+      for (let k = 0; k < 4; k++) { sh('input swipe 540 900 540 1700 600'); await sleep(700); }
+      const rc = await until(RC, 60000); await sleep(800); shot('mm83-recom');
+      const sr = await js(NI).catch(() => ({}));
+      check('8.3: en el paso 2, Nova recomienda un género y un estilo para tus canciones', rc && !!rect(sr, 'remix-recom'), JSON.stringify({ rc, r: rect(sr, 'remix-recom') }));
       const hd = !!(sl.nv && sl.nv.hd);
       check('8.2 beta 8: en el remix (paso 2), si Nova no tiene la voz HD, se ofrece bajarla a un toque (y si ya la tiene, no)',
         !!rect(sl, 'remix-vozrx') && (hd ? !r : !!r), JSON.stringify({ hd, r, vozrx: rect(sl, 'remix-vozrx'), nv: sl.nv && { key: sl.nv.key, hd: sl.nv.hd } }));

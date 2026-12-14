@@ -64,6 +64,14 @@ final class NovaRemix {
     static final int CUMBIA = 9, SALSA = 10, MERENGUE = 11, VALLENATO = 12, BACHATA = 13, DEMBOW = 14;
     /** 8.2 beta 7 · El repertorio de efectos de Nova de ahora (ver Opts.fxv). */
     static final int FXV = 1;
+    /**
+     * 8.3 · Cómo mezcla Nova (ver Opts.mv): 0, como hasta la 8.2; 1, «menos es más»: tu canción manda. Su banda ya no le quita
+     * la batería ni el bajo para poner los suyos (salvo al convertir una canción, con sus 4 pistas): toca sola en la entrada, y
+     * encima de la canción solo su batería en las subidas y en el final, y solo si la canción va a su ritmo (estirada a la
+     * rejilla). Y todo lo de Nova suena más bajo: la banda (BANDA_MV), sus sonidos (SONIDOS_MV) y sus efectos (FX_MV).
+     */
+    static final int MV = 1;
+    static final double BANDA_MV = 0.56, SONIDOS_MV = 0.6, FX_MV = 0.6;
     static final String[] PNAME = { "techno", "house", "edm", "hiphop", "ambient", "melodic", "festival", "deep", "industrial",
         "cumbia", "salsa", "merengue", "vallenato", "bachata", "dembow" };
     static final String[] PTITULO = { "Techno", "House", "EDM", "Hip-Hop", "Ambient", "Melodic Techno", "Festival EDM", "Deep House", "Industrial Techno",
@@ -151,6 +159,8 @@ final class NovaRemix {
         // 8.2 beta 7 · el repertorio de efectos de Nova: 0, el de la 8.2 beta 5 y 6; 1, con los de mesa de DJ (los remix guardados
         // antes de la beta 7 se rehacen con el suyo, para que al retocarlos suenen igual)
         int fxv = FXV;
+        // 8.3 · cómo mezcla (MV); los remix guardados antes leen 0 y suenan como entonces
+        int mv = MV;
 
         /** 8.2 beta 3 · Una copia (el plan cambia algunas: así cada una de las tres versiones de Nova QC parte de lo mismo). */
         Opts copia() {
@@ -164,7 +174,7 @@ final class NovaRemix {
             o.pistas = pistas; o.tPistas = tPistas == null ? null : tPistas.clone(); o.niveles = niveles == null ? null : niveles.clone();
             o.master = master; o.masterLufs = masterLufs; o.minutos = minutos; o.banda = banda; o.convierte = convierte;
             o.entrada = entrada; o.evitaEntradas = evitaEntradas == null ? null : evitaEntradas.clone();
-            o.fxv = fxv;
+            o.fxv = fxv; o.mv = mv;
             return o;
         }
     }
@@ -930,6 +940,8 @@ final class NovaRemix {
         final List<String> recetas = new ArrayList<>();
         // (8.2 beta 7 · con qué repertorio: Opts.fxv)
         int fxv = FXV;
+        // (8.3 · cómo mezcla: Opts.mv)
+        int mv = MV;
 
         String info() {
             StringBuilder b = new StringBuilder();
@@ -1226,7 +1238,7 @@ final class NovaRemix {
         if (perso >= 0) op.style = PBASE[perso];
         op.perso = perso;
         p.perso = perso; p.melodico = op.melodico || perso == MELODIC;
-        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems; p.pistas = op.pistas;
+        p.style = op.style; p.perSong = op.perSong; p.seed = op.seed; p.stems = op.stems; p.pistas = op.pistas; p.mv = op.mv;
         p.master = op.master; p.masterLufs = op.masterLufs < -24 || op.masterLufs > -6 ? -14 : op.masterLufs;
         int n = songs.size();
         for (int i = 0; i < n; i++) songs.get(i).idx = i;
@@ -1681,9 +1693,13 @@ final class NovaRemix {
         final boolean sep = p.pistas;
         final String gn = NovaBanda.GENEROS[g];
         int puestos = 0;
+        // (8.3 · «menos es más»: la banda acompaña —apoyo— salvo al convertir una canción con sus 4 pistas)
+        final boolean apoya = p.mv >= 1 && !(p.convierte && sep);
         for (int i = 0; i < n; i++) {
             Song s = p.order.get(i);
             if (!s.grid) continue;
+            // (8.3 · encima de una canción que no va estirada a la rejilla del remix, su banda se descuadraría: solo la intro sola)
+            final boolean aTiempo = p.mv < 1 || s.fit;
             // (en la primera, antes de su entrada, la intro de DJ de la banda sola: 8 compases, o 4 si su entrada ya es larga)
             if (i == 0) {
                 // (8.2 beta 5 · según su entrada —ver entrada()—: «bombo», la de antes, 8 compases, o 4 si su entrada ya es larga;
@@ -1767,6 +1783,11 @@ final class NovaRemix {
                     // sonidos de la intro la llevan, con palmas si aún no suena la canción y, en «filtro», su paso bajo que se abre)
                     final boolean enIntro = i == 0 && k < 0, nueva = enIntro && p.entrada != NovaBanda.E_BOMBO;
                     if (enIntro && p.entrada == NovaBanda.E_CANCION && parte.equals("intro")) continue;
+                    // (8.3 · lo que suena a la vez que la canción —desde su propia intro—: con «menos es más», en grooves y drops la
+                    // banda calla; en lo demás, solo su batería y su textura, sin quitarle nada a la canción; y nada si no va a tiempo)
+                    final boolean conCancion = k + L > (i == 0 ? -s.pre : 0);
+                    if (conCancion && !aTiempo) continue;
+                    if (apoya && conCancion && grueso) continue;
                     float lp0 = 0, lp1 = 0;
                     if (enIntro && p.entrada == NovaBanda.E_FILTRO) { int tot = 0; while (tot < nk && pt[tot].equals("intro")) tot++; tot = Math.max(1, tot); lp0 = (float) corte(a / (double) tot); lp1 = (float) corte(Math.min(1, (a + L) / (double) tot)); }
                     for (int c = 0; c < NovaBanda.CAPAS.length; c++) {
@@ -1774,9 +1795,11 @@ final class NovaRemix {
                         if (NovaBanda.NIVEL[g][c] <= 0 && !aire) continue;
                         if (!sep && grueso && (c == 2 || c == 3)) continue;                        // (sin pistas, la armonía es la de la canción)
                         if (c == 3 && parte.equals("groove") && g != NovaBanda.AMBIENT) continue;   // (la melodía no suena en los grooves)
+                        if (apoya && conCancion && c != 0 && c != 4) continue;                    // (8.3 · con la canción, solo batería y textura)
                         NovaSynth.Sonido x = new NovaSynth.Sonido(NovaBanda.CAPAS[c], i, k, L, 1, s.keyOut).forma(gn);
                         x.parte = parte; x.energia = en[a]; x.energia2 = en[a + L - 1]; x.var = dd; x.ac = ac; x.palmas = sep; x.compas0 = a - q;
                         if (enIntro) { x.entrada = p.entrada; x.lp0 = lp0; x.lp1 = lp1; if (nueva && k + L <= -s.pre) x.palmas = true; }
+                        if (apoya && conCancion) { x.apoyo = true; x.palmas = false; }
                         p.sonidos.add(x); puestos++;
                     }
                 }
@@ -2063,7 +2086,7 @@ final class NovaRemix {
                     p.fx.get(ar.pista).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.65f).p("oscuro", 0.4f).m(0).c("m", c0, 0, at - 0.02f, 0.3f, at, 0).nova());
                     // (8.2 beta 7 · y, a veces, un toque de mesa encima: un flanger o un phaser que entra, o el soplido de ruido
                     // en su último compás; al volver, nada)
-                    if (p.fxv >= 1 && !legado && p.style != CHILL && azFx.u() < 0.55) {
+                    if (p.fxv >= 1 && !legado && p.style != CHILL && azFx.u() < (p.mv >= 1 ? 0.25 : 0.55)) {
                         String[] rn = { "rotura:flanger", "rotura:phaser", "rotura:ruido" };
                         int k = elige(azFx, new double[] { pz == TECHNO || pz == HOUSE ? 1.4 : 0.8, p.perso == DEEP || pz == HOUSE ? 1.3 : 0.7, pz == EDM || pz == TECHNO ? 1.6 : 0.9 }, rn, p.recetas.isEmpty() ? null : new HashSet<>(p.recetas), true);
                         if (k == 0) p.fx.get(ar.pista).add(new NovaFx.Spec("flanger").p("cada", 8).p("fondo", 0.8f).p("realim", 0.6f).m(0).c("m", c0, 0, at - 0.02f, 0.7f, at, 0).nova());
@@ -2483,7 +2506,7 @@ final class NovaRemix {
         // (8.0 fase 4 · y los sonidos de Nova de ese paso)
         p.novaSynth = full.novaSynth;
         // (8.2 beta 2 · y su banda: lo que ya sonaba al empezar el trozo que se oye, desde ahí)
-        p.banda = full.banda; p.genero = full.genero; p.entrada = full.entrada;
+        p.banda = full.banda; p.genero = full.genero; p.entrada = full.entrada; p.mv = full.mv;
         for (NovaSynth.Sonido s : full.sonidos) {
             if (s.pista == i && s.compas - dx >= 0) { NovaSynth.Sonido c = s.copia(); c.pista = 0; c.compas -= dx; p.sonidos.add(c); }
             else if (s.pista == i && s.banda() && s.compas < dx && s.compas + s.compases > dx) { NovaSynth.Sonido c = desde(s, dx); c.pista = 0; c.compas -= dx; p.sonidos.add(c); }
@@ -2510,7 +2533,7 @@ final class NovaRemix {
      */
     static Plan solo(Plan full, int i, int pista) {
         Plan p = new Plan();
-        p.T = full.T; p.style = full.style; p.perSong = full.perSong; p.seed = full.seed;
+        p.T = full.T; p.style = full.style; p.perSong = full.perSong; p.seed = full.seed; p.mv = full.mv;
         Song s = full.order.get(i).planned();
         s.pre = 0; s.len = Math.max(1, Math.min(s.len, 8)); s.inst = false;
         float[] lv = new float[4]; lv[Math.max(0, Math.min(3, pista))] = 1; s.lv = lv;
@@ -3426,7 +3449,8 @@ final class NovaRemix {
             for (Son e : son) {
                 if (!e.s.banda()) continue;
                 double a = e.at / (double) SR;
-                tr.add(new double[] { a, a + Math.max(1, e.s.compases) * 4 * e.beat });
+                // (8.3 · lo que solo acompaña no le quita a la canción su batería ni su bajo)
+                if (!e.s.apoyo) tr.add(new double[] { a, a + Math.max(1, e.s.compases) * 4 * e.beat });
                 if (e.s.t.equals("bateria")) for (double[] k : NovaBanda.bombos(e.s, e.beat)) ks.add(new double[] { e.at + k[0] * SR, k[1] });
             }
             ks.sort((x, y) -> Double.compare(x[0], y[0]));
@@ -3461,6 +3485,8 @@ final class NovaRemix {
          */
         private void bombea(long t0, int n) {
             final double rel = 0.55 * 60 / Math.max(40, p.T) * SR, atk = 0.004 * SR, dep = bombeo;
+            // (8.3 · «menos es más»: la banda, más baja que la canción)
+            final double bv = p.mv >= 1 ? BANDA_MV : 1;
             for (int i = 0; i < n; i += 32) {
                 int m = Math.min(32, n - i);
                 double g0 = bGain.at((t0 + i) / (double) SR), g1 = bGain.at((t0 + i + m) / (double) SR);
@@ -3469,7 +3495,7 @@ final class NovaRemix {
                     while (kp + 1 < kAt.length && kAt[kp + 1] <= t) kp++;
                     double env = 0;
                     if (kp >= 0) { double dt = t - kAt[kp]; if (dt < rel) { double u = dt / rel; env = kV[kp] * Math.min(1, dt / atk) * (1 - u) * (1 - u); } }
-                    double gb = g0 + (g1 - g0) * k / m, gs = 1 - 0.5 * dep * env, gbm = (1 - dep * env) * gb;
+                    double gb = (g0 + (g1 - g0) * k / m) * bv, gs = 1 - 0.5 * dep * env, gbm = (1 - dep * env) * gb;
                     music[2 * j] = (float) (music[2 * j] * gs + bmix[2 * j] * gbm + dmix[2 * j] * gb);
                     music[2 * j + 1] = (float) (music[2 * j + 1] * gs + bmix[2 * j + 1] * gbm + dmix[2 * j + 1] * gb);
                 }
@@ -3612,7 +3638,7 @@ final class NovaRemix {
             int n = decks.size();
             for (int i = 0; i < n; i++) {
                 final Deck d = decks.get(i);
-                List<NovaFx.Spec> l = frenos(p.fxDe(i), d.s.len, d.beatSec);
+                List<NovaFx.Spec> l = suaves(frenos(p.fxDe(i), d.s.len, d.beatSec), p.mv);
                 if (l.isEmpty()) continue;
                 final int body = d.s.body;
                 d.fx = NovaFx.cadena(l, d.beatSec, d.outBar(body), c -> d.outBarF(body + c));
@@ -3621,9 +3647,28 @@ final class NovaRemix {
             if (p.fxTotal != null && !p.fxTotal.isEmpty()) {
                 final double bt = 60 / p.T;
                 Deck d0 = decks.get(0);
-                fxT = NovaFx.cadena(frenos(p.fxTotal, acaba[n - 1] / (4 * bt), bt), bt, d0.outBar(d0.s.body), c -> c * 4 * bt);
+                fxT = NovaFx.cadena(suaves(frenos(p.fxTotal, acaba[n - 1] / (4 * bt), bt), p.mv), bt, d0.outBar(d0.s.body), c -> c * 4 * bt);
                 if (fxT.vacia()) fxT = null;
             }
+        }
+        /**
+         * 8.3 · «menos es más»: los efectos que puso Nova, con menos mezcla (FX_MV): ecos, reverbs, distorsiones y los de mesa
+         * que se suman (flanger, phaser, espiral, hélice y el ruido). Los filtros, los rítmicos (beat repeat, stutter, slicer,
+         * puerta), el tono y los que suenan una vez (frenazos, rebobinado, scratch), igual: a medias sonarían raros. Los tuyos, igual.
+         */
+        static List<NovaFx.Spec> suaves(List<NovaFx.Spec> l, int mv) {
+            if (mv < 1) return l;
+            List<NovaFx.Spec> out = new ArrayList<>();
+            for (NovaFx.Spec s : l) {
+                NovaFx.Tipo t = NovaFx.tipo(s.t);
+                boolean baja = "nova".equals(s.quien) && t != null && !NovaFx.unaVez(s.t) && !s.t.equals("beat_repeat") && !s.t.equals("filtro_dj") && !s.t.equals("tono")
+                    && (t.familia.equals("ecos") || t.familia.equals("reverbs") || t.familia.equals("distorsion") || t.familia.equals("dj"));
+                if (!baja) { out.add(s); continue; }
+                NovaFx.Spec c = s.copia(); c.m = (float) (c.m * FX_MV);
+                float[] cm = c.c.get("m"); if (cm != null) for (int k = 1; k < cm.length; k += 2) cm[k] = (float) (cm[k] * FX_MV);
+                out.add(c);
+            }
+            return out;
         }
         /** Los frenazos sin curva: frenan justo antes de end (compases), lo que dure su frenazo. */
         static List<NovaFx.Spec> frenos(List<NovaFx.Spec> l, double end, double beat) {
@@ -3793,9 +3838,11 @@ final class NovaRemix {
                 long a = Math.max(t0, e.at), b = Math.min(t0 + n, end);
                 // (8.2 beta 2 · la banda: su batería aparte y lo demás a su bus, que bombea)
                 float[] dst = p.banda && e.s.banda() ? ("bateria".equals(e.s.t) ? dmix : bmix) : e.seco ? mix : music;
+                // (8.3 · «menos es más»: sus sonidos —subidas, golpes, colchones…—, más bajos; la banda baja en su bus)
+                final float gv = p.mv >= 1 && !(p.banda && e.s.banda()) ? (float) SONIDOS_MV : 1f;
                 for (long t = a; t < b; t++) {
                     int k = (int) (t - e.at), i = (int) (t - t0);
-                    dst[2 * i] += e.buf[2 * k]; dst[2 * i + 1] += e.buf[2 * k + 1];
+                    dst[2 * i] += e.buf[2 * k] * gv; dst[2 * i + 1] += e.buf[2 * k + 1] * gv;
                 }
                 if (end <= t0 + n) { e.buf = null; e.hecho = true; }
             }
