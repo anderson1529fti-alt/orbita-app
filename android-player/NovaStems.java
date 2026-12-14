@@ -22,7 +22,7 @@ import java.util.Collections;
  *
  * Usa ONNX Runtime; lo demás es Java sin Android (se prueba en el ordenador: pruebas/mezcla/pistas.sh).
  */
-final class NovaStems implements NovaRemix.Stems, AutoCloseable {
+public final class NovaStems implements NovaRemix.Stems, AutoCloseable {
     static final int HOP = 1024, DIM_F = 2048, DIM_T = 512;
     static final int CHUNK = HOP * (DIM_T - 1);   // 523 264 tramas: lo que entra en cada tanda
     static final int CTX = 8192;                  // el contexto de cada lado (media ventana del bajo)

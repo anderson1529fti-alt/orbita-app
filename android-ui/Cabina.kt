@@ -1842,7 +1842,7 @@ internal fun CabProjects(sk: Skin) {
     var armed by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().spot("remix-proyectos"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Lbl("Tus proyectos del Estudio", sk)
-        val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("es", "ES")) }
+        val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.forLanguageTag("es-ES")) }
         for ((k, m) in list.take(5).withIndex()) {
             val id = Json.s(m["id"]); val n = Json.list(m["ids"])?.size ?: 0
             val shape = sk.r(12f)

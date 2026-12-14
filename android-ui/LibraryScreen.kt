@@ -530,7 +530,7 @@ fun OrbitaScreens() {
 }
 @Composable
 private fun OrbitaScreen(scr: String) {
-    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr in UiState.MIRROR -> MirrorScreen(scr); else -> LibraryScreen() }
+    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> LibraryScreen() }
 }
 
 private val SORTS = listOf("recent" to "Recientes", "title" to "Título", "artist" to "Artista", "plays" to "Más escuchadas")

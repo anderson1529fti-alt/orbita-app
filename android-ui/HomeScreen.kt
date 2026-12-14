@@ -865,38 +865,40 @@ private fun Avatar(sk: Skin, mine: Boolean, talk: Boolean, lite: Boolean) {
     val beatS = if (tr != null && talk) tr.animateFloat(0f, 1f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "b") else null
     val barsS = if (tr != null && talk) tr.animateFloat(0f, 1f, infiniteRepeatable(tween(500, easing = LinearEasing)), label = "t") else null
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
-    Canvas(Modifier.size(66.dp)) {
-        val spin = spinS?.value ?: 0f
-        val beat = beatS?.value ?: 0f
-        val bars = barsS?.value ?: -1f
-        val ctr = Offset(size.width / 2, size.height / 2)
-        val ring = if (mine) Brush.sweepGradient(listOf(p.good, p.accent, p.good), ctr) else Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
-        val from = if (mine) -90f else -50f
-        // el halo (difuminado, por fuera)
-        rotate(spin + from, ctr) {
+    val from = if (mine) -90f else -50f
+    val halo = remember { Paint() }
+    // (8.3 · en capas: el halo y el aro se pintan una vez y lo que gira es su capa; el halo solo se vuelve a pintar
+    //  mientras habla, porque late. Encima, el centro y las barras, que solo se mueven cuando habla.)
+    Box(Modifier.size(66.dp)) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = (spinS?.value ?: 0f) + from }) {
+            val beat = beatS?.value ?: 0f
+            val ctr = Offset(size.width / 2, size.height / 2)
+            val ring = if (mine) Brush.sweepGradient(listOf(p.good, p.accent, p.good), ctr) else Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
+            // el halo (difuminado, por fuera)
             drawIntoCanvas { cv ->
-                val pt = Paint()
-                ring.applyTo(size, pt, if (talk) 0.55f + 0.45f * beat else 0.7f)
-                pt.asFrameworkPaint().maskFilter = BlurMaskFilter(17.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                cv.drawCircle(ctr, (size.width / 2 + 8.dp.toPx()) * (1f + (if (talk) 0.18f * beat else 0f)), pt)
+                ring.applyTo(size, halo, if (talk) 0.55f + 0.45f * beat else 0.7f)
+                if (halo.asFrameworkPaint().maskFilter == null) halo.asFrameworkPaint().maskFilter = BlurMaskFilter(17.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                cv.drawCircle(ctr, (size.width / 2 + 8.dp.toPx()) * (1f + (if (talk) 0.18f * beat else 0f)), halo)
             }
             drawCircle(ring, size.width / 2, ctr)
         }
-        // el centro oscuro
-        val cc = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f)
-        clipPath(Path().apply { addOval(Rect(ctr, 29.dp.toPx())) }) {
-            drawRect(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = cc, radius = 58.dp.toPx() * 0.72f))
-        }
-        // las barras
-        val hs = floatArrayOf(8f, 16f, 22f, 14f, 8f)
-        val dl = floatArrayOf(0f, 0.2f, 0.35f, 0.1f, 0.27f)
-        val w = 4.dp.toPx(); val g = 3.dp.toPx()
-        var x = ctr.x - (5 * w + 4 * g) / 2
-        for (i in 0 until 5) {
-            val hh = if (bars < 0f) hs[i] else { val t = ((bars + dl[i] / 0.5f) % 1f); 5f + 19f * (0.5f - 0.5f * cos(t * 2f * PI.toFloat())) }
-            val hp = hh.dp.toPx()
-            drawRoundRect(if (bars < 0f) p.fg else p.accent, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
-            x += w + g
+        Canvas(Modifier.matchParentSize()) {
+            val bars = barsS?.value ?: -1f
+            val ctr = Offset(size.width / 2, size.height / 2)
+            // el centro oscuro
+            val cc = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f)
+            drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = cc, radius = 58.dp.toPx() * 0.72f), 29.dp.toPx(), ctr)
+            // las barras
+            val hs = floatArrayOf(8f, 16f, 22f, 14f, 8f)
+            val dl = floatArrayOf(0f, 0.2f, 0.35f, 0.1f, 0.27f)
+            val w = 4.dp.toPx(); val g = 3.dp.toPx()
+            var x = ctr.x - (5 * w + 4 * g) / 2
+            for (i in 0 until 5) {
+                val hh = if (bars < 0f) hs[i] else { val t = ((bars + dl[i] / 0.5f) % 1f); 5f + 19f * (0.5f - 0.5f * cos(t * 2f * PI.toFloat())) }
+                val hp = hh.dp.toPx()
+                drawRoundRect(if (bars < 0f) p.fg else p.accent, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
+                x += w + g
+            }
         }
     }
 }
@@ -1209,15 +1211,7 @@ private fun MixOut(out: JSONObject?, sk: Skin) {
         "mix" -> MixPanel(out!!, sk)
         "think" -> {
             Row(Modifier.fillMaxWidth().panel(sk).padding(18.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val ph = rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e").value
-                Canvas(Modifier.size(41.dp, 28.dp)) {
-                    val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
-                    for (i in 0 until 5) {
-                        val t = (ph + dl[i]) % 1f
-                        val h = (6f + 22f * (0.5f - 0.5f * cos(t * 2f * PI.toFloat()))).dp.toPx()
-                        drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), Size(5.dp.toPx(), h), CornerRadius(3.dp.toPx() * sk.round))
-                    }
-                }
+                EqBarras(sk)
                 Column(Modifier.weight(1f)) {
                     T(out.str("b"), 15f * sk.tk, p.fg, weight = FontWeight.Bold)
                     T(out.str("t"), 13.44f * sk.tk, p.muted)

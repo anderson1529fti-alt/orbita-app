@@ -6,6 +6,14 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "8.3" to listOf(
+            "**Menos es más: tu canción manda.** La banda de Nova ya no le quita a tu canción su batería ni su bajo: toca sola al empezar y, encima de la canción, solo acompaña (su batería en las subidas y en el final). Y suena bastante más baja que tu música.",
+            "**Efectos más suaves:** los ecos, reverbs y efectos de mesa de Nova suenan con menos fuerza, hay menos roturas con efecto y sus subidas y golpes también suenan más bajos. Nunca por encima de tu canción.",
+            "**Todo a tiempo:** si Nova no puede poner una canción al ritmo del remix, su banda no toca encima (se descuadraría).",
+            "**Nova te recomienda:** al elegir tus canciones, en el paso 2 Nova te dice qué género y qué estilo les va mejor y por qué. Toca «Usar» o elige tú.",
+            "**Tus remix de antes, igual:** los que hiciste antes se retocan como sonaban. Y al convertir una canción a otro género con las 4 pistas, la banda sigue tocando entera, como antes.",
+            "**Más fluida:** Nova, el disco y las barritas que bailan se mueven más suaves y gastan menos batería (se pintan una vez y solo giran). Y se ha quitado mucho código viejo que ya no se usaba.",
+        ),
         "8.2" to listOf(
             "**Una voz más natural para Nova:** si aún no tiene su voz HD, en «Crear un remix» puedes bajar su voz natural (HD) con un toque; funciona sin internet. Y hay tres voces HD nuevas, Luna, Vera y Mateo, además de Dora, Álex y Santa (Ajustes › Tu DJ › Voz propia › Elegir voz).",
             "**Efectos de mesa de DJ:** nueve nuevos en el Estudio (familia «Mesa de DJ»): filtro de un solo mando, flanger, phaser, espiral, hélice, barrido de ruido, tono, rebobinado y scratch. Nova los usa sola en sus remix, cada uno donde casa: el soplido de ruido en las subidas, el scratch o el rebobinado antes de un corte, la espiral en los ecos…",
@@ -119,6 +127,8 @@ object Novedades {
         if (mm == "8.1" && seen != "8.0") list = list + NEWS.getValue("8.0") + (if (seen != "7.0") NEWS.getValue("7.0") + (if (seen != "6.2") NEWS.getValue("6.2") else emptyList()) else emptyList())
         // (y quien llega a la 8.2 sin la 8.1 ve también lo de la 8.1, y lo de la 8.0 si tampoco la tuvo)
         if (mm == "8.2" && seen != "8.1") list = list + NEWS.getValue("8.1") + (if (seen != "8.0") NEWS.getValue("8.0") else emptyList())
+        // (y quien llega a la 8.3 sin la 8.2 ve también lo de la 8.2)
+        if (mm == "8.3" && seen != "8.2") list = list + NEWS.getValue("8.2")
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

@@ -174,8 +174,6 @@ object VozPropia {
             main.post { list = l; ver++ }
         }
     }
-    fun hideList() { list = null }
-
     // ---------------------------------------------------------------- la voz: su configuración y su archivo
     private class Cfg(val sr: Int, val noise: Double, val length: Double, val noiseW: Double, val latam: Boolean, val map: Map<String, IntArray>, val hd: Boolean = false)
     private fun parseCfg(f: File): Cfg? = try {

@@ -317,6 +317,36 @@ internal object Remix {
         "ritmo", "estrofa", "puente" -> listOf("otro" to "Otra variante", "respiro" to "Un respiro aquí", "calla" to "Sin mi voz aquí")
         else -> listOf("calla" to "Sin mi voz aquí")
     }
+    /**
+     * 8.3 · Nova te recomienda (paso 2 de «Crear un remix»): al elegir tus canciones, las escucha (o usa lo que ya sabe de
+     * ellas) y dice el género y el estilo que mejor les van —como «Que lo haga Nova», pero sin repetir por tus remix de antes—,
+     * con el porqué. Con un toque, se usa. Tú decides.
+     */
+    class Recom(val perso: String, val style: String, val porque: String)
+    var recom by mutableStateOf<Recom?>(null); private set
+    @Volatile private var recomIds = ""
+    fun recomienda() {
+        val ids = picked.toList(); val k = ids.joinToString(",")
+        if (k == recomIds) return
+        recomIds = k; recom = null
+        if (ids.isEmpty()) return
+        Thread({
+            try {
+                val songs = ids.mapNotNull { id -> try { hear(id) { } } catch (e: Throwable) { null } }
+                if (songs.isEmpty() || recomIds != k) return@Thread
+                val etiquetas = ids.mapNotNull { Lib.byId(it)?.genre?.takeIf { x -> x.isNotBlank() } }.joinToString(" · ")
+                val pista = NovaQC.pistaGenero(etiquetas)
+                val g = NovaQC.eligeGenero(songs, -1, emptyList(), pista)
+                if (g < 0 || g >= NovaRemix.PNAME.size) return@Thread
+                val st = NovaRemix.SNAME[estiloDe(g)]
+                val bpm = songs.map { it.bpm }.filter { it > 0 }.let { if (it.isEmpty()) 0.0 else it.sorted()[it.size / 2] }
+                val porque = (if (pista != -1 && NovaRemix.latino(g) || g == NovaRemix.DEMBOW && pista != -1) "por su género (${etiquetas.take(40)})" else "")
+                    .let { x -> if (bpm > 0) (if (x.isEmpty()) "" else "$x y ") + "porque van a unos ${Math.round(bpm)} BPM" else x }
+                main.post { if (recomIds == k) recom = Recom(NovaRemix.PNAME[g], st, porque) }
+            } catch (e: Throwable) { }
+        }, "nova-recomienda").apply { isDaemon = true; start() }
+    }
+    fun usaRecom() { val r = recom ?: return; pickStyle(r.style); pickPerso(r.perso); pickBanda(true); Nativo.haptic(longArrayOf(0, 6)) }
     private fun estiloDe(g: Int): Int = when (g) { NovaRemix.TECHNO, NovaRemix.MELODIC, NovaRemix.INDUSTRIAL -> NovaRemix.ELECTRO; NovaRemix.DEEP, NovaRemix.AMBIENT -> NovaRemix.CHILL; NovaRemix.DEMBOW -> NovaRemix.REGUETON; else -> NovaRemix.FIESTA }
     // (los géneros de tus últimos remix hechos por ella sola: para no repetir)
     private fun generosAuto(): List<Int> = Prefs.str("rxGenAuto", "").split(',').mapNotNull { it.toIntOrNull() }.takeLast(3)
@@ -378,7 +408,7 @@ internal object Remix {
     private fun opJson(o: NovaRemix.Opts): org.json.JSONObject = org.json.JSONObject().put("perSong", o.perSong).put("style", o.style).put("keyShift", o.keyShift).put("stems", o.stems)
         .put("novaFx", o.novaFx).put("novaSynth", o.novaSynth).put("perso", o.perso).put("melodico", o.melodico).put("voz", o.voz).put("arreglos", o.arreglos)
         .put("pistas", o.pistas).put("master", o.master).put("masterLufs", o.masterLufs).put("minutos", o.minutos).put("banda", o.banda).put("convierte", o.convierte)
-        .put("entrada", o.entrada).put("fxv", o.fxv)
+        .put("entrada", o.entrada).put("fxv", o.fxv).put("mv", o.mv)
     private fun opDe(j: org.json.JSONObject): NovaRemix.Opts = NovaRemix.Opts().also { o ->
         o.perSong = j.optDouble("perSong", 60.0); o.style = j.optInt("style", NovaRemix.FIESTA); o.keyShift = j.optBoolean("keyShift", true); o.stems = j.optBoolean("stems")
         o.novaFx = j.optBoolean("novaFx", true); o.novaSynth = j.optBoolean("novaSynth", true); o.perso = j.optInt("perso", -1); o.melodico = j.optBoolean("melodico"); o.voz = j.optInt("voz", -1)
@@ -388,6 +418,7 @@ internal object Remix {
         o.entrada = j.optInt("entrada", NovaBanda.E_BOMBO)
         // (8.2 beta 7 · su repertorio de efectos; los de antes, con el suyo: así, al retocarlos, suenan igual)
         o.fxv = j.optInt("fxv", 0)
+        o.mv = j.optInt("mv", 0)
     }
     private fun guardaProyecto(id: String, p: Proyecto) {
         try {
@@ -435,7 +466,6 @@ internal object Remix {
     }
 
     /** Lo que durará, más o menos (minutos), con n canciones. */
-    fun estMin(n: Int): Int = max(1, minutos().roundToInt())
     // lo ya escuchado (para «otra versión» y para no volver a escuchar las mismas): el análisis tal cual salió
     private val heard = LinkedHashMap<String, NovaRemix.Song>()
     var lastIds: List<String> = emptyList(); private set
@@ -1260,7 +1290,7 @@ internal object Remix {
      */
     fun qcText(): String {
         val o = try { org.json.JSONObject(qc) } catch (e: Throwable) { return "" }
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         val dura = o.optDouble("dura", 0.0); val mm = (dura * 60).roundToInt()
         val sb = StringBuilder("${Nova.djName()} QC: dura ${mm / 60}:${Momento.pad(mm % 60)}")
         if (o.optDouble("pide", 0.0) > 0) sb.append(" (pediste ${o.optDouble("pide").roundToInt()} min)")
@@ -1334,7 +1364,7 @@ internal object Remix {
     /** (8.0) La revisión de Nova en una frase (vacío si no hay). */
     fun revText(): String {
         val o = try { org.json.JSONObject(rev) } catch (e: Throwable) { return "" }
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         if (o.has("obj")) return masterText(o)
         val sb = StringBuilder("Revisado por ${Nova.djName()}: volumen ${n1(o.optDouble("lufs", 0.0))} LUFS, picos ${n1(o.optDouble("pico", 0.0))} dB. ")
         when (o.optString("nota")) {
@@ -1355,7 +1385,7 @@ internal object Remix {
     }
     /** (8.0 fase 7) La revisión completa y el mastering, en dos o tres frases. */
     private fun masterText(o: org.json.JSONObject): String {
-        fun n1(v: Double) = String.format(java.util.Locale("es", "ES"), "%.1f", v)
+        fun n1(v: Double) = String.format(java.util.Locale.forLanguageTag("es-ES"), "%.1f", v)
         fun ord(i: Int) = "${i + 1}.ª"
         val dj = Nova.djName()
         val obj = o.optDouble("obj", -14.0)
@@ -1624,6 +1654,16 @@ private fun RemixComo(sk: Skin) {
     Field(Remix.pide, { Remix.ponPide(it) }, sk, Modifier.fillMaxWidth().spot("remix-pide"), placeholder = "Ej.: conviértela en deep house y mantén la voz", mono = false)
     val ent = Remix.pideTexto()
     if (Remix.pide.isNotBlank()) Note(if (ent.isNotEmpty()) "Entiendo: $ent." else "No lo entiendo del todo. Prueba con un género (techno, deep house, festival…), «conviértela en…», «con la voz» o «largo».", sk, color = if (ent.isNotEmpty()) p.accent else null)
+    // (8.3 · lo que te recomienda Nova para estas canciones)
+    LaunchedEffect(Remix.picked.joinToString(",")) { Remix.recomienda() }
+    Remix.recom?.let { r ->
+        val usado = Remix.perso == r.perso && Remix.style == r.style
+        Row(Modifier.fillMaxWidth().spot("remix-recom"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            T("${Nova.name()} te recomienda: ${Remix.persoTitulo(r.perso)}, estilo ${Remix.STYLES.firstOrNull { it.first == r.style }?.second ?: r.style}" + (if (r.porque.isNotEmpty()) ", ${r.porque}." else "."),
+              Tipo.DETALLE * sk.tk, p.accent, Modifier.weight(1f))
+            if (!usado) SmallBtn(sk, "Usar") { Remix.usaRecom() }
+        }
+    }
     // o una tarjeta, con su dibujo
     RxSec(sk, "O elige cómo")
     val cur = Remix.tarjeta()
