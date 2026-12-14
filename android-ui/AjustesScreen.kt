@@ -546,7 +546,7 @@ private fun DjPanel(sk: Skin) {
             Slider("Tono", "×" + String.format(java.util.Locale.US, "%.2f", pitch), pitch, 0.7f, 1.3f, 0.01f, sk,
                 onChange = { Prefs.set("vPitch", Math.round(it * 100) / 100.0); Prefs.set("vStyle", "custom"); Ver.bump() }, onDone = { Voz.speak("Así suena con este ajuste.") })
         }
-        InfoBox("¿Quieres voces más naturales?", " La app usa las voces de tu dispositivo, así que depende de lo que tengas instalado. En el ordenador, Microsoft Edge trae voces «Natural» muy realistas. En Android, ve a Ajustes, busca «Texto a voz», elige el motor de Google y descarga las voces de español: aparecerán aquí solas.", sk)
+        InfoBox("¿Quieres voces más naturales?", " Lo más natural es la voz propia HD de $name (arriba, en «Voz propia» › «Elegir voz»): se descarga una vez y funciona sin internet. Las voces del sistema dependen de lo que tenga tu móvil: en Ajustes de Android, busca «Texto a voz», elige el motor de Google y descarga las voces de español; aparecerán aquí solas.", sk)
     }
 }
 

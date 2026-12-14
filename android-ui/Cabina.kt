@@ -1672,6 +1672,7 @@ private fun CabFxCard(sk: Skin, where: String, k: Int, s: NovaFx.Spec, n: Int) {
                     onChange = { Cabina.fxSet(where, k, par.id, par.valor(it), done = false) }, onDone = { Cabina.fxSet(where, k, par.id, par.valor(it)) })
             }
             if (t.id.startsWith("frenazo")) Note("Frena al final de su trozo (en el total, al final de la última canción).", sk)
+            else if (NovaFx.unaVez(t.id)) Note("Suena al final de su trozo (en el total, al final de la última canción).", sk)
             CabFxAuto(sk, where, k, s, t)
         }
         HFlow(8.dp, 6.dp, Modifier.fillMaxWidth()) {

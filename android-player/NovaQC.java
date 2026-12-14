@@ -45,7 +45,7 @@ final class NovaQC {
      * En las pruebas cortas: lo que tiene que subir un drop de verdad (LUFS sin puerta: las subidas suenan fuertes, así que
      * basta con que no baje mucho), su golpe (graves) y el reparto de graves y agudos de un drop (dB del total).
      */
-    static final double CONTRASTE_OIDO = 1.0, GOLPE_OIDO = 4, GRAVES_MIN = -12, GRAVES_MAX = -0.5, AGUDOS_MIN = -30, AGUDOS_MAX = -6;
+    static final double CONTRASTE_OIDO = 1.0, GOLPE_OIDO = 4, GOLPE_OIDO_LAT = 1.5, GRAVES_MIN = -12, GRAVES_MAX = -0.5, AGUDOS_MIN = -30, AGUDOS_MAX = -6;
 
     // ======================================================================================== 1 · la línea del remix
     /** El remix compás a compás (en la rejilla del ritmo común, desde el principio): quién suena, qué parte, si sube y lo fuerte que suena (dB, más o menos). */
@@ -1015,7 +1015,11 @@ final class NovaQC {
         // (un drop: que peguen sus graves y que no baje; un paso suave, o cualquier momento en chill o ambient: que no se hunda)
         boolean calma = full.style == NovaRemix.CHILL || NovaRemix.fam(full.perso) == NovaRemix.AMBIENT;
         // (medido en canciones de verdad: con su compresor, lo fuerte casi no cambia en un drop; lo que pega es su golpe)
-        double s = m.drop && !calma ? 0.7 * clamp((x.golpe - 2) / 10) + 0.3 * clamp((x.contraste + 3) / 4) : clamp((x.contraste + 3) / 4);
+        // (8.2 beta 6 · en los latinos el drop no pega con el bombo y el bajo, sino con la banda entera —campana, metales, todo—
+        // tras el cierre: cuenta más que no baje y menos el golpe de graves)
+        boolean lat = NovaRemix.latino(full.perso);
+        double s = m.drop && !calma ? (lat ? 0.35 * clamp(x.golpe / 6) + 0.65 * clamp((x.contraste + 3) / 4) : 0.7 * clamp((x.golpe - 2) / 10) + 0.3 * clamp((x.contraste + 3) / 4))
+            : clamp((x.contraste + 3) / 4);
         if (x.pico > 6) s *= 0.7;
         if (!Double.isNaN(x.tapa) && x.tapa > 0) s *= 0.7;
         if (!Double.isNaN(x.graves) && (x.graves > GRAVES_MAX || x.graves < GRAVES_MIN || x.agudos < AGUDOS_MIN || x.agudos > AGUDOS_MAX)) s *= 0.8;
@@ -1141,7 +1145,7 @@ final class NovaQC {
                     hecho++;
                     if (x == null) continue;
                     // (un drop que no se nota al oírlo: se vacía lo de antes y se vuelve a probar, una vez)
-                    if (m.drop && !v.f.calma && x.contraste < CONTRASTE_OIDO && x.golpe < GOLPE_OIDO && vacia(v.plan, v, m, true)) {
+                    if (m.drop && !v.f.calma && x.contraste < CONTRASTE_OIDO && x.golpe < (NovaRemix.latino(v.plan.perso) ? GOLPE_OIDO_LAT : GOLPE_OIDO) && vacia(v.plan, v, m, true)) {
                         try { Prueba y = prueba(v.plan, m, fac); if (y != null) x = y; } catch (InterruptedException e) { throw e; } catch (Exception ignored) { }
                     }
                     v.pruebas.add(x);
@@ -1271,8 +1275,28 @@ final class NovaQC {
      * (lo menor, a lo melódico y lo profundo); estilo: lo que pediste sin género (fiesta, chill, reguetón, electrónica;
      * -1 nada), que deja elegir entre los suyos; evita: los géneros de tus últimos remix hechos así (para no repetir).
      */
-    static int eligeGenero(List<NovaRemix.Song> songs, int estilo, List<Integer> evita) {
-        if (songs == null || songs.isEmpty()) return NovaRemix.HOUSE;
+    static int eligeGenero(List<NovaRemix.Song> songs, int estilo, List<Integer> evita) { return eligeGenero(songs, estilo, evita, -1); }
+    /** 8.2 beta 6 · Lo que dicen las etiquetas de género de tus canciones, si son latinas: «latina» (sin saber cuál). */
+    static final int LATINA = -2;
+    /**
+     * 8.2 beta 6 · El género que sugieren las etiquetas de tus canciones (su «género» en el móvil: «Salsa», «Bachata»,
+     * «Reggaeton», «Latin»…): el que dicen, LATINA si son latinas sin decir cuál, o -1.
+     */
+    static int pistaGenero(String etiquetas) {
+        if (etiquetas == null || etiquetas.trim().isEmpty()) return -1;
+        NovaRemix.Pide q = NovaRemix.Pide.de(etiquetas);
+        if (NovaRemix.latino(q.perso) || q.perso == NovaRemix.DEMBOW) return q.perso;
+        if (q.style == NovaRemix.REGUETON) return NovaRemix.DEMBOW;
+        String t = NovaRemix.Pide.norm(etiquetas);
+        if (java.util.regex.Pattern.compile(" (latin|latino|latina|latinos|latinas|tropical|tropicales|son|bolero|boleros|ranchera|son cubano) ").matcher(t).find()) return LATINA;
+        return -1;
+    }
+    /**
+     * pista: el género que sugieren las etiquetas de tus canciones (pistaGenero): los latinos solo se eligen así, cuando
+     * tus canciones lo son; el dembow, también con el reguetón o sin decir nada.
+     */
+    static int eligeGenero(List<NovaRemix.Song> songs, int estilo, List<Integer> evita, int pista) {
+        if (songs == null || songs.isEmpty()) return pista >= 0 ? pista : NovaRemix.HOUSE;
         double bpm = 0, e = 0, menor = 0; int nb = 0;
         for (NovaRemix.Song s : songs) { if (s.bpm > 40) { bpm += s.bpm; nb++; } e += s.energy; if (s.key >= 12) menor++; }
         bpm = nb > 0 ? bpm / nb : 120; e /= songs.size(); menor /= songs.size();
@@ -1280,21 +1304,29 @@ final class NovaQC {
         switch (estilo) {
             case NovaRemix.FIESTA: cand = new int[] { NovaRemix.FESTIVAL, NovaRemix.EDM, NovaRemix.HOUSE }; break;
             case NovaRemix.CHILL: cand = new int[] { NovaRemix.DEEP, NovaRemix.AMBIENT, NovaRemix.MELODIC }; break;
-            case NovaRemix.REGUETON: cand = new int[] { NovaRemix.HIPHOP }; break;
+            case NovaRemix.REGUETON: cand = new int[] { NovaRemix.HIPHOP, NovaRemix.DEMBOW }; break;
             case NovaRemix.ELECTRO: cand = new int[] { NovaRemix.TECHNO, NovaRemix.MELODIC, NovaRemix.INDUSTRIAL }; break;
-            default: cand = new int[] { NovaRemix.MELODIC, NovaRemix.HOUSE, NovaRemix.FESTIVAL, NovaRemix.DEEP, NovaRemix.TECHNO, NovaRemix.HIPHOP, NovaRemix.INDUSTRIAL, NovaRemix.AMBIENT };
+            default: cand = new int[] { NovaRemix.MELODIC, NovaRemix.HOUSE, NovaRemix.FESTIVAL, NovaRemix.DEEP, NovaRemix.TECHNO, NovaRemix.HIPHOP, NovaRemix.INDUSTRIAL, NovaRemix.AMBIENT, NovaRemix.DEMBOW };
         }
+        // (8.2 beta 6 · con canciones latinas, los latinos también —sin pedir chill ni electrónica—, y el que dicen, mucho más)
+        final boolean lat = pista == LATINA || NovaRemix.latino(pista) || pista == NovaRemix.DEMBOW;
+        if (lat && estilo != NovaRemix.CHILL && estilo != NovaRemix.ELECTRO) {
+            Set<Integer> c = new java.util.LinkedHashSet<>();
+            if (pista >= 0) c.add(pista);
+            for (int g = NovaRemix.CUMBIA; g <= NovaRemix.DEMBOW; g++) c.add(g);
+            for (int g : cand) c.add(g);
+            cand = new int[c.size()]; int q = 0; for (int g : c) cand[q++] = g;
+        } else if (pista >= 0) { boolean ya = false; for (int g : cand) if (g == pista) ya = true; if (!ya) { cand = Arrays.copyOf(cand, cand.length + 1); cand[cand.length - 1] = pista; } }
         // (la energía de cada género, más o menos)
         double[] eg = new double[NovaRemix.PNAME.length];
         eg[NovaRemix.TECHNO] = 0.66; eg[NovaRemix.HOUSE] = 0.6; eg[NovaRemix.EDM] = 0.76; eg[NovaRemix.HIPHOP] = 0.55; eg[NovaRemix.AMBIENT] = 0.2;
         eg[NovaRemix.MELODIC] = 0.55; eg[NovaRemix.FESTIVAL] = 0.8; eg[NovaRemix.DEEP] = 0.42; eg[NovaRemix.INDUSTRIAL] = 0.8;
+        eg[NovaRemix.CUMBIA] = 0.6; eg[NovaRemix.SALSA] = 0.7; eg[NovaRemix.MERENGUE] = 0.78; eg[NovaRemix.VALLENATO] = 0.62; eg[NovaRemix.BACHATA] = 0.45; eg[NovaRemix.DEMBOW] = 0.7;
         int best = cand[0]; double bs = -1e9;
         for (int g : cand) {
-            double[] rg = NovaRemix.PRITMO[g];
-            double d = 0.3;
-            if (rg != null) {
-                d = 9;
-                for (double x : new double[] { bpm, bpm * 2, bpm / 2 }) { double r = x < rg[0] ? rg[0] / x - 1 : x > rg[1] ? x / rg[1] - 1 : 0; d = Math.min(d, r); }
+            double d = NovaRemix.PRITMO[g] == null ? 0.3 : 9;
+            if (NovaRemix.PRITMO[g] != null) {
+                for (double x : new double[] { bpm, bpm * 2, bpm / 2 }) { double[] rg = NovaRemix.rango(g, x); double r = x < rg[0] ? rg[0] / x - 1 : x > rg[1] ? x / rg[1] - 1 : 0; d = Math.min(d, r); }
                 d = d <= 0.25 ? d * 4 : 1 + (d - 0.25) * 12;
             }
             double sc = -d - 3 * Math.abs(e - eg[g]);
@@ -1302,6 +1334,11 @@ final class NovaQC {
             sc += menor >= 0.5 ? (oscuro ? 0.4 : 0) : (oscuro ? 0 : 0.3);
             if (g == NovaRemix.AMBIENT && e > 0.4) sc -= 1;
             if (g == NovaRemix.INDUSTRIAL && e < 0.6) sc -= 0.6;
+            // (8.2 beta 6 · el que dicen tus etiquetas, primero; con canciones latinas, lo latino antes que lo de club; el
+            // dembow, sin etiquetas, un poco menos que el hip-hop)
+            if (g == pista) sc += 1.2;
+            else if (lat && (NovaRemix.latino(g) || g == NovaRemix.DEMBOW)) sc += 0.5;
+            else if (!lat && g == NovaRemix.DEMBOW) sc -= 0.2;
             if (evita != null) { int at = evita.lastIndexOf(g); if (at >= 0) sc -= 0.35 + 0.25 * (at + 1) / evita.size(); }
             if (sc > bs) { bs = sc; best = g; }
         }

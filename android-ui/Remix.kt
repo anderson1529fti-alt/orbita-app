@@ -103,10 +103,11 @@ internal object Remix {
     internal fun styleIdx(): Int = when (style) { "chill" -> NovaRemix.CHILL; "regueton" -> NovaRemix.REGUETON; "electro" -> NovaRemix.ELECTRO; else -> NovaRemix.FIESTA }
     // 8.0 fase 5 · su personalidad (techno, house, EDM, hip-hop o ambient: encima del estilo) y lo que le pides con tus palabras
     // (8.2 beta 2 · ahora «Género», con los cuatro nuevos: Melodic Techno, Industrial Techno, Deep House y Festival EDM)
-    var perso by mutableStateOf("")          // "" ninguno | techno | melodic | industrial | house | deep | edm | festival | hiphop | ambient
+    var perso by mutableStateOf("")          // "" ninguno | techno | melodic | industrial | house | deep | edm | festival | hiphop | ambient | (8.2 beta 6) cumbia | salsa | merengue | vallenato | bachata | dembow
     var pide by mutableStateOf("")
     val PERSOS = listOf("" to "Ninguno", "techno" to "Techno", "melodic" to "Melodic Techno", "industrial" to "Industrial Techno", "house" to "House",
-        "deep" to "Deep House", "edm" to "EDM", "festival" to "Festival EDM", "hiphop" to "Hip-Hop", "ambient" to "Ambient")
+        "deep" to "Deep House", "edm" to "EDM", "festival" to "Festival EDM", "hiphop" to "Hip-Hop", "ambient" to "Ambient",
+        "cumbia" to "Cumbia", "salsa" to "Salsa", "merengue" to "Merengue", "vallenato" to "Vallenato", "bachata" to "Bachata", "dembow" to "Dembow")
     internal fun persoIdx(): Int = NovaRemix.persoDe(perso)
     /** El nombre del género elegido («Deep House»; «» si ninguno). */
     fun persoTitulo(d: String = perso): String = if (d.isEmpty()) "" else PERSOS.firstOrNull { it.first == d }?.second ?: ""
@@ -176,6 +177,12 @@ internal object Remix {
             "festival" -> "Festival EDM: subidas con redoble, parones y drops enormes, como en un festival. Las lleva a 126–130 BPM."
             "hiphop" -> "Hip-Hop: cortes secos, ecos de cinta y redobles cortos, con un toque lo-fi."
             "ambient" -> "Ambient: fundidos muy largos y una reverb que brilla, sin golpes."
+            "cumbia" -> "Cumbia: fundidos que respiran y su cierre antes de cada subida. Si tus canciones llegan, las lleva a 90–104 BPM."
+            "salsa" -> "Salsa: fundidos que respiran y el cierre de la orquesta antes del montuno. Las lleva a 176–200 BPM (88–100 contadas a medias)."
+            "merengue" -> "Merengue: rápido y alegre, con su cierre antes de cada subida. Las lleva a 124–136 BPM."
+            "vallenato" -> "Vallenato: fundidos que respiran, a ritmo de paseo, a 96–110 BPM."
+            "bachata" -> "Bachata: suave y romántica, con su requinto en las entradas y las pausas. Las lleva a 120–132 BPM."
+            "dembow" -> "Dembow: cortes secos y el golpe del reguetón, a 90–100 BPM."
             else -> return ""
         }
         val toca = when (d) {
@@ -187,6 +194,12 @@ internal object Remix {
             "edm" -> "bombo que hace bombear todo, supersierras y redobles en las subidas"
             "festival" -> "bombo de festival que hace bombear todo, supersierras, una melodía arriba y redobles en las subidas"
             "hiphop" -> "batería con swing, un 808 y piano eléctrico"
+            "cumbia" -> "guacharaca, llamador y alegre, un bajo de raíz y quinta, su teclado a contratiempo y una flauta"
+            "salsa" -> "clave, congas con su tumbao, güiro, cáscara y campana, el tumbao del bajo, el piano del montuno y metales"
+            "merengue" -> "güira y tambora, un bajo que salta, acordeón y su melodía que no para"
+            "vallenato" -> "guacharaca y caja, un bajo de paseo y acordeón"
+            "bachata" -> "bongó, güira, un bajo sincopado, guitarra rasgueada y el requinto"
+            "dembow" -> "bombo a negras con su golpe de dembow, un 808 y un pluck"
             else -> "colchones, un bajo largo, una melodía lejana y aire, sin batería"
         }
         return if (conBanda) "$como Su banda toca encima $toca, siguiendo los acordes de tus canciones."
@@ -280,6 +293,10 @@ internal object Remix {
         Tarjeta("deep", "Deep House", "Cálido, con swing y acordes de órgano", "chill", "deep"),
         Tarjeta("regueton", "Reguetón", "Cortes a golpe y más voz de DJ", "regueton", ""),
         Tarjeta("hiphop", "Hip-Hop", "Swing, un 808 y piano eléctrico", "fiesta", "hiphop"),
+        Tarjeta("salsa", "Salsa", "Clave, congas, piano y metales", "fiesta", "salsa"),
+        Tarjeta("cumbia", "Cumbia", "Guacharaca, llamador y flauta", "fiesta", "cumbia"),
+        Tarjeta("bachata", "Bachata", "Bongó, güira y requinto", "fiesta", "bachata"),
+        Tarjeta("dembow", "Dembow", "El golpe del reguetón, con su 808", "regueton", "dembow"),
         Tarjeta("chill", "Chill", "Pasos largos y suaves, para relajarte", "chill", ""),
         Tarjeta("ambient", "Ambient", "Fundidos muy largos que brillan", "chill", "ambient"))
     fun tarjeta(): String = TARJETAS.firstOrNull { it.perso == perso && (perso.isNotEmpty() || it.style == style) }?.id ?: ""
@@ -300,7 +317,7 @@ internal object Remix {
         "ritmo", "estrofa", "puente" -> listOf("otro" to "Otra variante", "respiro" to "Un respiro aquí", "calla" to "Sin mi voz aquí")
         else -> listOf("calla" to "Sin mi voz aquí")
     }
-    private fun estiloDe(g: Int): Int = when (g) { NovaRemix.TECHNO, NovaRemix.MELODIC, NovaRemix.INDUSTRIAL -> NovaRemix.ELECTRO; NovaRemix.DEEP, NovaRemix.AMBIENT -> NovaRemix.CHILL; else -> NovaRemix.FIESTA }
+    private fun estiloDe(g: Int): Int = when (g) { NovaRemix.TECHNO, NovaRemix.MELODIC, NovaRemix.INDUSTRIAL -> NovaRemix.ELECTRO; NovaRemix.DEEP, NovaRemix.AMBIENT -> NovaRemix.CHILL; NovaRemix.DEMBOW -> NovaRemix.REGUETON; else -> NovaRemix.FIESTA }
     // (los géneros de tus últimos remix hechos por ella sola: para no repetir)
     private fun generosAuto(): List<Int> = Prefs.str("rxGenAuto", "").split(',').mapNotNull { it.toIntOrNull() }.takeLast(3)
     private fun guardaGeneroAuto(g: Int) { Prefs.set("rxGenAuto", (generosAuto() + g).takeLast(3).joinToString(",")) }
@@ -331,10 +348,11 @@ internal object Remix {
         // no, unas de tu biblioteca—, tres si hay; las ves elegidas arriba)
         if (picked.isEmpty()) {
             val pool = Biblio.visible().filter { usable(it) }
-            if (pool.isEmpty()) { Nativo.toast("Aún no tienes canciones para un remix"); return }
             val rnd = kotlin.random.Random(System.currentTimeMillis())
             val pref = (propone.mapNotNull { id -> pool.firstOrNull { it.id == id } } + pool.filter { Biblio.liked(it) }.shuffled(rnd)).distinctBy { it.id }
-            val elegidas = (pref.take(6).shuffled(rnd) + pool.shuffled(rnd)).distinctBy { it.id }.take(if (pool.size >= MIN) MIN else 1)
+            // (solo las que tienen su archivo ya: una pista demo que aún se está preparando, no)
+            val elegidas = (pref.take(6).shuffled(rnd) + pool.shuffled(rnd)).distinctBy { it.id }.asSequence().filter { Lib.src(it) != null }.take(MIN).toList().let { if (it.size < MIN) it.take(1) else it }
+            if (elegidas.isEmpty()) { Nativo.toast("Aún no tienes canciones para un remix"); return }
             picked.addAll(elegidas.map { it.id })
             Nativo.note("remix: el productor elige las canciones: ${elegidas.joinToString(" · ") { it.title }}")
         }
@@ -360,7 +378,7 @@ internal object Remix {
     private fun opJson(o: NovaRemix.Opts): org.json.JSONObject = org.json.JSONObject().put("perSong", o.perSong).put("style", o.style).put("keyShift", o.keyShift).put("stems", o.stems)
         .put("novaFx", o.novaFx).put("novaSynth", o.novaSynth).put("perso", o.perso).put("melodico", o.melodico).put("voz", o.voz).put("arreglos", o.arreglos)
         .put("pistas", o.pistas).put("master", o.master).put("masterLufs", o.masterLufs).put("minutos", o.minutos).put("banda", o.banda).put("convierte", o.convierte)
-        .put("entrada", o.entrada)
+        .put("entrada", o.entrada).put("fxv", o.fxv)
     private fun opDe(j: org.json.JSONObject): NovaRemix.Opts = NovaRemix.Opts().also { o ->
         o.perSong = j.optDouble("perSong", 60.0); o.style = j.optInt("style", NovaRemix.FIESTA); o.keyShift = j.optBoolean("keyShift", true); o.stems = j.optBoolean("stems")
         o.novaFx = j.optBoolean("novaFx", true); o.novaSynth = j.optBoolean("novaSynth", true); o.perso = j.optInt("perso", -1); o.melodico = j.optBoolean("melodico"); o.voz = j.optInt("voz", -1)
@@ -368,6 +386,8 @@ internal object Remix {
         o.minutos = j.optDouble("minutos", 0.0); o.banda = j.optBoolean("banda", true); o.convierte = j.optBoolean("convierte")
         // (8.2 beta 5 · su entrada; los de antes de la 8.2 beta 5 entraban con el bombo: así, al retocarlos, empiezan igual)
         o.entrada = j.optInt("entrada", NovaBanda.E_BOMBO)
+        // (8.2 beta 7 · su repertorio de efectos; los de antes, con el suyo: así, al retocarlos, suenan igual)
+        o.fxv = j.optInt("fxv", 0)
     }
     private fun guardaProyecto(id: String, p: Proyecto) {
         try {
@@ -624,7 +644,9 @@ internal object Remix {
                 // (8.2 beta 4 · el productor: si no le dices el género, lo elige ella al oírlas —siempre con su banda—)
                 if (elige && usar == null && rt == null && !cab && !(NovaRemix.Pide.de(pideAt).sinBanda && songs.size >= MIN)) {
                     val q = NovaRemix.Pide.de(pideAt)
-                    val g = NovaQC.eligeGenero(songs, q.style, generosAuto())
+                    // (8.2 beta 6 · y lo que dicen las etiquetas de género de tus canciones: si son latinas, los latinos)
+                    val etiquetas = ids.mapNotNull { Lib.byId(it)?.genre?.takeIf { x -> x.isNotBlank() } }.joinToString(" · ")
+                    val g = NovaQC.eligeGenero(songs, q.style, generosAuto(), NovaQC.pistaGenero(etiquetas))
                     op.perso = g; op.banda = true
                     if (q.style < 0) op.style = estiloDe(g)
                     guardaGeneroAuto(g)
@@ -847,12 +869,19 @@ internal object Remix {
     fun frasesEntrada(plan: NovaRemix.Plan, rf: kotlin.random.Random): Pair<String, String> {
         val d = dj()
         val g = if (plan.perso in NovaRemix.PNAME.indices) NovaRemix.PNAME[plan.perso] else ""
+        val lat = NovaRemix.latino(plan.perso)
         val tags = when {
+            lat -> listOf("$d Remix", "$d Remix", "¡Esto es $d!", "¡Con sabor, $d!", "$d, ¡a bailar!")
             plan.style == NovaRemix.CHILL || g == "ambient" || g == "deep" -> listOf("$d Remix", "$d Remix", "Esto es $d", "Suena $d")
             plan.style == NovaRemix.REGUETON || g == "hiphop" -> listOf("$d Remix", "$d Remix", "¡Esto es $d!", "¡Dímelo, $d!", "$d en la casa")
             else -> listOf("$d Remix", "$d Remix", "¡Esto es $d!", "$d en la cabina", "¡Suena $d!")
         }
         val pres = when {
+            g == "salsa" -> listOf("$d presenta", "Que suene la orquesta: $d", "Con mucho sabor, $d", "A bailar salsa con $d", "Pista llena: $d")
+            g == "bachata" -> listOf("$d presenta", "Para bailar pegaditos: $d", "Con mucho sentimiento, $d", "Bienvenidos a la sesión de $d")
+            g == "cumbia" -> listOf("$d presenta", "Que no pare la cumbia: $d", "Pa' la pista, con $d", "Con todo el sabor de $d", "Bienvenidos a la sesión de $d")
+            g == "vallenato" -> listOf("$d presenta", "Que suene el acordeón: $d", "Pa' la pista, con $d", "Con todo el sabor de $d", "Bienvenidos a la sesión de $d")
+            lat -> listOf("$d presenta", "Que no pare el merengue: $d", "Pa' la pista, con $d", "Con todo el sabor de $d", "Arriba esas manos: $d")
             plan.style == NovaRemix.CHILL || g == "ambient" || g == "deep" -> listOf("$d presenta", "Relájate, que esto es $d", "Ponte cómodo: $d", "Sin prisa. $d presenta", "Bienvenidos a la sesión de $d")
             plan.style == NovaRemix.REGUETON || g == "hiphop" -> listOf("$d presenta", "Prende la fiesta con $d", "Esto es pa' bailar: $d", "Atentos, que llega $d", "Subid el volumen: $d")
             plan.style == NovaRemix.ELECTRO || g == "techno" || g == "industrial" || g == "melodic" -> listOf("$d presenta", "Que empiece el viaje: $d", "Desde la cabina, $d", "Preparados… $d", "Bienvenidos a la sesión de $d")
@@ -888,7 +917,7 @@ internal object Remix {
         if (!poco) v.presenta = clip(preTxt)
         // (el «Diyéi… Diyéi…» de antes del nombre, solo si la frase empieza por él)
         if (tagTxt.startsWith("Diyéi")) { v.dj = clip("Diyéi", false); v.di = clip("Diyéi", false, 0.45) }
-        val shouts = when (plan.style) {
+        val shouts = if (NovaRemix.latino(plan.perso)) listOf("¡Wepa!", "¡Con sabor!", "¡A bailar!", "¡Eso es!", "¡Esto es ${dj()}!") else when (plan.style) {
             NovaRemix.CHILL -> emptyList()
             NovaRemix.REGUETON -> listOf("¡Dale, dale!", "¡Que no pare el perreo!", "¡Prende eso!", "¡Esto es ${dj()}!")
             NovaRemix.ELECTRO -> listOf("¡Siente el bajo!", "¡Aquí viene!", "¡Más fuerte!", "¡Esto es ${dj()}!")
@@ -1619,6 +1648,17 @@ private fun RemixComo(sk: Skin) {
     if (Remix.habla != "nada") {
         Lbl("Con qué voz", sk)
         Chips(Modifier.spot("remix-vozrx")) { for ((id, nm) in Remix.VOCES_RX) Chip(nm, Remix.vozRx == id, sk, padV = 7.dp, padH = 12.dp) { Remix.pickVozRx(id) } }
+        // (8.2 beta 8 · si aún habla con la voz del móvil, su voz natural a un toque: la HD, que se descarga una vez)
+        @Suppress("UNUSED_VARIABLE") val vv = VozPropia.ver
+        if (!VozPropia.tieneHd()) {
+            val dl = VozPropia.dl
+            Row(Modifier.fillMaxWidth().spot("remix-voz-hd"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                T(if (dl != null) "Descargando su voz natural: ${if (dl.total > 0) minOf(100, Math.round(dl.done * 100.0 / dl.total).toInt()) else 0} %. Puedes seguir mientras."
+                  else "¿Suena robótica? Descarga su voz natural (HD, unos ${VozPropia.mbHd()} MB, mejor con wifi). Funciona sin internet.",
+                  Tipo.DETALLE * sk.tk, p.muted, Modifier.weight(1f))
+                if (dl == null) SmallBtn(sk, "Descargar") { VozPropia.instalaHd() }
+            }
+        }
     }
     // lo demás, plegado
     val shape = sk.r(14f)
@@ -1698,6 +1738,31 @@ private fun DrawScope.dibujo(id: String, a: Color, b: Color) {
             drawCircle(a.copy(alpha = a.alpha * .3f), r, c); drawCircle(a, r, c, style = Stroke(sw * .7f)); drawCircle(a.copy(alpha = a.alpha * .55f), r * .62f, c, style = Stroke(sw * .5f))
             drawCircle(b, r * .26f, c)
             drawLine(b, Offset(w * .8f, h * .08f), Offset(w * .58f, h * .62f), sw, StrokeCap.Round)
+        }
+        // (8.2 beta 6) salsa: dos congas y la clave
+        "salsa" -> {
+            for (i in 0..1) { val x = w * (.18f + .26f * i); val bw = w * .17f
+                drawRoundRect(if (i == 0) a else b, Offset(x, h * .3f), Size(bw, h * .66f), CornerRadius(bw / 3, bw / 3))
+                drawOval(if (i == 0) b else a, Offset(x - bw * .05f, h * .2f), Size(bw * 1.1f, h * .2f)) }
+            drawLine(a, Offset(w * .7f, h * .2f), Offset(w * .92f, h * .7f), sw, StrokeCap.Round); drawLine(b, Offset(w * .92f, h * .2f), Offset(w * .7f, h * .7f), sw, StrokeCap.Round)
+        }
+        // cumbia: la guacharaca con sus rayas y su raspador
+        "cumbia" -> {
+            drawRoundRect(a.copy(alpha = a.alpha * .4f), Offset(w * .08f, h * .38f), Size(w * .7f, h * .3f), CornerRadius(h * .15f, h * .15f))
+            for (i in 0..9) drawLine(a, Offset(w * (.14f + .062f * i), h * .4f), Offset(w * (.14f + .062f * i), h * .66f), sw * .6f, StrokeCap.Round)
+            drawLine(b, Offset(w * .72f, h * .12f), Offset(w * .92f, h * .86f), sw, StrokeCap.Round)
+        }
+        // bachata: una guitarra
+        "bachata" -> {
+            drawCircle(a, h * .26f, Offset(w * .26f, h * .6f)); drawCircle(a, h * .2f, Offset(w * .4f, h * .52f))
+            drawCircle(b, h * .08f, Offset(w * .3f, h * .58f))
+            drawLine(b, Offset(w * .42f, h * .5f), Offset(w * .9f, h * .22f), sw, StrokeCap.Round)
+        }
+        // dembow: el bombo a negras y su golpe (en el 4 y el 7)
+        "dembow" -> {
+            for (i in 0..7) { val x = w * (.07f + .123f * i); val k = i % 2 == 0; val g = i == 1 || i == 3 || i == 5 || i == 7
+                if (k) drawRoundRect(a, Offset(x - w * .03f, h * .35f), Size(w * .06f, h * .55f), CornerRadius(w * .03f, w * .03f))
+                if (g) drawCircle(b, h * .1f, Offset(x, h * .28f)) }
         }
         // chill: un sol que se pone sobre el mar
         "chill" -> {

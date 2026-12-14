@@ -7,6 +7,10 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.2" to listOf(
+            "**Una voz más natural para Nova:** si aún no tiene su voz HD, en «Crear un remix» puedes bajar su voz natural (HD) con un toque; funciona sin internet. Y hay tres voces HD nuevas, Luna, Vera y Mateo, además de Dora, Álex y Santa (Ajustes › Tu DJ › Voz propia › Elegir voz).",
+            "**Efectos de mesa de DJ:** nueve nuevos en el Estudio (familia «Mesa de DJ»): filtro de un solo mando, flanger, phaser, espiral, hélice, barrido de ruido, tono, rebobinado y scratch. Nova los usa sola en sus remix, cada uno donde casa: el soplido de ruido en las subidas, el scratch o el rebobinado antes de un corte, la espiral en los ecos…",
+            "**Géneros latinos, con su banda:** Cumbia, Salsa, Merengue, Vallenato, Bachata y Dembow. Nova toca encima su percusión de verdad (güira, guacharaca, congas, tambora, bongó, clave, campana), su bajo (el tumbao de la salsa), su piano, acordeón o guitarra y su melodía, siguiendo los acordes de tus canciones. Antes de cada subida, el cierre de la orquesta.",
+            "**Nova también los elige sola:** si tus canciones son latinas (por su etiqueta de género), «Que lo haga Nova» elige entre los latinos. Y se piden con tus palabras: «hazla salsa», «conviértela en bachata», «algo de cumbia».",
             "**Adiós al «tum tum tum tum»:** los remix ya no empiezan siempre con el bombo solo. Nova elige la entrada según el género y la canción (un colchón que respira, un filtro que se abre, solo percusión, un golpe o la intro de tu canción tal cual) y no repite la de tus últimos remix.",
             "**Efectos que no se repiten:** en cada paso de una canción a otra, Nova elige entre muchos efectos (eco dub, barrido metálico, beat repeat, slicer, frenazo de vinilo…) el que mejor casa, sin repetir el mismo en el mismo remix. Y sus frases al empezar cambian según el estilo.",
             "**Que lo haga Nova, del todo sola:** sin elegir canciones, las elige ella. Y el Estudio se abre con cualquier canción («⋮ › Abrir en el Estudio»): basta una, y dentro añades más.",
