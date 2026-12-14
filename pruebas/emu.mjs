@@ -1279,10 +1279,11 @@ try {
       meter.productor = { s: Math.round((Date.now() - tn) / 1000), ms: n1.ms, dur: n1.dur };
       log('  productor: ' + JSON.stringify({ result: n1.result, title: n1.title, err: n1.err, conv: n1.conv, perso: n1.opts && n1.opts.perso, entiendo: nMid.entiendo, linea: n1.linea, ficha: n1.ficha, proyecto: n1.proyecto, voces: n1.voices, s: meter.productor.s }));
       log('  Nova QC del productor: ' + (n1.qcCrea || ''));
+      // (8.3 · con «menos es más» la banda no toca encima de su estribillo: con esta canción corta, «Intro → Estribillo»)
       check('8.2 beta 4: «Que lo haga Nova» (en el menú «⋮» de cada canción): con una canción y «para correr», lo hace todo ella: entiende la canción, elige un género de fiesta (con su banda), dibuja la línea del remix y lo hace',
         !!nvXY && nvUp && n0.paso === 1 && n0.novaFoco === true && (n0.picked || []).length === 1 && n0.picked[0] === pulso && ndone && !!n1.result && !n1.err && n1.auto === true &&
         (nMid.entiendo || []).length >= 1 && /BPM/.test((nMid.entiendo || [])[0] || '') && ['festival', 'edm', 'house'].includes(n1.opts && n1.opts.perso) && !!n1.conv &&
-        !!n1.linea && n1.linea.n >= 3 && !!n1.ficha && /^Intro/.test(n1.ficha.forma || '') && !!n1.ficha.genero && n1.ficha.puntos >= 0 &&
+        !!n1.linea && n1.linea.n >= 2 && !!n1.ficha && /^Intro/.test(n1.ficha.forma || '') && !!n1.ficha.genero && n1.ficha.puntos >= 0 &&
         !!n1.proyecto && n1.proyecto.auto === true && n1.proyecto.modo === 'qc' && n1.tieneProyecto === true,
         JSON.stringify({ nvXY, nvUp, n0: { paso: n0.paso, foco: n0.novaFoco, picked: n0.picked }, pulso, mid: { entiendo: nMid.entiendo, linea: nMid.linea && nMid.linea.n, rprog: nMid.rprog, step: nMid.step },
           n1: { result: n1.result, title: n1.title, err: n1.err, auto: n1.auto, conv: n1.conv, opts: n1.opts, linea: n1.linea, ficha: n1.ficha, proyecto: n1.proyecto, tiene: n1.tieneProyecto } }));
