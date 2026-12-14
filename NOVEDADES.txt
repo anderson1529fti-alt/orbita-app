@@ -1,3 +1,15 @@
+Órbita 8.2: Nova Remix Studio. Nova ya no solo mezcla: hace remixes como un productor. Lleva dentro las 8.2 beta 1 a beta 8.
+
+Lo nuevo para quien viene de la 8.1 (el detalle de cada paso, más abajo)
+- «Que lo haga Nova»: elige una canción (o ninguna, y las elige ella), dile qué quieres con tus palabras («para correr», «conviértela en bachata», «hip hop con scratch»…) o nada, y Nova lo hace todo sola: escucha tus canciones (dónde cantan, sus acordes, su estribillo), elige el género, toca encima con su banda, diseña tres versiones, las escucha y se queda con la mejor. En «Crear un remix» y en el menú «⋮» de cada canción.
+- Crear un remix en tres pasos, con tarjetas de género con su dibujo, y la línea del remix: ves sus partes y retocas la que quieras («Otro drop», «Subida más larga»…) sin tocar lo demás.
+- La banda de Nova: batería, bajo, acordes y melodía hechos con su sintetizador, siguiendo los acordes de tus canciones, en 15 géneros: Techno, Melodic Techno, Industrial Techno, House, Deep House, EDM, Festival EDM, Hip-Hop, Ambient y, nuevos, Cumbia, Salsa, Merengue, Vallenato, Bachata y Dembow.
+- Remixes más vivos: cada uno empieza distinto (adiós al «tum tum tum tum»), los efectos de los pasos no se repiten en un mismo remix, y Nova tiene muchas más frases.
+- Efectos de mesa de DJ, en el Estudio y en los remix de Nova: filtro de un solo mando, flanger, phaser, espiral, hélice, barrido de ruido, tono, rebobinado y scratch.
+- El Estudio se abre con cualquier canción (menú «⋮» › «Abrir en el Estudio»).
+- Nova QC: mide cada remix (que su voz no pise a quien canta, que los drops se noten, que nada se pase de volumen), arregla ella sola lo que falla y te lo cuenta.
+- Una voz más natural: la voz HD de Nova se baja con un toque al crear un remix, y hay tres voces HD nuevas (Luna, Vera y Mateo).
+
 Órbita 8.2 beta 8: una voz más natural para Nova (tanda 4 de 4). Va encima de la 8.2 beta 7: lleva todo lo de antes (más abajo).
 
 - Si Nova aún no tiene su voz HD (habla con la voz del móvil o con una voz propia de las de antes), en «Crear un remix», junto a «Con qué voz», sale «¿Suena robótica? Descarga su voz natural» con un botón: baja su voz HD (unos 196 MB, una vez, mejor con wifi) y desde entonces habla con ella, también sin internet.
