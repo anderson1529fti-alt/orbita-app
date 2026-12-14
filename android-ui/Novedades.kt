@@ -6,6 +6,11 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "8.4" to listOf(
+            "**Mezcla de DJ:** en «Crear un remix», arriba, elige «Mezcla de DJ». Une de 2 a 5 de tus canciones casi enteras, como una DJ: Nova busca el mejor orden y une cada paso en su frase, con el ritmo cuadrado y sin dos voces a la vez. Sin banda ni efectos de Nova: suenan tus canciones.",
+            "**Tres trucos para cada paso:** fundido cambiando los graves, cortes alternos (medio compás cada una) y cambio en el drop (para saltos de ritmo grandes). Nova elige el que mejor va y no repite siempre el mismo.",
+            "**¿Qué canciones encajan?** Al elegir, cada canción te dice si encaja con la anterior («Encaja muy bien», «Encaja» o «Paso difícil») y por qué, y «Nova te recomienda» las que mejor van.",
+        ),
         "8.3" to listOf(
             "**Modo karaoke:** en el reproductor («Karaoke») o en el menú «⋮» de una canción («Cantar en karaoke»). Nova le quita la voz a la canción en tu móvil (la primera vez tarda un poco; luego, al momento) y la letra sale en grande, iluminándose según se canta. Con voz guía (sin voz, un poco o toda) y el tono para tu voz.",
             "**Menos es más: tu canción manda.** La banda de Nova ya no le quita a tu canción su batería ni su bajo: toca sola al empezar y, encima de la canción, solo acompaña (su batería en las subidas y en el final). Y suena bastante más baja que tu música.",
@@ -130,6 +135,8 @@ object Novedades {
         if (mm == "8.2" && seen != "8.1") list = list + NEWS.getValue("8.1") + (if (seen != "8.0") NEWS.getValue("8.0") else emptyList())
         // (y quien llega a la 8.3 sin la 8.2 ve también lo de la 8.2)
         if (mm == "8.3" && seen != "8.2") list = list + NEWS.getValue("8.2")
+        // (y quien llega a la 8.4 sin la 8.3 ve también lo de la 8.3)
+        if (mm == "8.4" && seen != "8.3") list = list + NEWS.getValue("8.3")
         Prefs.set("newsSeen", mm)
         ver = "Versión $v instalada"; items = list
         Ventanas.open("news")

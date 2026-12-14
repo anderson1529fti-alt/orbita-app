@@ -37,7 +37,9 @@ import java.util.TreeMap;
 public final class NovaRemix {
     static final int SR = 44100;
     static final int BLEND = 0, ROLL = 1, ECO = 2, FILTRO = 3, CORTE = 4, PERSONAL = 5, MASHUP = 6;
-    static final String[] TNAME = { "fundido", "bucle", "eco", "filtro", "corte", "personal", "mashup" };
+    // 8.4 · los pasos de la mezcla de DJ: cortes alternos (cada medio compás, una y otra) y el cambio en el drop
+    static final int CORTES = 7, DROP = 8;
+    static final String[] TNAME = { "fundido", "bucle", "eco", "filtro", "corte", "personal", "mashup", "cortes", "drop" };
     /**
      * 7.0 beta 2 · las curvas de un paso (las de la Cabina): 6 curvas de NPT puntos, de 0 a 1, repartidos a lo largo del
      * paso: [0] volumen, [1] graves y [2] filtro de la que se va; [3] volumen, [4] graves y [5] filtro de la que entra.
@@ -216,6 +218,8 @@ public final class NovaRemix {
         byte[] acK = new byte[0];
         // (8.2 beta 1 · el remix por secciones: de qué canción de tu lista es (su índice) y qué vez suena en el remix)
         int idx = -1, vez;
+        // (8.4 · en una mezcla de DJ, el ritmo de su grupo: las que van seguidas con ritmos cercanos; 0: el común, Plan.T)
+        double tc;
         Song(String id, String src, String title) { this.id = id; this.src = src; this.title = title; }
         /** Una copia tal como salió del análisis (el plan la cambia: así se puede volver a planear sin escucharla otra vez). */
         Song copy() {
@@ -234,7 +238,7 @@ public final class NovaRemix {
             c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf; c.ms = ms; c.fps = fps; c.m = m; c.fit = fit; c.ratio = ratio;
             c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst; c.lv = lv;
             c.secT = secT; c.secK = secK; c.phase16 = phase16; c.phT = phT;
-            c.vt = vt; c.acT = acT; c.acK = acK; c.idx = idx; c.vez = vez;
+            c.vt = vt; c.acT = acT; c.acK = acK; c.idx = idx; c.vez = vez; c.tc = tc;
             return c;
         }
         int bars() { return Math.max(0, barT.length - 1); }
@@ -933,6 +937,8 @@ public final class NovaRemix {
         // (8.2 beta 2 · la banda de Nova: si toca, su género (de NovaBanda), si es una canción entera convertida y los compases
         // de su intro de DJ, ella sola antes de que entre la primera)
         boolean banda, convierte;
+        // (8.4 · una mezcla de DJ: las canciones casi enteras, sin banda, ni voz, ni efectos de Nova)
+        boolean mezcla;
         int genero = -1, introBanda;
         // (8.2 beta 5 · cómo entra: NovaBanda.E_…)
         int entrada;
@@ -1230,6 +1236,176 @@ public final class NovaRemix {
 
     /** El plan del remix: el orden, el ritmo común, el trozo de cada una y cómo se pasa de una a otra. */
     static Plan plan(List<Song> songs) { return plan(songs, new Opts()); }
+
+    // ======================================================================================== 8.4 · la mezcla de DJ
+    /**
+     * 8.4 · «Mezcla de DJ»: de 2 a 5 canciones casi enteras, unidas como lo haría un DJ (no un remix: ni banda, ni voz, ni
+     * efectos de Nova). Cada una suena desde su principio (la primera) o desde su intro, y se va al acabar una frase de su
+     * última parte fuerte, antes de que se apague. Las que van seguidas con ritmos cercanos (hasta un 8 % entre la más lenta y
+     * la más rápida) van juntas al ritmo de su grupo; entre grupos, el paso no las cuadra: cambio en el drop. Cada paso,
+     * con su truco: cambio de graves (fundido con los graves de una a otra), cortes alternos o cambio en el drop.
+     */
+    static final double MEZ_ESTIRA = 1.08;
+    static final int MEZ_MAX = 5;
+
+    static Plan mezcla(List<Song> songs0, Opts op) {
+        Plan p = new Plan();
+        p.mezcla = true;
+        p.style = op.style; p.seed = op.seed; p.stems = op.stems; p.pistas = false; p.mv = op.mv; p.perSong = 0;
+        p.master = op.master; p.masterLufs = op.masterLufs < -24 || op.masterLufs > -6 ? -14 : op.masterLufs;
+        p.banda = false; p.genero = -1;
+        List<Song> songs = new ArrayList<>(songs0.subList(0, Math.min(MEZ_MAX, songs0.size())));
+        int n = songs.size();
+        for (int i = 0; i < n; i++) {
+            Song s = songs.get(i);
+            s.idx = i; s.shift = 0; s.keyOut = s.key; s.inst = false; s.lv = null; s.tc = 0; s.fit = false; s.ratio = 1;
+            // (al doble o a la mitad para que quede entre 70 y 140: el reguetón a 171 es a 85,5)
+            if (s.grid && s.bpm > 140) retime(s, s.m * 0.5 == 0.5 ? 0.5 : s.m);
+            else if (s.grid && s.bpm < 70) retime(s, 2);
+        }
+        // --- el orden: ritmos cercanos seguidos, tonos que casan y la energía que sube poco a poco
+        int[] best;
+        if (perm(op.order, n)) best = op.order.clone();
+        else {
+            int[] idx = new int[n]; for (int i = 0; i < n; i++) idx[i] = i;
+            best = idx.clone(); double[] bc = { Double.POSITIVE_INFINITY };
+            permMez(idx, 0, songs, op.seed, best, bc);
+        }
+        for (int i : best) p.order.add(songs.get(i));
+        // --- los grupos de ritmo (seguidas y cercanas), cada uno a la media de los suyos
+        int g0 = 0;
+        for (int i = 1; i <= n; i++) {
+            boolean cierra = i == n;
+            if (!cierra) {
+                double lo = 1e9, hi = 0;
+                for (int j = g0; j <= i; j++) { Song s = p.order.get(j); if (!s.grid) { lo = -1; break; } lo = Math.min(lo, s.bpm); hi = Math.max(hi, s.bpm); }
+                cierra = lo <= 0 || hi / lo > MEZ_ESTIRA;
+            }
+            if (cierra) {
+                if (i - g0 >= 2) {
+                    double sl = 0; for (int j = g0; j < i; j++) sl += Math.log(p.order.get(j).bpm);
+                    double tc = Math.round(Math.exp(sl / (i - g0)) * 10) / 10.0;
+                    for (int j = g0; j < i; j++) { Song s = p.order.get(j); s.fit = true; s.tc = tc; s.ratio = tc / s.bpm; }
+                }
+                g0 = i;
+            }
+        }
+        Song s0 = p.order.get(0);
+        p.T = s0.tc > 0 ? s0.tc : s0.bpm > 0 ? s0.bpm : 120;
+        // --- por dónde entra (su gancho, tras la intro) y por dónde se va cada una
+        int[] inK = new int[n], outK = new int[n];
+        for (int i = 0; i < n; i++) { Song s = p.order.get(i); inK[i] = entraMez(s); outK[i] = s.bars(); }
+        for (int i = 0; i + 1 < n; i++) { Song s = p.order.get(i); outK[i] = saleMez(s, i == 0 ? 0 : inK[i]); }
+        // --- cada paso, con su truco
+        p.trans = new int[Math.max(0, n - 1)]; p.xBars = new int[Math.max(0, n - 1)]; p.phrase = new boolean[Math.max(0, n - 1)];
+        p.curves = new float[Math.max(0, n - 1)][]; p.vz = new int[Math.max(0, n - 1)];
+        java.util.Random rnd = new java.util.Random(op.seed * 7919 + 31);
+        int antes = -1;
+        for (int i = 0; i + 1 < n; i++) {
+            Song a = p.order.get(i), b = p.order.get(i + 1);
+            boolean junto = a.fit && b.fit && a.tc == b.tc;
+            int t, x;
+            int libre = outK[i] - (i == 0 ? 0 : inK[i]);   // (lo que suena de la que se va)
+            int xg = Math.min(8, Math.min(inK[i + 1], libre / 2)); xg -= xg % 4;
+            if (!junto) { t = DROP; x = 1; }
+            else {
+                double kc = keyCompat(a.keyOut, b.keyOut);
+                boolean dos = a.oye() && b.oye() && a.cantaEn(outK[i] - Math.max(4, xg), outK[i], false) && b.cantaEn(inK[i + 1] - Math.max(4, xg), inK[i + 1], false);
+                double sG = xg >= 4 && kc >= 0.5 ? 3 + (kc - 0.5) - (dos && !p.stems ? 2 : 0) : -9;
+                double sC = inK[i + 1] >= 2 && libre >= 8 ? 2.4 + (kc < 0.5 ? 0.3 : 0) : -9;
+                double sD = 2.0;
+                if (antes == BLEND) sG -= 1.5; else if (antes == CORTES) sC -= 1.5; else if (antes == DROP) sD -= 1.5;
+                if (op.seed != 0) { sG += rnd.nextDouble() * 1.2; sC += rnd.nextDouble() * 1.2; sD += rnd.nextDouble() * 1.2; }
+                if (sG >= sC && sG >= sD) { t = BLEND; x = xg; if (dos && p.stems) p.vz[i] = 1; }
+                else if (sC >= sD) { t = CORTES; x = Math.min(4, inK[i + 1]); if (x == 3) x = 2; }
+                else { t = DROP; x = 1; }
+            }
+            // (lo que hayas elegido tú en ese paso, si se puede: sin ritmos que cuadren, solo el cambio en el drop)
+            int tu = op.tType != null && i < op.tType.length ? op.tType[i] : -1;
+            if (tu == BLEND && junto && xg >= 4) { t = BLEND; x = xg; }
+            else if (tu == CORTES && junto && inK[i + 1] >= 2 && libre >= 8) { t = CORTES; x = Math.min(4, inK[i + 1]); if (x == 3) x = 2; }
+            else if (tu == DROP) { t = DROP; x = 1; }
+            p.trans[i] = t; p.xBars[i] = x; antes = t;
+        }
+        // --- sus trozos: la primera desde el principio, las demás desde su gancho (con su intro antes, si el paso la usa), y la
+        // última hasta el final
+        for (int i = 0; i < n; i++) {
+            Song s = p.order.get(i);
+            int body = i == 0 ? 0 : inK[i];
+            int end = i == n - 1 ? s.bars() : outK[i];
+            s.body = body; s.len = Math.max(2, end - body); s.pre = 0;
+            s.gain = Math.pow(10, Math.max(-9, Math.min(6, -13 - s.loud)) / 20);
+        }
+        p.outro = 0;
+        p.entrada = NovaBanda.E_CANCION;
+        op.arreglos = false; op.novaFx = false; op.novaSynth = false;
+        arreglos(p, op);
+        efectos(p, op, songs);
+        sonidos(p, op);
+        return p;
+    }
+
+    /** 8.4 · Los órdenes posibles (de 2 a 5 canciones: todos) y el que mejor encaja. */
+    static void permMez(int[] a, int k, List<Song> songs, long seed, int[] best, double[] bc) {
+        if (k == a.length) {
+            double c = costeMez(a, songs, seed);
+            if (c < bc[0]) { bc[0] = c; System.arraycopy(a, 0, best, 0, a.length); }
+            return;
+        }
+        for (int i = k; i < a.length; i++) { int t = a[k]; a[k] = a[i]; a[i] = t; permMez(a, k + 1, songs, seed, best, bc); t = a[k]; a[k] = a[i]; a[i] = t; }
+    }
+    static double costeMez(int[] o, List<Song> songs, long seed) {
+        double c = 0; int n = o.length;
+        java.util.Random r = seed != 0 ? new java.util.Random(seed * 31 + Arrays.hashCode(o)) : null;
+        for (int i = 0; i + 1 < n; i++) {
+            Song a = songs.get(o[i]), b = songs.get(o[i + 1]);
+            double d = a.bpm > 0 && b.bpm > 0 ? Math.abs(Math.log(b.bpm / a.bpm)) : 0.3;
+            c += d * 8 + (d > Math.log(MEZ_ESTIRA) ? 1.2 : 0);
+            c += (1 - keyCompat(a.key, b.key)) * 1.4;
+            c += Math.max(0, a.energy - b.energy - 0.1) * 1.5;   // (que no baje de golpe)
+            if (r != null) c += r.nextDouble() * 0.8;
+        }
+        return c;
+    }
+    /** 8.4 · Por dónde entra s en la mezcla: donde empieza su parte fuerte tras la intro (un salto de energía en una frase). */
+    static int entraMez(Song s) {
+        int nb = s.bars(); if (nb < 12) return 0;
+        float[] E = s.barE; int hi = Math.min(32, nb / 3);
+        int bk = 0; double bv = 0;
+        for (int k = 2; k <= hi; k++) {
+            double antes = 0; int na = 0; for (int j = Math.max(0, k - 4); j < k; j++) { antes += E[j]; na++; } antes /= Math.max(1, na);
+            double luego = 0; int nl = 0; for (int j = k; j < Math.min(nb, k + 3); j++) { luego += E[j]; nl++; } luego /= Math.max(1, nl);
+            double salto = Math.max(0, Math.min(10, luego - antes));
+            if (salto < 2.5) continue;
+            int ph = ((k - s.phase8) % 8 + 8) % 8;
+            double v = salto + (ph == 0 ? 1.5 : ph == 4 ? 0.8 : k % 4 == 0 ? 0.5 : 0) - 0.04 * k + (luego >= s.loud - 3 ? 1 : 0);
+            if (v > bv) { bv = v; bk = k; }
+        }
+        return bk;
+    }
+    /** 8.4 · Por dónde se va s: al acabar una frase de su última parte fuerte, antes de que se apague (desde from). */
+    static int saleMez(Song s, int from) {
+        int nb = s.bars(); float[] E = s.barE;
+        if (nb < 16) return nb;
+        // (lo último fuerte: el último compás a menos de 4 dB de lo fuerte de la canción, mirando de 2 en 2)
+        int last = nb - 1;
+        while (last > from + 8 && (E[last] + E[last - 1]) / 2 < s.loud - 4) last--;
+        int lo = Math.max(from + 16, (int) Math.round(nb * 0.55)), hi = Math.min(nb - 1, last + 1);
+        int bk = Math.min(nb, Math.max(lo, hi)); double bv = -1e9;
+        for (int k = lo; k <= hi; k++) {
+            int ph = ((k - s.phase8) % 8 + 8) % 8;
+            if (ph % 4 != 0) continue;
+            double v = (ph == 0 ? 1.2 : 0.4) - 0.12 * (hi - k) / 4.0;
+            // (mejor donde acaba una parte: la energía baja justo después, o un parón)
+            double a4 = 0, d4 = 0; for (int j = Math.max(0, k - 4); j < k; j++) a4 += E[j]; a4 /= Math.min(4, k);
+            for (int j = k; j < Math.min(nb, k + 4); j++) d4 += E[j]; d4 /= Math.max(1, Math.min(4, nb - k));
+            v += 0.25 * Math.max(-4, Math.min(6, a4 - d4));
+            if (k < nb && k - 1 >= 0 && E[k - 1] < a4 - 4) v += 0.8;   // (un parón justo antes)
+            int[] sb = s.secBars(); for (int b : sb) if (b == k) v += 0.8;
+            if (v > bv) { bv = v; bk = k; }
+        }
+        return bk;
+    }
 
     static Plan plan(List<Song> songs, Opts op) {
         Plan p = new Plan();
@@ -2850,7 +3026,7 @@ public final class NovaRemix {
         // 8.0 · su cadena de efectos (null: sin efectos) y lo que suena su cola después de acabar
         NovaFx.Cadena fx; double cola; float[] own = new float[0];
 
-        Deck(Song s, double T) { this.s = s; this.T = T; beatSec = s.fit ? 60 / T : 60 / s.bpm; pf = s.fit && s.shift != 0 ? Math.pow(2, s.shift / 12.0) : 1; }
+        Deck(Song s, double T) { this.s = s; this.T = T; beatSec = s.fit ? 60 / (s.tc > 0 ? s.tc : T) : 60 / s.bpm; pf = s.fit && s.shift != 0 ? Math.pow(2, s.shift / 12.0) : 1; }
 
         void setStart(int kStart, double outStart) {
             this.kStart = kStart; this.outStart = outStart;
@@ -3291,6 +3467,33 @@ public final class NovaRemix {
                         if (va) prev.sep(st, aEnd + 0.015);
                         if (vb) d.sep(st, bk);
                         anchor[i] = an;
+                    } else if (tr == CORTES) {
+                        // 8.4 · cortes alternos: cada medio compás suena una y luego la otra, al mismo ritmo; el último compás
+                        // ya es solo la nueva, y la que se va no vuelve
+                        d.setStart(s.body - x, prev.outBar(a.body + a.len - x));
+                        double st = d.outStart, r = 0.008;
+                        int segs = 2 * Math.max(1, x - 1);
+                        prev.gain.add(st - 0.01, 1); d.gain.add(st - 0.01, 0);
+                        double tl = prev.outBar(a.body + a.len - 1);
+                        for (int j = 1; j <= segs; j++) {
+                            double tj = j == segs ? tl : prev.outBarF(a.body + a.len - x + j * 0.5);
+                            boolean antes = (j - 1) % 2 == 1, ahora = j == segs || j % 2 == 1;   // (true: suena la nueva)
+                            prev.gain.add(tj, antes ? 0 : 1).add(tj + r, ahora ? 0 : 1);
+                            d.gain.add(tj, antes ? 1 : 0).add(tj + r, ahora ? 1 : 0);
+                        }
+                        prev.outEnd = Math.min(aEnd, tl + 0.05);
+                        anchor[i] = tl;
+                    } else if (tr == DROP) {
+                        // 8.4 · cambio en el drop: la que se va acaba su frase con un eco al compás que se pierde por arriba, y
+                        // la nueva entra de golpe en su gancho, en el «uno»
+                        d.setStart(s.body, aEnd);
+                        double ea = prev.outBarF(a.body + a.len - 0.5);
+                        prev.echo.ramp(ea, aEnd, 0, 0.55).add(aEnd + 0.01, 0);
+                        prev.hp.add(ea, 14).add(aEnd, 320);
+                        prev.gain.add(aEnd - 0.008, 1).add(aEnd, 0);
+                        prev.outEnd = aEnd;
+                        d.gain.ramp(aEnd, aEnd + 0.004, 0, 1);
+                        anchor[i] = aEnd;
                     } else if (tr == CORTE) {
                         // frenazo de disco en el último golpe y la nueva entra de golpe en su estribillo
                         d.setStart(s.body, aEnd);
@@ -3343,7 +3546,11 @@ public final class NovaRemix {
             // el final: el filtro se cierra, el eco sube y Nova se despide
             Song ls = prev.s;
             double bEnd = prev.outBar(ls.body + ls.len), fin = prev.outBar(ls.body + ls.len + p.outro);
-            if (p.outro > 0) {
+            if (p.mezcla) {
+                // (8.4 · en una mezcla de DJ, la última acaba como acaba ella)
+                prev.gain.add(bEnd - 0.02, 1).add(bEnd, 0);
+                fin = bEnd;
+            } else if (p.outro > 0) {
                 prev.lp.ramp(bEnd, fin, 20000, 380);
                 prev.echo.ramp(bEnd, fin, 0.05, 0.7);
                 prev.gain.add(fin - 0.3 * prev.beatSec, 1).add(fin, 0);

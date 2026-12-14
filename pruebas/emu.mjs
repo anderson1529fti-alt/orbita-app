@@ -1653,6 +1653,34 @@ try {
     } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
     await U('remixClose'); await sleep(400);
   };
+  // 8.4 · la mezcla de DJ: de 2 a 5 canciones casi enteras, unidas como una DJ (orden, pasos en su frase y trucos)
+  const mezcla = async () => {
+    log('\n== Mezcla de DJ');
+    const R = async () => { const s = await js(NI).catch(() => null); return s && s.remix; };
+    try {
+      await U('remixAgain'); await U('remixOpen'); await sleep(900);
+      await U('remixModo', { m: 'mezcla' }); await sleep(700);
+      await U('remixPick', { n: 3 }); await sleep(1800); shot('mez84-elegir');
+      const r0 = (await R()) || {};
+      check('8.4: «Mezcla de DJ» se elige en la ventana y deja elegir 3 canciones (con cómo encaja cada una)',
+        r0.modo === 'mezcla' && (r0.picked || []).length === 3 && (r0.encajes || []).length === 2, JSON.stringify({ modo: r0.modo, picked: r0.picked, encajes: r0.encajes }));
+      const t0 = Date.now();
+      await U('mezclaCrear'); await sleep(2500); shot('mez84-haciendo');
+      const r1 = (await R()) || {};
+      const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 400000);
+      const secs = Math.round((Date.now() - t0) / 1000);
+      await sleep(1500); shot('mez84-lista');
+      const r2 = (await R()) || {};
+      log('  mezcla: ' + JSON.stringify({ result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, mezcla: r2.mezcla, ms: r2.ms, s: secs }));
+      log('  plan: ' + (r2.info || '').slice(0, 1200));
+      meter.mezcla = { s: secs, dur: r2.dur };
+      const mz = r2.mezcla || {};
+      check('8.4: la mezcla de DJ se hace (con su progreso) y se guarda como «Mezcla de … · A × B × C», con sus 2 pasos',
+        done && r1.busy && !!r2.result && !r2.err && /^Mezcla de .+ · .+ × .+ × .+/.test(r2.title || '') && mz.n === 3 && (mz.pasos || []).length === 2 && r2.dur > 45,
+        JSON.stringify({ done, busy: r1.busy, step: r1.step, secs, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, mezcla: mz }));
+    } catch (e) { check('la prueba de la mezcla de DJ (8.4) terminó', false, e && e.stack || e); }
+    await U('remixModo', { m: 'remix' }); await U('remixAgain'); await U('remixClose'); await sleep(400);
+  };
   const voces = async () => {
     log('\n== Voces separadas');
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
@@ -2858,6 +2886,7 @@ try {
   await cabina();
   await voces();
   await karaoke();
+  await mezcla();
   await pistas();
   await saber();
   await pulido();

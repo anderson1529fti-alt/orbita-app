@@ -1,3 +1,11 @@
+Órbita 8.4 beta 1: mezclas de DJ. Va encima de la 8.3 beta 3 (karaoke): lleva todo lo de antes (más abajo).
+
+- Nuevo modo «Mezcla de DJ» en «Crear un remix»: arriba eliges «Remix» o «Mezcla de DJ». La mezcla une de 2 a 5 de tus canciones casi enteras, como una DJ: pocas, pero bien unidas. Sin banda ni efectos de Nova: suenan tus canciones.
+- Nova busca el mejor orden (que el ritmo y el tono encajen) y elige el momento de cada paso: la nueva entra en su parte fuerte, al acabar una frase de la otra, y las dos van al mismo ritmo.
+- Tres trucos para cada paso, como en los editores de transiciones: fundido cambiando los graves (de 4 a 8 compases), cortes alternos (medio compás cada una) y cambio en el drop (un eco y entra la otra de golpe, para saltos de ritmo grandes). Si las dos cantan a la vez, quita la voz de la que se va.
+- Recomendaciones: al elegir, cada canción te dice si encaja con la anterior («Encaja muy bien», «Encaja» o «Paso difícil») y por qué; y arriba, «Nova te recomienda» las que mejor van. Las que aún no conoce las mide mientras eliges.
+- Al acabar, ves los pasos en palabras. «Otra versión» la rehace con otro orden u otros trucos, sin volver a escuchar nada.
+
 Órbita 8.3 beta 3: modo karaoke. Va encima de la 8.3 beta 2: lleva todo lo de antes (más abajo).
 
 - Canta tus canciones: en el reproductor toca «Karaoke», o en el menú «⋮» de una canción, «Cantar en karaoke».
