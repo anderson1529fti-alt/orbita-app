@@ -1447,6 +1447,41 @@ try {
         !!rect(sl, 'remix-vozrx') && (hd ? !r : !!r), JSON.stringify({ hd, r, vozrx: rect(sl, 'remix-vozrx'), nv: sl.nv && { key: sl.nv.key, hd: sl.nv.hd } }));
       await U('remixAgain'); await U('remixClose'); await sleep(500);
     } catch (e) { check('la prueba de la 8.2 beta 8 terminó', false, e && e.stack || e); }
+    // ===== 8.3 beta 3 · el karaoke: Nova le quita la voz a una canción (con el separador ya bajado) y suena con su letra
+    try {
+      const KI = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.karaoke || {};`;
+      const K = async () => (await js(KI).catch(() => ({}))) || {};
+      await U('remixAgain'); await U('remixPick', { n: 1 }); const una = (((await R()) || {}).picked || []).slice(0, 1);
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      await U('karaokeBorrar'); await sleep(500);
+      await U('karaokeAbrir', { id: una[0] }); await sleep(2500);
+      shot('kar83-separando');
+      const k0 = await K();
+      const SUENA = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.sonando && k.pos > 1 || k.estado === 'error';`;
+      const ok1 = await until(SUENA, 400000); await sleep(1500);
+      const k1 = await K(); shot('kar83-cantando');
+      await sleep(2500); const k2 = await K();
+      check('8.3 beta 3: el karaoke le quita la voz a la canción y empieza a sonar (y avanza)',
+        ok1 && k1.sonando && k1.estado !== 'error' && k2.pos > k1.pos + 1 && k0.abierta,
+        JSON.stringify({ una, k0: { estado: k0.estado, abierta: k0.abierta }, k1: { estado: k1.estado, prog: k1.prog, pos: k1.pos, letra: k1.letra, lineas: k1.lineas, dur: k1.dur, err: k1.err }, pos2: k2.pos }));
+      await U('karaokeGuia', { g: 'toda' }); await U('karaokeTono', { t: 2 }); await sleep(2500);
+      const k3 = await K(); shot('kar83-tono');
+      check('8.3 beta 3: voz guía «Toda» y dos semitonos arriba, y sigue sonando',
+        k3.guia === 'toda' && k3.tono === 2 && k3.sonando && k3.pos > k2.pos, JSON.stringify({ guia: k3.guia, tono: k3.tono, sonando: k3.sonando, pos: k3.pos, esperando: k3.esperando }));
+      await U('karaokePlay'); await sleep(1200); const k4 = await K(); await sleep(1500); const k5 = await K();
+      check('8.3 beta 3: «Pausa» la para (no avanza)', !k4.sonando && Math.abs(k5.pos - k4.pos) < 0.3, JSON.stringify({ p4: k4.pos, p5: k5.pos, s4: k4.sonando }));
+      // (que acabe de separar, para guardarla)
+      const LISTO = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.estado === 'listo' || k.estado === 'error';`;
+      await U('karaokePlay'); await until(LISTO, 400000); const k6 = await K();
+      await U('karaokeGuia', { g: 'no' }); await U('karaokeTono', { t: 0 });
+      await U('karaokeCerrar'); await sleep(1200); const k7 = await K();
+      check('8.3 beta 3: al cerrar el karaoke se para el sonido (y la canción queda guardada)', !k7.abierta && !k7.sonando && k6.estado === 'listo' && k7.guardadas >= 1,
+        JSON.stringify({ estado: k6.estado, sepMs: k6.sepMs, sepSecs: k6.sepSecs, abierta: k7.abierta, sonando: k7.sonando, guardadas: k7.guardadas }));
+      await U('karaokeAbrir', { id: una[0] }); await sleep(800);
+      const ok8 = await until(SUENA, 20000); const k8 = await K(); shot('kar83-guardada');
+      check('8.3 beta 3: la segunda vez con la misma canción suena al momento (ya estaba sin voz)', ok8 && k8.deCache && k8.sonando, JSON.stringify({ deCache: k8.deCache, sonando: k8.sonando, estado: k8.estado }));
+      await U('karaokeCerrar'); await sleep(800);
+    } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
     await U('remixOpts', { dur: 'normal', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
     await U('remixClose'); await sleep(600);
     // el botón «Crear remix» en Inicio (en el panel de DJ Nova)

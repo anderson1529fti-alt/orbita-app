@@ -7,6 +7,7 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.3" to listOf(
+            "**Modo karaoke:** en el reproductor («Karaoke») o en el menú «⋮» de una canción («Cantar en karaoke»). Nova le quita la voz a la canción en tu móvil (la primera vez tarda un poco; luego, al momento) y la letra sale en grande, iluminándose según se canta. Con voz guía (sin voz, un poco o toda) y el tono para tu voz.",
             "**Menos es más: tu canción manda.** La banda de Nova ya no le quita a tu canción su batería ni su bajo: toca sola al empezar y, encima de la canción, solo acompaña (su batería en las subidas y en el final). Y suena bastante más baja que tu música.",
             "**Efectos más suaves:** los ecos, reverbs y efectos de mesa de Nova suenan con menos fuerza, hay menos roturas con efecto y sus subidas y golpes también suenan más bajos. Nunca por encima de tu canción.",
             "**Todo a tiempo:** si Nova no puede poner una canción al ritmo del remix, su banda no toca encima (se descuadraría).",
