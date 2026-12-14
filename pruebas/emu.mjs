@@ -1290,7 +1290,9 @@ try {
       await U('remixHabla', { v: 'mucho' });
       // el retoque por secciones: toca un drop de la línea y «Otro drop»: Nova lo rehace con ese cambio, sin tocar lo demás
       const secs0 = (n1.linea && n1.linea.secs) || [];
-      const kd = secs0.findIndex(x => x.k === 'drop');
+      // (8.3 · con «menos es más» la banda no toca los drops de la canción: la línea dice sus partes —estribillo, estrofa…—)
+      let kd = secs0.findIndex(x => x.k === 'drop'); for (const k of ['estribillo', 'ritmo', 'estrofa']) if (kd < 0) kd = secs0.findIndex(x => x.k === k);
+      if (kd < 0) kd = secs0.findIndex((x, i) => i > 0 && x.k !== 'final');
       await U('remixSel', { k: kd >= 0 ? kd : 0 }); await sleep(800); await seeUp('remix-retoque', 1000); await sleep(700); shot('rx4-retoque');
       const tr = Date.now();
       await U('remixRetoca', kd >= 0 ? { k: kd, que: 'otro' } : { kind: 'ritmo', que: 'otro' }); await sleep(2500);
@@ -1302,8 +1304,8 @@ try {
       const igual = secs0.length > 0 && JSON.stringify(secs0.map(x => [x.k, x.j0, x.j1])) === JSON.stringify(secs2.map(x => [x.k, x.j0, x.j1]));
       meter.retoque = { s: Math.round((Date.now() - tr) / 1000), ms: n2.ms };
       log('  retoque: ' + JSON.stringify({ result: n2.result, title: n2.title, err: n2.err, retocado: n2.retocado, crea: n2.qcCrea, proyecto: n2.proyecto, antes: n2.antes, igual, medio: rMid.step, s: meter.retoque.s }));
-      check('8.2 beta 4: el remix se retoca por secciones: «Otro drop» en su línea y Nova lo rehace con otra batería y otro bajo de su banda, sin tocar lo demás (la misma línea), y lo guarda como «… (retocado)»',
-        rdone && !!n2.result && !n2.err && n2.result !== n1.result && / \(retocado\)$/.test(n2.title || '') && /He cambiado mi banda/.test(n2.retocado || '') &&
+      check('8.2 beta 4 (8.3): el remix se retoca por secciones: «Otro drop» u «Otra variante» en su línea y Nova lo rehace (otra variante de su banda o, donde no toca, un arpegio o un filtro), sin tocar lo demás (la misma línea), y lo guarda como «… (retocado)»',
+        rdone && !!n2.result && !n2.err && n2.result !== n1.result && / \(retocado\)$/.test(n2.title || '') && /He cambiado mi banda|arpegio que casa|filtro que se abre/.test(n2.retocado || '') &&
         !!n2.proyecto && n2.proyecto.retoques === 1 && igual && /Lo he retocado como me pediste/.test(n2.qcCrea || '') && n2.antes === n1.result && !/Escuchando|Diseñando tres/.test(rMid.step || ''),
         JSON.stringify({ rdone, kd, medio: rMid.step, n2: { result: n2.result, title: n2.title, err: n2.err, retocado: n2.retocado, proyecto: n2.proyecto, antes: n2.antes, crea: n2.qcCrea }, igual, secs0, secs2 }));
       // «Quitar el de antes» lo borra; y el retocado se vuelve a abrir desde su menú «⋮»: «Retocar por secciones»

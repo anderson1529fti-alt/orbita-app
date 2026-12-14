@@ -316,10 +316,12 @@ final class NovaQC {
                 c.add(m);
             }
         }
-        if (p.banda) {
+        // (8.3 · con «menos es más» la banda no toca los drops de las canciones: entonces mandan los de cada canción)
+        List<NovaSynth.Sonido> bs = new ArrayList<>();
+        boolean porBanda = false;
+        if (p.banda) for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.t.equals("bajo") && so.pista >= 0 && so.pista < nd) { bs.add(so); if (so.parte.equals("drop")) porBanda = true; }
+        if (p.banda && (p.mv < 1 || porBanda)) {
             // los drops de la banda: donde su bajo pasa a «drop» (si venía de un respiro, «vuelta»)
-            List<NovaSynth.Sonido> bs = new ArrayList<>();
-            for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && so.t.equals("bajo") && so.pista >= 0 && so.pista < nd) bs.add(so);
             final NovaRemix.Renderer rr = r;
             bs.sort((a, b) -> Double.compare(ini(rr, a), ini(rr, b)));
             String prev = null;
@@ -822,7 +824,8 @@ final class NovaQC {
         int c = (int) Math.round(L.kb[j] - s.body); c -= Math.floorMod(c, 4);
         if (!v.hechas.add("hueco@" + dk + "@" + c)) return false;
         String txt = "Pasaban " + mmss(f.hueco) + " sin un momento fuerte: he puesto ";
-        if (p.banda) {
+        // (8.3 · con «menos es más», donde la banda no toca la canción, como sin ella: una rotura)
+        if (p.banda && (p.mv < 1 || (c - 8 >= 0 && c + 8 <= s.len && soloBanda(p, dk, c - 8, c + 8, "drop", "groove")))) {
             if (c - 8 < 0 || c + 8 > s.len || !soloBanda(p, dk, c - 8, c + 8, "drop", "groove")) return false;
             reparte(p, dk, c - 8, c - 4, "paron", 0.5f, 0.5f, 0);
             reparte(p, dk, c - 4, c, "subida", 0.6f, 1f, 0);
@@ -1388,15 +1391,15 @@ final class NovaQC {
     static String otro(NovaRemix.Plan p, Version v, Linea L, int j0, int j1) {
         double t0 = j0 * L.bar, t1 = j1 * L.bar;
         String cuando = mmss(t0);
-        int hechos = 0;
+        int hechos = 0; boolean bajo = false;
         if (p.banda) for (int i = 0; i < L.r.decks.size(); i++) {
             NovaRemix.Deck d = L.r.decks.get(i);
             int k0 = (int) Math.round(kDe(d, t0) - d.s.body), k1 = (int) Math.round(kDe(d, t1) - d.s.body);
             if (k1 <= k0 || !hayBanda(p, i, k0, k1)) continue;
-            for (NovaSynth.Sonido so : trocea(p, i, k0, k1)) so.alt = so.alt + 1;
+            for (NovaSynth.Sonido so : trocea(p, i, k0, k1)) { so.alt = so.alt + 1; if (so.t.equals("bajo")) bajo = true; }
             hechos++;
         }
-        if (hechos > 0) return "He cambiado mi banda de " + cuando + " a " + mmss(t1) + ": otra batería, otro bajo y otros golpes";
+        if (hechos > 0) return "He cambiado mi banda de " + cuando + " a " + mmss(t1) + (bajo ? ": otra batería, otro bajo y otros golpes" : ": otra batería y otros golpes");
         List<int[]> tr = tramos(p, L, j0, j1);
         if (tr.isEmpty()) return null;
         int[] x = tr.get(0); int i = x[0], k0 = x[1], k1 = Math.max(x[2], k0 + 1);

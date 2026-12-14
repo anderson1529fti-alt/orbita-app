@@ -1628,6 +1628,14 @@ public class PruebaRemix {
             && Math.abs(s1.get(1).m - 0.7 * fm) < 1e-4 && s1.get(2).m == 1 && s1.get(3).m == 1 && s1.get(4).m == 0.8f && l.get(0).m == 0.8f && l.get(0).c.get("m")[3] == 0.5f;
         check("8.3 menos es más: los ecos, reverbs y efectos de mesa de Nova, con menos mezcla (los filtros, el scratch y los tuyos, igual)", fxOk,
             String.format(Locale.US, "reverb %.2f · flanger %.2f · filtro %.2f · scratch %.2f · tuya %.2f", s1.get(0).m, s1.get(1).m, s1.get(2).m, s1.get(3).m, s1.get(4).m));
+        // 5b · Nova QC sigue sabiendo dónde están los drops (los de cada canción) y retocar una parte de la canción
+        NovaRemix.Opts oq = new NovaRemix.Opts(); oq.perso = NovaRemix.HOUSE;
+        NovaRemix.Plan pq = NovaRemix.plan(copies(b3), oq);
+        NovaQC.Linea lq = NovaQC.linea(pq);
+        int drq = 0; for (NovaQC.Momento m : NovaQC.momentos(pq, lq)) if (m.tipo.equals("drop")) drq++;
+        String rtq = null, kq = ""; for (NovaQC.Seccion sc : NovaQC.secciones(lq)) if (!sc.banda && !sc.k.equals("final") && !sc.k.equals("intro")) { kq = sc.k; rtq = NovaQC.retoca(pq, sc.j0, sc.j1, "otro"); break; }
+        check("8.3 menos es más: Nova QC encuentra los drops de las canciones y retoca sus partes («Otra variante»)", drq > 0 && rtq != null,
+            drq + " drops · retoque de «" + kq + "»: " + rtq);
         // 6 · los remix guardados antes (sin «mv») se rehacen como entonces
         NovaRemix.Opts ov = mv0(new NovaRemix.Opts()); ov.perso = NovaRemix.MELODIC;
         NovaRemix.Plan pv = NovaRemix.plan(copies(b3), ov);
