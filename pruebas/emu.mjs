@@ -1691,7 +1691,7 @@ try {
       const s3 = (await js(NI).catch(() => null)) || {};
       log('  previa: ' + JSON.stringify({ pv, secs, despues: r2.previa, now: s3.now, playing: s3.playing, pos: s3.pos }));
       check('8.4 beta 4: la mezcla de DJ empieza a sonar antes de acabar de hacerse, y al acabar sigue la buena (guardada) desde donde iba',
-        pv.sonoEn > 0 && pv.sonoEn < secs - 5 && pv.max > 3 && (r2.previa || {}).estado === '' && s3.now === r2.result && s3.playing === true && (s3.pos || 0) >= pv.max - 4,
+        pv.sonoEn > 0 && pv.sonoEn < secs - 5 && pv.max > 3 && (r2.previa || {}).estado === '' && s3.now === r2.result && s3.playing === true && ((s3.pos || {}).pos || 0) >= pv.max - 4,
         JSON.stringify({ pv, secs, despues: r2.previa, now: s3.now, result: r2.result, playing: s3.playing, pos: s3.pos, inmediato: { now: sAfter.now, pos: sAfter.pos } }));
       if (s3.playing) { await U('toggle'); await sleep(600); }
       log('  mezcla: ' + JSON.stringify({ result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, mezcla: r2.mezcla, ms: r2.ms, s: secs }));

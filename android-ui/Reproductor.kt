@@ -164,7 +164,7 @@ object Player {
             return
         }
         val talk = pendingTalk; pendingTalk = null
-        startOn(src, t, xf)
+        startOn(src, t, xf, at)
         plKey = ""; syncPlaylist()
         begin(t, talk = talk)
     }
@@ -265,7 +265,7 @@ object Player {
     }
 
     /** «startOn»: la canción nueva en el otro plato y un fundido de igual potencia (o en el mismo, si no sonaba nada). */
-    private fun startOn(src: String, t: Track, xf: Double) {
+    private fun startOn(src: String, t: Track, xf: Double, at: Double = 0.0) {
         val old = slot
         val busy = playing && NovaCore.position(old).optBoolean("playing")
         cancelFades()
@@ -274,14 +274,14 @@ object Player {
             try { NovaCore.eng().setVolume(other, 0f); NovaCore.pause(other) } catch (ignored: Throwable) { }
             NovaCore.eng().setVolume(old, 1f)
             applyNorm(old, t)
-            NovaCore.load(old, src, 0.0, true)
+            NovaCore.load(old, src, at, true)
             playing = true; Bar.playing = true
             return
         }
         val nw = 1 - old
         NovaCore.eng().setVolume(nw, 0f)
         applyNorm(nw, t)
-        NovaCore.load(nw, src, 0.0, true)
+        NovaCore.load(nw, src, at, true)
         slot = nw
         playing = true; Bar.playing = true
         val ms = (xf * 1000).toLong(); val t0 = SystemClock.uptimeMillis()
