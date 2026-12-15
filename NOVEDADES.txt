@@ -1,3 +1,20 @@
+Órbita 8.4 beta 1: mezclas de DJ. Va encima de la 8.3 beta 3 (karaoke): lleva todo lo de antes (más abajo).
+
+- Nuevo modo «Mezcla de DJ» en «Crear un remix»: arriba eliges «Remix» o «Mezcla de DJ». La mezcla une de 2 a 5 de tus canciones casi enteras, como una DJ: pocas, pero bien unidas. Sin banda ni efectos de Nova: suenan tus canciones.
+- Nova busca el mejor orden (que el ritmo y el tono encajen) y elige el momento de cada paso: la nueva entra en su parte fuerte, al acabar una frase de la otra, y las dos van al mismo ritmo.
+- Tres trucos para cada paso, como en los editores de transiciones: fundido cambiando los graves (de 4 a 8 compases), cortes alternos (medio compás cada una) y cambio en el drop (un eco y entra la otra de golpe, para saltos de ritmo grandes). Si las dos cantan a la vez, quita la voz de la que se va.
+- Recomendaciones: al elegir, cada canción te dice si encaja con la anterior («Encaja muy bien», «Encaja» o «Paso difícil») y por qué; y arriba, «Nova te recomienda» las que mejor van. Las que aún no conoce las mide mientras eliges.
+- Al acabar, ves los pasos en palabras. «Otra versión» la rehace con otro orden u otros trucos, sin volver a escuchar nada.
+
+Órbita 8.3 beta 3: modo karaoke. Va encima de la 8.3 beta 2: lleva todo lo de antes (más abajo).
+
+- Canta tus canciones: en el reproductor toca «Karaoke», o en el menú «⋮» de una canción, «Cantar en karaoke».
+- Nova le quita la voz a la canción en tu móvil, con el separador de voces de los remix (si no lo tienes, se baja con un toque: 30 MB, una vez). La primera vez tarda un poco y empieza a sonar en cuanto va lo bastante por delante; se guardan las últimas 5, que la próxima vez suenan al momento.
+- La letra, en grande: el verso que toca se ilumina según se canta y debajo sale el siguiente. Antes de que entre la voz, una cuenta atrás de tres puntos. Si la letra no lleva tiempos, avanza sola.
+- Voz guía: sin voz, un poco o toda, por si no te sabes una parte.
+- Tono: hasta tres semitonos más agudo o más grave, sin cambiar el ritmo, para que te vaya a tu voz.
+- Mientras cantas, la música de Órbita se pausa; si entra una llamada, el karaoke se para.
+
 Órbita 8.3 beta 2: pulido. Va encima de la 8.3 beta 1: lleva todo lo de antes (más abajo).
 
 - Más fluida: Nova (en Inicio, al escucharte y en su pantalla), el disco de vinilo y las barritas que bailan mientras Nova piensa se mueven más suaves y gastan menos batería: lo que no cambia se pinta una vez y solo gira.

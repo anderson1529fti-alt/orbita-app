@@ -124,6 +124,7 @@ object Ventanas {
 
     fun gone(id: String) {
         stack = stack - id
+        if (id == "karaoke") Karaoke.parar()
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
         if (id == "np") Tubo.place()
     }
@@ -264,6 +265,8 @@ fun NatWindows() {
                 "cabina" -> CabinaWindow(sk)
                 // 7.0 b4 · lo que Nova sabe de ti
                 "saber" -> SaberWindow(sk)
+                // 8.3 b3 · el karaoke (siempre oscuro)
+                "karaoke" -> KaraokeWindow(remember(sk) { sk.dark() })
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
@@ -853,6 +856,8 @@ private fun NpChips(sk: Skin, t: Track?) {
             Hifi(sk, "Visual", Ventanas.vizOn) { VizCtl.setNP(!Ventanas.vizOn) }
         }
         if (t != null && !t.net) Hifi(sk, if (Tubo.clipBusy) "Buscando…" else "Videoclip") { if (!Tubo.clipBusy) Tubo.clip(Player.current()) }
+        // 8.3 b3 · cantarla, sin su voz
+        if (Karaoke.usable(t)) Box(Modifier.spot("np-karaoke")) { Hifi(sk, "Karaoke") { Player.current()?.let { Karaoke.open(it) } } }
         val q = t?.let { Biblio.quality(it) }
         if (Uso.info("qual")) Hifi(sk, if (t != null && t.net) (if (t.kind == "radio") "RADIO EN DIRECTO" else if (t.kind == "yt") "YOUTUBE" else "AVANCE 30 S") else (q?.short ?: "DIRECTO"))
         if (t != null && t.album.isNotEmpty()) Hifi(sk, t.album)
