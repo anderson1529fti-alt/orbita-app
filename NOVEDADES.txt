@@ -1,3 +1,11 @@
+Órbita 8.4 beta 2: mezclas de DJ más suaves y más canciones que encajan. Va encima de la 8.4 beta 1.
+
+- Pasos menos bruscos: casi todos son fundidos (de 8 compases cuando se puede). Los cortes alternos, solo si los tonos casan bien, y el cambio en el drop casi nunca.
+- Si el ritmo cambia mucho, ya no corta de golpe: la que se va se pierde en un eco y la nueva entra con su intro, con el filtro abriéndose poco a poco.
+- Rampa de ritmo: dos canciones con hasta un 20 % de diferencia de ritmo se unen con un fundido en el que las dos van cambiando de velocidad juntas.
+- Tono: si dos tonos chocan, Nova sube o baja la nueva medio tono. Y si aun así chocan y tienes las 4 pistas, el paso va por pistas: primero entra solo la batería de la nueva, a mitad cambian los bajos y al final lo demás.
+- Las recomendaciones cuentan con todo esto, así que ahora encajan muchas más canciones.
+
 Órbita 8.4 beta 1: mezclas de DJ. Va encima de la 8.3 beta 3 (karaoke): lleva todo lo de antes (más abajo).
 
 - Nuevo modo «Mezcla de DJ» en «Crear un remix»: arriba eliges «Remix» o «Mezcla de DJ». La mezcla une de 2 a 5 de tus canciones casi enteras, como una DJ: pocas, pero bien unidas. Sin banda ni efectos de Nova: suenan tus canciones.

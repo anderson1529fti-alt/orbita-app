@@ -7,6 +7,8 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.4" to listOf(
+            "**Mezclas más suaves:** casi todos los pasos son fundidos; si el ritmo cambia mucho, la que se va se pierde en un eco y la nueva entra con su intro. Y con hasta un 20 % de diferencia de ritmo, las dos van cambiando de velocidad juntas durante el paso.",
+            "**Más canciones que encajan:** si los tonos chocan, Nova sube o baja la nueva medio tono; y con las 4 pistas, el paso empieza solo con la batería de la nueva para que las melodías no se pisen.",
             "**Mezcla de DJ:** en «Crear un remix», arriba, elige «Mezcla de DJ». Une de 2 a 5 de tus canciones casi enteras, como una DJ: Nova busca el mejor orden y une cada paso en su frase, con el ritmo cuadrado y sin dos voces a la vez. Sin banda ni efectos de Nova: suenan tus canciones.",
             "**Tres trucos para cada paso:** fundido cambiando los graves, cortes alternos (medio compás cada una) y cambio en el drop (para saltos de ritmo grandes). Nova elige el que mejor va y no repite siempre el mismo.",
             "**¿Qué canciones encajan?** Al elegir, cada canción te dice si encaja con la anterior («Encaja muy bien», «Encaja» o «Paso difícil») y por qué, y «Nova te recomienda» las que mejor van.",

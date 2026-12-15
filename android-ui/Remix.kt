@@ -566,15 +566,20 @@ internal object Remix {
         while (r > 1.45) r /= 2
         while (r < 0.69) r *= 2
         val dev = abs(ln(r))
-        val kc = Mezcla.keyCompat(Mezcla.anaKey(x), Mezcla.anaKey(y))
-        val ritmo = when { dev <= 0.03 -> "mismo ritmo"; dev <= 0.08 -> "ritmo parecido"; r > 1 -> "más rápida"; else -> "más lenta" }
-        val tono = when { kc >= 1.0 -> "mismo tono"; kc >= 0.85 -> "tono vecino"; kc >= 0.5 -> ""; else -> "tonos que chocan" }
+        val ka = Mezcla.anaKey(x); val kb = Mezcla.anaKey(y)
+        val kc = Mezcla.keyCompat(ka, kb)
+        // (8.4 beta 2 · Nova puede subir o bajar la nueva medio tono, y cambiar el ritmo poco a poco hasta un 20 %)
+        fun sh(k: Int, d: Int): Int = if (k < 0) k else if (k < 12) (k + d + 12) % 12 else 12 + ((k % 12) + d + 12) % 12
+        val kcT = if (kc >= 0.85 || ka < 0 || kb < 0) kc else maxOf(kc, 0.95 * maxOf(Mezcla.keyCompat(ka, sh(kb, 1)), Mezcla.keyCompat(ka, sh(kb, -1))))
+        val rampa = ln(1.20)
+        val ritmo = when { dev <= 0.03 -> "mismo ritmo"; dev <= 0.08 -> "ritmo parecido"; dev <= rampa -> "${Nova.name()} irá cambiando el ritmo poco a poco"; r > 1 -> "mucho más rápida"; else -> "mucho más lenta" }
+        val tono = when { kc >= 1.0 -> "mismo tono"; kc >= 0.85 -> "tono vecino"; kcT >= 0.8 -> "ajustada medio tono"; kc >= 0.5 -> ""; else -> "tonos que chocan" }
         val y2 = listOf(ritmo, tono).filter { it.isNotEmpty() }.joinToString(" y ")
         return when {
             dev <= 0.04 && kc >= 0.85 -> Encaje(2, y2)
-            dev <= 0.08 && kc >= 0.5 -> Encaje(1, y2)
-            dev > 0.08 -> Encaje(0, "$ritmo: ${Nova.name()} hará un cambio en el drop")
-            else -> Encaje(0, "$tono: ${Nova.name()} usará cortes alternos")
+            dev <= rampa && kcT >= 0.5 -> Encaje(1, y2)
+            dev > rampa -> Encaje(0, "$ritmo: entrará tras un eco, con su intro")
+            else -> Encaje(0, "$tono: ${Nova.name()} usará un cambio en el drop")
         }
     }
     /** 8.4 · (para que se vuelva a dibujar al acabar de medir una) */
@@ -592,10 +597,18 @@ internal object Remix {
     fun trucoMez(pl: NovaRemix.Plan, i: Int): String {
         val tr = pl.trans.getOrNull(i) ?: return ""
         val x = pl.xBars.getOrNull(i) ?: 0
-        val nom = when (tr) { NovaRemix.CORTES -> "cortes alternos"; NovaRemix.DROP -> "cambio en el drop"; 0 -> "fundido con los graves cambiados"; else -> NovaRemix.TNAME.getOrNull(tr) ?: "" }
+        val rampa = tr == 0 && i + 1 < pl.order.size && pl.order[i].tc > 0 && pl.order[i + 1].tc > 0 && abs(ln(pl.order[i + 1].tc / pl.order[i].tc)) > 0.004
+        val nom = when (tr) {
+            NovaRemix.CORTES -> "cortes alternos"
+            NovaRemix.DROP -> if (x >= 2) "salida con eco y la nueva entra con su intro (cambian mucho de ritmo)" else "cambio en el drop"
+            0 -> if (rampa) "fundido cambiando el ritmo poco a poco" else "fundido con los graves cambiados"
+            else -> NovaRemix.TNAME.getOrNull(tr) ?: ""
+        }
         val cmp = if (tr == NovaRemix.DROP || x <= 0) "" else " de $x compases"
         val voz = if (pl.vz.getOrNull(i) == 1) ", sin la voz de la que se va" else ""
-        return nom + cmp + voz
+        val sube = pl.order.getOrNull(i + 1)?.shift ?: 0
+        val tono = if (sube > 0) ", con la nueva medio tono más aguda" else if (sube < 0) ", con la nueva medio tono más grave" else ""
+        return nom + cmp + voz + tono
     }
     /** 8.4 · Hacer la mezcla de DJ (en su hilo): escuchar cada una, planear (NovaRemix.mezcla), mezclar, masterizar y guardar. */
     fun startMezcla(seed: Long = 0L) {
@@ -608,7 +621,7 @@ internal object Remix {
         conv = ""; linea = ""; rprog = 0f; entiende.clear(); retoque = -1; retocado = ""; paso = 3; auto = false; proyecto = null
         olvidaCrudo(act)
         Toque.tick()
-        val op = NovaRemix.Opts().also { it.seed = seed; it.stems = Voces.usable(); it.style = NovaRemix.FIESTA }
+        val op = NovaRemix.Opts().also { it.seed = seed; it.stems = Voces.usable(); it.pistas = Pistas.usable(); it.style = NovaRemix.FIESTA }
         val th = Thread({
             val t0 = System.currentTimeMillis()
             var tmp: File? = null
@@ -625,17 +638,25 @@ internal object Remix {
                 if (songs.size < MEZ_MIN) throw IllegalStateException("Hacen falta al menos $MEZ_MIN canciones que se puedan leer")
                 set("Buscando el orden y el mejor momento de cada paso", 0.37f)
                 var plan = NovaRemix.mezcla(songs.map { it.copy() }, op)
+                // (8.4 beta 2 · si algún paso va por pistas y el separador de pistas no se abre: sin pistas)
+                var sp4: NovaStems? = null
+                if (NovaRemix.sepNeed(plan) and (NovaRemix.P_BAT or NovaRemix.P_BAJ) != 0) {
+                    set("Preparando el separador de pistas", 0.41f)
+                    sp4 = Pistas.separator()
+                    if (sp4 == null) { op.pistas = false; plan = NovaRemix.mezcla(songs.map { it.copy() }, op) }
+                }
                 // (si algún paso quita la voz de la que se va y el separador no se abre: sin quitarla)
                 var spv: NovaVoces? = null
-                if (NovaRemix.sepNeed(plan) and NovaRemix.P_VOZ != 0) {
+                if (sp4 == null && NovaRemix.sepNeed(plan) and NovaRemix.P_VOZ != 0) {
                     set("Preparando el separador de voces", 0.42f)
                     spv = Voces.separator()
                     if (spv == null) { op.stems = false; plan = NovaRemix.mezcla(songs.map { it.copy() }, op) }
                 }
-                sep = spv
+                val spx: NovaRemix.Separator? = sp4 ?: spv
+                sep = sp4 ?: spv
                 val pasos = plan.trans.joinToString(", ") { NovaRemix.TNAME.getOrNull(it) ?: "?" }
                 main.post { entiende.add("Pasos: $pasos") }
-                val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices()).sep(spv)
+                val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices()).sep(spx)
                 info = plan.info(); partitura = plan.partitura()
                 val out = File(act.cacheDir, "mezcla-${System.currentTimeMillis()}.m4a"); tmp = out
                 val crudo = File(act.cacheDir, "remix-crudo-${System.currentTimeMillis()}.pcm")
@@ -643,7 +664,7 @@ internal object Remix {
                 val master = plan.master && act.cacheDir.usableSpace > needBytes + 300L * 1024 * 1024
                 var rv: String
                 var aj: NovaMaster.Ajuste? = null
-                val what = if (spv != null) "Mezclando y separando voces" else "Mezclando como una DJ"
+                val what = if (sp4 != null) "Mezclando y separando pistas" else if (spv != null) "Mezclando y separando voces" else "Mezclando como una DJ"
                 if (master) {
                     crudoTmp = crudo
                     r.crudo = true
@@ -659,7 +680,7 @@ internal object Remix {
                             }
                         }
                     } finally { r.close() }
-                    Voces.done(r, spv); sep = null
+                    if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
                     if (stop) throw InterruptedException()
                     set("${Nova.djName()} la escucha entera", 0.86f)
                     val tm = System.currentTimeMillis()
@@ -672,7 +693,7 @@ internal object Remix {
                     aj = a
                 } else {
                     try { encode(NovaMaster.Fuente { b, m -> r.read(b, m) }, { r.progress() }, out) { f -> set("$what · ${(f * 100).roundToInt()} %", 0.45f + 0.5f * f, f) } } finally { r.close() }
-                    Voces.done(r, spv); sep = null
+                    if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
                     if (stop) throw InterruptedException()
                     rv = try { r.revision() } catch (e: Throwable) { "" }
                 }
