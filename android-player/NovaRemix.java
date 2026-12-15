@@ -337,7 +337,7 @@ public final class NovaRemix {
         }
     }
     /** (la versión del análisis guardado: si cambia cómo se analiza, se vuelve a escuchar; 2: con dónde canta y sus acordes) */
-    static final int ANA_VER = 2;
+    static final int ANA_VER = 3;   // (8.4 beta 3 · 3: el ritmo del reguetón y los parones)
 
     /**
      * Analiza una canción: x = sus muestras (un canal) a sr (11 025, como el análisis de siempre). bpmHint, downHint y
@@ -370,6 +370,7 @@ public final class NovaRemix {
         for (int f = 1; f < nf; f++) lon[f] = (float) Math.max(0, Math.sqrt(lo[f]) - Math.sqrt(lo[f - 1]));
 
         double bpm = bpmHint >= 60 && bpmHint <= 200 ? bpmHint : tempo(on, fps);
+        bpm = dembow(on, lon, fps, bpm);
         if (bpm > 0) {
             double P = 60 * fps / bpm;
             int[] bf = track(on, P);
@@ -432,6 +433,39 @@ public final class NovaRemix {
     }
 
     /** El ritmo: autocorrelación de los golpes entre 68 y 175 por minuto, tirando hacia ~115 (como el análisis de siempre). */
+    /**
+     * 8.4 beta 3 · El reguetón (el dembow): sus golpes van de 3 en 3 semicorcheas y engañan, y salía a 4/3 de su ritmo
+     * (Maluma a 117 en vez de 88). El bombo, en cambio, cae en cada golpe: si los golpes de graves (lon) —y los demás (on)
+     * no peor— se repiten mucho mejor a 3/4 del ritmo encontrado, ese es su ritmo. Si no, bpm tal cual.
+     */
+    static double dembow(float[] on, float[] lon, double fps, double bpm) {
+        if (bpm <= 0) return bpm;
+        int nf = on.length;
+        int s0 = Math.min(nf - 1, (int) (4 * fps)), s1 = Math.min(nf, s0 + (int) (150 * fps));
+        if (s1 - s0 < fps * 20) return bpm;
+        double P = 60 * fps / bpm;
+        double l1 = peine(lon, s0, s1, P), l3 = peine(lon, s0, s1, P * 4 / 3);
+        double a1 = peine(on, s0, s1, P), a3 = peine(on, s0, s1, P * 4 / 3);
+        return bpm * 0.75 >= 60 && l3 > 0.15 && l3 > 1.5 * Math.max(0.01, l1) && a3 > 0.95 * a1 ? bpm * 0.75 : bpm;
+    }
+    /** Cuánto se repite o (sin su media) a L, 2L y 4L tramas (de -1 a 1, la media de las tres). */
+    static double peine(float[] o, int s0, int s1, double L) {
+        int N = s1 - s0; double m = 0; for (int i = s0; i < s1; i++) m += o[i]; m /= N;
+        double e = 0; for (int i = s0; i < s1; i++) e += (o[i] - m) * (o[i] - m);
+        if (e <= 0) return 0;
+        double t = 0;
+        for (int k : new int[] { 1, 2, 4 }) {
+            double b = -1e9;
+            for (int d = -1; d <= 1; d++) {
+                int lag = (int) Math.round(k * L) + d; if (lag <= 0 || lag >= N) continue;
+                double c = 0; for (int i = s0; i < s1 - lag; i++) c += (o[i] - m) * (o[i + lag] - m);
+                b = Math.max(b, c / e);
+            }
+            t += b;
+        }
+        return t / 3;
+    }
+
     static double tempo(float[] on, double fps) {
         int nf = on.length;
         int s0 = Math.min(nf - 1, (int) (4 * fps)), s1 = Math.min(nf, s0 + (int) (150 * fps)), N = s1 - s0;
@@ -727,6 +761,12 @@ public final class NovaRemix {
             for (int k = 2; k <= nb - 2; k++) {
                 double v4 = foote(S, k, 4, nb), v8 = foote(S, k, 8, nb);
                 N[k] = Double.isNaN(v8) ? v4 : 0.5 * v4 + 0.5 * v8;
+            }
+            // (8.4 beta 3 · un parón —un compás que se queda casi sin nada entre dos llenos— avisa de que empieza otra parte:
+            // en el reguetón y el pop, donde todo suena igual de fuerte, es casi lo único que lo dice)
+            for (int k = 3; k <= nb - 2; k++) {
+                double d = Math.min((E[k - 3] + E[k - 2]) / 2, (E[k] + E[k + 1]) / 2) - E[k - 1];
+                if (d >= 3) N[k] += 0.05 * Math.min(1.6, 0.6 + (d - 3) / 5);
             }
             lastN = N;
             // --- sus frases: donde más cambia, cada 8 compases (y cada 4, a medias), con algo de las subidas de fuerza
@@ -1339,7 +1379,10 @@ public final class NovaRemix {
             int libre = outK[i] - (i == 0 ? 0 : inK[i]);   // (lo que suena de la que se va)
             int xg = Math.min(8, Math.min(inK[i + 1], libre / 2)); xg -= xg % 4;
             double kc = keyCompat(a.keyOut, b.keyOut);
-            boolean dos = a.oye() && b.oye() && a.cantaEn(outK[i] - Math.max(4, xg), outK[i], false) && b.cantaEn(inK[i + 1] - Math.max(4, xg), inK[i + 1], false);
+            // (dos voces a la vez: si no se sabe dónde canta —en el reguetón, casi en mono o con autotune, pasa mucho, y canta
+            // casi todo el rato—, se da por hecho que sí, y con el separador se quita la de la que se va)
+            boolean dos = a.cantaEn(outK[i] - Math.max(4, xg), outK[i], true) && b.cantaEn(inK[i + 1] - Math.max(4, xg), inK[i + 1], true);
+            boolean seguro = a.oye() && b.oye();
             if (rampa) {
                 // (cuanto más lejos el ritmo, más largo tiene que ser: más del 12 %, solo con 8 compases)
                 boolean cabe = xg >= 8 || (xg >= 4 && rr <= Math.log(1.12));
@@ -1351,7 +1394,7 @@ public final class NovaRemix {
             else {
                 // (8.4 beta 2 · menos golpes: el fundido manda; los cortes alternos, solo si los tonos casan bien; el cambio en
                 // el drop, casi solo si no queda otra)
-                double sG = xg >= 4 && (kc >= 0.5 || p.pistas) ? 3 + (kc - 0.5) + (xg >= 8 ? 0.4 : 0) - (dos && !p.stems ? 2 : 0) : -9;
+                double sG = xg >= 4 && (kc >= 0.5 || p.pistas) ? 3 + (kc - 0.5) + (xg >= 8 ? 0.4 : 0) - (dos && !p.stems ? (seguro ? 2 : 1) : 0) : -9;
                 double sC = inK[i + 1] >= 2 && libre >= 8 && kc >= 0.85 ? 2.4 : -9;
                 double sD = 1.2;
                 if (antes == BLEND) sG -= 1.5; else if (antes == CORTES) sC -= 1.5; else if (antes == DROP) sD -= 1.5;

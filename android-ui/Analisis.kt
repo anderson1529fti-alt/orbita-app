@@ -104,19 +104,44 @@ object Analisis {
             period = bL + (if (den != 0.0) max(-0.5, min(0.5, 0.5 * (y0 - y2) / den)) else 0.0)
             conf = (sc[bL] - mean) / sd
             // la duración exacta del golpe, con un peine sobre todo el trozo analizado
-            var bestS = -1.0; var bp = period
-            var p = period * 0.985
-            while (p <= period * 1.015) {
-                var ph = 0.0
-                while (ph < p) {
-                    var s = 0.0; var x = s0 + ph
-                    while (x < s1) { s += onAt(jr(x).toInt()); x += p }
-                    if (s > bestS) { bestS = s; bp = p }
-                    ph += 1.0
+            fun fino(p0: Double): Double {
+                var bestS = -1.0; var bp = p0
+                var p = p0 * 0.985
+                while (p <= p0 * 1.015) {
+                    var ph = 0.0
+                    while (ph < p) {
+                        var s = 0.0; var x = s0 + ph
+                        while (x < s1) { s += onAt(jr(x).toInt()); x += p }
+                        if (s > bestS) { bestS = s; bp = p }
+                        ph += 1.0
+                    }
+                    p += 0.02
                 }
-                p += 0.02
+                return bp
             }
-            period = bp; bpm = 60 * fps / period
+            period = fino(period)
+            /* 8.4 beta 3 · el reguetón (el dembow): sus golpes van de 3 en 3 semicorcheas y engañan, y salía a 4/3 de su ritmo
+               (Maluma a 117 en vez de 88). El bombo, en cambio, cae en cada golpe: si los golpes de graves —y también los
+               demás— se repiten mucho mejor a 3/4 del ritmo encontrado, ese es su ritmo */
+            if (bpm == 0.0) {
+                val lowOn = FloatArray(nf); for (f in 1 until nf) lowOn[f] = max(0.0, sqrt(lo[f].toDouble()) - sqrt(lo[f - 1].toDouble())).toFloat()
+                fun peine(o: FloatArray, L: Double): Double {
+                    var m = 0.0; for (i in s0 until s1) m += o[i]; m /= N
+                    var e = 0.0; for (i in s0 until s1) e += (o[i] - m) * (o[i] - m)
+                    if (e <= 0) return 0.0
+                    var t = 0.0
+                    for (k in intArrayOf(1, 2, 4)) {
+                        var b = -1e9
+                        for (d in -1..1) { val lag = jr(k * L).toInt() + d; if (lag <= 0 || lag >= N) continue; var c = 0.0; for (i in s0 until s1 - lag) c += (o[i] - m) * (o[i + lag] - m); b = max(b, c / e) }
+                        t += b
+                    }
+                    return t / 3
+                }
+                val l1 = peine(lowOn, period); val l3 = peine(lowOn, period * 4 / 3)
+                val a1 = peine(on, period); val a3 = peine(on, period * 4 / 3)
+                if (60 * fps / (period * 4 / 3) >= 60 && l3 > 0.15 && l3 > 1.5 * max(0.01, l1) && a3 > 0.95 * a1) period = fino(period * 4 / 3)
+            }
+            bpm = 60 * fps / period
         }
         // la rejilla de golpes: el golpe más cercano a «anchor», ajustado en una ventana corta alrededor
         fun beatNear(fa: Int, fb: Int, anchor: Int): Double {
@@ -225,6 +250,29 @@ object Analisis {
         o["fadeStart"] = r1(fadeStart); o["outroEnd"] = r1(outroEnd); o["rms"] = jr(rmsDb * 10) / 10; o["bpm"] = jr(bpm * 10) / 10
         o["conf"] = jr(conf * 100) / 100; o["gridIn"] = r1(gridIn); o["gridOut"] = r1(gridOut); o["downIn"] = r1(dIn.first); o["downOut"] = r1(dOut.first)
         o["barSure"] = r2(min(dIn.second, dOut.second)); o["energy"] = r2(energy); o["bright"] = r2(bright); o["rate"] = r2(rate)
+        // 8.4 beta 3 · la fuerza (dB) de cada compás del principio (desde el primer «uno», hasta 40) y del final (48 antes del
+        // «uno» de la salida, hasta que acaba), y lo fuerte de la canción: para que el reproductor mezcle por frases, como un
+        // DJ (salir al acabar una frase fuerte, que lo fuerte de la nueva llegue cuando se va la otra)
+        if (bpm > 0 && conf >= 1.5) {
+            val barS = 240 / bpm
+            fun eBar(t0: Double): Int {
+                val a = max(0, Math.floor(t0 * fps).toInt()); val b = min(nf, Math.floor((t0 + barS) * fps).toInt())
+                if (b - a < 4) return -99
+                var e = 0.0; for (f in a until b) e += ms[f]
+                return jr(10 * log10(e / (b - a) + 1e-12)).toInt()
+            }
+            val i0 = dIn.first
+            val nIn = max(0, min(40, Math.floor((outroEnd - i0) / barS).toInt()))
+            var back = 48; while (back > 0 && dOut.first - back * barS < i0) back--
+            val o0 = dOut.first - back * barS
+            val nOut = max(0, Math.floor((outroEnd - o0) / barS).toInt())
+            if (nIn >= 8 && nOut >= 8) {
+                o["eIn"] = List(nIn) { eBar(i0 + it * barS) }
+                o["eOut"] = List(nOut) { eBar(o0 + it * barS) }; o["eOutT"] = r1(o0)
+                val all = ArrayList<Int>(); var t = i0; while (t + barS <= outroEnd) { all.add(eBar(t)); t += barS }
+                all.sort(); o["eLoud"] = all[(all.size * 0.85).toInt().coerceAtMost(all.size - 1)]
+            }
+        }
         return o
     }
 }

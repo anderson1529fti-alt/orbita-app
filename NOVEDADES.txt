@@ -1,3 +1,12 @@
+Órbita 8.4 beta 3: tu lista, mezclada como una DJ, y Nova entiende mejor el reguetón. Va encima de la 8.4 beta 2.
+
+- El paso entre canciones de tu lista suena como una DJ: Nova cuadra el ritmo de las dos (hasta un 10 % de diferencia, sin cambiar el tono; antes solo un 3 %, o con «Mezclas largas»), y no espera al final de la canción: la que suena se va al acabar una frase fuerte, antes de que se apague, y la parte fuerte de la nueva llega justo cuando se va la otra.
+- Si el ritmo cambia mucho, ya no se oyen dos ritmos sin cuadrar: la que se va se pierde en un eco al acabar una frase y la nueva entra con su intro.
+- Si dos tonos chocan, la mezcla de DJ es más corta (4 compases) en vez de un fundido sin cuadrar.
+- El reguetón: su ritmo (el dembow) engañaba a Nova, que leía muchas canciones a 4/3 de su ritmo (Maluma a 117 en vez de 88). Ya no. Por eso ahora encajan entre sí muchas más canciones de reguetón, en tu lista y en la Mezcla de DJ.
+- Nova también nota los parones que separan las partes, y si has cantado una canción en karaoke, sabe exactamente dónde canta (en el reguetón, casi en mono y con autotune, adivinarlo es muy difícil). En la Mezcla de DJ, si no sabe si canta, quita la voz de la que se va para que no se pisen.
+- Las canciones que ya conocía se vuelven a escuchar poco a poco (cuando suenan, o con el móvil cargando) para tener estas mejoras; y al crear un remix o una mezcla, la primera vez con cada canción tarda un poco más. Los remix guardados no cambian.
+
 Órbita 8.4 beta 2: mezclas de DJ más suaves y más canciones que encajan. Va encima de la 8.4 beta 1.
 
 - Pasos menos bruscos: casi todos son fundidos (de 8 compases cuando se puede). Los cortes alternos, solo si los tonos casan bien, y el cambio en el drop casi nunca.

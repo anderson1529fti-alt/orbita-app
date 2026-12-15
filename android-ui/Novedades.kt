@@ -7,6 +7,8 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.4" to listOf(
+            "**Tu lista, mezclada como una DJ:** al pasar de una canción a la siguiente, Nova cuadra el ritmo (hasta un 10 %, sin cambiar el tono) y no espera al final: la que suena se va al acabar una frase fuerte y lo fuerte de la nueva llega justo entonces. Si el ritmo cambia mucho, un eco y la nueva entra con su intro.",
+            "**Nova entiende mejor el reguetón:** su ritmo (antes leía muchas a 4/3: 117 en vez de 88), los parones entre partes y dónde canta, si ya la has cantado en karaoke.",
             "**Mezclas más suaves:** casi todos los pasos son fundidos; si el ritmo cambia mucho, la que se va se pierde en un eco y la nueva entra con su intro. Y con hasta un 20 % de diferencia de ritmo, las dos van cambiando de velocidad juntas durante el paso.",
             "**Más canciones que encajan:** si los tonos chocan, Nova sube o baja la nueva medio tono; y con las 4 pistas, el paso empieza solo con la batería de la nueva para que las melodías no se pisen.",
             "**Mezcla de DJ:** en «Crear un remix», arriba, elige «Mezcla de DJ». Une de 2 a 5 de tus canciones casi enteras, como una DJ: Nova busca el mejor orden y une cada paso en su frase, con el ritmo cuadrado y sin dos voces a la vez. Sin banda ni efectos de Nova: suenan tus canciones.",

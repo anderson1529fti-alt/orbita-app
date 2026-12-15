@@ -776,6 +776,8 @@ internal object Remix {
         val saved = if (f != null) NovaRemix.Song.read(f, t.id, src, t.title, Mezcla.anaKey(a), a?.energy ?: 0.5) else null
         if (saved != null) {
             try { f?.setLastModified(System.currentTimeMillis()) } catch (e: Throwable) {}
+            // (8.4 beta 3 · si la has cantado en karaoke, dónde canta lo sabe de verdad, por su voz separada)
+            try { Karaoke.vozMapa(t, src)?.let { saved.vt = it } } catch (e: Throwable) {}
             anaHits++
             synchronized(heard) { heard.remove(id); heard[id] = saved.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
             return saved
@@ -789,6 +791,9 @@ internal object Remix {
         val an = NovaRemix.analyze(t.id, src, t.title, mono, Analizador.SR, hint, down, Mezcla.anaKey(a), a?.energy ?: 0.5)
         // (8.2 beta 1 · y dónde canta: con sus dos lados; en mono no se sabe)
         an.vt = try { NovaEscucha.voz(l, r, Analizador.SR) } catch (e: Throwable) { null }
+        // (8.4 beta 3 · y si la has cantado en karaoke, por su voz separada, que es lo seguro: en el reguetón —casi en mono,
+        // con autotune— lo otro casi nunca lo sabe)
+        try { Karaoke.vozMapa(t, src)?.let { an.vt = it } } catch (e: Throwable) {}
         Nativo.note("remix: «${t.title}»: ${an.entiende()} · voz: ${NovaEscucha.ultima}")
         if (f != null) try { an.write(f); anaPrune() } catch (e: Throwable) { Nativo.note("remix: el análisis no se guarda: ${e.message}") }
         synchronized(heard) { heard.remove(id); heard[id] = an.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
