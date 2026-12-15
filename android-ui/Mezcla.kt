@@ -29,6 +29,11 @@ object Mezcla {
         val keyConf = d("keyConf", 0.0)
         val energy = d("energy", 0.0); val bright = d("bright", 0.0); val rate = d("rate", 0.0)
         val dur = d("dur", 0.0)
+        /** 8.4 beta 3 · la fuerza (dB) de cada compás del principio (desde downIn) y del final (desde eOutT), y lo fuerte. */
+        val eIn: IntArray? = ints(m["eIn"]); val eOut: IntArray? = ints(m["eOut"])
+        val eOutT = if (has("eOutT")) d("eOutT", 0.0) else Double.NaN
+        val eLoud = d("eLoud", -99.0)
+        private fun ints(v: Any?): IntArray? = (v as? List<*>)?.let { l -> IntArray(l.size) { (l[it] as? Number)?.toInt() ?: -99 } }?.takeIf { it.size >= 8 }
     }
 
     /** Los ajustes de sonido (los de la web: «aDirect», «eq», «mixStyle», «mixLen»…). */
@@ -69,6 +74,58 @@ object Mezcla {
     class Plan(val style: String, var start: Double, var len: Double, val bStart: Double, val rateB: Double, var swap: Double, var cut: Double,
                val aHold: Double, val beat: Double, val hk: Double, val gridA: Double, val gridB: Double, val beatB: Double, val bpmA: Double, val bpmB: Double)
 
+    // ---------------------------------------------------------------- 8.4 beta 3 · por frases, como un DJ
+    /** Dónde empiezan sus frases de 8 (0–7, en compases de e): donde más cambia la fuerza de un compás al siguiente. */
+    private fun fase8(e: IntArray): Int {
+        val sc = DoubleArray(8)
+        for (k in 1 until e.size) {
+            if (e[k] < -90 || e[k - 1] < -90) continue
+            val d = abs(e[k] - e[k - 1]).toDouble()
+            sc[k % 8] += d; sc[(k + 4) % 8] += 0.4 * d
+        }
+        var b = 0; for (r in 1 until 8) if (sc[r] > sc[b]) b = r
+        return b
+    }
+    /**
+     * Por dónde se va a (s): al acabar una frase de su última parte fuerte (mejor si justo después baja o hay un parón),
+     * entre lo y hi. null si no lo sabe (análisis de antes, sin ritmo claro).
+     */
+    fun salida(a: Ana?, lo: Double, hi: Double): Double? {
+        val e = a?.eOut ?: return null; val t0 = a.eOutT
+        if (!t0.isFinite() || a.bpm <= 0 || a.conf < 1.5) return null
+        val bar = 240 / a.bpm; val n = e.size; val ph = fase8(e)
+        val loud = if (a.eLoud > -90) a.eLoud.toDouble() else e.maxOrNull()!!.toDouble()
+        var last = n - 1; while (last > 4 && (e[last] + e[last - 1]) / 2.0 < loud - 4) last--
+        val top = min(n, last + 1)
+        var bt: Double? = null; var bv = -1e9
+        for (k in 4..top) {
+            val p = Math.floorMod(k - ph, 8); if (p % 4 != 0) continue
+            val t = t0 + k * bar; if (t < lo || t > hi) continue
+            var v = (if (p == 0) 1.2 else 0.4) - 0.12 * (top - k) / 4.0
+            var a4 = 0.0; for (j in k - 4 until k) a4 += e[j]; a4 /= 4
+            var d4 = 0.0; var nd = 0; for (j in k until min(n, k + 4)) { d4 += e[j]; nd++ }
+            if (nd > 0) { d4 /= nd; v += 0.25 * max(-4.0, min(6.0, a4 - d4)) }
+            if (e[k - 1] < a4 - 4) v += 0.8
+            if (v > bv) { bv = v; bt = t }
+        }
+        return bt
+    }
+    /** En qué compás de b (desde su primer «uno») llega lo fuerte tras su intro: un salto de fuerza, mejor al empezar una frase. 0 si no se sabe. */
+    fun gancho(b: Ana?): Int {
+        val e = b?.eIn ?: return 0
+        val n = e.size; val hi = min(32, n - 3); val ph = fase8(e)
+        var bk = 0; var bv = 0.0
+        for (k in 2..hi) {
+            var antes = 0.0; var na = 0; for (j in max(0, k - 4) until k) { antes += e[j]; na++ }; antes /= max(1, na)
+            var luego = 0.0; for (j in k until k + 3) luego += e[j]; luego /= 3
+            val salto = max(0.0, min(10.0, luego - antes)); if (salto < 2.5) continue
+            val p = Math.floorMod(k - ph, 8)
+            val v = salto + (if (p == 0) 1.5 else if (p == 4) 0.8 else if (k % 4 == 0) 0.5 else 0.0) - 0.04 * k + (if (b.eLoud > -90 && luego >= b.eLoud - 3) 1.0 else 0.0)
+            if (v > bv) { bv = v; bk = k }
+        }
+        return bk
+    }
+
     /** «planMix»: cómo pasar de a (que dura durA) a b, con la clase de mezcla y la duración elegidas. */
     fun plan(aA: Ana?, bA: Ana?, durA: Double, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long: Boolean = Aud.long, seed: Int = 0): Plan {
         val aIntro = aA?.introStart ?: 0.0
@@ -81,14 +138,18 @@ object Mezcla {
         val tempoOK = aConf >= 2 && bConf >= 2 && aBpm > 0 && bBpm > 0
         var ratio = if (tempoOK) aBpm / bBpm else 1.0
         if (tempoOK) { if (ratio > 1.6) ratio /= 2 else if (ratio < 0.625) ratio *= 2 }
-        val dev = abs(ratio - 1); val close = tempoOK && (dev <= 0.07 || (dev <= 0.1 && aConf >= 3 && bConf >= 3))
+        // (8.4 beta 3 · hasta un 10 % se cuadra el ritmo, sin cambiar el tono)
+        val dev = abs(ratio - 1); val close = tempoOK && dev <= 0.1
         val beatA = aBpm > 0 && aConf >= 1.5; val beatB = bBpm > 0 && bConf >= 1.5
         val hk = keyCompat(anaKey(aA), anaKey(bA))
         val want = max(2.0, min(16.0, mixLenSel))
         var style = mixSel; var len = want
         if (direct) style = if (style == "corte") "corte" else "suave"
         else if (style == "auto") {
-            style = if (close) (if (hk == 0.0) "filtro" else "dj") else (if (beatA && beatB) (if (hk == 0.0 && aConf >= 2) "eco" else "filtro") else "suave")
+            /* 8.4 beta 3 · con el ritmo cuadrado, siempre de DJ (si los tonos chocan, corta: 4 compases); con ritmos muy
+               distintos, la que se va se pierde en un eco al acabar una frase y la nueva entra con su intro (antes, un fundido
+               largo con los dos ritmos sin cuadrar: se oía «abrupto») */
+            style = if (close) "dj" else (if (beatA && beatB) (if (tempoOK || (hk == 0.0 && aConf >= 2)) "eco" else "filtro") else "suave")
             /* 6.2 · como un DJ, Nova cambia de truco de vez en cuando (siempre el mismo para las mismas dos canciones): a golpes
                si el ritmo cuadra y el tono casa; una subida si las dos llevan el ritmo claro. Con «Mezclas largas», las mezclas
                de DJ siguen siendo largas (la subida solo sale donde no habría mezcla de DJ). Sin semilla, como antes. */
@@ -129,13 +190,26 @@ object Mezcla {
                 if (hasFade) aHold = max(0.0, min(0.6, (aFade!! - start) / len))
             }
             "dj" -> {
-                val E = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
+                val E0 = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
                 if (bOne != null && bOne.isFinite()) bStart = max(0.0, bOne)
-                val bars = if (long && close && hk != 0.0) barsLong(E) else barsFor()
-                start = snapBar(E - bars * bar)
+                var bars = if (long && close && hk != 0.0) barsLong(E0) else barsFor()
+                // 8.4 beta 3 · como un DJ: la otra se va al acabar una frase de su última parte fuerte (no al final de
+                // la canción, donde ya se apaga), y lo fuerte de la nueva llega justo cuando se va la otra
+                val sal = if (close) salida(aA, minStart + bars * bar, E0) else null
+                val E = sal ?: E0
+                val hkB = if (sal != null && bOne != null && bOne.isFinite()) gancho(bA) else 0
+                var alin = false
+                if (hkB >= 4) {
+                    if (hkB < bars) bars = (hkB - hkB % 4).toDouble()
+                    val barB = 240 / bBpm
+                    bStart = max(0.0, bOne!! + (hkB - bars) * barB); alin = true
+                }
+                start = if (sal != null) E - bars * bar else snapBar(E - bars * bar)
                 if (start + 2 * beat > E) start -= bar
                 len = max(4.0, min(E, start + bars * bar) - start)
-                swap = max(1.5, if (barsA) jr(bars / 2) * bar else snap(start + len / 2) - start)
+                // (con lo fuerte de la nueva al final, los graves cambian dos compases antes —uno si es corta— y la otra
+                // se va en ellos; si no, a mitad)
+                swap = max(1.5, if (alin) (bars - (if (bars >= 8) 2 else 1)) * bar else if (barsA) jr(bars / 2) * bar else snap(start + len / 2) - start)
                 rateB = if (close) ratio else 1.0
             }
             "golpes" -> {
@@ -165,6 +239,11 @@ object Mezcla {
                 if (E - start < min(6.0, want)) start -= bar
                 len = max(min(4.0, want), min(want + bar, E - start))
                 if (bOne != null && bOne.isFinite()) bStart = max(0.0, bOne)
+            }
+            "eco" -> {
+                // 8.4 beta 3 · el eco, al acabar una frase fuerte (si se sabe; si no, al final) y la nueva con su intro
+                val E0 = if (hasFade) min(outEnd, aFade!! + 2 * beat) else outEnd
+                start = salida(aA, minStart + 2 * bar, E0 - 0.3) ?: min(snap(outEnd - 0.3), outEnd - 0.1); cut = 0.02; len = 2.8
             }
             else -> { start = min(snap(outEnd - 0.3), outEnd - 0.1); cut = 0.02; len = 2.8 }
         }
@@ -197,14 +276,15 @@ object Mezcla {
         if (pl.style == "subida") { val o = Fade(max(1.0, pl.len), if (pl.start > 1) pl.start else 0.0, max(0.0, pl.bStart), 5); o.beatA = pl.beat; return o }
         if (pl.style == "golpes") return Fade(max(1.0, min(16.0, pl.len * 2)), if (pl.start > 1) pl.start else 0.0, max(0.0, pl.bStart), 1)
         // 6.2 · con las mezclas largas la velocidad se cambia sin cambiar el tono: se cuadra hasta un 10 % (antes, un 3 %)
-        val djOk = pl.style == "dj" && abs(pl.rateB - 1) <= (if (long) 0.105 else 0.03)
+        // 8.4 beta 3 · y sin «Mezclas largas», también: hasta un 10 %, sin cambiar el tono
+        val djOk = pl.style == "dj" && abs(pl.rateB - 1) <= 0.105
         val style = if (djOk) 2 else if (pl.style == "eco") 3 else if (pl.style == "dj" || pl.style == "filtro") 1 else 0
         if (pl.style == "dj" && !djOk) pl.len = min(pl.len, 6.0)
-        val o = Fade(max(1.0, min(if (long && djOk) 90.0 else 16.0, if (pl.style == "eco") 4.0 else pl.len)),
+        val o = Fade(max(1.0, min(if (long && djOk) 90.0 else if (djOk) 32.0 else 16.0, if (pl.style == "eco") 4.0 else pl.len)),
             if (pl.style == "eco") max(1.0, pl.start - 2 * (if (pl.beat != 0.0) pl.beat else 0.5)) else if (pl.start > 1) pl.start else 0.0,
             max(0.0, pl.bStart), style)
         if (style == 3) o.beatA = if (pl.beat != 0.0) pl.beat else 0.5
-        if (style == 2) { o.rate = if (pl.rateB != 0.0) pl.rateB else 1.0; o.swap = pl.swap; o.gridA = if (pl.gridA.isFinite()) pl.gridA else 0.0; o.beatA = pl.beat; o.gridB = if (pl.gridB.isFinite()) pl.gridB else 0.0; o.beatB = pl.beatB; o.stretch = long }
+        if (style == 2) { o.rate = if (pl.rateB != 0.0) pl.rateB else 1.0; o.swap = pl.swap; o.gridA = if (pl.gridA.isFinite()) pl.gridA else 0.0; o.beatA = pl.beat; o.gridB = if (pl.gridB.isFinite()) pl.gridB else 0.0; o.beatB = pl.beatB; o.stretch = long || abs(o.rate!! - 1) > 0.012 }
         return o
     }
 

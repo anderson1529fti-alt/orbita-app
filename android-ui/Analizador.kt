@@ -37,6 +37,8 @@ object Analizador {
     }
 
     fun busy(id: String): Boolean = id in pending
+    /** 8.4 beta 3 · Si su análisis es de antes de la 8.4 beta 3 (sin la fuerza de cada compás, para mezclar por frases). */
+    fun viejo(t: Track?): Boolean { val m = rawOf(t) ?: return false; return m["e84"] == null }
     /** Cuando termine lo que está analizando ahora (en el hilo de la pantalla). */
     fun after(cb: () -> Unit) { exec.execute { main.post(cb) } }
 
@@ -44,7 +46,8 @@ object Analizador {
 
     /** «scheduleAnalysis»: la analiza si hace falta (las de más de 15 minutos, no) y avisa al acabar. */
     fun schedule(t: Track, done: (() -> Unit)? = null) {
-        if (t.net || t.duration > 900 || get(t) != null || !pending.add(t.id)) return
+        // (8.4 beta 3 · las de antes, sin la fuerza de sus compases, se vuelven a escuchar: mientras, vale la de antes)
+        if (t.net || t.duration > 900 || (get(t) != null && !viejo(t)) || !pending.add(t.id)) return
         exec.execute {
             try {
                 val src = Lib.src(t)
@@ -52,7 +55,7 @@ object Analizador {
                     val pcm = decode(src)
                     if (pcm != null) {
                         val res = Analisis.analyze(pcm.first, pcm.second, SR)
-                        res["v"] = Analisis.V; res["id"] = t.id; res["size"] = if (t.size > 0) t.size else 0L
+                        res["v"] = Analisis.V; res["id"] = t.id; res["size"] = if (t.size > 0) t.size else 0L; res["e84"] = 1
                         Store.putRec("analysis", t.id, Json.str(res))
                         cache[t.id] = Mezcla.Ana(res); raw[t.id] = res; missing.remove(t.id)
                         Nativo.note("análisis: ${t.title} · ${res["bpm"]} BPM")

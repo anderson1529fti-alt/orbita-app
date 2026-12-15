@@ -334,6 +334,8 @@ object Player {
         Nativo.bgSync()
         if (t.dev && !t.artChecked) Biblio.fetchArt(t)
         Analizador.get(t)?.let { if (!silent) applyNorm(slot, t) } ?: main.postDelayed({ Analizador.schedule(t) { if (current() === t) { applyNorm(slot, t); plKey = ""; syncPlaylist() } } }, 1500)
+        // (8.4 beta 3 · analizada antes de las mezclas por frases: se vuelve a escuchar, y la mezcla con la siguiente se rehace)
+        if (Analizador.viejo(t)) main.postDelayed({ Analizador.schedule(t) { if (current() === t) { plKey = ""; syncPlaylist() } } }, 2500)
         val nx = queue.getOrNull(qi + 1)?.let { Lib.byId(it) }
         if (nx != null) main.postDelayed({ Analizador.schedule(nx) { plKey = ""; syncPlaylist() } }, 4000)
         if (!silent) Nova.onBegin(t, talk, again)

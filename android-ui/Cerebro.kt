@@ -601,7 +601,7 @@ object Cerebro {
             val charging = Nativo.charging()
             if (!Nativo.awake || Biblio.job != null || Voz.speaking) { bgAnalysis(15000); return@postDelayed }
             if (!charging && bgDone >= 24) return@postDelayed
-            val todo = Lib.tracks.filter { !it.net && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && Analizador.get(it) == null && !Analizador.busy(it.id) }
+            val todo = Lib.tracks.filter { !it.net && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || (charging && Analizador.viejo(it))) && !Analizador.busy(it.id) }
             if (todo.isEmpty()) return@postDelayed
             val t = todo.maxByOrNull { Biblio.plays(it) }!!; bgDone++
             Analizador.schedule(t) { }

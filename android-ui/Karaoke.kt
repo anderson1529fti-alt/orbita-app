@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -235,6 +236,30 @@ internal object Karaoke {
                 try { sp?.close() } catch (ignored: Throwable) { }
             }
         }, "nova-karaoke").start()
+    }
+
+    /**
+     * 8.4 beta 3 · Dónde canta, si ya la has cantado en karaoke: con su voz separada (de verdad, no adivinando por los
+     * lados). null si no está separada entera.
+     */
+    fun vozMapa(t: Track, src: String): FloatArray? {
+        val d = File(dir(), key(src, t)); val fv = File(d, "voz.pcm"); val ok = File(d, "ok.json")
+        if (!ok.isFile || !fv.isFile) return null
+        return try {
+            val paso = (SR * NovaEscucha.PASO).toInt()
+            val db = ArrayList<Double>(); val buf = ByteArray(paso * 2)
+            java.io.BufferedInputStream(java.io.FileInputStream(fv), 1 shl 16).use { inp ->
+                while (true) {
+                    var got = 0
+                    while (got < buf.size) { val r = inp.read(buf, got, buf.size - got); if (r <= 0) break; got += r }
+                    if (got < buf.size / 2) break
+                    var e = 0.0; val m = got / 2
+                    for (i in 0 until m) { val v = ((buf[2 * i].toInt() and 0xff) or (buf[2 * i + 1].toInt() shl 8)).toShort() / 32768.0; e += v * v }
+                    db.add(10 * log10(e / m + 1e-12))
+                }
+            }
+            NovaEscucha.vozSeparada(db.toDoubleArray())
+        } catch (e: Throwable) { null }
     }
 
     /** Se guardan las últimas [GUARDA] (y nada a medias). */

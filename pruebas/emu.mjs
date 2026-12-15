@@ -621,8 +621,10 @@ try {
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'mzPrueba', o: {} }); return 1;`).catch(() => null); await sleep(500);
     const mz = await js(NI).then(s => s && s.mz).catch(() => null);
     const mzOk = !!mz && !!mz.on && mz.on.style === 2 && mz.on.stretch === true && mz.on.xf > 50 && Math.abs(mz.on.rate - 120 / 112) < 0.01 && Math.abs(mz.on.swap - 32) < 0.5 &&
-      mz.off.style !== 2 && !mz.off.stretch && mz.off.xf <= 16 && !mz.lejos.stretch && mz.lejos.style !== 2 && !mz.choque.stretch && mz.choque.style !== 2;
-    check('«Mezclas largas»: con ritmo parecido, Nova mezcla 32 compases cuadrando el ritmo sin cambiar el tono; sin la opción, como en la 6.1', mzOk, JSON.stringify(mz && { on: mz.on, off: mz.off, lejos: mz.lejos, choque: mz.choque }));
+      mz.off.style === 2 && mz.off.stretch && mz.off.xf <= 16 && !mz.lejos.stretch && mz.lejos.style === 3 && mz.choque.style === 2 && mz.choque.xf <= 9;
+    // (8.4 beta 3 · sin la opción, también cuadra el ritmo sin cambiar el tono —más corta—; si chocan de tono, de DJ pero corta; y
+    // con ritmos muy distintos, el eco)
+    check('«Mezclas largas»: con ritmo parecido, Nova mezcla 32 compases cuadrando el ritmo sin cambiar el tono; sin la opción, más corta; muy distintos, con eco', mzOk, JSON.stringify(mz && { on: mz.on, off: mz.off, lejos: mz.lejos, choque: mz.choque }));
     // 6.2 · el orden de las mezclas por tono, ritmo y energía: en el móvil, rápido y sin perder ninguna
     const mo = mz && mz.orden;
     check('El orden de las mezclas casa las canciones de tono (40 de prueba) y ordena tu biblioteca sin perder ninguna', !!mo && mo.todas && mo.ahora < mo.antes / 2 && mo.ms < 1500 && mo.libOk && !mo.fallo && mo.lib >= 2, JSON.stringify(mo));

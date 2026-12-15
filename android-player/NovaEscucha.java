@@ -172,6 +172,30 @@ final class NovaEscucha {
         return v;
     }
 
+    /**
+     * 8.4 beta 3 · Dónde canta, sabiéndolo de verdad: con la voz ya separada (la del karaoke), su nivel cada PASO segundos
+     * (dB). Canta donde la voz suena a menos de 20 dB de lo fuerte que canta en la canción (lo que deja el separador cuando no
+     * canta va mucho más bajo). todo a 0 si no canta (una instrumental: lo fuerte de su «voz», por debajo de -38 dB).
+     */
+    static float[] vozSeparada(double[] db) {
+        int n = db == null ? 0 : db.length;
+        if (n < 24) { ultima = "voz separada: muy corta"; return null; }
+        double[] y = db.clone(); Arrays.sort(y);
+        double alto = y[(int) (n * 0.95)];
+        if (alto < -38) { ultima = String.format(java.util.Locale.US, "voz separada: no canta (%.0f dB)", alto); return new float[n]; }
+        double corte = Math.max(alto - 20, -48);
+        float[] v = new float[n];
+        boolean on = false;
+        for (int w = 0; w < n; w++) {
+            if (!on && db[w] >= corte) on = true; else if (on && db[w] < corte - 3) on = false;
+            v[w] = on ? 1 : 0;
+        }
+        rellena(v, 0, 3); rellena(v, 1, 2);
+        int nv = 0; for (float x : v) if (x > 0) nv++;
+        ultima = String.format(java.util.Locale.US, "voz separada: canta %.0f %% (corte %.0f dB)", 100.0 * nv / n, corte);
+        return v;
+    }
+
     /** Quita los tramos de valor val más cortos que min pasos que quedan entre dos del otro valor. */
     static void rellena(float[] v, float val, int min) {
         int n = v.length, a = 0;

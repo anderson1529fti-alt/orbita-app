@@ -105,7 +105,7 @@ fun main() {
     val shortB = Mezcla.fade(ana(120.0, 0), ana(112.0, 0, dur = 90.0), 200.0, false, "auto", 8.0, false, true)
     check("larga: más corta si la nueva dura poco (no se come más de media canción)", shortB.style == 2 && shortB.xf * (120 / 112.0) <= 0.5 * 90 + 0.5, "xf ${shortB.xf}")
     val off = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false)
-    check("sin la opción, como en la 6.1 (8 s, sin cambio de tono)", off.style == 2 && !off.stretch && off.xf <= 16, "xf ${off.xf} style ${off.style}")
+    check("sin la opción: 8 s, y el ritmo se cuadra sin cambiar el tono (8.4 beta 3)", off.style == 2 && off.stretch && off.xf <= 16, "xf ${off.xf} style ${off.style}")
 
     // ---- 3 · los pasos de DJ nuevos (6.2): a golpes y subida
     val g = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "golpes", 8.0, false, false)
@@ -122,6 +122,24 @@ fun main() {
     check("automática: casi siempre mezcla de DJ y a veces a golpes o una subida", nD > 200 && nG in 30..120 && nS in 30..120, "DJ $nD · a golpes $nG · subida $nS de 400")
     val same2 = (0 until 20).all { Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false, 1234).style == Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false, 1234).style }
     check("automática: las mismas dos canciones, el mismo truco", same2, "")
+
+    // ---- 4 · 8.4 beta 3: por frases, como un DJ
+    // (a: frases de 8 desde el compás 0 de eOut, fuerte hasta el 40 con parones en el 15 y el 31, y luego se apaga; b: intro
+    // floja de 8 compases y luego fuerte)
+    val eOut = List(57) { k -> if (k == 15 || k == 31) -20 else if (k < 40) -10 else -18 }
+    val eIn = List(40) { k -> if (k < 8) -20 else -10 }
+    fun anaF(bpm: Double, key: Int) = Mezcla.Ana(mapOf("dur" to 200.0, "introStart" to 0.2, "outroEnd" to 199.5, "fadeStart" to 199.5, "bpm" to bpm, "conf" to 4.0,
+        "gridIn" to 0.25, "gridOut" to 180.25, "downIn" to 0.25, "downOut" to 180.25, "barSure" to 0.5, "key" to key, "keyConf" to 0.5, "rms" to -12.0,
+        "eIn" to eIn, "eOut" to eOut, "eOutT" to 84.25, "eLoud" to -10, "e84" to 1))
+    val fr = Mezcla.fade(anaF(120.0, 0), anaF(118.0, 0), 200.0, false, "auto", 8.0, false, false)
+    check("por frases: la otra se va al acabar su última frase fuerte (no al final)", fr.style == 2 && abs(fr.at + fr.xf - 164.25) < 0.01, "acaba en ${fr.at + fr.xf} (de 200)")
+    check("por frases: lo fuerte de la nueva llega justo cuando se va la otra", abs(fr.st + 4 * 240 / 118.0 - (0.25 + 8 * 240 / 118.0)) < 0.01 && abs((fr.swap ?: 0.0) - 6) < 0.01,
+        "entra en ${"%.2f".format(fr.st)} s · graves a los ${fr.swap} s")
+    check("por frases: el ritmo cuadrado sin cambiar el tono", fr.stretch && abs((fr.rate ?: 0.0) - 120 / 118.0) < 1e-6, "rate ${fr.rate}")
+    val ec = Mezcla.fade(anaF(120.0, 0), anaF(90.0, 0), 200.0, false, "auto", 8.0, false, false)
+    check("ritmos muy distintos: eco al acabar la frase y la nueva con su intro", ec.style == 3 && abs(ec.at + 2 * 0.5 - 164.25) < 0.01 && ec.st < 0.3, "style ${ec.style} at ${ec.at} st ${ec.st}")
+    val old = Mezcla.fade(ana(120.0, 0), ana(118.0, 0), 200.0, false, "auto", 8.0, false, false)
+    check("análisis de antes (sin compases): como antes, al final", old.style == 2 && old.at + old.xf > 190, "acaba en ${old.at + old.xf}")
 
     println(if (fails == 0) "TODO BIEN" else "$fails MAL")
     kotlin.system.exitProcess(if (fails == 0) 0 else 1)
