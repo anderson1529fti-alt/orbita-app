@@ -619,6 +619,7 @@ internal object Remix {
         val act = Nativo.act ?: return
         busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""; qc = ""
         conv = ""; linea = ""; rprog = 0f; entiende.clear(); retoque = -1; retocado = ""; paso = 3; auto = false; proyecto = null
+        Previa.para()
         olvidaCrudo(act)
         Toque.tick()
         val op = NovaRemix.Opts().also { it.seed = seed; it.stems = Voces.usable(); it.pistas = Pistas.usable(); it.style = NovaRemix.FIESTA }
@@ -669,6 +670,8 @@ internal object Remix {
                     crudoTmp = crudo
                     r.crudo = true
                     val antes = NovaMaster.Mide(false)
+                    // (8.4 beta 4 · y suena mientras se hace, en cuanto va lo bastante por delante)
+                    Previa.prepara(crudo, r.total, true)
                     try {
                         NovaMaster.Escritor(crudo).use { w ->
                             val buf = FloatArray(4096 * 2); var lastP = -1
@@ -676,10 +679,12 @@ internal object Remix {
                                 if (stop) throw InterruptedException()
                                 val k = r.read(buf, 4096); if (k < 0) break
                                 antes.push(buf, k); w.write(buf, k)
+                                Previa.avance(w.frames, antes, plan.masterLufs)
                                 val pr = (r.progress() * 100).toInt(); if (pr != lastP) { lastP = pr; set("$what · $pr %", 0.45f + 0.4f * r.progress().toFloat(), r.progress().toFloat()) }
                             }
                         }
                     } finally { r.close() }
+                    Previa.fin()
                     if (sp4 != null) Pistas.done(r, sp4) else Voces.done(r, spv); sep = null
                     if (stop) throw InterruptedException()
                     set("${Nova.djName()} la escucha entera", 0.86f)
@@ -705,6 +710,9 @@ internal object Remix {
                 ms = System.currentTimeMillis() - t0
                 Nativo.note("mezcla: ${plan.order.size} canciones · pasos $pasos · ${ms / 1000} s · $info · revisión $rv")
                 main.post {
+                    // (8.4 beta 4 · si la estabas escuchando mientras se hacía, sigue la buena —ya masterizada— desde ahí)
+                    if (Previa.activa()) { val en = Previa.segundos(); val sonaba = Previa.estado != "pausa"; Previa.para(); if (sonaba) Player.playQueue(listOf(id), at = en) }
+                    else Previa.para()
                     rev = rv; qc = ""
                     busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = plan.seed; lastPlan = plan; segunda = null
                     rprog = 1f
@@ -714,10 +722,10 @@ internal object Remix {
                     Ver.bump()
                 }
             } catch (e: InterruptedException) {
-                main.post { busy = false; step = ""; prog = 0f; paso = 1; Nativo.toast("Mezcla parada") }
+                main.post { Previa.para(); busy = false; step = ""; prog = 0f; paso = 1; Nativo.toast("Mezcla parada") }
             } catch (e: Throwable) {
                 Nativo.note("mezcla: ${e.javaClass.simpleName}: ${e.message}")
-                main.post { busy = false; step = ""; prog = 0f; paso = 1; err = e.message ?: "No he podido hacer la mezcla" }
+                main.post { Previa.para(); busy = false; step = ""; prog = 0f; paso = 1; err = e.message ?: "No he podido hacer la mezcla" }
             } finally {
                 tmp?.delete()
                 crudoTmp?.delete(); crudoTmp = null
@@ -1437,6 +1445,7 @@ internal object Remix {
             }
             "remixPlay" -> play()
             "remixClose" -> Ventanas.gone("remix")
+            "previaPlay" -> Previa.play()
             "remixAgain" -> again()
             "remixCancel" -> cancel()
             "remixOlvida" -> synchronized(heard) { heard.clear() }   // (pruebas) olvidar lo escuchado en memoria: queda lo guardado
@@ -1473,6 +1482,7 @@ internal object Remix {
             .put("banda", banda).put("minNeed", minNeed()).put("persoNote", persoNote())).put("seed", lastSeed).put("conv", conv)
         .put("accion", if (convierte(picked.size)) "Convertir a ${persoTitulo()}" else "Crear remix").put("heard", synchronized(heard) { heard.size })
         .put("anaHits", anaHits).put("anaSaved", anaCount())
+        .put("previa", org.json.JSONObject().put("estado", Previa.estado).put("listaEn", Previa.listaEn).put("esperas", Previa.esperas).put("seg", Previa.segundos()).put("dur", Previa.duracion()))
         .put("exp", org.json.JSONObject().put("puede", puedeExportar()).put("state", expState).put("fmt", expFmt).put("prog", expProg.toDouble()).put("donde", expDonde)
             .put("size", expFile?.length() ?: -1L).put("head", expFile?.let { f -> try { f.inputStream().use { i -> val b = ByteArray(4); i.read(b); String(b, Charsets.US_ASCII) } } catch (e: Throwable) { "" } } ?: "")
             .put("masterMs", masterMs).put("enBiblio", synchronized(Lib) { Lib.tracks.count { it.dev && it.folder == "Orbita" } }).put("scans", Biblio.scans))
@@ -2137,6 +2147,8 @@ private fun RemixBusy(sk: Skin) {
                 if (sh != null) { val x = sh.value * size.width; drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .35f), Color.Transparent), x - 40.dp.toPx(), x + 40.dp.toPx())) }
             })
         }
+        // (8.4 beta 4) la mezcla, sonando mientras se hace
+        PreviaBox(sk)
         // (8.2 beta 4) lo que entiende de cada canción
         if (Remix.entiende.isNotEmpty()) {
             val shape = sk.r(14f)
@@ -2155,6 +2167,33 @@ private fun RemixBusy(sk: Skin) {
         }
     }
 }
+
+/** 8.4 beta 4 · La mezcla de DJ, sonando mientras se hace: «Escuchar ya», pausa y por dónde va (o que espera al paso siguiente). */
+@Composable
+private fun PreviaBox(sk: Skin) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val v = Previa.ver
+    val e = Previa.estado
+    if (e != "lista" && e != "sonando" && e != "esperando" && e != "pausa") return
+    var seg by remember { mutableStateOf(0.0) }
+    LaunchedEffect(e) { while (e == "sonando" || e == "esperando") { seg = Previa.segundos(); kotlinx.coroutines.delay(250) }; seg = Previa.segundos() }
+    val shape = sk.r(14f)
+    Row(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("mezcla-previa"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            T(when (e) {
+                "sonando" -> "Sonando mientras la termino"
+                "esperando" -> "Un momento: preparando el paso siguiente"
+                "pausa" -> "En pausa"
+                else -> "Ya la puedes escuchar"
+            }, Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2)
+            T(if (e == "lista") "Sigo mezclando mientras suena; al acabar, la guardo." else "${(seg / 60).toInt()}:${Momento.pad((seg % 60).toInt())} de ${(Previa.duracion() / 60).toInt()}:${Momento.pad((Previa.duracion() % 60).toInt())}",
+                Tipo.DATO * sk.tk, p.muted, family = Mono, maxLines = 2)
+        }
+        Btn(if (e == "sonando" || e == "esperando") "Pausa" else "Escuchar ya", sk, primary = e == "lista" || e == "pausa", icon = if (e == "sonando" || e == "esperando") I_RX_PAUSA else I_RX_PLAY) { Previa.alterna() }
+    }
+}
+private const val I_RX_PAUSA = "M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"
 
 @Composable
 private fun RemixDone(sk: Skin) {

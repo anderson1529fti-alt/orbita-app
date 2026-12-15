@@ -1,3 +1,9 @@
+Órbita 8.4 beta 4: la Mezcla de DJ suena antes. Va encima de la 8.4 beta 3.
+
+- Ya no hace falta esperar a que la Mezcla de DJ esté entera: en cuanto Nova lleva mezclado lo bastante para ir por delante, empieza a sonar (sola si no escuchabas nada; si sonaba otra canción, con «Escuchar ya»), mientras hace el resto.
+- Si un paso le cuesta (por ejemplo, al separar voces), se para un momento y sigue en unos segundos: «Un momento: preparando el paso siguiente».
+- Al acabar, la mezcla buena (ya masterizada) se guarda en tu biblioteca y sigue sonando desde donde ibas, sin salto de volumen. Puedes pausarla mientras se hace.
+
 Órbita 8.4 beta 3: tu lista, mezclada como una DJ, y Nova entiende mejor el reguetón. Va encima de la 8.4 beta 2.
 
 - El paso entre canciones de tu lista suena como una DJ: Nova cuadra el ritmo de las dos (hasta un 10 % de diferencia, sin cambiar el tono; antes solo un 3 %, o con «Mezclas largas»), y no espera al final de la canción: la que suena se va al acabar una frase fuerte, antes de que se apague, y la parte fuerte de la nueva llega justo cuando se va la otra.

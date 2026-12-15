@@ -1669,10 +1669,31 @@ try {
       const t0 = Date.now();
       await U('mezclaCrear'); await sleep(2500); shot('mez84-haciendo');
       const r1 = (await R()) || {};
-      const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 400000);
+      // (8.4 beta 4) mientras se hace, empieza a sonar en cuanto va lo bastante por delante
+      let done = false; const pv = { estados: [], sonoEn: -1, max: 0, lista: -1, esperas: 0 }; let shotPv = false;
+      while (Date.now() - t0 < 400000) {
+        const s = await js(NI).catch(() => null); const r = s && s.remix;
+        if (r && r.busy && r.previa) {
+          const e = r.previa.estado; if (e && pv.estados[pv.estados.length - 1] !== e) pv.estados.push(e);
+          // (sola si no sonaba nada; si sonaba otra canción, con «Escuchar ya»)
+          if (e === 'lista' && !pv.toca) { pv.toca = true; await U('previaPlay'); }
+          if (e === 'sonando' && pv.sonoEn < 0) pv.sonoEn = Math.round((Date.now() - t0) / 1000);
+          pv.max = Math.max(pv.max, r.previa.seg || 0); pv.lista = r.previa.listaEn; pv.esperas = r.previa.esperas;
+          if (e === 'sonando' && !shotPv && (r.previa.seg || 0) > 3) { shotPv = true; shot('mez84b4-sonando'); }
+        }
+        if (r && !r.busy && (!!r.result || !!r.err)) { done = true; break; }
+        await sleep(700);
+      }
       const secs = Math.round((Date.now() - t0) / 1000);
+      const sAfter = (await js(NI).catch(() => null)) || {};
       await sleep(1500); shot('mez84-lista');
       const r2 = (await R()) || {};
+      const s3 = (await js(NI).catch(() => null)) || {};
+      log('  previa: ' + JSON.stringify({ pv, secs, despues: r2.previa, now: s3.now, playing: s3.playing, pos: s3.pos }));
+      check('8.4 beta 4: la mezcla de DJ empieza a sonar antes de acabar de hacerse, y al acabar sigue la buena (guardada) desde donde iba',
+        pv.sonoEn > 0 && pv.sonoEn < secs - 5 && pv.max > 3 && (r2.previa || {}).estado === '' && s3.now === r2.result && s3.playing === true && (s3.pos || 0) >= pv.max - 4,
+        JSON.stringify({ pv, secs, despues: r2.previa, now: s3.now, result: r2.result, playing: s3.playing, pos: s3.pos, inmediato: { now: sAfter.now, pos: sAfter.pos } }));
+      if (s3.playing) { await U('toggle'); await sleep(600); }
       log('  mezcla: ' + JSON.stringify({ result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, mezcla: r2.mezcla, ms: r2.ms, s: secs }));
       log('  plan: ' + (r2.info || '').slice(0, 1200));
       meter.mezcla = { s: secs, dur: r2.dur };
