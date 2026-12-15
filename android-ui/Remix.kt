@@ -1639,7 +1639,7 @@ internal fun RemixWindow(sk: Skin) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 22f, p.onAccent, sw = 2.2f) }
             Column(Modifier.weight(1f)) {
                 T(if (mez) "CREAR UNA MEZCLA" else "CREAR UN REMIX", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
-                T(if (mez) "Mezcla de ${Nova.djName()}" else "${Nova.djName()} Remix", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
+                T(if (mez) "${Nova.djName()} Mix" else "${Nova.djName()} Remix", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
             }
             BetaTag("Nuevo", sk)
         }
@@ -2150,6 +2150,17 @@ private fun RemixDone(sk: Skin) {
         }
         // (8.2 beta 4) su ficha: género, forma, nota de Nova QC y por qué esta versión
         Remix.fichaUi()?.let { RemixFicha(sk, it) }
+        val mz = Remix.lastPlan?.takeIf { it.mezcla }
+        if (mz != null) {
+            // (8.4 · los pasos de la mezcla, en palabras)
+            RxSec(sk, "Los pasos", "${mz.order.size} canciones")
+            Column(Modifier.fillMaxWidth().spot("mezcla-pasos"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (i in 0 until mz.order.size - 1) {
+                    val a = mz.order[i].title.trim().take(24); val b = mz.order[i + 1].title.trim().take(24)
+                    T("${i + 1}. «$a» → «$b»: ${Remix.trucoMez(mz, i)}", Tipo.DATO * sk.tk, p.muted, lh = 1.35f)
+                }
+            }
+        }
         // (8.2 beta 4) su línea: toca una parte y Nova la rehace sin tocar lo demás
         if (ss.isNotEmpty()) {
             RxSec(sk, "La línea del remix", if (pj != null) "toca una parte" else "")
@@ -2167,17 +2178,6 @@ private fun RemixDone(sk: Skin) {
         // (8.2 beta 2 · una canción convertida: otra versión es otra banda; el Estudio es para remixes de varias)
         val uno = (Remix.lastPlan?.order?.size ?: 0) < Remix.MIN
         val seg = Remix.haySegunda()
-        val mz = Remix.lastPlan?.takeIf { it.mezcla }
-        if (mz != null) {
-            // (8.4 · los pasos de la mezcla, en palabras)
-            RxSec(sk, "Los pasos", "${mz.order.size} canciones")
-            Column(Modifier.fillMaxWidth().spot("mezcla-pasos"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (i in 0 until mz.order.size - 1) {
-                    val a = mz.order[i].title.trim().take(24); val b = mz.order[i + 1].title.trim().take(24)
-                    T("${i + 1}. «$a» → «$b»: ${Remix.trucoMez(mz, i)}", Tipo.DATO * sk.tk, p.muted, lh = 1.35f)
-                }
-            }
-        }
         if (mz != null) Note("¿No te convence? «Otra versión» la rehace con otro orden u otros trucos en los pasos, sin volver a escuchar nada.", sk)
         else Note("¿No te convence? «Otra versión» " + (if (seg) "te da la segunda de las tres que probé" else if (uno) "la convierte con otra batería, otro bajo y otros acordes de mi banda" else "lo rehace en otro orden y con otros pasos") + ", sin volver a escuchar nada.", sk)
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {

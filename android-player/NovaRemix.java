@@ -1295,6 +1295,8 @@ public final class NovaRemix {
         // --- por dónde entra (su gancho, tras la intro) y por dónde se va cada una
         int[] inK = new int[n], outK = new int[n];
         for (int i = 0; i < n; i++) { Song s = p.order.get(i); inK[i] = entraMez(s); outK[i] = s.bars(); }
+        // (sin intro que se note —empieza ya fuerte—: sus 4 primeros compases hacen de entrada, para poder fundir o cortar)
+        for (int i = 1; i < n; i++) if (inK[i] < 4 && p.order.get(i).bars() >= 16) inK[i] = 4;
         for (int i = 0; i + 1 < n; i++) { Song s = p.order.get(i); outK[i] = saleMez(s, i == 0 ? 0 : inK[i]); }
         // --- cada paso, con su truco
         p.trans = new int[Math.max(0, n - 1)]; p.xBars = new int[Math.max(0, n - 1)]; p.phrase = new boolean[Math.max(0, n - 1)];
