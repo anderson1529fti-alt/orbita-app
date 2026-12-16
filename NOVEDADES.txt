@@ -1,3 +1,11 @@
+Órbita 8.4 beta 7: karaoke con nota. Va encima de la 8.4 beta 6.
+
+- En el karaoke hay un botón nuevo, «Con nota». La primera vez te pide el micrófono.
+- Mientras cantas, Nova te escucha y compara tu voz con la del cantante cada 20 milésimas de segundo. Arriba de los mandos ves sus notas (rayas) y las tuyas (puntos de color cuando das su nota), y tu afinación de los últimos segundos.
+- Cuenta la nota en cualquier octava: un chico puede cantar una canción de chica más grave, y al revés. Si subes o bajas el tono de la canción, cuenta la nota subida o bajada.
+- Al acabar la canción, tu nota de 0 a 100 con estrellas, tu afinación y tu ritmo (si cantas cuando él canta), lo que te dice Nova y tu mejor nota en esa canción.
+- El micrófono llega un poco tarde (lo que tarda el sonido en salir y volver): Nova lo mide sola. Con auriculares, la nota es más justa. Con la voz guía entera el micrófono la oye a ella, así que esa vez no cuenta para tu récord.
+
 Órbita 8.4 beta 6: modo Mashup. Va encima de la 8.4 beta 5.
 
 - Nuevo modo «Mashup» en «Crear un remix» (arriba, junto a «Remix» y «Mezcla de DJ»): la voz de una de tus canciones encima de la música de otra.

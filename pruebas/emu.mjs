@@ -1651,6 +1651,18 @@ try {
       await U('karaokeAbrir', { id: una[0] }); await sleep(800);
       const ok8 = await until(SUENA, 20000); const k8 = await K(); shot('kar83-guardada');
       check('8.3 beta 3: la segunda vez con la misma canción suena al momento (ya estaba sin voz)', ok8 && k8.deCache && k8.sonando, JSON.stringify({ deCache: k8.deCache, sonando: k8.sonando, estado: k8.estado }));
+      // 8.4 beta 7 · con nota (el micrófono de prueba «canta» con la voz del cantante: el emulador no tiene a nadie cantando)
+      await U('karaokeNota', { on: true, prueba: true }); await sleep(400);
+      await U('karaokeSeek', { s: 0 }); await sleep(6000); shot('kar84-nota-cantando');
+      const k9 = await K();
+      const FIN = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.acabado && !!k.nota && !k.nota.calificando && k.nota.resultado && k.nota.resultado.nota !== undefined;`;
+      const okF = await until(FIN, 90000); await sleep(1000); const k10 = await K(); shot('kar84-nota-final');
+      const n9 = k9.nota || {}, n10 = k10.nota || {}, rr = n10.resultado || {};
+      log('  nota: ' + JSON.stringify({ cantando: n9, final: n10 }));
+      check('8.4 beta 7: con nota, te escucha mientras cantas y, al acabar, te da tu nota (cantándola como él: alta) y la guarda como tu mejor nota',
+        okF && n9.on && n9.oyendo && n9.micSecs > 2 && n9.medidas > 100 && k10.acabado && (rr.nota >= 80 && n10.mejor === rr.nota && n10.record || rr.nota === -1),
+        JSON.stringify({ okF, cantando: { on: n9.on, oyendo: n9.oyendo, micSecs: n9.micSecs, medidas: n9.medidas, vivo: n9.vivo }, final: { acabado: k10.acabado, resultado: rr, mejor: n10.mejor, record: n10.record, err: n10.err } }));
+      await U('karaokeNota', { on: false, prueba: false }); await sleep(300);
       await U('karaokeCerrar'); await sleep(800);
     } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
     await U('remixClose'); await sleep(400);
