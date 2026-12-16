@@ -126,6 +126,8 @@ internal object Karaoke {
     @Volatile private var oyendo = false
     /** (pruebas) el micrófono «canta» con la voz del cantante (el emulador no tiene a nadie cantando) */
     @Volatile var micPrueba = false
+    /** (pruebas) cantar con la música en vez de con la voz: para canciones de prueba sin voz que separar. */
+    @Volatile var micMusica = false
     /** Lo que llega tarde el micrófono (en medidas de 20 ms), para «cómo vas» mientras cantas: lo que salió la última vez. */
     @Volatile private var retraso = 8
     @Volatile var micFrames = 0L
@@ -346,7 +348,8 @@ internal object Karaoke {
         f.setGuia(guiaNivel(guia)); f.setTono(tono)
         fuente = f
         // (8.4 beta 7 · las notas del cantante, de su voz separada, para tu nota)
-        try { ref?.close(); ref = NovaNota.Referencia(fv) } catch (e: Throwable) { ref = null }
+        val fm = File(fv.parentFile, "prueba-mono.pcm")
+        try { ref?.close(); ref = NovaNota.Referencia(if (micMusica && fm.isFile) fm else fv) } catch (e: Throwable) { ref = null }
     }
 
     // ---------------------------------------------------------------- sonar
@@ -453,7 +456,37 @@ internal object Karaoke {
                 val msr = 16000
                 if (micPrueba) {
                     val t = Lib.byId(id); val src = t?.let { Lib.src(it) }
-                    if (t != null && src != null) falsa = java.io.RandomAccessFile(File(File(dir(), key(src, t)), "voz.pcm"), "r")
+                    if (t != null && src != null) {
+                        val d = File(dir(), key(src, t))
+                        var fm = File(d, "voz.pcm")
+                        if (micMusica) {
+                            // la música en mono, como si fuera la voz (y el cantante la «canta» igual)
+                            val fi = File(d, "inst.pcm"); fm = File(d, "prueba-mono.pcm")
+                            if (fm.length() * 2 != fi.length()) {
+                                java.io.BufferedInputStream(java.io.FileInputStream(fi), 1 shl 16).use { ins ->
+                                    java.io.BufferedOutputStream(java.io.FileOutputStream(fm), 1 shl 16).use { out ->
+                                        val b = ByteArray(4096 * 4); val o = ByteArray(4096 * 2)
+                                        while (true) {
+                                            var k = 0
+                                            while (k < b.size) { val r = ins.read(b, k, b.size - k); if (r < 0) break; k += r }
+                                            val fr = k / 4
+                                            for (i in 0 until fr) {
+                                                val l = ((b[4 * i].toInt() and 0xff) or (b[4 * i + 1].toInt() shl 8)).toShort().toInt()
+                                                val rr = ((b[4 * i + 2].toInt() and 0xff) or (b[4 * i + 3].toInt() shl 8)).toShort().toInt()
+                                                val m = (l + rr) / 2
+                                                o[2 * i] = m.toByte(); o[2 * i + 1] = (m shr 8).toByte()
+                                            }
+                                            out.write(o, 0, fr * 2)
+                                            if (k < b.size) break
+                                        }
+                                    }
+                                }
+                            }
+                            try { ref?.close() } catch (ignored: Throwable) { }
+                            ref = NovaNota.Referencia(fm)
+                        }
+                        falsa = java.io.RandomAccessFile(fm, "r")
+                    }
                 } else {
                     val min = android.media.AudioRecord.getMinBufferSize(msr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                     @Suppress("MissingPermission")
@@ -591,7 +624,7 @@ internal object Karaoke {
             "karaokeSeek" -> seek(o.optDouble("s", 0.0))
             "karaokeGuia" -> pickGuia(o.optString("g", "no"))
             "karaokeTono" -> pickTono(o.optInt("t", 0))
-            "karaokeNota" -> { if (o.has("prueba")) micPrueba = o.optBoolean("prueba"); pickNota(o.optBoolean("on", true)) }
+            "karaokeNota" -> { if (o.has("prueba")) { micPrueba = o.opt("prueba") == true || o.optString("prueba") == "musica"; micMusica = o.optString("prueba") == "musica" }; pickNota(o.optBoolean("on", true)) }
             "karaokeCerrar" -> Ventanas.close("karaoke")
             "karaokeBorrar" -> { parar(); dir().deleteRecursively() }
             else -> return false
