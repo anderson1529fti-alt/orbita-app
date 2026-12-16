@@ -262,6 +262,48 @@ internal object Karaoke {
         } catch (e: Throwable) { null }
     }
 
+    /** 8.4 beta 6 · Una canción separada (su música, estéreo, y su voz, mono) y la fuerza de cada una. */
+    class Separada(val inst: File, val voz: File, val frames: Long, val vozRms: Double, val musRms: Double)
+
+    /**
+     * 8.4 beta 6 · La música y la voz de t por separado, para el mashup: las del karaoke si ya la cantaste (al momento); si
+     * no, se separa ahora (en este hilo: llámalo en uno aparte) y se guarda como las del karaoke, así que luego también
+     * se canta al momento. av: lo que lleva (0…1); devuelve false para pararlo. null si no se ha podido.
+     */
+    fun separada(t: Track, src: String, av: (Float) -> Boolean): Separada? {
+        val d = File(dir(), key(src, t)); d.mkdirs()
+        val fi = File(d, "inst.pcm"); val fv = File(d, "voz.pcm"); val ok = File(d, "ok.json")
+        fun lee(): Separada? = try {
+            if (!ok.isFile) null else {
+                val j = JSONObject(ok.readText()); val n = j.optLong("frames", 0L)
+                if (n > 0 && fi.length() >= n * 4 && fv.length() >= n * 2) Separada(fi, fv, n, j.optDouble("voz", 0.0), j.optDouble("musica", 0.0)) else null
+            }
+        } catch (e: Throwable) { null }
+        lee()?.let { d.setLastModified(System.currentTimeMillis()); return it }
+        // (si el karaoke la está separando ahora mismo, no se pisan: se espera a que acabe)
+        if (estado == "separando" && id == t.id) { var w = 0; while (estado == "separando" && w++ < 1200) { if (!av(prog)) return null; Thread.sleep(500) } ; lee()?.let { return it } }
+        ok.delete()
+        val sp = Voces.separator() ?: return null
+        var dec: NovaAudioEngine.Decoder? = null
+        val act = Nativo.act ?: run { try { sp.close() } catch (ignored: Throwable) { }; return null }
+        return try {
+            dec = NovaAudioIO.AndroidDecoder(act, src)
+            fi.delete(); fv.delete()
+            var sigue = true
+            val h = NovaKaraoke.separa(dec, sp, fi, fv) { n, tot -> sigue = av((n / max(1.0, tot.toDouble())).toFloat().coerceIn(0f, 1f)); sigue }
+            if (!sigue) { fi.delete(); fv.delete(); return null }
+            ok.writeText(JSONObject().put("frames", h.frames).put("ms", h.ms).put("voz", h.vozRms).put("musica", h.musRms).toString())
+            limpia(d)
+            Separada(fi, fv, h.frames, h.vozRms, h.musRms)
+        } catch (e: Throwable) {
+            Nativo.note("mashup: separar «${t.title}»: ${e.javaClass.simpleName}: ${e.message}")
+            fi.delete(); fv.delete(); null
+        } finally {
+            try { dec?.close() } catch (ignored: Throwable) { }
+            try { sp.close() } catch (ignored: Throwable) { }
+        }
+    }
+
     /** Se guardan las últimas [GUARDA] (y nada a medias). */
     private fun limpia(keep: File) {
         val all = dir().listFiles()?.filter { it.isDirectory && it != keep } ?: return

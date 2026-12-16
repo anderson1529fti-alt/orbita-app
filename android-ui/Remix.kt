@@ -134,7 +134,7 @@ internal object Remix {
         pide = Prefs.str("rxPide", "")
         habla = Prefs.str("rxHabla", "mucho").takeIf { d -> HABLA.any { it.first == d } } ?: "mucho"
         vozRx = Prefs.str("rxVoz", "auto").takeIf { d -> VOCES_RX.any { it.first == d } } ?: "auto"
-        modo = Prefs.str("rxModo", "remix").takeIf { it == "mezcla" || it == "remix" } ?: "remix"
+        modo = Prefs.str("rxModo", "remix").takeIf { it == "mezcla" || it == "remix" || it == "mashup" } ?: "remix"
     }
     fun pickDur(d: String) { durDe(d)?.let { dur = it; Prefs.set("rxDur", it) } }
     fun pickDurCab(d: String) { if (DURS_CAB.any { it.first == d }) { durCab = d; Prefs.set("rxDurCab", d) } }
@@ -449,7 +449,7 @@ internal object Remix {
         if (pj == null || Lib.byId(id) == null) { Nativo.toast("Este remix no tiene proyecto: es de antes de la 8.2 beta 4", 3200); return }
         loadOpts()
         err = ""; warn = emptyList(); picked.clear(); picked.addAll(pj.ids.filter { Lib.byId(it) != null }.take(MAX))
-        result = id; qc = pj.qc; rev = pj.rev; proyecto = pj; linea = pj.qc; lastPlan = null; segunda = null; lastIds = pj.ids
+        result = id; qc = pj.qc; rev = pj.rev; proyecto = pj; linea = pj.qc; lastPlan = null; lastMash = null; segunda = null; lastIds = pj.ids
         conv = if (pj.op.convierte || (pj.ids.size == 1 && pj.op.perso >= 0)) NovaRemix.PTITULO.getOrNull(pj.op.perso) ?: "" else ""
         paso = 3; retoque = -1; retocado = ""; antesId = ""; auto = pj.auto; entiende.clear()
         // (los botones, como se hizo: para «Otra versión»; no se guardan: al volver a abrir la ventana, vuelven los tuyos)
@@ -528,7 +528,7 @@ internal object Remix {
         err = ""
         // (8.2 beta 4 · empieza por el paso 1; desde «Que lo haga Nova» del menú ⋮, con su panel delante)
         if (!busy) { paso = 1; retoque = -1; retocado = ""; novaFoco = nova; if (nova) { frase = ""; picked.clear() }; proponer() }
-        if (!busy && withId != null && withId !in picked && picked.size < MAX) Lib.byId(withId)?.let { if (usable(it)) picked.add(withId) }
+        if (!busy && withId != null && withId !in picked && picked.size < (if (mashup) 2 else MAX)) Lib.byId(withId)?.let { if (usable(it)) picked.add(withId) }
         // (8.0 fase 7) el crudo de un remix de antes de cerrar la app ya no sirve: fuera (puede ocupar cientos de MB)
         if (!busy && ultimo == null && expState != "haciendo") try { Nativo.act?.cacheDir?.listFiles()?.forEach { if (it.name.startsWith("remix-crudo")) it.delete() } } catch (ignored: Throwable) { }
         Toque.tick(); Ventanas.open("remix")
@@ -536,6 +536,7 @@ internal object Remix {
     fun toggle(id: String) {
         if (busy) return
         if (id in picked) picked.remove(id)
+        else if (mashup && picked.size >= 2) { Nativo.toast("Un mashup es de dos: la voz de una y la música de otra. Quita una para cambiarla"); return }
         else if (mezcla && picked.size >= MEZ_MAX) { Nativo.toast("Como mucho $MEZ_MAX canciones en una mezcla de DJ: pocas, pero bien unidas"); return }
         else if (picked.size >= MAX) { Nativo.toast("Como mucho $MAX canciones en un remix"); return }
         else picked.add(id)
@@ -547,16 +548,19 @@ internal object Remix {
     val mezcla: Boolean get() = modo == "mezcla"
     const val MEZ_MIN = 2
     val MEZ_MAX = NovaRemix.MEZ_MAX
-    val MODOS = listOf("remix" to "Remix", "mezcla" to "Mezcla de DJ")
+    val MODOS = listOf("remix" to "Remix", "mezcla" to "Mezcla de DJ", "mashup" to "Mashup")
+    /** 8.4 beta 6 · el mashup: la voz de una (la 1.ª elegida) sobre la música de otra (la 2.ª). */
+    val mashup: Boolean get() = modo == "mashup"
     fun pickModo(m: String) {
         if (busy) return
-        modo = if (m == "mezcla") "mezcla" else "remix"; Prefs.set("rxModo", modo)
+        modo = if (m == "mezcla" || m == "mashup") m else "remix"; Prefs.set("rxModo", modo)
         if (mezcla) { while (picked.size > MEZ_MAX) picked.removeAt(picked.size - 1); paso = 1 }
+        if (mashup) { while (picked.size > 2) picked.removeAt(picked.size - 1); paso = 1 }
         err = ""; Toque.tick()
     }
     /** 8.4 · Cómo encaja b después de a: 2 muy bien · 1 encaja · 0 paso difícil · -1 sin medir; y por qué, en palabras. */
-    class Encaje(val nivel: Int, val porque: String) {
-        val nombre: String get() = when (nivel) { 2 -> "Encaja muy bien"; 1 -> "Encaja"; 0 -> "Paso difícil"; else -> "Sin medir" }
+    class Encaje(val nivel: Int, val porque: String, val dificil: String = "Paso difícil") {
+        val nombre: String get() = when (nivel) { 2 -> "Encaja muy bien"; 1 -> "Encaja"; 0 -> dificil; else -> "Sin medir" }
     }
     fun encaje(a: Track, b: Track): Encaje {
         val x = Analizador.get(a); val y = Analizador.get(b)
@@ -714,7 +718,7 @@ internal object Remix {
                     if (Previa.activa()) { val en = Previa.segundos(); val sonaba = Previa.estado != "pausa"; Previa.para(); if (sonaba) Player.playQueue(listOf(id), at = en) }
                     else Previa.para()
                     rev = rv; qc = ""
-                    busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = plan.seed; lastPlan = plan; segunda = null
+                    busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = plan.seed; lastPlan = plan; lastMash = null; segunda = null
                     rprog = 1f
                     Nativo.libraryChanged()
                     Nativo.toast("Tu mezcla está lista: ya está en tu biblioteca", 4200)
@@ -735,6 +739,163 @@ internal object Remix {
         th.priority = Thread.NORM_PRIORITY - 1
         th.start()
     }
+
+    // ---------------------------------------------------------------- 8.4 beta 6 · el mashup
+    /** 8.4 beta 6 · el plan del último mashup (null si lo último no fue un mashup). */
+    var lastMash: NovaMashup.Plan? = null; private set
+    @Volatile var mashSepMs = 0L; @Volatile var mashCache = 0
+    /** 8.4 beta 6 · Cómo encaja la voz de [voz] sobre la música de [mus]: con su ritmo y su tono (los dos, medidos). */
+    fun encajeMash(voz: Track, mus: Track): Encaje {
+        val x = Analizador.get(voz); val y = Analizador.get(mus)
+        if (x == null || y == null) return Encaje(-1, if (Analizador.busy(voz.id) || Analizador.busy(mus.id)) "midiéndola…" else "aún no la he medido")
+        if (x.bpm <= 0 || y.bpm <= 0 || x.conf < 1.5 || y.conf < 1.5) return Encaje(0, "su ritmo no está claro", "Difícil")
+        val r = NovaMashup.ratio(x.bpm, y.bpm)
+        val ka = Mezcla.anaKey(x); val kb = Mezcla.anaKey(y)
+        val sm = NovaMashup.mejorTono(ka, kb, r)
+        val kc = if (ka < 0 || kb < 0) 0.5 else NovaRemix.keyCompat(NovaRemix.shiftKey(ka, sm), kb)
+        val nv = NovaMashup.nivel(r, kc)
+        val pc = ((r - 1) * 100).roundToInt()
+        val ritmo = if (abs(ln(r)) > ln(1 + NovaMashup.RITMO_MAX)) "ritmos muy distintos" else if (abs(pc) <= 2) "mismo ritmo" else "la voz, un ${abs(pc)} % más ${if (pc > 0) "rápida" else "lenta"}"
+        val tono = if (ka < 0 || kb < 0) "" else if (sm == 0) (if (kc >= 1.0) "mismo tono" else if (kc >= 0.85) "tonos vecinos" else if (kc >= 0.5) "" else "tonos que chocan")
+            else if (kc >= 0.85) "${abs(sm)} ${if (abs(sm) == 1) "semitono" else "semitonos"} más ${if (sm > 0) "aguda" else "grave"}" else "tonos que chocan"
+        return Encaje(nv, listOf(ritmo, tono).filter { it.isNotEmpty() }.joinToString(" y "), "Difícil")
+    }
+    /** 8.4 beta 6 · Las que mejor llevan la voz de la primera elegida (de 2 a 4; ninguna si no hay una elegida o ya hay dos). */
+    fun recomiendaMash(cands: List<Track>): List<Pair<Track, Encaje>> {
+        if (picked.size != 1) return emptyList()
+        val ref = Lib.byId(picked[0]) ?: return emptyList()
+        return cands.asSequence().filter { it.id !in picked }.map { it to encajeMash(ref, it) }.filter { it.second.nivel >= 1 }
+            .sortedByDescending { it.second.nivel }.take(4).toList()
+    }
+    /** 8.4 beta 6 · Cambiar los papeles: la voz de la otra sobre la música de la una. */
+    fun swapMash() { if (busy || picked.size != 2) return; val a = picked[0]; picked[0] = picked[1]; picked[1] = a; Toque.tick() }
+
+    /**
+     * 8.4 beta 6 · Hacer el mashup (en su hilo): separar las dos (las que ya cantaste en karaoke, al momento), escucharlas,
+     * planear (NovaMashup.planea: ritmo, tono y el compás de entrada), mezclar, masterizar y guardar. Suena mientras se hace.
+     */
+    fun startMashup() {
+        if (busy) return
+        if (expState == "haciendo") { Nativo.toast("Espera a que acabe de guardarse lo de antes", 3200); return }
+        val ids = picked.toList()
+        if (ids.size != 2) { Nativo.toast("Elige dos: la de la voz y la de la música"); return }
+        if (!Voces.ready()) { err = "Para el mashup, ${Nova.name()} necesita su separador de voces (el mismo del karaoke). Descárgalo arriba."; return }
+        val act = Nativo.act ?: return
+        busy = true; stop = false; err = ""; result = ""; warn = emptyList(); step = "Empezando…"; prog = 0f; rev = ""; qc = ""
+        conv = ""; linea = ""; rprog = 0f; entiende.clear(); retoque = -1; retocado = ""; paso = 3; auto = false; proyecto = null
+        Previa.para()
+        olvidaCrudo(act)
+        Toque.tick()
+        val th = Thread({
+            val t0 = System.currentTimeMillis()
+            var tmp: File? = null
+            var crudoTmp: File? = null
+            try {
+                val ts = ids.map { Lib.byId(it) ?: throw IllegalStateException("Esa canción ya no está en tu biblioteca") }
+                val srcs = ts.map { Lib.src(it) ?: throw IllegalStateException("No encuentro el archivo de «${it.title}»") }
+                // 1 · separar la voz y la música de cada una
+                val sep = ArrayList<Karaoke.Separada>()
+                var cache = 0
+                val ts0 = System.currentTimeMillis()
+                for (i in 0..1) {
+                    if (stop) throw InterruptedException()
+                    val tt = ts[i]
+                    val nom = tt.title.trim().let { x -> if (x.length > 30) x.take(29).trimEnd() + "…" else x }
+                    set("Separando la voz y la música de «$nom»", 0.02f + 0.3f * i)
+                    val t1 = System.currentTimeMillis()
+                    val s = Karaoke.separada(tt, srcs[i]) { f -> set("Separando la voz y la música de «$nom» · ${(f * 100).roundToInt()} %", 0.02f + 0.3f * i + 0.3f * f); !stop }
+                        ?: if (stop) throw InterruptedException() else throw IllegalStateException("No he podido separar la voz de «$nom»")
+                    if (System.currentTimeMillis() - t1 < 1500) cache++
+                    sep.add(s)
+                }
+                mashSepMs = System.currentTimeMillis() - ts0; mashCache = cache
+                // 2 · escucharlas (ritmo, compases, tono) y dónde canta cada una, por su voz separada
+                val songs = ArrayList<NovaRemix.Song>()
+                for (i in 0..1) {
+                    if (stop) throw InterruptedException()
+                    val an = hear(ids[i]) { title -> set("Escuchando «$title»", 0.62f + 0.04f * i) } ?: throw IllegalStateException("Esa canción ya no está en tu biblioteca")
+                    try { Karaoke.vozMapa(ts[i], srcs[i])?.let { an.vt = it } } catch (e: Throwable) { }
+                    songs.add(an)
+                    val dice = "«" + an.title.trim().let { x -> if (x.length > 34) x.take(33).trimEnd() + "…" else x } + "»: " + try { an.entiende() } catch (e: Throwable) { "" }
+                    main.post { entiende.add(dice) }
+                }
+                // 3 · el plan: el compás de verdad de cada una (con su música separada) y cómo encajan
+                set("Buscando su ritmo, su tono y el compás de entrada", 0.7f)
+                val onA = NovaMashup.golpes(sep[0].inst); val onB = NovaMashup.golpes(sep[1].inst)
+                val perA = NovaMashup.periodo(onA, NovaMashup.barLen(songs[0], 0, songs[0].bars()))
+                val perB = NovaMashup.periodo(onB, NovaMashup.barLen(songs[1], 0, songs[1].bars()))
+                val plan = NovaMashup.planea(songs[0], songs[1], sep[0].vozRms, sep[0].musRms, sep[1].musRms, perA, perB, onA, onB)
+                main.post { entiende.add(plan.texto()); if (plan.nivel == 0) entiende.add("Ojo: ${plan.porque}. Puede que no suene del todo bien.") }
+                // 4 · mezclar (suena mientras se hace), masterizar y guardar
+                val out = File(act.cacheDir, "mashup-${System.currentTimeMillis()}.m4a"); tmp = out
+                val crudo = File(act.cacheDir, "remix-crudo-${System.currentTimeMillis()}.pcm")
+                var aj: NovaMaster.Ajuste? = null
+                var rv = ""
+                var frames = 0L
+                NovaMashup.Mezclador(plan, sep[1].inst, sep[0].voz, sep[1].voz, sep[0].vozRms).use { mz ->
+                    frames = mz.total()
+                    val master = act.cacheDir.usableSpace > mz.total() * 8L + 300L * 1024 * 1024
+                    if (master) {
+                        crudoTmp = crudo
+                        val antes = NovaMaster.Mide(false)
+                        Previa.prepara(crudo, mz.total(), true)
+                        NovaMaster.Escritor(crudo).use { w ->
+                            val buf = FloatArray(4096 * 2); var lastP = -1
+                            while (true) {
+                                if (stop) throw InterruptedException()
+                                val k = mz.read(buf, 4096); if (k < 0) break
+                                antes.push(buf, k); w.write(buf, k)
+                                Previa.avance(w.frames, antes, -14.0)
+                                val pr = (mz.progress() * 100).toInt(); if (pr != lastP) { lastP = pr; set("Mezclando · $pr %", 0.72f + 0.16f * mz.progress().toFloat()) }
+                            }
+                        }
+                        Previa.fin()
+                        if (stop) throw InterruptedException()
+                        val a = NovaMaster.simple(antes, -14.0, -1.0)
+                        NovaMaster.ajusta(crudo, a, NovaMaster.Para { stop }, NovaMaster.Avance { f -> set("Revisándolo entero · ${(f * 100).roundToInt()} %", 0.88f + 0.03f * f.toFloat()) })
+                        val despues = NovaMaster.Mide(true)
+                        NovaMaster.Toca(crudo, a, despues).use { src -> encode(src, { src.progress() }, out) { f -> set("Masterizándolo · ${(f * 100).roundToInt()} %", 0.91f + 0.06f * f) } }
+                        rv = try { NovaMaster.informe(a, despues, null) } catch (e: Throwable) { "" }
+                        aj = a
+                    } else {
+                        encode(NovaMaster.Fuente { b, m -> mz.read(b, m) }, { mz.progress() }, out) { f -> set("Mezclando · ${(f * 100).roundToInt()} %", 0.72f + 0.25f * f) }
+                    }
+                }
+                if (stop) throw InterruptedException()
+                set("Guardándolo en tu biblioteca", 0.97f)
+                fun corto(x: String) = x.trim().let { if (it.length > 26) it.take(25).trimEnd() + "…" else it }
+                val title = "Mashup · ${corto(ts[0].title)} × ${corto(ts[1].title)}"
+                val id = addTrack(act, out, title, ids, frames / NovaRemix.SR.toDouble(), "mashup")
+                tmp = null
+                val a2 = aj
+                if (a2 != null) { ultimo = Ultimo(crudo, a2, title, id, frames); crudoTmp = null }
+                ms = System.currentTimeMillis() - t0
+                info = plan.json()
+                Nativo.note("mashup: ${plan.json()} · ${ms / 1000} s (separar ${mashSepMs / 1000} s, $cache ya separadas) · revisión $rv")
+                main.post {
+                    if (Previa.activa()) { val en = Previa.segundos(); val sonaba = Previa.estado != "pausa"; Previa.para(); if (sonaba) Player.playQueue(listOf(id), at = en) }
+                    else Previa.para()
+                    rev = rv; qc = ""
+                    busy = false; result = id; warn = emptyList(); step = ""; prog = 1f; lastIds = ids; lastSeed = 0L; lastPlan = null; lastMash = plan; segunda = null
+                    rprog = 1f
+                    Nativo.libraryChanged()
+                    Nativo.toast("Tu mashup está listo: ya está en tu biblioteca", 4200)
+                    try { Nova.bubble("¡Mashup listo! La voz de «${corto(ts[0].title)}» sobre «${corto(ts[1].title)}». Dale al play.") } catch (ignored: Throwable) { }
+                    Ver.bump()
+                }
+            } catch (e: InterruptedException) {
+                main.post { Previa.para(); busy = false; step = ""; prog = 0f; paso = 1; Nativo.toast("Mashup parado") }
+            } catch (e: Throwable) {
+                Nativo.note("mashup: ${e.javaClass.simpleName}: ${e.message}")
+                main.post { Previa.para(); busy = false; step = ""; prog = 0f; paso = 1; err = e.message ?: "No he podido hacer el mashup" }
+            } finally {
+                tmp?.delete()
+                crudoTmp?.delete()
+            }
+        }, "orbita-mashup")
+        th.priority = Thread.NORM_PRIORITY - 1
+        th.start()
+    }
     fun again() { result = ""; picked.clear(); warn = emptyList(); err = ""; query = ""; conv = ""; paso = 1; retoque = -1; retocado = ""; antesId = ""; linea = ""; entiende.clear(); proyecto = null; auto = false; novaFoco = false; frase = "" }
     fun cancel() { if (busy) { stop = true; step = "Parando…" } }
 
@@ -747,6 +908,8 @@ internal object Remix {
     fun other() {
         if (busy || lastIds.isEmpty()) return
         picked.clear(); picked.addAll(lastIds)
+        // (8.4 beta 6 · el mashup: al revés, la voz de la otra sobre la música de la una)
+        if (lastMash != null && lastIds.size == 2) { picked.clear(); picked.addAll(lastIds.reversed()); startMashup(); return }
         if (lastPlan?.mezcla == true) { var sd = System.nanoTime() and 0x7FFFFFFFL; if (sd == 0L || sd == lastSeed) sd += 7; startMezcla(sd); return }
         val sg = segunda?.takeIf { it.ids == lastIds && it.firma == firmaOpts() }
         if (sg != null) { start(sg.plan.seed, cab = false, otra = true, usar = sg); return }
@@ -1039,7 +1202,7 @@ internal object Remix {
                 Nativo.note("remix: ${plan.order.size} canciones · ${plan.T} BPM · ${ms / 1000} s (mastering ${masterMs / 1000} s) · $info · revisión $rv · QC $qj")
                 main.post {
                     rev = rv; qc = qj
-                    busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = plan.seed; lastPlan = plan
+                    busy = false; result = id; warn = plan.warn.toList(); step = ""; prog = 1f; lastIds = ids; lastSeed = plan.seed; lastPlan = plan; lastMash = null
                     // (8.2 beta 3 · la segunda, para «Otra versión»: solo la de unas tres recién hechas)
                     val sg = prod?.segunda
                     segunda = if (usar == null && rt == null && prod != null && sg != null) Segunda(ids, firma, sg.plan, base, op.copia(), prod) else null
@@ -1278,7 +1441,10 @@ internal object Remix {
     }
 
     // ---------------------------------------------------------------- a la biblioteca
-    private fun addTrack(act: android.app.Activity, f: File, title: String, plan: NovaRemix.Plan, dur: Double): String {
+    private fun addTrack(act: android.app.Activity, f: File, title: String, plan: NovaRemix.Plan, dur: Double): String =
+        addTrack(act, f, title, plan.order.map { it.id }, dur, if (plan.mezcla) "mezcla" else "remix")
+    /** (8.4 beta 6 · ids: las canciones, para la portada; tipo: «remix», «mezcla» o «mashup») */
+    private fun addTrack(act: android.app.Activity, f: File, title: String, ids: List<String>, dur: Double, tipo: String): String {
         val id = "t" + java.lang.Long.toString(System.currentTimeMillis(), 36) + "rx"
         val rel = Store.blobPath("audio", id, "")
         val dst = Store.file(rel); dst.parentFile?.mkdirs()
@@ -1288,7 +1454,7 @@ internal object Remix {
         t.duration = dur; t.addedAt = System.currentTimeMillis().toDouble()
         t.size = dst.length(); t.codec = "M4A"; t.srcKey = "remix|$id"
         coverErr = ""
-        try { Biblio.setCover(t, cover(plan)) } catch (e: Throwable) { coverErr = e.toString() + " @ " + e.stackTrace.take(3).joinToString(" < "); Nativo.note("remix: portada $coverErr") }
+        try { Biblio.setCover(t, cover(ids, tipo)) } catch (e: Throwable) { coverErr = e.toString() + " @ " + e.stackTrace.take(3).joinToString(" < "); Nativo.note("remix: portada $coverErr") }
         Store.putRec("audio", id, Json.str(mapOf("\$blob" to rel, "type" to "audio/mp4", "size" to t.size, "name" to "$title.m4a", "lastModified" to System.currentTimeMillis())))
         Lib.save(t)
         synchronized(Lib) { Lib.add(t) }
@@ -1296,12 +1462,12 @@ internal object Remix {
     }
 
     /** La portada: las de las canciones en mosaico, con los colores de DJ Nova y «DJ NOVA REMIX» encima. */
-    private fun cover(plan: NovaRemix.Plan): ByteArray {
+    private fun cover(ids: List<String>, tipo: String): ByteArray {
         val S = 720
         val bmp = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val tracks = plan.order.mapNotNull { Lib.byId(it.id) }
+        val tracks = ids.mapNotNull { Lib.byId(it) }
         val hues = tracks.map { (it.coverHue ?: Momento.hashHue(it.title).toDouble()).toFloat() }.ifEmpty { listOf(290f) }
         // el fondo, con los colores de las canciones
         p.shader = LinearGradient(0f, 0f, S.toFloat(), S.toFloat(), intArrayOf(hslInt(hues[0], .85f, .45f), hslInt(hues.getOrElse(1) { hues[0] + 60 }, .85f, .35f), hslInt(hues.last() + 30, .8f, .2f)), null, Shader.TileMode.CLAMP)
@@ -1331,7 +1497,7 @@ internal object Remix {
         c.drawText(Nova.djName().uppercase(), S * 0.07f, S * 0.80f, p)
         p.shader = LinearGradient(S * 0.07f, 0f, S * 0.8f, 0f, hslInt(hues[0], .95f, .65f), hslInt(hues[0] - 45, .95f, .7f), Shader.TileMode.CLAMP)
         p.textSize = S * 0.15f
-        c.drawText(if (plan.mezcla) "MIX" else "REMIX", S * 0.07f, S * 0.94f, p); p.shader = null
+        c.drawText(when (tipo) { "mezcla" -> "MIX"; "mashup" -> "MASHUP"; else -> "REMIX" }, S * 0.07f, S * 0.94f, p); p.shader = null
         val o = java.io.ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 90, o); bmp.recycle()
         return o.toByteArray()
@@ -1426,11 +1592,13 @@ internal object Remix {
                 val first = tt.mapNotNull { ti -> Lib.tracks.firstOrNull { usable(it) && it.title == ti }?.id }
                 val ids = if (a != null && a.length() > 0) (0 until a.length()).map { a.getString(it) }.filter { Lib.byId(it) != null }
                     else (first + Lib.tracks.filter { usable(it) && it.id !in first }.map { it.id }).take(o.optInt("n", MIN))
-                picked.clear(); picked.addAll(ids.take(MAX))
+                picked.clear(); picked.addAll(ids.take(if (mashup) 2 else MAX))
             }
             "remixStart" -> start()
             "remixModo" -> pickModo(o.optString("m"))
             "mezclaCrear" -> startMezcla(o.optLong("seed", 0L))
+            "mashupCrear" -> startMashup()
+            "mashupCambiar" -> swapMash()
             "remixOther" -> other()
             "remixOpts" -> {
                 if (!busy) loadOpts()
@@ -1494,6 +1662,9 @@ internal object Remix {
         .put("tieneProyecto", result.isNotEmpty() && tieneProyecto(result)).put("retocado", retocado).put("retoque", retoque).put("antes", antesId)
         // (8.4) la mezcla de DJ: el modo, sus pasos y cómo encaja cada elegida con la anterior
         .put("modo", modo).put("mezcla", lastPlan?.takeIf { it.mezcla }?.let { pl -> org.json.JSONObject().put("pasos", org.json.JSONArray(pl.trans.map { NovaRemix.TNAME.getOrNull(it) ?: "?" })).put("n", pl.order.size) } ?: org.json.JSONObject())
+        .put("mashup", org.json.JSONObject().put("plan", lastMash?.let { org.json.JSONObject(it.json()) } ?: org.json.JSONObject()).put("texto", lastMash?.texto() ?: "")
+            .put("encaje", if (picked.size == 2) { val a = Lib.byId(picked[0]); val b = Lib.byId(picked[1]); if (a != null && b != null) encajeMash(a, b).nivel else -1 } else -1)
+            .put("sepMs", mashSepMs).put("deCache", mashCache).put("voces", Voces.ready()))
         .put("encajes", org.json.JSONArray(picked.toList().zipWithNext().map { (a, b) -> val ta = Lib.byId(a); val tb = Lib.byId(b); if (ta != null && tb != null) encaje(ta, tb).nivel else -1 }))
     /**
      * 8.2 · Nova QC en una frase: lo que dura, si su voz ha pisado a quien canta, si algún efecto cae sobre una voz, si
@@ -1670,24 +1841,25 @@ internal fun RemixWindow(sk: Skin) {
     // (al cambiar de paso, arriba del todo)
     LaunchedEffect(fase) { sc.scrollTo(0) }
     val mez = Remix.mezcla
-    Modal(sk, if (mez) "Crear una mezcla" else "Crear un remix", { if (!Remix.busy) Ventanas.gone("remix") }, scroll = sc, footer = { RemixPie(sk, fase) }) {
+    val mash = Remix.mashup
+    Modal(sk, if (mash) "Crear un mashup" else if (mez) "Crear una mezcla" else "Crear un remix", { if (!Remix.busy) Ventanas.gone("remix") }, scroll = sc, footer = { RemixPie(sk, fase) }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_REMIX, 22f, p.onAccent, sw = 2.2f) }
             Column(Modifier.weight(1f)) {
-                T(if (mez) "CREAR UNA MEZCLA" else "CREAR UN REMIX", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
-                T(if (mez) "${Nova.djName()} Mix" else "${Nova.djName()} Remix", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
+                T(if (mash) "CREAR UN MASHUP" else if (mez) "CREAR UNA MEZCLA" else "CREAR UN REMIX", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+                T(if (mash) "${Nova.djName()} Mashup" else if (mez) "${Nova.djName()} Mix" else "${Nova.djName()} Remix", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 1)
             }
             BetaTag("Nuevo", sk)
         }
         // (8.4 · remix o mezcla de DJ: mientras eliges, se puede cambiar)
         if (fase <= 2) Box(Modifier.fillMaxWidth().spot("remix-modo")) { Seg(Remix.MODOS, Remix.modo, sk, Modifier.fillMaxWidth(), stretch = true) { Remix.pickModo(it) } }
         // (los pasos: en la Cabina no, allí mandas tú; en la mezcla tampoco, es un solo paso)
-        if (!mez && (fase <= 2 || Remix.paso == 3)) RemixPasos(sk, fase)
+        if (!mez && !mash && (fase <= 2 || Remix.paso == 3)) RemixPasos(sk, fase)
         when (fase) {
             3 -> RemixBusy(sk)
             4 -> RemixDone(sk)
-            2 -> if (mez) MezclaPick(sk) else RemixComo(sk)
-            else -> if (mez) MezclaPick(sk) else RemixPick(sk)
+            2 -> if (mash) MashupPick(sk) else if (mez) MezclaPick(sk) else RemixComo(sk)
+            else -> if (mash) MashupPick(sk) else if (mez) MezclaPick(sk) else RemixPick(sk)
         }
     }
 }
@@ -1721,8 +1893,14 @@ private fun RemixPasos(sk: Skin, fase: Int) {
 private fun RemixPie(sk: Skin, fase: Int) {
     val p = sk.pal
     val n = Remix.picked.size
-    when (if (Remix.mezcla && fase == 2) 1 else fase) {
-        1 -> if (Remix.mezcla) {
+    when (if ((Remix.mezcla || Remix.mashup) && fase == 2) 1 else fase) {
+        1 -> if (Remix.mashup) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(if (n == 0) "Elige la de la voz" else if (n == 1) "Falta la de la música" else "Voz y música elegidas", Tipo.DATO * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                SmallBtn(sk, "Cerrar") { Ventanas.gone("remix") }
+            }
+            Box(Modifier.fillMaxWidth().spot("mashup-crear")) { Btn("Crear mashup", sk, Modifier.fillMaxWidth(), primary = true, enabled = n == 2, icon = I_REMIX) { Remix.startMashup() } }
+        } else if (Remix.mezcla) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(if (n == 0) "Ninguna elegida" else if (n == 1) "1 elegida · falta otra" else "$n de ${Remix.MEZ_MAX}", Tipo.DATO * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
                 SmallBtn(sk, "Cerrar") { Ventanas.gone("remix") }
@@ -1913,6 +2091,92 @@ private fun MezclaPick(sk: Skin) {
             for (t in lista.take(60)) RemixFila(sk, t, enc(t))
         }
         if (lista.size > 60) Note("Y ${lista.size - 60} más: busca por el nombre para encontrarlas.", sk)
+    }
+}
+
+/** 8.4 beta 6 · Elegir el mashup: la canción de la voz y la de la música (dos huecos), cómo encajan, «Cambiar» los papeles
+ *  y las que mejor llevan la voz de la primera. */
+@Composable
+private fun MashupPick(sk: Skin) {
+    val p = sk.pal
+    val n = Remix.picked.size
+    @Suppress("UNUSED_VARIABLE") val med = Remix.medidas
+    @Suppress("UNUSED_VARIABLE") val vs = Voces.state
+    Note("Elige dos canciones: ${Nova.djName()} pone la voz de la primera encima de la música de la segunda, a su ritmo y en su tono, entrando en su compás.", sk)
+    if (!Voces.ready()) MashupModelo(sk)
+    if (Remix.err.isNotEmpty()) T(Remix.err, Tipo.TEXTO * sk.tk, p.bad, weight = FontWeight.SemiBold)
+    val tv = Remix.picked.getOrNull(0)?.let { Lib.byId(it) }
+    val tm = Remix.picked.getOrNull(1)?.let { Lib.byId(it) }
+    Column(Modifier.fillMaxWidth().spot("mashup-papeles"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MashupHueco(sk, "LA VOZ DE", tv, "Elige la canción que canta")
+        MashupHueco(sk, "LA MÚSICA DE", tm, if (tv == null) "Y luego la de la música" else "Ahora, la de la música")
+        if (tv != null && tm != null) {
+            val e = Remix.encajeMash(tv, tm)
+            Row(Modifier.fillMaxWidth().spot("mashup-encaje"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(e.nombre + (if (e.porque.isNotEmpty()) " · ${e.porque}" else ""), Tipo.DATO * sk.tk,
+                    when (e.nivel) { 2 -> p.accent; 1 -> p.fg; 0 -> p.bad.copy(alpha = .85f); else -> p.faint }, Modifier.weight(1f), weight = FontWeight.SemiBold, lh = 1.3f)
+                Box(Modifier.spot("mashup-cambiar")) { SmallBtn(sk, "Cambiar") { Remix.swapMash() } }
+            }
+        }
+    }
+    RxSec(sk, "Tus canciones", "dos")
+    Field(Remix.query, { Remix.query = it }, sk, Modifier.fillMaxWidth(), placeholder = "Buscar en tu biblioteca", mono = false)
+    val q = Biblio.norm(Remix.query)
+    val all = Biblio.visible().filter { Remix.usable(it) && (q.isEmpty() || Biblio.norm(it.title + " " + it.artist).contains(q)) }
+    val fav = all.filter { Biblio.liked(it) }
+    val orden = (Remix.picked.mapNotNull { id -> all.firstOrNull { it.id == id } } + fav + all).distinct()
+    LaunchedEffect(orden.take(24).joinToString(",") { it.id }) { Remix.mide(orden) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (all.isEmpty()) Note(if (q.isEmpty()) "Aún no tienes canciones en tu biblioteca para hacer un mashup." else "No encuentro ninguna con «${Remix.query}».", sk)
+        val rec = if (q.isEmpty()) Remix.recomiendaMash(all.take(300)) else emptyList()
+        if (rec.isNotEmpty() && tv != null) {
+            Box(Modifier.fillMaxWidth().spot("mashup-recom")) { RxSec(sk, "${Nova.name()} te recomienda", "para la voz de «${tv.title.take(18)}»") }
+            for ((t, e) in rec) RemixFila(sk, t, e)
+        }
+        if (n >= 2) Note("Ya tienes las dos. Toca una arriba para quitarla y cambiarla.", sk)
+        val shown = rec.map { it.first.id }.toSet()
+        val lista = (if (q.isEmpty()) (fav + all) else all).distinct().filter { it.id !in shown }
+        if (lista.isNotEmpty()) {
+            if (shown.isNotEmpty()) Box(Modifier.padding(top = 6.dp)) { RxSec(sk, "Todas") }
+            for (t in lista.take(60)) RemixFila(sk, t, if (tv != null && n == 1 && t.id !in Remix.picked) Remix.encajeMash(tv, t) else null)
+        }
+        if (lista.size > 60) Note("Y ${lista.size - 60} más: busca por el nombre para encontrarlas.", sk)
+    }
+}
+
+/** 8.4 beta 6 · Un papel del mashup (la voz o la música): su canción (tocarla la quita) o lo que falta por elegir. */
+@Composable
+private fun MashupHueco(sk: Skin, rol: String, t: Track?, vacio: String) {
+    val p = sk.pal
+    val shape = sk.r(12f)
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (t != null) p.wash else hole(.18f)).border(sk.b, if (t != null) p.accent.copy(alpha = .6f) else p.line, shape)
+        .press(0.98f, enabled = t != null) { t?.let { Remix.toggle(it.id) } }.semantics { contentDescription = rol.lowercase() + " " + (t?.title ?: vacio) }
+        .padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (t != null) Cover(Player.uiTrack(t), sk, 38f, 8f)
+        else Box(Modifier.size(38.dp).clip(sk.r(8f)).border(sk.b * 1.5f, p.line2, sk.r(8f)), contentAlignment = Alignment.Center) { Ico(I_REMIX, 18f, p.faint, sw = 2f) }
+        Column(Modifier.weight(1f)) {
+            T(rol, 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
+            T(t?.title ?: vacio, Tipo.SUB * sk.tk, if (t != null) p.fg else p.faint, weight = if (t != null) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        }
+        if (t != null) T("×", Tipo.TEXTO * sk.tk, p.muted, weight = FontWeight.Bold)
+    }
+}
+
+/** 8.4 beta 6 · Sin el separador de voces no hay mashup: se descarga aquí (el mismo del karaoke y de los remix). */
+@Composable
+private fun MashupModelo(sk: Skin) {
+    val p = sk.pal
+    val shape = sk.r(14f)
+    Column(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.accent.copy(alpha = .5f), shape).padding(12.dp).spot("mashup-modelo"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("Para separar la voz de la música", Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.Bold)
+        T("${Nova.name()} necesita su separador de voces: se descarga una vez (${Voces.MB} MB, mejor con wifi) y funciona sin internet. Es el mismo del karaoke y de los remix.", Tipo.DATO * sk.tk, p.muted, lh = 1.3f)
+        when (Voces.state) {
+            "bajando", "comprobando" -> T(if (Voces.state == "comprobando") "Comprobando que está entero…" else "Descargando: ${(Voces.prog * 100).roundToInt()} %", Tipo.DATO * sk.tk, p.accent, family = Mono)
+            else -> {
+                if (Voces.err.isNotEmpty()) T(Voces.err, Tipo.DATO * sk.tk, p.bad)
+                Box(Modifier.spot("mashup-bajar")) { SmallBtn(sk, "Descargar (${Voces.MB} MB)", primary = true) { Voces.download() } }
+            }
+        }
     }
 }
 
@@ -2130,6 +2394,7 @@ private fun RemixBusy(sk: Skin) {
         Note(when {
             Remix.proyecto != null -> "${Nova.name()} rehace tu remix con ese cambio, sin tocar lo demás. Puedes cerrar esto y seguir con la música."
             Remix.auto -> "${Nova.name()} lo hace ella sola: escucha, elige, diseña tres versiones y se queda con la mejor. Puedes cerrar esto y seguir con la música."
+            Remix.mashup -> "${Nova.djName()} separa la voz y la música de las dos y pone una voz encima de la otra música, a su ritmo, en su tono y entrando en su compás. Puedes cerrar esto y seguir con la música."
             Remix.conv.isNotEmpty() -> "${Nova.djName()} está escuchando tu canción y tocando encima con su banda de ${Remix.conv}, siguiendo sus acordes. Puedes cerrar esto y seguir con la música."
             else -> "${Nova.djName()} está escuchando tus canciones, buscando lo mejor de cada una y mezclándolas. Puedes cerrar esto y seguir con la música."
         }, sk)
@@ -2208,7 +2473,7 @@ private fun RemixDone(sk: Skin) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(Player.uiTrack(t), sk, 64f, 12f)
             Column(Modifier.weight(1f)) {
-                T(if (Remix.lastPlan?.mezcla == true) "¡Tu mezcla está lista!" else if (ok) "¡Retocado!" else if (Remix.conv.isNotEmpty()) "¡Ya suena a ${Remix.conv}!" else "¡Tu remix está listo!", 16.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                T(if (Remix.lastMash != null) "¡Tu mashup está listo!" else if (Remix.lastPlan?.mezcla == true) "¡Tu mezcla está lista!" else if (ok) "¡Retocado!" else if (Remix.conv.isNotEmpty()) "¡Ya suena a ${Remix.conv}!" else "¡Tu remix está listo!", 16.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
                 T(t.title, Tipo.TEXTO * sk.tk, p.muted, maxLines = 3, lh = 1.3f)
                 T("${(t.duration / 60).toInt()}:${Momento.pad((t.duration % 60).toInt())} · en tu biblioteca", Tipo.DATO * sk.tk, p.faint, family = Mono, maxLines = 1)
             }
@@ -2216,6 +2481,13 @@ private fun RemixDone(sk: Skin) {
         // (8.2 beta 4) su ficha: género, forma, nota de Nova QC y por qué esta versión
         Remix.fichaUi()?.let { RemixFicha(sk, it) }
         val mz = Remix.lastPlan?.takeIf { it.mezcla }
+        val mh = Remix.lastMash
+        // (8.4 beta 6 · el mashup: lo que ha hecho, en palabras)
+        if (mh != null) Column(Modifier.fillMaxWidth().spot("mashup-texto"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            RxSec(sk, "Cómo lo he hecho", when (mh.nivel) { 2 -> "encajan muy bien"; 1 -> "encajan"; else -> "pareja difícil" })
+            T(mh.texto(), Tipo.DATO * sk.tk, p.muted, lh = 1.35f)
+            if (mh.porque.isNotEmpty()) T("${mh.porque.replaceFirstChar { it.uppercase() }}.", Tipo.DATO * sk.tk, p.faint, lh = 1.35f)
+        }
         if (mz != null) {
             // (8.4 · los pasos de la mezcla, en palabras)
             RxSec(sk, "Los pasos", "${mz.order.size} canciones")
@@ -2243,11 +2515,12 @@ private fun RemixDone(sk: Skin) {
         // (8.2 beta 2 · una canción convertida: otra versión es otra banda; el Estudio es para remixes de varias)
         val uno = (Remix.lastPlan?.order?.size ?: 0) < Remix.MIN
         val seg = Remix.haySegunda()
-        if (mz != null) Note("¿No te convence? «Otra versión» la rehace con otro orden u otros trucos en los pasos, sin volver a escuchar nada.", sk)
+        if (mh != null) Note("¿Y al revés? «Otra versión» pone la voz de «${mh.mus.title.trim().take(30)}» sobre la música de «${mh.voz.title.trim().take(30)}».", sk)
+        else if (mz != null) Note("¿No te convence? «Otra versión» la rehace con otro orden u otros trucos en los pasos, sin volver a escuchar nada.", sk)
         else Note("¿No te convence? «Otra versión» " + (if (seg) "te da la segunda de las tres que probé" else if (uno) "la convierte con otra batería, otro bajo y otros acordes de mi banda" else "lo rehace en otro orden y con otros pasos") + ", sin volver a escuchar nada.", sk)
         HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) {
             SmallBtn(sk, "Hacer otro") { Remix.again() }
-            if (!uno && mz == null && Remix.lastPlan != null) Box(Modifier.spot("remix-retocar")) { SmallBtn(sk, "Retocar en el Estudio") { Remix.lastPlan?.let { Cabina.fromPlan(it) } } }
+            if (!uno && mz == null && mh == null && Remix.lastPlan != null) Box(Modifier.spot("remix-retocar")) { SmallBtn(sk, "Retocar en el Estudio") { Remix.lastPlan?.let { Cabina.fromPlan(it) } } }
             SmallBtn(sk, "Compartir") { MenuCancion.share(t) }
             if (Remix.antesId.isNotEmpty() && Lib.byId(Remix.antesId) != null) Box(Modifier.spot("remix-quitar-antes")) { SmallBtn(sk, "Quitar el de antes") { Remix.quitaAntes() } }
         }

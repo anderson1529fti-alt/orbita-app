@@ -1,3 +1,11 @@
+Órbita 8.4 beta 6: modo Mashup. Va encima de la 8.4 beta 5.
+
+- Nuevo modo «Mashup» en «Crear un remix» (arriba, junto a «Remix» y «Mezcla de DJ»): la voz de una de tus canciones encima de la música de otra.
+- Eliges dos: primero la de la voz y luego la de la música («Cambiar» les da la vuelta). Al elegir, cada canción te dice si encaja con la voz elegida y por qué, y «Nova te recomienda» las que mejor la llevan.
+- Nova separa la voz y la música de las dos en tu móvil (las que ya cantaste en karaoke, al momento; y las que separa aquí, luego se cantan en karaoke al momento). Pone la voz al ritmo de la música (hasta un 15 % más rápida o más lenta) y, si los tonos chocan, la sube o la baja hasta tres semitonos sin que suene a ardilla.
+- La voz entra en el mismo compás en que empezaba a cantar la otra canción, y Nova afina el compás con la música entera para que no se vaya descuadrando. Si la voz acaba mucho antes que la música, vuelve la voz de la música en su frase siguiente.
+- Suena mientras se hace, como la Mezcla de DJ. Al acabar ves cómo lo ha hecho en palabras, y «Otra versión» lo hace al revés (la voz de la otra sobre la música de la una).
+
 Órbita 8.4 beta 5: remixes con respiros. Va encima de la 8.4 beta 4.
 
 - En los remix de reguetón, dembow y hip hop, ya no suena todo igual de lleno: antes de un corte, un parón de dos compases sin graves, y la nueva canción entra de golpe.

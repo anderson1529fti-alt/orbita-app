@@ -1704,6 +1704,55 @@ try {
     } catch (e) { check('la prueba de la mezcla de DJ (8.4) terminó', false, e && e.stack || e); }
     await U('remixModo', { m: 'remix' }); await U('remixAgain'); await U('remixClose'); await sleep(400);
   };
+  // 8.4 beta 6 · el mashup: la voz de una sobre la música de otra (después del karaoke: la primera ya está separada)
+  const mashup = async () => {
+    log('\n== Mashup');
+    const R = async () => { const s = await js(NI).catch(() => null); return s && s.remix; };
+    const espera = async (ms) => {
+      const t0 = Date.now(); let done = false; let r1 = null;
+      while (Date.now() - t0 < ms) {
+        const r = await R();
+        if (r && r.busy && !r1) r1 = r;
+        if (r && !r.busy && (!!r.result || !!r.err)) { done = true; break; }
+        await sleep(1000);
+      }
+      return { done, r1, secs: Math.round((Date.now() - t0) / 1000) };
+    };
+    try {
+      await U('remixAgain'); await U('remixOpen'); await sleep(900);
+      await U('remixModo', { m: 'mashup' }); await sleep(700);
+      await U('remixPick', { n: 3 }); await sleep(1800); shot('mash84-elegir');
+      const r0 = (await R()) || {};
+      await U('mashupCambiar'); await sleep(400); const r0b = (await R()) || {};
+      await U('mashupCambiar'); await sleep(400);
+      check('8.4 beta 6: «Mashup» se elige en la ventana, deja elegir solo dos (voz y música) y «Cambiar» les da la vuelta',
+        r0.modo === 'mashup' && (r0.picked || []).length === 2 && (r0b.picked || [])[0] === (r0.picked || [])[1] && (r0b.picked || [])[1] === (r0.picked || [])[0] && (r0.mashup || {}).voces === true,
+        JSON.stringify({ modo: r0.modo, picked: r0.picked, cambiadas: r0b.picked, encaje: (r0.mashup || {}).encaje, voces: (r0.mashup || {}).voces }));
+      await U('mashupCrear'); await sleep(2500); shot('mash84-haciendo');
+      const w1 = await espera(600000);
+      await sleep(1500); shot('mash84-listo');
+      const r2 = (await R()) || {};
+      const m2 = r2.mashup || {}; const pl = m2.plan || {};
+      log('  mashup: ' + JSON.stringify({ result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, secs: w1.secs, sepMs: m2.sepMs, deCache: m2.deCache, texto: m2.texto, plan: pl }));
+      meter.mashup = { s: w1.secs, sepMs: m2.sepMs, dur: r2.dur };
+      check('8.4 beta 6: el mashup se hace (separa, planea y mezcla) y se guarda como «Mashup · A × B», con su plan en palabras',
+        w1.done && !!(w1.r1 || {}).busy && !!r2.result && !r2.err && /^Mashup · .+ × .+/.test(r2.title || '') && r2.dur > 25 && pl.rate > 0.8 && pl.rate < 1.25 && (m2.texto || '').startsWith('La voz de') && m2.deCache >= 1,
+        JSON.stringify({ done: w1.done, busy: (w1.r1 || {}).busy, step: (w1.r1 || {}).step, secs: w1.secs, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, deCache: m2.deCache, plan: pl }));
+      const s3 = (await js(NI).catch(() => null)) || {};
+      if (s3.playing) { await U('toggle'); await sleep(600); }
+      // «Otra versión»: al revés (las dos ya separadas: al momento)
+      const first = r2.result;
+      await U('remixOther'); await sleep(1500);
+      const w2 = await espera(240000);
+      const r4 = (await R()) || {}; const m4 = r4.mashup || {};
+      check('8.4 beta 6: «Otra versión» del mashup cambia los papeles y, ya separadas, se hace enseguida',
+        w2.done && !!r4.result && r4.result !== first && !r4.err && (r4.picked || [])[0] === (r2.picked || [])[1] && m4.deCache === 2 && /^Mashup · .+ × .+/.test(r4.title || ''),
+        JSON.stringify({ done: w2.done, secs: w2.secs, result: r4.result, title: r4.title, err: r4.err, picked: r4.picked, antes: r2.picked, deCache: m4.deCache, sepMs: m4.sepMs }));
+      const s5 = (await js(NI).catch(() => null)) || {};
+      if (s5.playing) { await U('toggle'); await sleep(600); }
+    } catch (e) { check('la prueba del mashup (8.4 beta 6) terminó', false, e && e.stack || e); }
+    await U('remixModo', { m: 'remix' }); await U('remixAgain'); await U('remixClose'); await sleep(400);
+  };
   const voces = async () => {
     log('\n== Voces separadas');
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
@@ -2910,6 +2959,7 @@ try {
   await voces();
   await karaoke();
   await mezcla();
+  await mashup();
   await pistas();
   await saber();
   await pulido();
