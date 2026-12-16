@@ -1772,13 +1772,17 @@ try {
     const C = async () => { const s = await js(NI).catch(() => null); return s && s.copia; };
     const esperaC = async (ms) => { const t0 = Date.now(); await sleep(800); while (Date.now() - t0 < ms) { const c = await C(); if (c && !c.busy) return c; await sleep(700); } return await C(); };
     try {
+      // (un proyecto del Estudio guardado, para que vaya en la copia)
+      await U('remixOpen'); await sleep(700); await U('remixPick', { n: 2 }); await sleep(900); await U('remixClose'); await sleep(400);
+      await U('cabOpen'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open;`, 60000); await sleep(1500);
+      await U('cabSave'); await sleep(800); await U('cabClose'); await sleep(800);
       await U('tab', { view: 'ajustes' }); await sleep(1200); shot('copia84-ajustes');
       const c0 = (await C()) || {}; const rx = (c0.remixes || []).filter(r => r.bytes > 0); const est0 = c0.estudio || [];
       await U('copiaHacer', { prueba: true }); const c1 = (await esperaC(180000)) || {}; const i1 = c1.info || {};
       const suma = rx.reduce((a, r) => a + r.bytes, 0);
       log('  copia: ' + JSON.stringify({ remixes: rx, estudio: est0, info: i1 }));
       check('8.4 beta 8: la copia de seguridad lleva tus remixes con su sonido (y sus portadas y proyectos) y tus proyectos del Estudio',
-        rx.length >= 2 && i1.hecha === true && i1.remixes === rx.length && i1.bytes > suma && i1.proyectosEstudio === est0.length,
+        rx.length >= 2 && est0.length >= 1 && i1.hecha === true && i1.remixes === rx.length && i1.bytes > suma && i1.proyectosEstudio === est0.length,
         JSON.stringify({ remixes: rx.length, suma, info: i1, estudio: est0.length }));
       // como en un móvil nuevo: sin un remix (ni su proyecto) y sin un proyecto del Estudio; se restaura la copia
       const quita = rx.find(r => r.proyecto) || rx[0];
