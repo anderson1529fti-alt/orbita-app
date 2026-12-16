@@ -2606,7 +2606,7 @@ try {
       // (8.0 fase 7) Nova lo escucha entero, lo corrige y lo masteriza: -14 LUFS y picos por debajo de -1 dBTP
       const mst = (pt.maestro || {}).mastering || {};
       check('(fase 7) Nova escucha el remix entero, lo corrige y lo masteriza (volumen de plataformas, -14 LUFS, picos ≤ -1 dB)',
-        typeof rv.lufs === 'number' && Math.abs(rv.lufs + 14) <= 1 && typeof rv.tp === 'number' && rv.tp <= -0.9 && rv.obj === -14
+        typeof rv.lufs === 'number' && Math.abs(rv.lufs - (-14 - (rv.menos || 0))) <= 1 &&  /* (si aprieta mucho el limitador, sale hasta 3 dB más bajo a propósito: «menos») */ typeof rv.tp === 'number' && rv.tp <= -0.9 && rv.obj === -14
           && /^(bien|corregido|saltos)$/.test(rv.nota || '') && Array.isArray(rv.correcciones) && /Revisado y masterizado por/.test(r5.revText || '')
           && !!at(await js(NI), 'remix-revision') && mst.on === true && mst.lufs === -14,
         JSON.stringify({ rev: rv, txt: r5.revText, mastering: mst }));

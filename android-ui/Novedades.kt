@@ -7,6 +7,7 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.4" to listOf(
+            "**Remixes con respiros:** en el reguetón y el hip hop, el remix ya no suena todo igual de lleno. Antes de los cortes, un parón de dos compases sin graves y la nueva entra de golpe; y a mitad de cada trozo, un respiro corto que vuelve con un golpe.",
             "**La Mezcla de DJ suena antes:** ya no hace falta esperar a que esté entera. En cuanto va lo bastante por delante, empieza a sonar sola (o con «Escuchar ya», si escuchabas otra cosa) mientras Nova hace el resto, y al acabar sigue la buena, ya guardada, desde donde ibas.",
             "**Tu lista, mezclada como una DJ:** al pasar de una canción a la siguiente, Nova cuadra el ritmo (hasta un 10 %, sin cambiar el tono) y no espera al final: la que suena se va al acabar una frase fuerte y lo fuerte de la nueva llega justo entonces. Si el ritmo cambia mucho, un eco y la nueva entra con su intro.",
             "**Nova entiende mejor el reguetón:** su ritmo (antes leía muchas a 4/3: 117 en vez de 88), los parones entre partes y dónde canta, si ya la has cantado en karaoke.",

@@ -1726,7 +1726,10 @@ public final class NovaRemix {
             if (on && p.order.get(i).len >= 4) { p.paron[i] = true; p.arreglos.add(new Arreglo("paron", i, p.order.get(i).len - 0.25f, 0.25f)); }
         }
         // las roturas
-        boolean rompe = pf == TECHNO || pf == HOUSE || pf == EDM || (pf < 0 && (p.style == FIESTA || p.style == ELECTRO));
+        // (8.4 beta 5 · y también el hip hop y el reguetón —su «parón» antes del estribillo, más corto: 2 compases—: sin
+        // respiros, el remix sonaba plano, todo a la misma fuerza)
+        boolean rompe = pf == TECHNO || pf == HOUSE || pf == EDM || pf == HIPHOP || (pf < 0 && (p.style == FIESTA || p.style == ELECTRO || p.style == REGUETON));
+        final int rl = pf == HIPHOP || (pf < 0 && p.style == REGUETON) ? 2 : 4;
         int[] rot = new int[n]; Arrays.fill(rot, -100);
         // (8.2 beta 1 · solo en los 4 compases de antes de que empiece una parte fuerte dentro del trozo —la subida: se queda
         // sin graves, sube y la parte fuerte entra de golpe—, nunca en mitad de un estribillo; si no hay, ninguna)
@@ -1742,7 +1745,17 @@ public final class NovaRemix {
                 if (j >= 0 && j < s.secK.length && Frases.fuerte(s.secK[j])) continue;
                 best = c; break;
             }
-            if (best >= 8) { p.arreglos.add(new Arreglo("rotura", i, best - 4, 4)); rot[i] = best; }
+            // (8.4 beta 5 · si no hay parte fuerte dentro, antes de un corte: se queda sin graves y la nueva entra de golpe)
+            if (best < 8 && i + 1 < n && p.trans[i] == CORTE && s.len >= 8 + rl) best = s.len;
+            if (best >= 8) { p.arreglos.add(new Arreglo("rotura", i, best - rl, rl)); rot[i] = best; }
+        }
+        // (8.4 beta 5 · en el hip hop y el reguetón, el trozo que se queda sin rotura lleva un respiro corto a mitad —el
+        // último compás de su primera frase, sin graves—, para que no suene todo igual de lleno)
+        if (rompe && rl == 2) for (int i = 0; i < n; i++) {
+            Song s = p.order.get(i);
+            int fin = s.len - Math.max(4, i + 1 < n ? p.xBars[i] : 0);
+            if (rot[i] > 0 || s.len < 16 || fin < 8) continue;
+            p.arreglos.add(new Arreglo("rotura", i, 7, 1)); rot[i] = 8;
         }
         // las variaciones
         // (8.2 beta 1 · solo en el último golpe antes de que cambie de parte dentro del trozo —mejor si entra una parte fuerte—,
@@ -1924,6 +1937,12 @@ public final class NovaRemix {
                 }
             } else if (ar.t.equals("rotura") && p.novaFx) {   // (sin los efectos de Nova no hay rotura que acompañar)
                 float at = ar.compas + ar.compases;
+                // (8.4 beta 5 · el parón del hip hop y el reguetón no lleva subida ni caída: se calla y vuelve con un golpe)
+                if (ar.compases <= 2 || pz == HIPHOP) {
+                    if (ar.compases >= 2) l.add(new NovaSynth.Sonido("redoble", ar.pista, at - 1, 1, 0.26f, k));
+                    l.add(new NovaSynth.Sonido("golpe", ar.pista, at, 2, 0.45f, k));
+                    continue;
+                }
                 l.add(new NovaSynth.Sonido("subida", ar.pista, ar.compas, ar.compases, 0.3f, k));
                 if (ar.compases >= minArp && k >= 0) l.add(new NovaSynth.Sonido("arpegio", ar.pista, ar.compas, ar.compases, 0.22f, k).forma(arp));
                 l.add(new NovaSynth.Sonido("redoble", ar.pista, at - 1, 1, 0.3f, k));
@@ -1990,11 +2009,21 @@ public final class NovaRemix {
                 if (s.secK[j] == Frases.SUBIDA) sube.add(new int[] { Math.max(a, b - 8), b });
                 else if (j + 1 < s.secK.length && Frases.fuerte(s.secK[j + 1]) && !Frases.fuerte(s.secK[j]) && b - a >= 4 && b < s.len) sube.add(new int[] { b - 2, b });
             }
-            for (Arreglo ar : p.arreglos) if (ar.pista == i && ar.t.equals("rotura")) sube.add(new int[] { Math.round(ar.compas), Math.round(ar.compas + ar.compases) });
+            List<int[]> respira = new ArrayList<>();
+            for (Arreglo ar : p.arreglos) if (ar.pista == i && ar.t.equals("rotura")) {
+                // (8.4 beta 5 · la rotura, de verdad: la banda se calla primero —sin bombo ni bajo— y luego sube)
+                int r0 = Math.round(ar.compas), r1 = Math.round(ar.compas + ar.compases), rm = r0 + (r1 - r0) / 2;
+                if (rm > r0) respira.add(new int[] { r0, rm });
+                sube.add(new int[] { rm, r1 });
+            }
             if (i + 1 < n && (p.trans[i] == CORTE || p.trans[i] == ROLL)) { int L = p.trans[i] == ROLL ? Math.max(2, Math.min(4, p.xBars[i])) : 2; sube.add(new int[] { s.len - L, s.len }); }
             for (int[] r : sube) {
                 int a = Math.max(r[0], 0), b = Math.min(r[1], s.len);
                 for (int k = a; k < b; k++) { int q = k - k0; pt[q] = "subida"; en[q] = (float) (0.6 + 0.4 * (k - a + 1) / (double) (b - a)); }
+            }
+            for (int[] r : respira) {
+                int a = Math.max(r[0], 0), b = Math.min(r[1], s.len);
+                for (int k = a; k < b; k++) { int q = k - k0; pt[q] = "paron"; en[q] = 0.5f; }
             }
             // (la entrada: sus últimos compases suben —4 si la intro es larga, con su hueco antes del drop; si no, 2—)
             if (i == 0 && -k0 >= 4) { int ls = -k0 >= 8 ? 4 : 2; for (int q = -k0 - ls; q < -k0; q++) { pt[q] = "subida"; en[q] = (float) (0.7 + 0.3 * (q - (-k0 - ls) + 1) / ls); } }
@@ -2342,7 +2371,12 @@ public final class NovaRemix {
                 if (ar.t.equals("rotura")) {
                     float c0 = ar.compas, at = ar.compas + ar.compases;
                     // ((8.0 fase 6) por pistas no hace falta el filtro: se van la batería y el bajo de verdad)
-                    if (!p.pistas) p.fx.get(ar.pista).add(new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, at - 0.05f, pz == EDM ? 1200 : pz == TECHNO ? 800 : 500, at, 20).nova());
+                    float hp = pz == EDM ? 1200 : pz == TECHNO ? 800 : 500;
+                    // (8.4 beta 5 · las cortas —el parón del reguetón y el hip hop—: los graves se van en medio golpe y no vuelven
+                    // hasta el final; si se fueran poco a poco, en uno o dos compases casi no se notaría)
+                    if (!p.pistas) p.fx.get(ar.pista).add(ar.compases <= 2
+                        ? new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, c0 + 0.125f, 400, at - 0.05f, hp, at, 20).nova()
+                        : new NovaFx.Spec("paso_alto").p("frec", 20).p("reso", 0.35f).c("frec", c0, 20, at - 0.05f, hp, at, 20).nova());
                     p.fx.get(ar.pista).add(new NovaFx.Spec("reverb_sala").p("tamano", 0.65f).p("oscuro", 0.4f).m(0).c("m", c0, 0, at - 0.02f, 0.3f, at, 0).nova());
                     // (8.2 beta 7 · y, a veces, un toque de mesa encima: un flanger o un phaser que entra, o el soplido de ruido
                     // en su último compás; al volver, nada)

@@ -1,3 +1,9 @@
+Órbita 8.4 beta 5: remixes con respiros. Va encima de la 8.4 beta 4.
+
+- En los remix de reguetón, dembow y hip hop, ya no suena todo igual de lleno: antes de un corte, un parón de dos compases sin graves, y la nueva canción entra de golpe.
+- Y en los trozos que no tienen parón, un respiro corto al acabar su primera frase: los graves se van un momento y vuelven con un golpe.
+- En los demás géneros, las roturas de siempre; con las 4 pistas, el parón quita la batería y el bajo de verdad.
+
 Órbita 8.4 beta 4: la Mezcla de DJ suena antes. Va encima de la 8.4 beta 3.
 
 - Ya no hace falta esperar a que la Mezcla de DJ esté entera: en cuanto Nova lleva mezclado lo bastante para ir por delante, empieza a sonar (sola si no escuchabas nada; si sonaba otra canción, con «Escuchar ya»), mientras hace el resto.
