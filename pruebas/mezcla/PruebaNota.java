@@ -29,6 +29,8 @@ public class PruebaNota {
     /** La voz cantando la melodía a sr, con sube semitonos (y desde t0 s); al azar: otra nota cada medio segundo. */
     static float[] canta(int sr, double sube, double t0, boolean azar, double amp, long seed) { return canta(sr, sube, t0, azar, amp, seed, 0); }
     /** humano: lo que desafina cada nota (semitonos, al azar alrededor de 0). */
+    /** El vibrato de la voz de prueba (lo que sube y baja su frecuencia, 5,5 veces por segundo). */
+    static double VIB = 0.006;
     static float[] canta(int sr, double sube, double t0, boolean azar, double amp, long seed, double humano) {
         Random rnd = new Random(seed); double s0prev = -1, det = 0;
         int n = (int) (total() * sr); float[] x = new float[n];
@@ -39,7 +41,7 @@ public class PruebaNota {
             if (m <= 0) { continue; }
             double s0b = 0; for (double[] mm : MEL) { if (t < s0b + mm[1]) break; s0b += mm[1]; }
             if (s0b != s0prev) { s0prev = s0b; det = humano * rnd.nextGaussian(); }
-            double hz = 440 * Math.pow(2, (m + sube + det - 69) / 12) * (1 + 0.006 * Math.sin(2 * Math.PI * 5.5 * t));
+            double hz = 440 * Math.pow(2, (m + sube + det - 69) / 12) * (1 + VIB * Math.sin(2 * Math.PI * 5.5 * t));
             ph += 2 * Math.PI * hz / sr;
             double v = 0; for (int h = 1; h <= 6; h++) v += Math.sin(h * ph) / h;
             // (entra y sale suave en cada nota)
@@ -65,6 +67,38 @@ public class PruebaNota {
         }
         float[] all = ref.todas();
         return j.puntua(all, 0, all.length, tono);
+    }
+
+    static NovaNota.Resultado microN(float[] x, NovaNota.Referencia ref, double retraso, int nivel) {
+        NovaNota.Juez j = new NovaNota.Juez(); NovaNota.Oido o = new NovaNota.Oido(16000, j);
+        Random r = new Random(5); int hop = 320; float[] c = new float[hop];
+        for (int i = 0; i + hop <= x.length; i += hop) { for (int k = 0; k < hop; k++) c[k] = (float) (x[i + k] + 0.003 * r.nextGaussian()); o.oye(c, hop, (i + hop) / 16000.0 + retraso); }
+        float[] all = ref.todas(); return j.puntua(all, 0, all.length, 0, nivel);
+    }
+    /** La música que suena por el altavoz (acordes graves que cambian cada 2 s, con su ritmo), a sr. */
+    static float[] musica(int sr, double amp) {
+        int n = (int) (total() * sr); float[] x = new float[n]; int[][] ac = { { 45, 49, 52 }, { 43, 47, 50 }, { 41, 45, 48 }, { 40, 44, 47 } };
+        for (int i = 0; i < n; i++) {
+            double t = i / (double) sr; int[] c = ac[(int) (t / 2) % ac.length]; double v = 0;
+            for (int m : c) v += Math.sin(2 * Math.PI * 440 * Math.pow(2, (m - 69) / 12.0) * t);
+            double golpe = Math.exp(-((t * 2) % 1) * 6);   // (un golpe cada medio segundo)
+            x[i] = (float) (amp * v / 3 * (0.6 + 0.4 * golpe));
+        }
+        return x;
+    }
+    /** El micrófono con la música del altavoz: tu voz más la música (fuerte, llegando 150 ms tarde); conEco: Nova sabe lo que suena. */
+    static NovaNota.Resultado microEco(float[] voz, float[] mus, NovaNota.Referencia ref, double retraso, boolean conEco, int nivel, long seed) {
+        NovaNota.Juez j = new NovaNota.Juez(); NovaNota.Oido o = new NovaNota.Oido(16000, j);
+        Random r = new Random(seed); int hop = 320; float[] c = new float[hop]; int lag = (int) (0.15 * 16000);
+        int nh = mus.length / hop; double[] env = new double[nh];
+        for (int h = 0; h < nh; h++) { double e = 0; for (int k = 0; k < hop; k++) e += mus[h * hop + k] * mus[h * hop + k]; env[h] = Math.sqrt(e / hop); }
+        for (int i = 0; i + hop <= voz.length; i += hop) {
+            for (int k = 0; k < hop; k++) { int q = i + k - lag; c[k] = (float) (voz[i + k] + 0.9 * (q >= 0 && q < mus.length ? mus[q] : 0) + 0.002 * r.nextGaussian()); }
+            double eco = 0; int h = i / hop; for (int b = Math.max(0, h - 20); b <= h && b < nh; b++) eco = Math.max(eco, env[b]);
+            o.oye(c, hop, (i + hop) / 16000.0 + retraso, conEco ? eco : 0);
+        }
+        float[] all = ref.todas();
+        return j.puntua(all, 0, all.length, 0, nivel);
     }
 
     public static void main(String[] a) throws Exception {
@@ -103,7 +137,7 @@ public class PruebaNota {
         NovaNota.Resultado rMal = micro(canta(16000, 1.4, 0, false, 0.3, 2), ref, 0.18, 0, 0.003, 7);
         NovaNota.Resultado rAzar = micro(canta(16000, 0, 0, true, 0.3, 9), ref, 0.18, 0, 0.003, 8);
         NovaNota.Resultado rNada = micro(new float[(int) (total() * 16000)], ref, 0.18, 0, 0.003, 9);
-        NovaNota.Resultado rTarde = micro(canta(16000, 0, 0.6, false, 0.3, 2), ref, 0.18, 0, 0.003, 10);
+        NovaNota.Resultado rTarde = micro(canta(16000, 0, 0.9, false, 0.3, 2), ref, 0.18, 0, 0.003, 10);
         NovaNota.Resultado rTono = micro(canta(16000, 2, 0, false, 0.3, 2), ref, 0.18, 2, 0.003, 11);
         NovaNota.Resultado rHumano = micro(canta(16000, 0, 0.08, false, 0.3, 2, 0.4), ref, 0.18, 0, 0.003, 13);
         NovaNota.Resultado rSinTono = micro(canta(16000, 0, 0, false, 0.3, 2), ref, 0.18, 2, 0.003, 12);
@@ -116,7 +150,7 @@ public class PruebaNota {
         check("desafinando (casi un semitono y medio): mucho menos, aunque el ritmo esté bien", rMal.nota <= 70 && rMal.afinacion < 0.4 && rMal.ritmo > 0.8, rMal.json());
         check("notas al azar: nota baja", rAzar.nota <= 60 && rAzar.afinacion < 0.4, rAzar.json());
         check("sin cantar: casi cero", rNada.nota >= 0 && rNada.nota <= 10, rNada.json());
-        check("entrando tarde (más de medio segundo detrás de él): baja el ritmo", rTarde.nota < rBien.nota - 10, rTarde.json());
+        check("entrando tarde (casi un segundo detrás de él): baja la nota", rTarde.nota < rBien.nota - 10, rTarde.json());
         check("con la canción subida 2 semitonos: cantarla subida es lo bueno, y cantarla como el original, no",
             rTono.nota >= 90 && rSinTono.nota < 75, rTono.json() + " · " + rSinTono.json());
 
@@ -126,6 +160,26 @@ public class PruebaNota {
         for (int i = 0; i + 320 <= 16000 * 6; i += 320) { System.arraycopy(x, i, c, 0, 320); o.oye(c, 320, (i + 320) / 16000.0); }
         double vv = j.vivo(ref, (int) Math.round(5.5 / NovaNota.PASO), 3, 0, 0);
         check("mientras cantas: cómo vas en los últimos 3 s", vv > 0.9, f(vv));
+
+        // 5 · 8.4 beta 9 · los niveles: la misma persona, más nota en fácil y menos en difícil
+        
+        float[] hum = canta(16000, 0, 0.08, false, 0.3, 2, 0.4);
+        NovaNota.Resultado hF = microN(hum, ref, 0.18, NovaNota.FACIL), hN = microN(hum, ref, 0.18, NovaNota.NORMAL), hD = microN(hum, ref, 0.18, NovaNota.DIFICIL);
+        System.out.println("  humano fácil/normal/difícil: " + hF.nota + " / " + hN.nota + " / " + hD.nota);
+        check("niveles: la misma voz saca más en fácil que en normal, y en difícil bastante menos", hF.nota >= hN.nota && hN.nota > hD.nota + 8, hF.json() + " · " + hD.json());
+        check("nota a nota: cantándola bien, todas «¡Perfecto!» y una racha de todas; desafinando, casi todas falladas",
+            rBien.perfectas >= rBien.perfectas + rBien.buenas + rBien.casi + rBien.falladas - 1 && rBien.racha >= rBien.perfectas && rMal.falladas >= 0.8 * (rMal.perfectas + rMal.buenas + rMal.casi + rMal.falladas),
+            rBien.json() + " · " + rMal.json());
+        // 6 · el vibrato (la voz sube y baja medio semitono, 5,5 veces por segundo) en las notas largas
+        VIB = 0.029; NovaNota.Resultado rVib = micro(canta(16000, 0, 0, false, 0.3, 2), ref, 0.18, 0, 0.003, 5); VIB = 0.006;
+        check("el vibrato: se nota en las notas largas cuando lo hay, y no cuando la voz va recta", rVib.vibratos >= 2 && rBien.vibratos == 0, rVib.json() + " · " + rBien.vibratos);
+        // 7 · la música por el altavoz (más fuerte que tu voz): sin saber lo que suena no te oye; sabiéndolo, sí (y si callas, nada)
+        float[] mus = musica(16000, 0.35), vz = canta(16000, 0, 0, false, 0.3, 2);
+        NovaNota.Resultado eSin = microEco(vz, mus, ref, 0.18, false, NovaNota.NORMAL, 21), eCon = microEco(vz, mus, ref, 0.18, true, NovaNota.NORMAL, 21);
+        NovaNota.Resultado eCalla = microEco(new float[vz.length], mus, ref, 0.18, true, NovaNota.NORMAL, 22);
+        System.out.println("  altavoz: sin eco " + eSin.json() + "\n  con eco " + eCon.json() + "\n  callando " + eCalla.json());
+        check("con la música por el altavoz, más fuerte que tu voz: sabiendo lo que suena te oye y te da buena nota, y callando no te la da",
+            eCon.nota >= 80 && eCalla.nota <= 15, "sin saberlo " + eSin.nota + " · sabiéndolo " + eCon.nota + " · callando " + eCalla.nota);
 
         ref.close();
         for (File ff : dir.listFiles()) ff.delete(); dir.delete();

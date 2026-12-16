@@ -1653,7 +1653,7 @@ try {
       check('8.3 beta 3: la segunda vez con la misma canción suena al momento (ya estaba sin voz)', ok8 && k8.deCache && k8.sonando, JSON.stringify({ deCache: k8.deCache, sonando: k8.sonando, estado: k8.estado }));
       // 8.4 beta 7 · con nota (el micrófono de prueba «canta» la canción: el emulador no tiene a nadie cantando, y las
       // canciones de prueba no tienen voz que separar, así que el «cantante» es la música en mono y se la canta igual)
-      await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(400);
+      await U('karaokeNota', { on: true, prueba: 'musica' }); await U('karaokeNivel', { n: 1 }); await sleep(400);
       await U('karaokeSeek', { s: 0 }); await sleep(6000); shot('kar84-nota-cantando');
       const k9 = await K();
       const FIN = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.acabado && !!k.nota && !k.nota.calificando && k.nota.resultado && k.nota.resultado.nota !== undefined;`;
@@ -1663,6 +1663,16 @@ try {
       check('8.4 beta 7: con nota, te escucha mientras cantas y, al acabar, te da tu nota (cantándola igual: afinación alta) y la guarda como tu mejor nota',
         okF && n9.on && n9.oyendo && n9.micSecs > 2 && n9.medidas > 100 && n9.vivo > 0 && k10.acabado && rr.nota >= 50 && rr.afinacion >= 0.85 && n10.mejor === rr.nota && n10.record,
         JSON.stringify({ okF, cantando: { on: n9.on, oyendo: n9.oyendo, micSecs: n9.micSecs, medidas: n9.medidas, vivo: n9.vivo }, final: { acabado: k10.acabado, resultado: rr, mejor: n10.mejor, record: n10.record, err: n10.err } }));
+      // 8.4 beta 9 · nota a nota mientras cantas (¡Perfecto!, Bien…), el desglose al acabar, el historial y el récord por nivel
+      const vv = n10.vivas || {};
+      check('8.4 beta 9: nota a nota mientras cantas («¡Perfecto!», «Bien»…) y, al acabar, cuántas de cada, en Normal, con tu historial',
+        (vv.perfectas + vv.buenas) > 0 && rr.nivel === 1 && (rr.perfectas + rr.buenas) > 0 && rr.base >= 0 && n10.hist >= 1 && n10.micModo === 'prueba',
+        JSON.stringify({ vivas: vv, nivel: rr.nivel, perfectas: rr.perfectas, buenas: rr.buenas, casi: rr.casi, falladas: rr.falladas, racha: rr.racha, base: rr.base, extra: rr.extra, hist: n10.hist, micModo: n10.micModo, retraso: n10.retraso }));
+      await U('karaokeNivel', { n: 2 }); await sleep(300); const k11 = await K();
+      await U('karaokeNivel', { n: 1 }); await sleep(300); const k12 = await K();
+      check('8.4 beta 9: el récord va por nivel (en Difícil aún no hay; en Normal sigue el tuyo)',
+        (k11.nota || {}).nivel === 2 && (k11.nota || {}).mejor === -1 && (k12.nota || {}).nivel === 1 && (k12.nota || {}).mejor === rr.nota,
+        JSON.stringify({ dificil: { nivel: (k11.nota || {}).nivel, mejor: (k11.nota || {}).mejor }, normal: { nivel: (k12.nota || {}).nivel, mejor: (k12.nota || {}).mejor } }));
       await U('karaokeNota', { on: false, prueba: false }); await sleep(300);
       await U('karaokeCerrar'); await sleep(800);
     } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
