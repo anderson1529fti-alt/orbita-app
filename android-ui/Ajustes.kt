@@ -199,61 +199,116 @@ object Ajustes {
 
 /**
  * Las copias de seguridad («Hacer copia» y «Restaurar una copia»): tus favoritas, listas, letras, estadísticas,
- * grabaciones de voz y ajustes en un archivo (el mismo formato que la app de siempre: se pueden restaurar las de antes).
+ * grabaciones de voz y ajustes, y (8.4 beta 8) tus remixes con su sonido y sus proyectos, y los proyectos del Estudio.
+ * Desde la 8.4 beta 8 es un .zip (copia.json, con el formato de siempre, y los archivos al lado); las de antes (.json) se
+ * siguen restaurando igual.
  */
 object Copia {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     @Volatile var busy = false; private set
     private val SKIP = setOf("apiKey", "ytKey", "nv", "nb", "session", "daily", "lastUpdateCheck", "skipUpdate", "devWelcomeDone", "devHidden")
+    /** Lo que puede ir dentro del .zip (y nada más: lo demás se ignora al restaurar). */
+    private val ENTRADA = Regex("^(copia\\.json|(remixes|proyectos|voz)/[A-Za-z0-9_.-]{1,80})$")
+    /** (pruebas y diagnóstico) cómo fue la última copia o restauración */
+    @Volatile var info: org.json.JSONObject = org.json.JSONObject()
 
-    private fun build(): Map<String, Any?> {
+    private fun esRemix(t: Track): Boolean = !t.demo && !t.net && t.srcKey.startsWith("remix|")
+    private fun audioDe(t: Track): java.io.File? = try { Store.blobFile(Json.obj(Json.parseOr(Store.rec("audio", t.id), null))) } catch (e: Throwable) { null }
+    private fun nombre(id: String): String = id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(60)
+    /** Tus remixes (los que guarda Órbita: los del móvil no hacen falta) y lo que ocupan, para la pantalla. */
+    fun remixesInfo(): Pair<Int, Long> { val l = synchronized(Lib) { Lib.tracks.filter { esRemix(it) } }; return l.size to l.sumOf { it.size } }
+
+    /** El contenido de la copia y, si va en .zip, los archivos que van al lado (su nombre dentro y el archivo). */
+    private fun build(): Pair<Map<String, Any?>, List<Pair<String, java.io.File>>> {
+        val files = ArrayList<Pair<String, java.io.File>>()
         val settings = LinkedHashMap<String, Any?>()
         for ((k, v) in Store.kvAll()) { if (k.startsWith("_") || k in SKIP) continue; settings[k] = Json.parseOr(v, null) }
-        val tracks = Lib.tracks.filter { !it.demo && !it.net }.map { t -> LinkedHashMap(t.toRecord()).also { it.remove("cover"); it.remove("thumb") } }
+        val all = synchronized(Lib) { Lib.tracks.toList() }
+        val tracks = all.filter { !it.demo && !it.net }.map { t -> LinkedHashMap(t.toRecord()).also { it.remove("cover"); it.remove("thumb") } }
         val events = Store.events().mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) }
         val lyrics = Store.recs("lyrics").mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) }.filter { !Json.b(it["none"]) }
-        val clips = ArrayList<Map<String, Any?>>(); var budget = 12_000_000L
+        val clips = ArrayList<Map<String, Any?>>()
         for ((_, v) in Store.recs("voice")) {
             val c = Json.obj(Json.parseOr(v, null)) ?: continue
             val f = Store.blobFile(c["blob"]) ?: continue
-            if (!f.isFile || f.length() > budget) continue
-            budget -= f.length()
+            if (!f.isFile) continue
             val out = LinkedHashMap(c); out.remove("blob")
-            out["b64"] = android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+            val n = "voz/" + nombre(Json.s(c["id"]).ifEmpty { f.name }) + "-" + clips.size
+            out["file"] = n; files.add(n to f)
             out["type"] = Json.s(Json.obj(c["blob"])?.get("type")).ifEmpty { "audio/webm" }
             clips.add(out)
         }
-        return linkedMapOf("app" to "orbita", "kind" to "backup", "v" to 2, "created" to System.currentTimeMillis(), "version" to Ajustes.version(), "settings" to settings,
+        // (8.4 beta 8 · los remixes: su sonido, su portada y su proyecto, para rehacerlos o retocarlos en el otro móvil)
+        val remixes = ArrayList<Map<String, Any?>>()
+        for (t in all) {
+            if (!esRemix(t)) continue
+            val fa = audioDe(t) ?: continue
+            val n = nombre(t.id)
+            val r = linkedMapOf<String, Any?>("id" to t.id, "audio" to "remixes/$n.m4a")
+            files.add("remixes/$n.m4a" to fa)
+            Lib.bigCoverFile(t)?.let { files.add("remixes/$n.jpg" to it); r["cover"] = "remixes/$n.jpg" }
+            Remix.proyArchivo(t.id).takeIf { it.isFile }?.let { files.add("proyectos/$n.json" to it); r["proyecto"] = "proyectos/$n.json" }
+            remixes.add(r)
+        }
+        return linkedMapOf("app" to "orbita", "kind" to "backup", "v" to 3, "created" to System.currentTimeMillis(), "version" to Ajustes.version(), "settings" to settings,
             "tracks" to tracks, "playlists" to Lib.playlists, "wishlist" to Store.recs("wishlist").mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) },
-            "events" to events, "lyrics" to lyrics, "clips" to clips, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>()))
+            "events" to events, "lyrics" to lyrics, "clips" to clips, "remixes" to remixes, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>())) to files
     }
 
+    /** (pruebas) la copia de las pruebas: en la app, no en Descargas */
+    private fun archivoPrueba(): java.io.File = java.io.File(Nativo.act?.cacheDir ?: Store.root.parentFile, "copia-prueba.zip")
+
     /** «Hacer copia»: el archivo, en Descargas › Orbita. */
-    fun export() {
+    fun export(prueba: Boolean = false) {
         if (busy) return
         busy = true; Ver.bump()
         io.execute {
+            val t0 = System.currentTimeMillis()
             try {
-                val text = Json.str(build())
-                val name = "orbita-copia-${Memoria.dayKey()}.json"
+                val (m, files) = build()
+                val text = Json.str(m)
+                val name = "orbita-copia-${Memoria.dayKey()}.zip"
                 val a = Nativo.act ?: throw IllegalStateException("sin app")
-                val where: String
-                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                fun escribe(os: java.io.OutputStream) {
+                    java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(os, 1 shl 16)).use { z ->
+                        z.setLevel(6)
+                        z.putNextEntry(java.util.zip.ZipEntry("copia.json")); z.write(text.toByteArray(Charsets.UTF_8)); z.closeEntry()
+                        // (el sonido y las portadas ya van comprimidos: se guardan tal cual, que es más rápido)
+                        z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+                        for ((n, f) in files) {
+                            z.setLevel(if (n.endsWith(".json")) 6 else java.util.zip.Deflater.NO_COMPRESSION)
+                            z.putNextEntry(java.util.zip.ZipEntry(n)); f.inputStream().use { it.copyTo(z, 1 shl 16) }; z.closeEntry()
+                        }
+                    }
+                }
+                val where: String; var bytes = -1L
+                if (prueba) {
+                    val f = archivoPrueba(); f.parentFile?.mkdirs(); java.io.FileOutputStream(f).use { escribe(it) }; where = f.absolutePath; bytes = f.length()
+                } else if (android.os.Build.VERSION.SDK_INT >= 29) {
                     val v = android.content.ContentValues()
                     v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/zip")
                     v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Orbita")
                     val uri = a.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("insert")
-                    a.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException("open")
+                    try { a.contentResolver.openOutputStream(uri)?.use { escribe(it) } ?: throw IllegalStateException("open") }
+                    catch (e: Throwable) { try { a.contentResolver.delete(uri, null, null) } catch (ignored: Throwable) { }; throw e }
                     where = "Descargas › Orbita › $name"
                 } else {
                     val dir = a.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: a.filesDir
-                    dir.mkdirs(); val f = java.io.File(dir, name); f.writeText(text); where = f.absolutePath
+                    dir.mkdirs(); val f = java.io.File(dir, name); java.io.FileOutputStream(f).use { escribe(it) }; where = f.absolutePath; bytes = f.length()
                 }
-                Prefs.set("lastBackup", System.currentTimeMillis())
-                Nativo.toast("Copia guardada en $where", 5200)
-            } catch (t: Throwable) { Nativo.toast("No he podido guardar la copia en Descargas.", 4200) }
+                val nrx = Json.list(m["remixes"])?.size ?: 0
+                info = org.json.JSONObject().put("hecha", true).put("donde", where).put("bytes", bytes).put("ms", System.currentTimeMillis() - t0)
+                    .put("remixes", nrx).put("archivos", files.size).put("canciones", Json.list(m["tracks"])?.size ?: 0)
+                    .put("proyectosEstudio", Json.list(Json.obj(m["settings"])?.get("cabProjects"))?.size ?: 0)
+                if (!prueba) Prefs.set("lastBackup", System.currentTimeMillis())
+                Nativo.toast("Copia guardada en $where" + if (nrx > 0) " (con ${if (nrx == 1) "tu remix" else "tus $nrx remixes"})" else "", 5200)
+            } catch (t: Throwable) {
+                info = org.json.JSONObject().put("hecha", false).put("err", t.toString())
+                Nativo.note("copia: ${t.javaClass.simpleName}: ${t.message}")
+                Nativo.toast("No he podido guardar la copia en Descargas.", 4200)
+            }
             main.post { busy = false; Ver.bump() }
         }
     }
@@ -263,21 +318,66 @@ object Copia {
         val a = Nativo.act as? androidx.activity.ComponentActivity ?: return
         Actos.launch(a, androidx.activity.result.contract.ActivityResultContracts.GetContent(), "*/*") { uri ->
             val u = uri as? android.net.Uri ?: return@launch
-            io.execute {
-                val j = try { Json.obj(Json.parseOr(a.contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() } ?: "", null)) } catch (t: Throwable) { null }
-                if (j == null || Json.s(j["app"]) != "orbita" || Json.s(j["kind"]) != "backup") { Nativo.toast("Ese archivo no es una copia de seguridad de Órbita.", 4000); return@execute }
-                try { restore(j) } catch (t: Throwable) { Nativo.toast("No he podido restaurar la copia.", 4000) }
+            restoreFrom(false) { a.contentResolver.openInputStream(u) }
+        }
+    }
+
+    /** Lee la copia (.json de antes o .zip de ahora) y la restaura. */
+    private fun restoreFrom(prueba: Boolean, open: () -> java.io.InputStream?) {
+        if (busy) return
+        busy = true; main.post { Ver.bump() }
+        io.execute {
+            val dir = java.io.File(Nativo.act?.cacheDir ?: Store.root.parentFile, "copia-restaura")
+            try {
+                dir.deleteRecursively(); dir.mkdirs()
+                var j: Map<String, Any?>? = null; var zip = false
+                val ins = java.io.BufferedInputStream(open() ?: throw IllegalStateException("sin archivo"), 1 shl 16)
+                ins.use {
+                    ins.mark(8); val b0 = ins.read(); val b1 = ins.read(); ins.reset()
+                    if (b0 == 'P'.code && b1 == 'K'.code) {
+                        zip = true
+                        java.util.zip.ZipInputStream(ins).use { z ->
+                            while (true) {
+                                val e = z.nextEntry ?: break
+                                if (e.isDirectory || !ENTRADA.matches(e.name)) continue
+                                val f = java.io.File(dir, e.name); f.parentFile?.mkdirs()
+                                java.io.FileOutputStream(f).use { z.copyTo(it, 1 shl 16) }
+                            }
+                        }
+                        val cj = java.io.File(dir, "copia.json")
+                        if (cj.isFile) j = Json.obj(Json.parseOr(cj.readText(), null))
+                    } else j = Json.obj(Json.parseOr(ins.bufferedReader().readText(), null))
+                }
+                val jj = j
+                if (jj == null || Json.s(jj["app"]) != "orbita" || Json.s(jj["kind"]) != "backup") {
+                    info = org.json.JSONObject().put("restaurada", false).put("err", "no es una copia")
+                    Nativo.toast("Ese archivo no es una copia de seguridad de Órbita.", 4000)
+                } else restore(jj, if (zip) dir else null, prueba)
+            } catch (t: Throwable) {
+                info = org.json.JSONObject().put("restaurada", false).put("err", t.toString())
+                Nativo.note("copia: restaurar: ${t.javaClass.simpleName}: ${t.message}")
+                Nativo.toast("No he podido restaurar la copia.", 4000)
+            } finally {
+                try { dir.deleteRecursively() } catch (ignored: Throwable) { }
+                main.post { busy = false; Ver.bump() }
             }
         }
     }
 
-    private fun restore(j: Map<String, Any?>) {
+    /** Un archivo de dentro del .zip (ya sacado), o null. */
+    private fun entra(dir: java.io.File?, n: String): java.io.File? {
+        if (dir == null || n.isEmpty() || !ENTRADA.matches(n)) return null
+        val f = java.io.File(dir, n); return if (f.isFile) f else null
+    }
+
+    private fun restore(j: Map<String, Any?>, dir: java.io.File?, prueba: Boolean) {
         val byId = Lib.tracks.associateBy { it.id }
         val bySrc = Lib.tracks.filter { it.srcKey.isNotEmpty() }.associateBy { it.srcKey }
         val byName = HashMap<String, MutableList<Track>>()
         for (t in Lib.tracks) byName.getOrPut(Biblio.norm(t.title) + "|" + Biblio.norm(t.artist)) { ArrayList() }.add(t)
         val idMap = HashMap<String, String>(); var matched = 0
-        for (r in (Json.list(j["tracks"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
+        val recs = (Json.list(j["tracks"]) ?: emptyList()).mapNotNull { Json.obj(it) }
+        for (r in recs) {
             val rid = Json.s(r["id"]); val dur = Json.d(r["duration"])
             val t = byId[rid] ?: Json.s(r["srcKey"]).let { if (it.isNotEmpty()) bySrc[it] else null }
                 ?: byName[Biblio.norm(Json.s(r["title"])) + "|" + Biblio.norm(Json.s(r["artist"]))]?.firstOrNull { dur == 0.0 || it.duration == 0.0 || Math.abs(it.duration - dur) < 4 } ?: continue
@@ -289,7 +389,41 @@ object Copia {
             if (Json.b(r["edited"]) && !t.edited) { t.title = Json.s(r["title"]); t.artist = Json.s(r["artist"]); t.album = Json.s(r["album"]); t.edited = true }
             Biblio.save(t)
         }
+        // (8.4 beta 8 · los remixes que no tienes: vuelven con su sonido, su portada y el mismo id, para que sus listas y su proyecto sigan valiendo)
+        var rxs = 0
+        val proys = ArrayList<Pair<String, java.io.File>>()
+        for (r in (Json.list(j["remixes"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
+            val rid = Json.s(r["id"]); if (rid.isEmpty()) continue
+            val ya = Lib.byId(rid) ?: bySrc["remix|$rid"]
+            if (ya != null) { idMap[rid] = ya.id; continue }
+            val fa = entra(dir, Json.s(r["audio"])) ?: continue
+            val t = recs.firstOrNull { Json.s(it["id"]) == rid }?.let { Track.from(it) } ?: continue
+            try {
+                t.cover = null; t.thumb = null; t.coverHue = null; t.coverSat = null
+                val rel = Store.blobPath("audio", rid, ""); val dst = Store.file(rel); dst.parentFile?.mkdirs()
+                val tmp = java.io.File(dst.path + ".tmp"); fa.copyTo(tmp, overwrite = true); if (!tmp.renameTo(dst)) { dst.delete(); tmp.renameTo(dst) }
+                t.size = dst.length()
+                entra(dir, Json.s(r["cover"]))?.let { c -> try { Biblio.setCover(t, c.readBytes()) } catch (ignored: Throwable) { } }
+                Store.putRec("audio", rid, Json.str(mapOf("\$blob" to rel, "type" to "audio/mp4", "size" to t.size, "name" to "${t.title}.m4a", "lastModified" to System.currentTimeMillis())))
+                Lib.save(t)
+                synchronized(Lib) { Lib.add(t) }
+                idMap[rid] = rid; rxs++
+                entra(dir, Json.s(r["proyecto"]))?.let { proys.add(rid to it) }
+            } catch (e: Throwable) { Nativo.note("copia: un remix no vuelve: ${e.message}") }
+        }
         fun mapId(id: String): String? = idMap[id] ?: if (Lib.byId(id) != null) id else null
+        // sus proyectos (con qué canciones se hicieron, ya con las de este móvil)
+        var prs = 0
+        for ((rid, pf) in proys) {
+            try {
+                val dst = Remix.proyArchivo(rid); if (dst.exists()) continue
+                val o = org.json.JSONObject(pf.readText())
+                val a = o.optJSONArray("ids") ?: continue
+                val ids = org.json.JSONArray(); for (i in 0 until a.length()) ids.put(mapId(a.optString(i)) ?: a.optString(i))
+                o.put("ids", ids).put("id", rid)
+                dst.parentFile?.mkdirs(); dst.writeText(o.toString()); prs++
+            } catch (e: Throwable) { Nativo.note("copia: un proyecto no vuelve: ${e.message}") }
+        }
         var pls = 0
         for (p in (Json.list(j["playlists"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
             val pid = Json.s(p["id"]); if (pid.isEmpty() || Lib.playlists.any { Json.s(it["id"]) == pid }) continue
@@ -310,17 +444,71 @@ object Copia {
         for (l in (Json.list(j["lyrics"]) ?: emptyList()).mapNotNull { Json.obj(it) }) { val id = mapId(Json.s(l["id"])) ?: continue; val nl = LinkedHashMap(l); nl["id"] = id; Store.putRec("lyrics", id, Json.str(nl)) }
         var clips = 0
         for (c in (Json.list(j["clips"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
-            val cid = Json.s(c["id"]); val b64 = Json.s(c["b64"]); if (cid.isEmpty() || b64.isEmpty() || Store.rec("voice", cid) != null) continue
+            val cid = Json.s(c["id"]); if (cid.isEmpty() || Store.rec("voice", cid) != null) continue
             try {
-                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                val b64 = Json.s(c["b64"])
+                val bytes = if (b64.isNotEmpty()) android.util.Base64.decode(b64, android.util.Base64.DEFAULT) else entra(dir, Json.s(c["file"]))?.readBytes() ?: continue
                 val blob = Store.putBlob("voice", cid, "blob", bytes, Json.s(c["type"]).ifEmpty { "audio/webm" })
-                val nc = LinkedHashMap(c); nc.remove("b64"); nc.remove("type"); nc["blob"] = blob
+                val nc = LinkedHashMap(c); nc.remove("b64"); nc.remove("type"); nc.remove("file"); nc["blob"] = blob
                 Store.putRec("voice", cid, Json.str(nc)); clips++
             } catch (ignored: Throwable) { }
         }
         Json.obj(j["demoStats"])?.let { ds -> val cur = Json.obj(Prefs.get("demoStats")) ?: emptyMap(); Prefs.set("demoStats", LinkedHashMap(ds).apply { putAll(cur) }) }
-        for ((k, v) in Json.obj(j["settings"]) ?: emptyMap()) if (k !in SKIP && k != "demoStats" && !k.startsWith("_")) Prefs.set(k, v)
-        Nativo.toast("Copia restaurada: $matched ${if (matched == 1) "canción" else "canciones"}, $pls ${if (pls == 1) "lista" else "listas"}${if (clips > 0) ", $clips grabaciones" else ""}. Reiniciando…", 4200)
+        // (8.4 beta 8 · los proyectos del Estudio: con las canciones de este móvil y junto a los que ya tengas)
+        var cab = 0
+        fun cabDe(p: Map<String, Any?>): Map<String, Any?>? {
+            val ids = (Json.list(p["ids"]) ?: return null).mapNotNull { mapId(Json.s(it)) }.distinct(); if (ids.isEmpty()) return null
+            val n = LinkedHashMap(p); n["ids"] = ids
+            for (k in listOf("seg", "niveles", "fx")) Json.obj(p[k])?.let { o -> n[k] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) mapId(kk)?.let { m[it] = v } } }
+            Json.obj(p["pasos"])?.let { o -> n["pasos"] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) { val ab = kk.split(">"); if (ab.size != 2) continue; val x = mapId(ab[0]); val y = mapId(ab[1]); if (x != null && y != null) m["$x>$y"] = v } } }
+            Json.list(p["noVoz"])?.let { l -> n["noVoz"] = l.mapNotNull { mapId(Json.s(it)) } }
+            return n
+        }
+        for ((k, v) in Json.obj(j["settings"]) ?: emptyMap()) {
+            if (k in SKIP || k == "demoStats" || k.startsWith("_")) continue
+            when {
+                k == "cabProjects" -> {
+                    val cur = (Json.list(Prefs.get("cabProjects")) ?: emptyList()).mapNotNull { Json.obj(it) }
+                    val tiene = cur.map { Json.s(it["id"]) }.toHashSet()
+                    val nuevos = (Json.list(v) ?: emptyList()).mapNotNull { Json.obj(it) }.filter { Json.s(it["id"]) !in tiene }.mapNotNull { cabDe(it) }
+                    cab = nuevos.size
+                    if (nuevos.isNotEmpty()) Prefs.set("cabProjects", (cur + nuevos).sortedByDescending { Json.d(it["at"]) }.take(20))
+                }
+                k.startsWith("karNota:") -> {
+                    val id = mapId(k.removePrefix("karNota:")) ?: continue
+                    val n = (v as? Number)?.toDouble() ?: continue
+                    if (n > Prefs.num("karNota:$id", -1.0)) Prefs.set("karNota:$id", n)
+                }
+                else -> Prefs.set(k, v)
+            }
+        }
+        info = org.json.JSONObject().put("restaurada", true).put("canciones", matched).put("listas", pls).put("remixes", rxs).put("proyectos", prs)
+            .put("proyectosEstudio", cab).put("grabaciones", clips).put("eventos", evs)
+        val extra = (if (rxs > 0) ", $rxs ${if (rxs == 1) "remix" else "remixes"}" else "") + (if (cab > 0) ", $cab ${if (cab == 1) "proyecto" else "proyectos"} del Estudio" else "") +
+            (if (clips > 0) ", $clips grabaciones" else "")
+        if (prueba) { main.post { Nativo.libraryChanged() }; return }
+        Nativo.toast("Copia restaurada: $matched ${if (matched == 1) "canción" else "canciones"}, $pls ${if (pls == 1) "lista" else "listas"}$extra. Reiniciando…", 4200)
         main.postDelayed({ Nativo.restart() }, 2200)
+    }
+
+    // ---------------------------------------------------------------- pruebas
+    fun onUi(type: String, o: org.json.JSONObject): Boolean {
+        when (type) {
+            "copiaHacer" -> export(o.optBoolean("prueba"))
+            "copiaRestaurar" -> { if (o.optBoolean("prueba")) { val f = archivoPrueba(); restoreFrom(true) { if (f.isFile) java.io.FileInputStream(f) else null } } else pickAndRestore() }
+            // (pruebas: como en un móvil nuevo, sin un remix ni su proyecto)
+            "copiaPruebaQuita" -> { val id = o.optString("id"); if (Lib.byId(id)?.let { esRemix(it) } == true) { Biblio.delete(id); try { Remix.proyArchivo(id).delete() } catch (ignored: Throwable) { } } }
+            else -> return false
+        }
+        return true
+    }
+    fun natInfo(): org.json.JSONObject {
+        val rx = org.json.JSONArray()
+        for (t in synchronized(Lib) { Lib.tracks.filter { esRemix(it) } }) {
+            rx.put(org.json.JSONObject().put("id", t.id).put("title", t.title).put("bytes", audioDe(t)?.length() ?: -1L).put("portada", Lib.bigCoverFile(t) != null)
+                .put("proyecto", Remix.proyArchivo(t.id).isFile))
+        }
+        return org.json.JSONObject().put("busy", busy).put("info", info).put("remixes", rx)
+            .put("estudio", org.json.JSONArray((Json.list(Prefs.get("cabProjects")) ?: emptyList<Any?>()).mapNotNull { Json.obj(it) }.map { Json.s(it["id"]) }))
     }
 }

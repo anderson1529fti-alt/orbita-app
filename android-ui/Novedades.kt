@@ -7,6 +7,7 @@ package __PACKAGE__
 object Novedades {
     val NEWS = mapOf(
         "8.4" to listOf(
+            "**Copia de seguridad completa:** en Ajustes › Copia de seguridad, «Hacer copia» guarda ahora también tus remixes, mezclas y mashups (con su sonido, su portada y su proyecto, para retocarlos) y tus proyectos del Estudio. La copia es un archivo .zip en Descargas › Orbita. Al restaurarla en otro móvil vuelven con las canciones de ese móvil; las copias de antes se siguen restaurando igual.",
             "**Karaoke con nota:** en el karaoke, toca «Con nota» y canta. Nova te escucha por el micrófono y compara tu voz con la del cantante (en cualquier octava: vale cantarla más grave o más aguda). Mientras cantas ves sus notas y las tuyas, y al acabar te da tu nota de 0 a 100, con tu afinación, tu ritmo y tu mejor nota en cada canción.",
             "**Mashup:** en «Crear un remix», arriba, elige «Mashup». La voz de una de tus canciones suena encima de la música de otra: Nova separa las dos en tu móvil, pone la voz a su ritmo y en su tono (si hace falta) y la hace entrar en el mismo compás en que empezaba a cantar la otra. «Cambiar» les da la vuelta, y al elegir ves qué parejas encajan.",
             "**Remixes con respiros:** en el reguetón y el hip hop, el remix ya no suena todo igual de lleno. Antes de los cortes, un parón de dos compases sin graves y la nueva entra de golpe; y a mitad de cada trozo, un respiro corto que vuelve con un golpe.",

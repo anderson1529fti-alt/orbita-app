@@ -1,3 +1,10 @@
+Órbita 8.4 beta 8: copia de seguridad completa. Va encima de la 8.4 beta 7.
+
+- En Ajustes › Copia de seguridad, «Hacer copia» guarda ahora también tus remixes, mezclas de DJ y mashups, con su sonido, su portada y su proyecto (para retocarlos después), y tus proyectos del Estudio.
+- La copia es un archivo .zip en Descargas › Orbita. Ajustes te dice cuánto ocupan tus remixes dentro.
+- Al restaurarla en otro móvil (o tras reinstalar), los remixes vuelven y suenan, y los proyectos del Estudio y de los remixes se emparejan con las canciones de ese móvil. Lo que ya tienes no se duplica.
+- Las copias de antes (.json) se siguen restaurando igual.
+
 Órbita 8.4 beta 7: karaoke con nota. Va encima de la 8.4 beta 6.
 
 - En el karaoke hay un botón nuevo, «Con nota». La primera vez te pide el micrófono.
