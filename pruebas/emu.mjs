@@ -23,7 +23,7 @@ function finish(why) {
 // (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135;
 //  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145;
 //  8.2 beta 4: lo mismo, con los tres pasos, «Que lo haga Nova» y el retoque por secciones: unos 5 minutos más)
-setTimeout(() => finish('pasó de 120 minutos'), 120 * 60000).unref();
+setTimeout(() => finish('pasó de 132 minutos'), 132 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
