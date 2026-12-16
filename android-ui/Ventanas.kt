@@ -144,8 +144,9 @@ object Ventanas {
     var lyText by mutableStateOf("")
     fun openLyEdit(t: Track) {
         lyEditId = t.id; lyEditTitle = t.title
-        val r = Letras.rec
-        lyText = if (r != null && Letras.forId == t.id && !Json.b(r["none"])) Json.s(r["synced"]).ifEmpty { Json.s(r["plain"]) } else ""
+        // (8.4 beta 10 · desde el karaoke puede no ser la que suena: entonces, la guardada)
+        val r = Letras.rec?.takeIf { Letras.forId == t.id } ?: Json.obj(Json.parseOr(Store.rec("lyrics", t.id), null))
+        lyText = if (r != null && !Json.b(r["none"])) Json.s(r["synced"]).ifEmpty { Json.s(r["plain"]) } else ""
         open("lyedit")
     }
     /** «clip-rename»: el nombre de una grabación (la misma ventana, solo con el título). */

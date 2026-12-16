@@ -122,7 +122,7 @@ object Letras {
         if (looksLRC(s)) { val lines = parseLRC(s); if (lines.size >= 3) return linkedMapOf("id" to id, "synced" to s, "plain" to lines.joinToString("\n") { it.text }, "source" to source, "ts" to System.currentTimeMillis()) }
         return linkedMapOf("id" to id, "plain" to s.replace("\r\n", "\n"), "source" to source, "ts" to System.currentTimeMillis())
     }
-    fun source(r: Map<String, Any?>): String = when (Json.s(r["source"])) { "tag" -> "Letra incluida en el archivo"; "lrclib" -> "Letra de LRCLIB.net"; "manual" -> "Letra añadida por ti"; else -> "" }
+    fun source(r: Map<String, Any?>): String = when (Json.s(r["source"])) { "tag" -> "Letra incluida en el archivo"; "lrclib" -> "Letra de LRCLIB.net"; "manual" -> "Letra añadida por ti"; "nova" -> "Letra sacada por ${Nova.name()} escuchando (puede tener fallos: corrígela en «Editar»)"; else -> "" }
     private fun saved(id: String): Map<String, Any?>? = Json.obj(Json.parseOr(Store.rec("lyrics", id), null))
 
     // ---------------------------------------------------------------- de dónde sale
@@ -178,6 +178,8 @@ object Letras {
             main.post { if (my != gen) return@post; rec = r; loading = false; ver++ }
         }
     }
+    /** 8.4 beta 10 · Volver a leer la guardada (la que acaba de sacar Nova escuchando), si es la de la que suena. */
+    fun recarga(t: Track) { if (forId == t.id) load(t, false) }
     /** «ly-retry»: se borra lo guardado y se busca otra vez. */
     fun retry(t: Track) { Store.delRec("lyrics", t.id); load(t, true) }
     /** «ly-shift»: adelantar o retrasar la letra medio segundo. */
@@ -191,10 +193,12 @@ object Letras {
     /** Lo pegado en «Editar» (vacío: se borra). */
     fun save(id: String, text: String) {
         val txt = text.trim()
-        if (txt.isEmpty()) { Store.delRec("lyrics", id); if (forId == id) Player.current()?.let { load(it, false) }; return }
+        if (txt.isEmpty()) { Store.delRec("lyrics", id); if (forId == id) Player.current()?.let { load(it, false) }; if (Karaoke.id == id && "karaoke" in Ventanas.stack) Karaoke.recargaLetra(); return }
         val r = mk(id, txt.take(20000), "manual") ?: return
         Store.putRec("lyrics", id, Json.str(r))
         if (forId == id) { gen++; rec = r; loading = false; ver++ }
+        // (8.4 beta 10 · corregida desde el karaoke: que la lea otra vez)
+        if (Karaoke.id == id && "karaoke" in Ventanas.stack) Karaoke.recargaLetra()
         Nativo.toast(if (r.containsKey("synced")) "Letra guardada: irá sincronizada" else "Letra guardada")
     }
     /** «setLyricsOpen» (con la letra abierta, el visualizador se cierra). */

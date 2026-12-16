@@ -1673,7 +1673,45 @@ try {
       check('8.4 beta 9: el récord va por nivel (en Difícil aún no hay; en Normal sigue el tuyo)',
         (k11.nota || {}).nivel === 2 && (k11.nota || {}).mejor === -1 && (k12.nota || {}).nivel === 1 && (k12.nota || {}).mejor === rr.nota,
         JSON.stringify({ dificil: { nivel: (k11.nota || {}).nivel, mejor: (k11.nota || {}).mejor }, normal: { nivel: (k12.nota || {}).nivel, mejor: (k12.nota || {}).mejor } }));
+      // 8.4 beta 10 · «Grabarme»: tu voz (la del «cantante» de prueba) con la música, a m4a; escucharla y guardarla en tu música
       await U('karaokeNota', { on: false, prueba: false }); await sleep(300);
+      await U('karaokeGrabar', { on: true, prueba: 'musica' }); await sleep(400);
+      await U('karaokeSeek', { s: 0 }); await sleep(5000); const kg0 = await K(); shot('kar84b10-grabando');
+      const TOMA = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; const a = k.actuacion || {}; return k.acabado && ['lista', 'corta', 'error'].includes(a.estado);`;
+      const okT = await until(TOMA, 150000); await sleep(1000); const kg1 = await K(); shot('kar84b10-actuacion');
+      const a1 = kg1.actuacion || {};
+      await U('actuacionEscuchar'); await sleep(2500); const a2 = (await K()).actuacion || {}; await U('actuacionEscuchar'); await sleep(300);
+      await U('actuacionGuardar'); await sleep(1500); const a3 = (await K()).actuacion || {};
+      const lib = (await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ids || s.lib || null;`).catch(() => null));
+      log('  actuación: ' + JSON.stringify({ grabando: kg0.actuacion, lista: a1, sonando: a2.oyendo, guardada: a3 }));
+      check('8.4 beta 10: «Grabarme» graba tu voz mientras cantas y, al acabar, la junta con la música (m4a) para escucharla y guardarla en tu música',
+        okT && kg0.grabar && (kg0.actuacion || {}).grabando && a1.estado === 'lista' && a1.seg > 10 && a1.bytes > 100000 && a1.ganancia > 0 && a2.oyendo && a3.estado === 'guardada' && !!a3.guardada,
+        JSON.stringify({ okT, grabar: kg0.grabar, grabando: (kg0.actuacion || {}).grabando, a1, oyendo: a2.oyendo, a3, lib: lib && String(lib).slice(0, 80) }));
+      await U('karaokeGrabar', { on: false, prueba: false }); await sleep(300);
+      // 8.4 beta 10 · la letra sacada escuchando (Whisper): se baja el «oído» de Nova y entiende una voz de prueba en español
+      await U('whisperBajar'); const tw0 = Date.now();
+      const WB = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const w = (s.karaoke || {}).whisper || {}; return w.lista === true || (w.modelo === '' && !!w.err);`;
+      const okW = await until(WB, 900000); const w1 = (await K()).whisper || {}; const wdl = Math.round((Date.now() - tw0) / 1000);
+      log('  whisper descarga: ' + JSON.stringify({ okW, s: wdl, w1 }));
+      check('8.4 beta 10: el oído de Nova (Whisper, 215 MB) se descarga y se comprueba que está entero', okW && w1.lista === true && w1.modelo === 'lista', JSON.stringify({ s: wdl, w1 }));
+      if (w1.lista) {
+        adb(`push pruebas/mezcla/voz-prueba.wav /data/local/tmp/voz-prueba.wav`, { timeout: 60000 });
+        adb(`shell "cat /data/local/tmp/voz-prueba.wav | run-as ${PKG} sh -c 'cat > files/voz-prueba.wav'"`, { timeout: 60000 });
+        const tw1 = Date.now();
+        await U('whisperPrueba', { wav: 'voz-prueba.wav', idioma: '' });
+        const WP = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const w = (s.karaoke || {}).whisper || {}; return ['hecha', 'nada', 'error'].includes(w.estado);`;
+        const okP = await until(WP, 400000); const w2 = (await K()).whisper || {};
+        const txt = String(w2.texto || '').toLowerCase();
+        const pal = ['noche', 'ciudad', 'bailamos', 'sol', 'música', 'ritmo', 'corazón', 'canción', 'manos', 'juntos', 'luna'].filter(x => txt.includes(x));
+        log('  whisper prueba: ' + JSON.stringify({ okP, s: Math.round((Date.now() - tw1) / 1000), w2 }));
+        check('8.4 beta 10: Nova saca la letra escuchando una voz en español (con sus tiempos), sin internet',
+          okP && w2.estado === 'hecha' && w2.idioma === 'es' && pal.length >= 6 && w2.frases >= 5, JSON.stringify({ estado: w2.estado, idioma: w2.idioma, frases: w2.frases, ms: w2.ms, pal, texto: w2.texto, err: w2.ultErr }));
+        // y en el karaoke, con la canción que suena (las de prueba no tienen voz: vale que no entienda nada, no que falle)
+        await U('karaokeSacarLetra'); await sleep(3000); shot('kar84b10-escuchando');
+        const okK = await until(WP, 400000); await sleep(1500); const kk = await K(); const w3 = kk.whisper || {}; shot('kar84b10-letra');
+        check('8.4 beta 10: «Sacar la letra escuchando» en el karaoke escucha su voz separada y acaba (con letra o sin entender nada, sin fallar)',
+          okK && (w3.estado === 'nada' || (w3.estado === 'hecha' && kk.fuenteLetra === 'nova' && kk.letra === 'sync')), JSON.stringify({ estado: w3.estado, frases: w3.frases, ms: w3.ms, texto: w3.texto, err: w3.ultErr, letra: kk.letra, fuente: kk.fuenteLetra }));
+      }
       await U('karaokeCerrar'); await sleep(800);
     } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
     await U('remixClose'); await sleep(400);

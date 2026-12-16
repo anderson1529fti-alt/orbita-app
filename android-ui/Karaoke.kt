@@ -112,6 +112,12 @@ internal object Karaoke {
     var letra by mutableStateOf(""); private set
     var lines: List<Letras.Line> = emptyList(); private set
     var plain = ""; private set
+    /** 8.4 beta 10 · De dónde es la letra ("nova": la sacó Nova escuchando; "manual": la tuya; …). */
+    var fuenteLetra by mutableStateOf(""); private set
+    /** La carpeta de lo separado de esta canción (su voz.pcm es lo que escucha Nova para sacar la letra). */
+    @Volatile private var carpeta: File? = null
+    /** 8.4 beta 10 · «Grabarme»: tu voz con la música, para escucharla y guardarla (ver [Actuacion]). Se recuerda. */
+    var grabar by mutableStateOf(false); private set
 
     @Volatile private var gen = 0
     @Volatile private var hechas = 0L
@@ -196,8 +202,8 @@ internal object Karaoke {
         id = t.id; estado = ""; err = ""; prog = 0f; sonando = false; esperando = false; acabado = false; empezado = false; quiere = true
         dur = max(1.0, t.duration); hechas = 0; deCache = false; maxPos = 0.0
         guia = Prefs.str("karaokeGuia", "no").ifEmpty { "no" }; tono = 0
-        letra = "buscando"; lines = emptyList(); plain = ""
-        nota = Prefs.bool("karaokeNota", false); resultado = null; calificando = false; vivo = -1f; record = false; micErr = ""; conGuia = false
+        letra = "buscando"; lines = emptyList(); plain = ""; fuenteLetra = ""; carpeta = null
+        nota = Prefs.bool("karaokeNota", false); grabar = Prefs.bool("karaokeGrabar", false); resultado = null; calificando = false; vivo = -1f; record = false; micErr = ""; conGuia = false
         juez = NovaNota.Juez(); micFrames = 0
         nivel = Prefs.num("karaokeNivel", NovaNota.NORMAL.toDouble()).toInt().coerceIn(NovaNota.FACIL, NovaNota.DIFICIL)
         mejor = Prefs.num(claveNota(t.id, nivel), -1.0).toInt(); hist = leeHist(t.id)
@@ -234,6 +240,8 @@ internal object Karaoke {
         val rf = ref; ref = null
         if (rf != null) Thread { try { Thread.sleep(300) } catch (ignored: Throwable) { }; rf.close() }.start()
         sueltaFoco()
+        LetraNova.parar()
+        Actuacion.descarta()
         ver++
     }
 
@@ -243,6 +251,7 @@ internal object Karaoke {
             val r = try { Letras.get(t, false) } catch (e: Throwable) { null }
             main.post {
                 if (my != gen) return@post
+                fuenteLetra = Json.s(r?.get("source"))
                 val shift = Json.d(r?.get("shift"))
                 val syn = Json.s(r?.get("synced"))
                 if (syn.isNotEmpty()) {
@@ -258,9 +267,34 @@ internal object Karaoke {
         }.start()
     }
 
+    /**
+     * 8.4 beta 10 · «Sacar la letra escuchando»: Nova escucha la voz separada con Whisper y escribe la letra con sus
+     * tiempos. Si falta el modelo, se baja primero; si aún está quitando la voz, la saca en cuanto acabe (sigueLetra).
+     */
+    fun sacaLetra() {
+        val t = Lib.byId(id) ?: return
+        LetraNova.ensure()
+        if (!LetraNova.lista()) { LetraNova.espera(t); LetraNova.bajar(); return }
+        val fv = carpeta?.let { File(it, "voz.pcm") }
+        if (estado != "listo" || fv == null || !fv.isFile) { LetraNova.espera(t); return }
+        LetraNova.sacar(t, fv) { if (id == t.id) recargaLetra() }
+    }
+    /** Lo que esperaba (el modelo o la voz separada) ya está: a sacarla. */
+    fun sigueLetra() {
+        if (LetraNova.estado == "esperando" && LetraNova.para == id && LetraNova.modelo == "lista" && estado == "listo") sacaLetra()
+    }
+    /** Volver a leer la letra (la acaba de sacar Nova o la has corregido). */
+    fun recargaLetra() {
+        val t = Lib.byId(id) ?: return
+        letra = "buscando"; lines = emptyList(); lines0 = emptyList(); plain = ""; letraAjuste = 0.0; palCache.clear(); ver++
+        cargaLetra(t, gen)
+    }
+    /** «Corregir»: la ventana de editar la letra (con sus tiempos; al guardar, el karaoke la vuelve a leer). */
+    fun corrigeLetra() { val t = Lib.byId(id) ?: return; Ventanas.openLyEdit(t) }
+
     // ---------------------------------------------------------------- separar
     private fun prepara(t: Track, src: String, my: Int) {
-        val d = File(dir(), key(src, t)); d.mkdirs()
+        val d = File(dir(), key(src, t)); d.mkdirs(); carpeta = d
         val fi = File(d, "inst.pcm"); val fv = File(d, "voz.pcm"); val ok = File(d, "ok.json")
         // ya separada: al momento
         val listo = try { if (ok.isFile) JSONObject(ok.readText()).optLong("frames", 0L) else 0L } catch (e: Throwable) { 0L }
@@ -421,11 +455,13 @@ internal object Karaoke {
         f.seek(sec); base = sec
         // (8.4 beta 7 · desde el principio: la nota, de cero)
         if (sec < 1.0) { juez.borra(); resultado = null; vivo = -1f; record = false; conGuia = false; vez = 0; ultima = -1; racha = 0; vivas = IntArray(4) }
+        // (8.4 beta 10 · «Grabarme»: desde el principio, una toma nueva; si no, sigue la que había)
+        if (grabar && (sec < 1.0 || !Actuacion.grabando())) Actuacion.graba()
         // (8.4 beta 9 · lo fuerte que suena, para quitarlo de lo que oye el micrófono)
         val need = ((max(dur, 1.0) + 10) / NovaNota.PASO).toInt()
         if (eco.size < need) eco = FloatArray(need)
         auriculares = hayAuriculares()
-        if (nota) oye()
+        if (nota || grabar) oye()
         val a = try {
             val aa = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
             val af = AudioFormat.Builder().setSampleRate(SR).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
@@ -451,7 +487,7 @@ internal object Karaoke {
                 if (k < 0) {
                     // (al acabar: lo que quedaba en la salida suena y se para)
                     try { Thread.sleep(400) } catch (ignored: InterruptedException) { }
-                    main.post { if (my == pgen) { sonando = false; acabado = true; ver++; if (nota) califica() } }
+                    main.post { if (my == pgen) { sonando = false; acabado = true; ver++; if (nota) califica(); acabaToma() } }
                     break
                 }
                 if (k == 0) { if (!esperando) main.post { if (my == pgen) { esperando = true; ver++ } }; try { Thread.sleep(40) } catch (e: InterruptedException) { break }; continue }
@@ -498,16 +534,42 @@ internal object Karaoke {
     // ---------------------------------------------------------------- 8.4 beta 7 · con nota: el micrófono y el juez
     /** Poner o quitar la nota (para ponerla hace falta el micrófono: lo pide la primera vez). */
     fun pickNota(on: Boolean) {
-        if (!on) { nota = false; Prefs.set("karaokeNota", false); ogen++; oyendo = false; vivo = -1f; ver++; return }
+        if (!on) { nota = false; Prefs.set("karaokeNota", false); if (!grabar) { ogen++; oyendo = false }; vivo = -1f; ver++; return }
+        if (!conMicro { pickNota(true) }) return
+        nota = true; micErr = ""; Prefs.set("karaokeNota", true); ver++
+        if (empezado) oye()
+    }
+    /** El permiso del micrófono: si ya está, true; si no, lo pide (y si lo dan, luego()). */
+    private fun conMicro(luego: () -> Unit): Boolean {
         val a = Nativo.act as? androidx.activity.ComponentActivity
         if (!micPrueba && a != null && a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Actos.launch(a, androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), android.Manifest.permission.RECORD_AUDIO) { ok ->
-                if (ok) pickNota(true) else { micErr = "Sin permiso de micrófono no te puedo escuchar. Actívalo en Ajustes › Apps › Órbita › Permisos."; ver++ }
+                if (ok) luego() else { micErr = "Sin permiso de micrófono no te puedo escuchar. Actívalo en Ajustes › Apps › Órbita › Permisos."; ver++ }
             }
-            return
+            return false
         }
-        nota = true; micErr = ""; Prefs.set("karaokeNota", true); ver++
-        if (empezado) oye()
+        return true
+    }
+    /** 8.4 beta 10 · «Grabarme» (tu voz con la música, sin efectos): se graba mientras suena; al acabar, a escucharla. */
+    fun pickGrabar(on: Boolean) {
+        if (!on) {
+            grabar = false; Prefs.set("karaokeGrabar", false); Actuacion.descarta()
+            if (!nota) { ogen++; oyendo = false }
+            ver++; return
+        }
+        if (!conMicro { pickGrabar(true) }) return
+        grabar = true; micErr = ""; Prefs.set("karaokeGrabar", true); ver++
+        // (a media canción: desde aquí; al volver a empezar, entera)
+        if (empezado && !acabado) { if (!Actuacion.grabando()) Actuacion.graba(); oye() }
+    }
+    /** Al acabar la canción: lo grabado, con la música (en el tono que suena), adelantado lo que tarda el micrófono. */
+    private fun acabaToma() {
+        // (sin nota, el micrófono ya no hace falta)
+        if (grabar && !nota) { ogen++; oyendo = false }
+        if (!Actuacion.grabando()) return
+        val t = Lib.byId(id); val d = carpeta
+        if (t == null || d == null || estado != "listo") { Actuacion.descarta(); return }
+        Actuacion.acaba(t, File(d, "inst.pcm"), File(d, "voz.pcm"), hechas, tono, retraso * NovaNota.PASO)
     }
 
     /** Escuchar por el micrófono mientras suena (en su hilo): cada 20 ms, tu nota al juez. */
@@ -581,8 +643,10 @@ internal object Karaoke {
                         if (k <= 0) { Thread.sleep(10); continue }
                         if (!sonando || esperando) { oido.olvida(); continue }
                         val g = ganancia
-                        for (i in 0 until k) fl[i] = sh[i] / 32768f * g
                         val p0 = pos()
+                        // (8.4 beta 10 · «Grabarme»: lo del micrófono tal cual, en su momento de la canción)
+                        if (grabar) { for (i in 0 until k) fl[i] = sh[i] / 32768f; Actuacion.escribe(fl, k, p0) }
+                        for (i in 0 until k) fl[i] = sh[i] / 32768f * g
                         oido.oye(fl, k, p0, ecoEn(p0))
                         micFrames += k; sonadas += k
                         // (llega casi nada: se prueba con el micrófono normal; y si aún llega flojo, se sube)
@@ -621,6 +685,7 @@ internal object Karaoke {
                             if (q0 + 1 < got) { val fr = (q - q0).toFloat(); val v0 = ((fb[2 * q0].toInt() and 0xff) or (fb[2 * q0 + 1].toInt() shl 8)).toShort() / 32768f; val v1 = ((fb[2 * q0 + 2].toInt() and 0xff) or (fb[2 * q0 + 3].toInt() shl 8)).toShort() / 32768f; o[i] = v0 + (v1 - v0) * fr }
                         }
                         oido.oye(o, n, p); micFrames += n
+                        if (grabar) Actuacion.escribe(o, n, p)
                         antes = p
                     }
                     val now = System.currentTimeMillis()
@@ -758,6 +823,8 @@ internal object Karaoke {
     private fun alinea() {
         val db = vozDb ?: return
         if (letra != "sync" || lines0.size < 3) return
+        // (la que sacó Nova escuchando ya va con los tiempos de esta canción)
+        if (fuenteLetra == "nova") return
         val ls = lines0; val my = gen
         Thread({
             val t = DoubleArray(ls.size) { ls[it].t }; val tx = BooleanArray(ls.size) { ls[it].text.isNotBlank() }
@@ -865,6 +932,8 @@ internal object Karaoke {
             "karaokeNivel" -> pickNivel(o.optInt("n", NovaNota.NORMAL))
             "karaokeLetraMover" -> moverLetra(o.optDouble("s", 0.0))
             "karaokeNota" -> { if (o.has("prueba")) { micPrueba = o.opt("prueba") == true || o.optString("prueba") == "musica"; micMusica = o.optString("prueba") == "musica" }; pickNota(o.optBoolean("on", true)) }
+            "karaokeSacarLetra" -> sacaLetra()
+            "karaokeGrabar" -> { if (o.has("prueba")) { micPrueba = o.opt("prueba") == true || o.optString("prueba") == "musica"; micMusica = o.optString("prueba") == "musica" }; pickGrabar(o.optBoolean("on", true)) }
             "karaokeCerrar" -> Ventanas.close("karaoke")
             "karaokeBorrar" -> { parar(); dir().deleteRecursively() }
             else -> return false
@@ -883,6 +952,7 @@ internal object Karaoke {
             .put("noTeOye", noTeOye).put("auriculares", auriculares).put("retraso", retraso).put("racha", racha).put("hist", hist.size)
             .put("vivas", JSONObject().put("perfectas", vivas[3]).put("buenas", vivas[2]).put("casi", vivas[1]).put("falladas", vivas[0])))
         .put("letraAjuste", letraAjuste).put("letraMano", letraMano).put("vozMedidas", vozCanta?.size ?: 0)
+        .put("fuenteLetra", fuenteLetra).put("whisper", LetraNova.natInfo()).put("grabar", grabar).put("actuacion", Actuacion.natInfo())
 }
 
 internal const val I_KARAOKE = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM19 11a7 7 0 0 1-14 0M12 18v3M8 21h8"
@@ -900,6 +970,8 @@ internal fun KaraokeWindow(sk: Skin) {
     val t = Lib.byId(Karaoke.id)
     // (el separador recién bajado: a separar)
     LaunchedEffect(Voces.state) { if (Voces.state == "lista" && Karaoke.estado == "modelo") Karaoke.sigue() }
+    // (8.4 beta 10 · la letra que esperaba al oído de Nova o a la voz separada: a sacarla)
+    LaunchedEffect(LetraNova.modelo, LetraNova.estado, Karaoke.estado) { Karaoke.sigueLetra() }
     // por dónde va (cada fotograma, mientras se ve)
     var pos by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(Unit) { while (true) { withFrameNanos { }; pos = Karaoke.pos() } }
@@ -930,6 +1002,8 @@ internal fun KaraokeWindow(sk: Skin) {
             }
             // (8.4 beta 7 · con nota, mientras cantas: sus notas y las tuyas)
             if (Karaoke.nota && !Karaoke.acabado && (Karaoke.sonando || Karaoke.maxPos > 0.0)) KaraokeAfina(sk, pos)
+            // (8.4 beta 10 · al acabar, con «Grabarme»: tu actuación)
+            if (Karaoke.acabado && Actuacion.estado != "" && Actuacion.estado != "grabando") KaraokeToma(sk)
             if (Karaoke.estado == "separando" && Karaoke.maxPos > 0.0)
                 T(if (Karaoke.esperando) "Esperando a ${Nova.name()}: aún le está quitando la voz a lo que viene…" else "${Nova.name()} sigue quitándole la voz: ${(Karaoke.prog * 100).roundToInt()} %",
                     12.5f * sk.tk, Color.White.copy(alpha = .6f), Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 2)
@@ -1009,7 +1083,8 @@ private fun KaraokeLetra(sk: Skin, pos: Double) {
         "none" -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             T("♪", 46f, Color.White.copy(alpha = .8f))
             T("No tengo la letra de esta canción.", 18f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)
-            T("Suena sin su voz igual. Si tienes la letra, añádela en el reproductor › «Letra» › Editar (con tiempos, va sincronizada).", 13.5f * sk.tk, Color.White.copy(alpha = .7f), align = TextAlign.Center)
+            // 8.4 beta 10 · que la saque Nova escuchando
+            KaraokeSacar(sk, false)
         }
         "plain" -> {
             // (sin tiempos: avanza sola, al paso de la canción)
@@ -1017,6 +1092,8 @@ private fun KaraokeLetra(sk: Skin, pos: Double) {
             LaunchedEffect(pos.toInt()) { val f = (pos / max(1.0, Karaoke.dur)).coerceIn(0.0, 1.0); sc.animateScrollTo((sc.maxValue * f).roundToInt()) }
             Column(Modifier.fillMaxSize().verticalScroll(sc), horizontalAlignment = Alignment.CenterHorizontally) {
                 T("Esta letra no lleva tiempos: avanza sola, más o menos.", 12.5f * sk.tk, Color.White.copy(alpha = .55f), align = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                KaraokeSacar(sk, true)
                 Spacer(Modifier.height(12.dp))
                 T(Karaoke.plain, 20f * sk.tk, Color.White, align = TextAlign.Center, lh = 1.6f)
             }
@@ -1061,6 +1138,82 @@ private fun KaraokeLetra(sk: Skin, pos: Double) {
                     }
                 }
                 T(nx?.text ?: "", 19f * sk.tk, Color.White.copy(alpha = .62f), align = TextAlign.Center, maxLines = 2, weight = FontWeight.Bold)
+                // 8.4 beta 10 · la que sacó Nova escuchando (o tu corrección): de dónde es y «Corregir»
+                if (Karaoke.fuenteLetra == "nova" || Karaoke.fuenteLetra == "manual")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        T(if (Karaoke.fuenteLetra == "nova") "Letra sacada por ${Nova.name()} escuchando" else "Letra tuya", 12f * sk.tk, Color.White.copy(alpha = .5f), maxLines = 1)
+                        Box(Modifier.spot("kar-corregir")) { SmallBtn(sk, "Corregir", size = 12.5f) { Karaoke.corrigeLetra() } }
+                    }
+            }
+        }
+    }
+}
+
+/** 8.4 beta 10 · Tu actuación, al acabar con «Grabarme»: escucharla y guardarla en tu música. */
+@Composable
+private fun KaraokeToma(sk: Skin) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val v = Actuacion.ver
+    Column(Modifier.fillMaxWidth().clip(sk.r(18f)).background(Color.Black.copy(alpha = .5f)).padding(14.dp).spot("kar-toma"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        T("TU ACTUACIÓN", 10.5f * sk.tk, Color.White.copy(alpha = .6f), family = Mono, weight = FontWeight.SemiBold, ls = .12f)
+        when (Actuacion.estado) {
+            "mezclando" -> {
+                T("Juntando tu voz con la música…", 15f * sk.tk, Color.White, weight = FontWeight.Bold)
+                Barra(Actuacion.prog, p.grad)
+            }
+            "corta" -> T("Casi no te he oído cantar: no hay grabación. Acerca el micrófono y vuelve a probar.", 13.5f * sk.tk, Color.White.copy(alpha = .75f))
+            "error" -> T("No he podido preparar tu grabación.", 13.5f * sk.tk, p.bad)
+            else -> {
+                val guardada = Actuacion.estado == "guardada"
+                T(if (guardada) "Guardada en tu música, en «Mis actuaciones»." else "Tu voz con la música, tal cual (sin eco ni efectos). Guárdala si te gusta: si vuelves a cantar o cierras, se borra.",
+                    13f * sk.tk, Color.White.copy(alpha = .75f), lh = 1.3f)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.spot("kar-toma-escuchar")) { HBtn(if (Actuacion.oyendo) "Parar" else "Escuchar", sk, kind = 1) { Actuacion.escucha() } }
+                    if (!guardada) Box(Modifier.spot("kar-toma-guardar")) { HBtn("Guardar en mi música", sk, primary = true) { Actuacion.guarda() } }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 8.4 beta 10 · «Sacar la letra escuchando» (para las que no la tienen o no lleva tiempos): el botón, la descarga del
+ * oído de Nova (Whisper, una vez) y cómo va. corto: debajo de una letra sin tiempos (más pequeño).
+ */
+@Composable
+private fun KaraokeSacar(sk: Skin, corto: Boolean) {
+    val p = sk.pal
+    @Suppress("UNUSED_VARIABLE") val v = LetraNova.ver
+    LaunchedEffect(Unit) { LetraNova.ensure() }
+    val est = if (LetraNova.para == Karaoke.id) LetraNova.estado else ""
+    val gris = Color.White.copy(alpha = .68f)
+    Column(Modifier.fillMaxWidth().spot("kar-sacar"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when {
+            est == "escuchando" -> {
+                EqBarras(sk)
+                T("${Nova.name()} está escuchando la letra…", 17f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)
+                Barra(LetraNova.prog, p.grad, Modifier.width(240.dp))
+                T("${(LetraNova.prog * 100).roundToInt()} % · La canción sigue sonando mientras tanto.", 13f * sk.tk, gris, align = TextAlign.Center)
+            }
+            est == "esperando" && (LetraNova.modelo == "bajando" || LetraNova.modelo == "comprobando") -> {
+                T(if (LetraNova.modelo == "comprobando") "Comprobando que está entero…" else "Descargando el oído de ${Nova.name()}…", 16f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)
+                Barra(LetraNova.bajado, p.grad, Modifier.width(240.dp))
+                T("${(LetraNova.bajado * 100).roundToInt()} % de ${LetraNova.MB} MB · Solo la primera vez. Luego, la letra.", 13f * sk.tk, gris, align = TextAlign.Center)
+                SmallBtn(sk, "Cancelar", size = 12.5f) { LetraNova.cancelar() }
+            }
+            est == "esperando" && LetraNova.modelo == "lista" ->
+                T("La sacaré escuchando en cuanto acabe de quitarle la voz (${(Karaoke.prog * 100).roundToInt()} %).", 13.5f * sk.tk, gris, align = TextAlign.Center)
+            else -> {
+                if (est == "nada") T("No he entendido la letra: puede que casi no tenga voz.", 13.5f * sk.tk, gris, align = TextAlign.Center)
+                if (est == "error") T("No he podido sacar la letra. Prueba otra vez.", 13.5f * sk.tk, p.bad, align = TextAlign.Center)
+                if (LetraNova.errModelo.isNotEmpty()) T(LetraNova.errModelo, 13f * sk.tk, p.bad, align = TextAlign.Center)
+                Box(Modifier.spot("kar-sacar-btn")) {
+                    if (corto) SmallBtn(sk, "Sacarla con tiempos escuchando", size = 12.5f) { Karaoke.sacaLetra() }
+                    else HBtn("Sacar la letra escuchando", sk, primary = true) { Karaoke.sacaLetra() }
+                }
+                if (!corto) T(if (LetraNova.modelo == "lista") "${Nova.name()} escucha su voz y escribe la letra con sus tiempos (tarda un poco). Luego la puedes corregir."
+                    else "${Nova.name()} escucha su voz y escribe la letra con sus tiempos. La primera vez descarga su oído (${LetraNova.MB} MB, mejor con wifi); luego funciona sin internet.",
+                    12.5f * sk.tk, Color.White.copy(alpha = .6f), align = TextAlign.Center)
             }
         }
     }
@@ -1262,6 +1415,16 @@ private fun KaraokeMandos(sk: Skin, pos: Double) {
                 T(if (Karaoke.nota) "Te escucho por el micrófono" else "Canta y te doy nota", 12f * sk.tk, Color.White.copy(alpha = .6f), maxLines = 1)
             }
             Box(Modifier.spot("kar-nota")) { Seg(listOf("no" to "Sin nota", "si" to "Con nota"), if (Karaoke.nota) "si" else "no", sk, padH = 11.dp) { Karaoke.pickNota(it == "si") } }
+        }
+        // (8.4 beta 10 · «Grabarme»: tu voz con la música, sin efectos)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                T("GRABARME", 10.5f * sk.tk, Color.White.copy(alpha = .6f), family = Mono, weight = FontWeight.SemiBold, ls = .12f)
+                val grab = Karaoke.grabar && Actuacion.estado == "grabando" && Karaoke.sonando
+                T(when { grab -> "● Grabando tu voz…"; Karaoke.grabar -> "Al acabar, la escuchas y la guardas"; else -> "Tu voz con la música, sin efectos" },
+                    12f * sk.tk, if (grab) Color(0xFFFF6B6B) else Color.White.copy(alpha = .6f), maxLines = 1)
+            }
+            Box(Modifier.spot("kar-grabar")) { Seg(listOf("no" to "No", "si" to "Grabarme"), if (Karaoke.grabar) "si" else "no", sk, padH = 11.dp) { Karaoke.pickGrabar(it == "si") } }
         }
         // (8.4 beta 9 · el nivel: en fácil hay mucho margen; en difícil, ninguno)
         if (Karaoke.nota) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
