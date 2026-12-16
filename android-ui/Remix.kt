@@ -407,6 +407,8 @@ internal object Remix {
     @Volatile var proyecto: Proyecto? = null
     private fun proyDir(): File = File(Store.root.parentFile, "nova-proyectos").also { it.mkdirs() }
     private fun proyFile(id: String): File = File(proyDir(), id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
+    /** (8.4 beta 8 · para la copia de seguridad) el archivo del proyecto de un remix */
+    internal fun proyArchivo(id: String): File = proyFile(id)
     fun tieneProyecto(id: String): Boolean = try { proyFile(id).exists() } catch (e: Throwable) { false }
     private fun opJson(o: NovaRemix.Opts): org.json.JSONObject = org.json.JSONObject().put("perSong", o.perSong).put("style", o.style).put("keyShift", o.keyShift).put("stems", o.stems)
         .put("novaFx", o.novaFx).put("novaSynth", o.novaSynth).put("perso", o.perso).put("melodico", o.melodico).put("voz", o.voz).put("arreglos", o.arreglos)

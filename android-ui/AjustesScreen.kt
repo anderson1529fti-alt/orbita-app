@@ -580,10 +580,12 @@ private fun BackupPanel(sk: Skin) {
     @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Panel(sk) {
         H2("Copia de seguridad", sk)
-        Note("Guarda en un archivo tus favoritas, listas, letras, estadísticas, grabaciones de voz y ajustes. Si cambias de móvil o reinstalas Órbita, restáurala y lo recuperas todo: las canciones se emparejan por título y artista. Los archivos de música no van dentro de la copia; siguen en tu móvil.", sk)
+        Note("Guarda en un archivo tus favoritas, listas, letras, estadísticas, grabaciones de voz y ajustes, tus remixes y mezclas (con su sonido) y tus proyectos del Estudio. Si cambias de móvil o reinstalas Órbita, restáurala y lo recuperas todo: las canciones se emparejan por título y artista. Los archivos de música no van dentro de la copia; siguen en tu móvil.", sk)
+        val (nrx, brx) = Copia.remixesInfo()
+        if (nrx > 0) Note("${if (nrx == 1) "Tu remix va" else "Tus $nrx remixes van"} dentro de la copia: ocupa${if (nrx == 1) "" else "n"} unos ${max(1L, (brx + 524_288) / 1_048_576)} MB.", sk)
         RowWrap {
             HBtn("Hacer copia", sk, primary = true, kind = 1, enabled = !Copia.busy) { Copia.export() }
-            HBtn("Restaurar una copia", sk, kind = 1) { Copia.pickAndRestore() }
+            HBtn("Restaurar una copia", sk, kind = 1, enabled = !Copia.busy) { Copia.pickAndRestore() }
             val last = Prefs.num("lastBackup", 0.0).toLong()
             Note(if (last > 0) { val c = Calendar.getInstance(); c.timeInMillis = last; "Última copia: ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]} de ${c.get(Calendar.YEAR)}." } else "Aún no has hecho ninguna copia.", sk)
         }

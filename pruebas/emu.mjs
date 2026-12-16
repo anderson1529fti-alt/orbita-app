@@ -1766,6 +1766,40 @@ try {
     } catch (e) { check('la prueba del mashup (8.4 beta 6) terminó', false, e && e.stack || e); }
     await U('remixModo', { m: 'remix' }); await U('remixAgain'); await U('remixClose'); await sleep(400);
   };
+  // 8.4 beta 8 · la copia de seguridad completa: con los remixes (su sonido, su portada y su proyecto) y los proyectos del Estudio
+  const copia = async () => {
+    log('\n== Copia de seguridad completa');
+    const C = async () => { const s = await js(NI).catch(() => null); return s && s.copia; };
+    const esperaC = async (ms) => { const t0 = Date.now(); await sleep(800); while (Date.now() - t0 < ms) { const c = await C(); if (c && !c.busy) return c; await sleep(700); } return await C(); };
+    try {
+      await U('tab', { view: 'ajustes' }); await sleep(1200); shot('copia84-ajustes');
+      const c0 = (await C()) || {}; const rx = (c0.remixes || []).filter(r => r.bytes > 0); const est0 = c0.estudio || [];
+      await U('copiaHacer', { prueba: true }); const c1 = (await esperaC(180000)) || {}; const i1 = c1.info || {};
+      const suma = rx.reduce((a, r) => a + r.bytes, 0);
+      log('  copia: ' + JSON.stringify({ remixes: rx, estudio: est0, info: i1 }));
+      check('8.4 beta 8: la copia de seguridad lleva tus remixes con su sonido (y sus portadas y proyectos) y tus proyectos del Estudio',
+        rx.length >= 2 && i1.hecha === true && i1.remixes === rx.length && i1.bytes > suma && i1.proyectosEstudio === est0.length,
+        JSON.stringify({ remixes: rx.length, suma, info: i1, estudio: est0.length }));
+      // como en un móvil nuevo: sin un remix (ni su proyecto) y sin un proyecto del Estudio; se restaura la copia
+      const quita = rx.find(r => r.proyecto) || rx[0];
+      await U('copiaPruebaQuita', { id: quita.id }); await sleep(600);
+      if (est0.length) { await U('cabDel', { id: est0[0] }); await sleep(600); }
+      const c2 = (await C()) || {};
+      const fuera = !(c2.remixes || []).some(r => r.id === quita.id) && (c2.estudio || []).length === Math.max(0, est0.length - 1);
+      await U('copiaRestaurar', { prueba: true }); const c3 = (await esperaC(180000)) || {}; const i3 = c3.info || {};
+      const vuelto = (c3.remixes || []).find(r => r.id === quita.id) || {};
+      log('  restaurada: ' + JSON.stringify({ quita, vuelto, info: i3, estudio: c3.estudio }));
+      check('8.4 beta 8: al restaurarla vuelven el remix que faltaba (su sonido entero, su portada y su proyecto) y el proyecto del Estudio, sin duplicar nada',
+        fuera && i3.restaurada === true && i3.remixes === 1 && vuelto.bytes === quita.bytes && vuelto.portada === quita.portada && vuelto.proyecto === quita.proyecto &&
+        (c3.remixes || []).length === (c0.remixes || []).length && i3.listas === 0 && i3.proyectosEstudio === (est0.length ? 1 : 0) && JSON.stringify([...(c3.estudio || [])].sort()) === JSON.stringify([...est0].sort()),
+        JSON.stringify({ fuera, info: i3, quita, vuelto, antes: (c0.remixes || []).length, ahora: (c3.remixes || []).length, est0, est3: c3.estudio }));
+      await U('playIds', { ids: [quita.id] }); await sleep(4000);
+      const s4 = (await js(NI).catch(() => null)) || {}; const p4 = s4.pos || {};
+      check('8.4 beta 8: el remix restaurado suena', s4.now === quita.id && s4.playing && p4.pos > 1, JSON.stringify({ now: s4.now, playing: s4.playing, pos: p4.pos }));
+      if (s4.playing) { await U('toggle'); await sleep(600); }
+      shot('copia84-restaurada');
+    } catch (e) { check('la prueba de la copia de seguridad (8.4 beta 8) terminó', false, e && e.stack || e); }
+  };
   const voces = async () => {
     log('\n== Voces separadas');
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
@@ -2977,6 +3011,7 @@ try {
   await saber();
   await pulido();
   await estudio();
+  await copia();
   await disenos();
   await uso();
   await columnas();
