@@ -404,7 +404,7 @@ internal object Karaoke {
         f.setGuia(guiaNivel(guia)); f.setTono(tono)
         fuente = f
         // (8.4 beta 7 · las notas del cantante, de su voz separada, para tu nota)
-        val fm = File(fv.parentFile, "prueba-mono.pcm")
+        val fm = File(fv.parentFile, "prueba-melodia.pcm")
         try { ref?.close(); ref = NovaNota.Referencia(if (micMusica && fm.isFile) fm else fv) } catch (e: Throwable) { ref = null }
     }
 
@@ -528,24 +528,30 @@ internal object Karaoke {
                         val d = File(dir(), key(src, t))
                         var fm = File(d, "voz.pcm")
                         if (micMusica) {
-                            // la música en mono, como si fuera la voz (y el cantante la «canta» igual)
-                            val fi = File(d, "inst.pcm"); fm = File(d, "prueba-mono.pcm")
+                            // 8.4 beta 9 · un «cantante» de mentira (las canciones de prueba no tienen voz): una melodía con notas
+                            // de medio segundo a uno, con sus silencios, tan larga como la canción (y se la canta igual)
+                            val fi = File(d, "inst.pcm"); fm = File(d, "prueba-melodia.pcm")
                             if (fm.length() * 2 != fi.length()) {
-                                java.io.BufferedInputStream(java.io.FileInputStream(fi), 1 shl 16).use { ins ->
-                                    java.io.BufferedOutputStream(java.io.FileOutputStream(fm), 1 shl 16).use { out ->
-                                        val b = ByteArray(4096 * 4); val o = ByteArray(4096 * 2)
-                                        while (true) {
-                                            var k = 0
-                                            while (k < b.size) { val r = ins.read(b, k, b.size - k); if (r < 0) break; k += r }
-                                            val fr = k / 4
-                                            for (i in 0 until fr) {
-                                                val l = ((b[4 * i].toInt() and 0xff) or (b[4 * i + 1].toInt() shl 8)).toShort().toInt()
-                                                val rr = ((b[4 * i + 2].toInt() and 0xff) or (b[4 * i + 3].toInt() shl 8)).toShort().toInt()
-                                                val m = (l + rr) / 2
-                                                o[2 * i] = m.toByte(); o[2 * i + 1] = (m shr 8).toByte()
+                                val tot = fi.length() / 4
+                                val esc = intArrayOf(57, 59, 60, 62, 64, 65, 67, 69)
+                                val rnd = java.util.Random(9)
+                                java.io.BufferedOutputStream(java.io.FileOutputStream(fm), 1 shl 16).use { out ->
+                                    var i = 0L; var fase = 0.0
+                                    val o = ByteArray(2)
+                                    while (i < tot) {
+                                        val canta = rnd.nextInt(10) < 8
+                                        val len = ((if (canta) 0.45 + rnd.nextDouble() * 0.6 else 0.15 + rnd.nextDouble() * 0.3) * SR).toLong()
+                                        val f = 440.0 * Math.pow(2.0, (esc[rnd.nextInt(esc.size)] - 69) / 12.0)
+                                        for (k in 0 until len) {
+                                            if (i >= tot) break
+                                            var v = 0.0
+                                            if (canta) {
+                                                fase += 2 * Math.PI * f / SR
+                                                val env = min(1.0, min(k, len - k) / (0.02 * SR))
+                                                v = env * 0.25 * (Math.sin(fase) + 0.5 * Math.sin(2 * fase) + 0.25 * Math.sin(3 * fase))
                                             }
-                                            out.write(o, 0, fr * 2)
-                                            if (k < b.size) break
+                                            val m = (v * 32767).toInt().coerceIn(-32768, 32767)
+                                            o[0] = m.toByte(); o[1] = (m shr 8).toByte(); out.write(o); i++
                                         }
                                     }
                                 }
