@@ -116,7 +116,7 @@ object Player {
 
     // ---------------------------------------------------------------- poner música
     /** «playQueue»: una cola nueva desde la canción «start» (con aleatorio, la elegida primero y el resto barajado). */
-    fun playQueue(ids0: List<String>, start: Int = 0, src: String = "library", talk: Pair<String, String>? = null, intros: Map<String, String> = emptyMap()) {
+    fun playQueue(ids0: List<String>, start: Int = 0, src: String = "library", talk: Pair<String, String>? = null, intros: Map<String, String> = emptyMap(), at: Double = 0.0) {
         val ids = ids0.filter { Lib.byId(it) != null }
         if (ids.isEmpty()) return
         var q = ids; var i = start.coerceIn(0, ids.size - 1)
@@ -126,7 +126,7 @@ object Player {
         markManual()
         queue = q; qi = i; source = src; mixEndless = null
         this.intros = intros; pendingTalk = talk
-        loadCurrent(true, if (playing) MANUAL_XF else 0.0)
+        loadCurrent(true, if (playing) MANUAL_XF else 0.0, at)
     }
 
     fun markManual() { listen?.manual = true }
@@ -134,6 +134,7 @@ object Player {
     /** «loadCurrent»: pone la canción de ahora (con un fundido corto si ya sonaba otra) y le dice al motor lo que sigue. */
     fun loadCurrent(autoplay: Boolean, xf: Double = 0.0, at: Double = 0.0) {
         val t = current() ?: return
+        if (autoplay) Previa.pausa()   // (8.4 beta 4 · si sonaba una mezcla mientras se hacía, se pausa)
         val my = ++gen
         if (t.net) { loadNet(t, autoplay, at, my); return }
         if (mode != 0) leaveNet()
@@ -163,7 +164,7 @@ object Player {
             return
         }
         val talk = pendingTalk; pendingTalk = null
-        startOn(src, t, xf)
+        startOn(src, t, xf, at)
         plKey = ""; syncPlaylist()
         begin(t, talk = talk)
     }
@@ -264,7 +265,7 @@ object Player {
     }
 
     /** «startOn»: la canción nueva en el otro plato y un fundido de igual potencia (o en el mismo, si no sonaba nada). */
-    private fun startOn(src: String, t: Track, xf: Double) {
+    private fun startOn(src: String, t: Track, xf: Double, at: Double = 0.0) {
         val old = slot
         val busy = playing && NovaCore.position(old).optBoolean("playing")
         cancelFades()
@@ -273,14 +274,14 @@ object Player {
             try { NovaCore.eng().setVolume(other, 0f); NovaCore.pause(other) } catch (ignored: Throwable) { }
             NovaCore.eng().setVolume(old, 1f)
             applyNorm(old, t)
-            NovaCore.load(old, src, 0.0, true)
+            NovaCore.load(old, src, at, true)
             playing = true; Bar.playing = true
             return
         }
         val nw = 1 - old
         NovaCore.eng().setVolume(nw, 0f)
         applyNorm(nw, t)
-        NovaCore.load(nw, src, 0.0, true)
+        NovaCore.load(nw, src, at, true)
         slot = nw
         playing = true; Bar.playing = true
         val ms = (xf * 1000).toLong(); val t0 = SystemClock.uptimeMillis()
@@ -423,6 +424,7 @@ object Player {
 
     fun resume() {
         val t = current() ?: return
+        Previa.pausa()
         ++fadeGen
         if (mode == 2) { if (Calle.resume()) { playing = true; Bar.playing = true; netState(true) } else loadCurrent(true); return }
         if (mode == 3) { Tubo.resume(); playing = true; Bar.playing = true; netState(true); return }
