@@ -1086,14 +1086,18 @@ private fun KaraokeAfina(sk: Skin, pos: Double) {
     val bajo = mid - span / 2
     val on = p.accent; val off = Color(0xFFFF8A65); val verde = Color(0xFF7CE38B); val ambar = Color(0xFFFFD166)
     // ¿vas en su nota, por encima o por debajo? (lo último que has cantado con él: más de medio segundo)
-    var ds = 0f; var dn = 0
+    // (lo que te separa de su nota, medida a medida; los saltos de una nota a otra no cuentan, y manda lo del medio)
+    val difs = ArrayList<Float>()
     for (i in ahora - 45 until ahora - 8) {
         val a = Karaoke.suya(i); val u = Karaoke.tuya(i)
         if (a.isNaN() || u.isNaN()) continue
-        var d = u - a; d -= 12f * Math.round(d / 12f); ds += d; dn++
+        var d = u - a; d -= 12f * Math.round(d / 12f)
+        if (kotlin.math.abs(d) <= 2.5f) difs += d
     }
+    difs.sort()
+    val med = if (difs.isEmpty()) 0f else difs[difs.size / 2]
     val tol = when (Karaoke.nivel) { NovaNota.FACIL -> 0.6f; NovaNota.DIFICIL -> 0.25f; else -> 0.4f }
-    val af = when { dn < 10 -> 0; kotlin.math.abs(ds / dn) <= tol -> 1; ds > 0 -> 2; else -> 3 }
+    val af = when { difs.size < 10 -> 0; kotlin.math.abs(med) <= tol -> 1; med > 0 -> 2; else -> 3 }
     val inf = rememberInfiniteTransition(label = "afina")
     val bote by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse), label = "bote")
     val afCol by animateColorAsState(when (af) { 1 -> on; 0 -> Color.White.copy(alpha = .4f); else -> off }, tween(250), label = "afCol")
@@ -1185,7 +1189,7 @@ private fun KaraokeNotaFinal(sk: Skin) {
         }
         T("TU NOTA · ${Karaoke.nivelNombre(r.nivel).uppercase()}", 11.2f * sk.tk, Color.White.copy(alpha = .62f), family = Mono, weight = FontWeight.SemiBold, ls = .14f)
         if (r.nota >= 0) {
-            T("${r.nota}", 76f * sk.tk, Color.White, family = sk.display, weight = FontWeight.Black, brush = p.grad, lh = 1.1f, align = TextAlign.Center)
+            T("${r.nota}", 64f * sk.tk, Color.White, family = sk.display, weight = FontWeight.Black, brush = p.grad, lh = 1.1f, align = TextAlign.Center)
             val est = ((r.nota + 10) / 20).coerceIn(0, 5)
             T("★".repeat(est) + "☆".repeat(5 - est), 24f * sk.tk, p.accent, align = TextAlign.Center)
             T("Afinación ${(r.afinacion * 100).roundToInt()} % · Ritmo ${(r.ritmo * 100).roundToInt()} %", 13.5f * sk.tk, Color.White.copy(alpha = .75f), family = Mono, align = TextAlign.Center)
