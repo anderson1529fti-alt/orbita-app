@@ -1,0 +1,129 @@
+{
+ "introBanco": {
+  "n": 39,
+  "cpu": 3.7,
+  "cpuMax": 4.8,
+  "pared": 6.4,
+  "w": 1080,
+  "h": 2400
+ },
+ "fresh": {
+  "tt": 2079,
+  "mb": 161
+ },
+ "3.9": {
+  "ttOld": 1662,
+  "mbOld": 104,
+  "tt": 1652,
+  "readyMs": 10652,
+  "mbNew": 179
+ },
+ "5.3": {
+  "ttOld": 1458,
+  "mbOld": 137,
+  "tt": 1492,
+  "readyMs": 10000,
+  "mbNew": 168
+ },
+ "remix": {
+  "s": 110,
+  "ms": 106601,
+  "dur": 124.16854875283447
+ },
+ "remixOtra": {
+  "ms": 99214,
+  "dur": 124.16854875283447
+ },
+ "convierte": {
+  "s": 60,
+  "ms": 53247,
+  "dur": 58.41748299319728
+ },
+ "productor": {
+  "s": 48,
+  "ms": 42294,
+  "dur": 49.6
+ },
+ "retoque": {
+  "s": 43,
+  "ms": 37942
+ },
+ "novaSola": {
+  "s": 134,
+  "ms": 128952
+ },
+ "bachata": {
+  "s": 67,
+  "ms": 62404
+ },
+ "vocesBajar": {
+  "s": 9,
+  "ok": true
+ },
+ "remixVoces": {
+  "s": 114,
+  "ms": 114402,
+  "memAntes": 554,
+  "memMax": 1101,
+  "sep": 1,
+  "runs": 6,
+  "sepMs": 23164,
+  "secs": 32
+ },
+ "cabinaVoces": {
+  "s": 560,
+  "ms": 557720,
+  "memMax": 1118,
+  "runs": 12,
+  "sepMs": 497425,
+  "secs": 56.01501133786848
+ },
+ "mezcla": {
+  "s": 58,
+  "dur": 99.2
+ },
+ "mashup": {
+  "s": 232,
+  "sepMs": 216162,
+  "dur": 39.95428571428572
+ },
+ "pistasBajar": {
+  "s": 14,
+  "ok": true
+ },
+ "pistaSola": {
+  "s": 76,
+  "memAntes": 528,
+  "memMax": 1646,
+  "bat": 2,
+  "ms": 67707
+ },
+ "vozHD": {
+  "s": 54,
+  "rtf": 2.655948110023686,
+  "threads": 1,
+  "muestras": 85,
+  "mb": 864
+ },
+ "real": {
+  "fresh": 139,
+  "freshOtraVez": 147,
+  "ttSinPruebas": 1226,
+  "sinPruebas": 101,
+  "entrada": {
+   "fria": [
+    30,
+    2,
+    683
+   ],
+   "icono": [
+    12,
+    2,
+    849
+   ]
+  },
+  "old53": 148,
+  "encima53": 152,
+  "encima53OtraVez": 148
+ }
+}
