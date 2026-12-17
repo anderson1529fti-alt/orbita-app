@@ -440,6 +440,8 @@ private fun LookPanel(sk: Skin) {
         RowWrap {
             Toggle("Animación al abrir", !Prefs.bool("introOff", false), sk) { val off = !Prefs.bool("introOff", false); Ajustes.set("introOff", off); Nativo.toast(if (!off) "La animación de entrada vuelve la próxima vez que abras Órbita" else "Órbita se abrirá sin animación de entrada") }
             Toggle("Vibración al tocar", Prefs.bool("haptics", true), sk) { Ajustes.set("haptics", !Prefs.bool("haptics", true)); Nativo.haptic(longArrayOf(0, 12)) }
+            // (8.4 beta 11) Nova con cuerpo
+            Box(Modifier.spot("ajustes-mascota")) { Toggle("Mascota Nova", Mascota.on(), sk) { val on = !Mascota.on(); Ajustes.set("mascota", on); Nativo.toast(if (on) "Nova vuelve a tener cuerpo" else "Nova vuelve a ser el círculo de siempre") } }
         }
     }
 }

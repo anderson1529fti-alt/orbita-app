@@ -3,6 +3,7 @@
 // herramientas de depuración del WebView, y por fuera, con los botones de Android) y guarda capturas y registros en salida/.
 import { execSync, spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 
 const OUT = 'salida'; fs.mkdirSync(OUT, { recursive: true });
 const PKG = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8')).appId;
@@ -3036,6 +3037,60 @@ try {
     check('sin cierres por error con NOVA Voice Studio', crashes() === 0, crashText().slice(0, 1500));
   };
 
+  // (8.4 beta 11) la mascota Nova: que el shader se compile en el móvil, que se mueva y cambie de cara, y que se vea
+  const mascota = async () => {
+    log('\n== Mascota Nova');
+    // (lee un png de la pantalla: RGBA de 8 bits, sin entrelazar)
+    const png = (file) => {
+      const b = fs.readFileSync(file); let o = 8, w = 0, h = 0, ct = 6; const idat = [];
+      while (o < b.length) { const n = b.readUInt32BE(o), ty = b.toString('ascii', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n); if (ty === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; } else if (ty === 'IDAT') idat.push(d); else if (ty === 'IEND') break; o += 12 + n; }
+      const bpp = ct === 6 ? 4 : 3, st = w * bpp, raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(st * h);
+      for (let y = 0; y < h; y++) { const f = raw[y * (st + 1)], src = y * (st + 1) + 1, dst = y * st;
+        for (let x = 0; x < st; x++) { const a = x >= bpp ? px[dst + x - bpp] : 0, up = y ? px[dst - st + x] : 0, c = y && x >= bpp ? px[dst - st + x - bpp] : 0; let v = raw[src + x];
+          if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1; else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+          px[dst + x] = v & 255; } }
+      return { w, h, at: (x, y) => { const i = y * st + x * bpp; return [px[i], px[i + 1], px[i + 2]]; } };
+    };
+    // cuántos puntos azules brillantes (el cuerpo de Nova) hay en ese rectángulo
+    const azul = (file, r) => { try { const p = png(file); let n = 0, tot = 0; for (let y = Math.max(0, Math.round(r[1])); y < Math.min(p.h, r[1] + r[3]); y += 2) for (let x = Math.max(0, Math.round(r[0])); x < Math.min(p.w, r[0] + r[2]); x += 2) { const [R, G, B] = p.at(x, y); tot++; if (B > 140 && B > R + 50) n++; } return tot ? n / tot : -1; } catch (e) { return -2; } };
+    const M = async () => { const s = await js(NI).catch(() => null); return s && s.mascota; };
+    try {
+      await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await sleep(2500);
+      const s0 = await js(NI).catch(() => null); const m0 = (s0 && s0.mascota) || {}; const r0 = s0 && s0.rects && s0.rects['inicio-mascota'];
+      await sleep(1500); const m1 = (await M()) || {};
+      const f0 = shot('mascota84-inicio');
+      const az = r0 ? azul(f0, r0) : -1;
+      log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
+      check('8.4 beta 11: la mascota Nova sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
+        !!r0 && m0.on === true && m0.shader === true && !m0.err && m1.fotogramas > m0.fotogramas + 15 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+      // sus caras
+      const vistas = {};
+      for (const m of ['feliz', 'baila', 'habla', 'piensa', 'duerme']) {
+        await U('mascotaModo', { m }); await sleep(m === 'duerme' ? 3500 : 1800);
+        const a = (await M()) || {}; const f = shot('mascota84-' + m); const s = await js(NI).catch(() => null); const r = s && s.rects && s.rects['inicio-mascota'];
+        vistas[m] = { modo: a.modo, golpes: a.golpes, azul: r ? azul(f, r) : -1 };
+      }
+      await U('mascotaModo', { m: '' });
+      log('  caras: ' + JSON.stringify(vistas));
+      check('8.4 beta 11: la mascota cambia de cara (feliz, baila al golpe, habla, piensa y se duerme) y se sigue viendo en todas',
+        Object.entries(vistas).every(([k, v]) => v.modo === k && v.azul > 0.02) && vistas.baila.golpes > (m1.golpes || 0),
+        JSON.stringify(vistas));
+      // en el chat
+      await U('tab', { view: 'chat' }); await sleep(2000);
+      const sc = await js(NI).catch(() => null); const rc = sc && sc.rects && sc.rects['chat-mascota']; shot('mascota84-chat');
+      check('8.4 beta 11: la mascota sale también junto al nombre de Nova en el chat', !!rc, JSON.stringify({ rc }));
+      await U('tab', { view: 'inicio' }); await sleep(1000);
+      // apagada: vuelve el círculo de siempre
+      await U('mascota', { on: false }); await sleep(1500);
+      const s2 = await js(NI).catch(() => null);
+      const fa = await (async () => { const a = (await M()) || {}; await sleep(1200); const b = (await M()) || {}; return b.fotogramas - a.fotogramas; })();
+      shot('mascota84-apagada');
+      check('8.4 beta 11: con la mascota apagada en Ajustes vuelve el círculo de Nova de siempre (y la mascota no gasta)', s2 && s2.mascota && s2.mascota.on === false && fa === 0, JSON.stringify({ on: s2 && s2.mascota && s2.mascota.on, fotogramas: fa, rect: s2 && s2.rects && s2.rects['inicio-mascota'] }));
+      await U('mascota', { on: true }); await sleep(800);
+      check('sin cierres por error con la mascota Nova', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11) terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -3069,6 +3124,7 @@ try {
   await uso();
   await columnas();
   await claro();
+  await mascota();
   await vozHD();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();

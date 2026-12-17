@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -2402,6 +2403,8 @@ private fun RemixBusy(sk: Skin) {
         }, sk)
         // 7.0 · mientras trabaja, se mueve: unas barras como de ecualizador y la barra de lo que lleva, que avanza suave
         // y con un brillo que la recorre (según «Tu forma de usarla»)
+        // (8.4 beta 11) la mascota Nova, pensando mientras lo hace
+        if (Mascota.on()) Box(Modifier.fillMaxWidth().spot("remix-mascota"), contentAlignment = Alignment.Center) { NovaMascota(120.dp) }
         Trabajando(p.accent, p.accent2, Modifier.fillMaxWidth().height(44.dp).spot("remix-trabajando"))
         T(Remix.step, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2, num = true)
         val lv = remember { Mov.nivel() }
