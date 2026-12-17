@@ -21,6 +21,15 @@ public final class NovaNota {
     static final double F_MIN = 70, F_MAX = 1050;
     /** El retraso del micrófono que se busca, como mucho (en medidas: 500 ms). */
     static final int RETRASO_MAX = 25;
+    /** 8.4 beta 9 · Los niveles: en fácil hay mucho margen (de nota y de tiempo); en difícil, ninguno. */
+    public static final int FACIL = 0, NORMAL = 1, DIFICIL = 2;
+    /** Hasta cuántos semitonos de su nota cuenta entera y desde cuántos ya no cuenta nada, por nivel. */
+    static final double[] LLENO = { 0.5, 0.25, 0.1 }, CERO = { 2.0, 1.25, 0.6 };
+    /** El margen de tiempo, por nivel (en medidas, a cada lado: 240, 100 y 20 ms). */
+    static final int[] HOLGURA = { 12, 5, 1 };
+    /** Lo que vale una nota del cantante cantada por ti: «¡Perfecto!», «Bien», «Casi» o fallada. */
+    public static final int FALLO = 0, CASI = 1, BIEN = 2, PERFECTO = 3;
+    static int nv(int nivel) { return Math.max(FACIL, Math.min(DIFICIL, nivel)); }
 
     private NovaNota() { }
 
@@ -115,21 +124,47 @@ public final class NovaNota {
         final int sr, win, hop; final float[] buf; int nb;
         final double[] d; final Juez juez;
         double suelo = 0.002;                         // el ruido de fondo (lo más flojo de los últimos segundos)
+        // 8.4 beta 9 · lo que se cuela de la música por el altavoz: cuánto de lo que suena llega al micrófono (aprendido
+        // de los ratos en que no cantas: lo más bajo de los últimos 10 s) y, con eso, la música que hay en lo que oye
+        final double[] qs = new double[500]; int nq; long nqTot; double acople = 0;
+        /** Lo fuerte que llega (rms, para el medidor) y si la última medida contó como voz tuya. */
+        public volatile double nivel; public volatile boolean teOye;
+        /** Lo más fuerte que ha llegado (para saber si el micrófono llega muy flojo). */
+        public volatile double maxNivel;
+        static final double ABS = 0.0015;
         public Oido(int sr, Juez juez) {
             this.sr = sr; this.juez = juez;
             win = (int) Math.round(VENTANA * sr); hop = (int) Math.round(PASO * sr);
             buf = new float[win + 8192]; d = new double[win / 2 + 4];
         }
         /** n muestras de x; tFin: el momento de la canción (s) en que acaba la última. */
-        public void oye(float[] x, int n, double tFin) {
+        public void oye(float[] x, int n, double tFin) { oye(x, n, tFin, 0); }
+        /**
+         * Lo mismo, sabiendo lo que suena ahora (eco: el rms de la música que sale, lo más fuerte de los últimos 400 ms):
+         * así lo que se cuela de la música por el altavoz no te tapa ni cuenta como tu voz.
+         */
+        public void oye(float[] x, int n, double tFin, double eco) {
             int o = 0;
             while (o < n) {
                 int k = Math.min(n - o, buf.length - nb);
                 System.arraycopy(x, o, buf, nb, k); nb += k; o += k;
                 while (nb >= win) {
                     double r = rms(buf, 0, win);
-                    suelo = r < suelo ? r : suelo + (r - suelo) * 0.002;
-                    float v = r > Math.max(0.004, 2.5 * suelo) ? altura(buf, 0, win, sr, d) : Float.NaN;
+                    nivel = r; if (r > maxNivel) maxNivel = r;
+                    if (eco > 1e-5) {
+                        qs[(int) (nq++ % qs.length)] = r / eco; nqTot++;
+                        if (nqTot % 25 == 0 && nqTot >= 50) {
+                            int m = (int) Math.min(nqTot, qs.length); double[] c = java.util.Arrays.copyOf(qs, m); java.util.Arrays.sort(c);
+                            acople = c[(int) (m * 0.2)];
+                        }
+                    }
+                    double musica = 1.5 * acople * eco;
+                    // (lo que queda al quitar la música: eso eres tú, o el ruido)
+                    double rr = musica > 0 ? Math.sqrt(Math.max(0, r * r - musica * musica)) : r;
+                    suelo = rr < suelo ? rr : suelo + (rr - suelo) * 0.002;
+                    boolean voz = rr > Math.max(ABS, 2.5 * suelo);
+                    float v = voz ? altura(buf, 0, win, sr, d) : Float.NaN;
+                    teOye = !Float.isNaN(v);
                     // (el centro de esta medida: lo que queda por detrás de él, hasta tFin)
                     double tc = tFin - (n - o + nb - win / 2.0) / sr;
                     juez.pon(tc, v);
@@ -148,9 +183,43 @@ public final class NovaNota {
         public double ritmo;           // 0…1: si cantas cuando él canta (y callas cuando calla)
         public int retrasoMs;          // lo que llegaba tarde el micrófono
         public double segundos;        // lo que has cantado con él (s)
+        // 8.4 beta 9 · el nivel, sus notas una a una (¡perfecto!, bien, casi, falladas), la mejor racha, las notas largas
+        // que aguantaste, los vibratos y lo que suma todo eso (extra) a la nota de la afinación y el ritmo (base)
+        public int nivel = NORMAL, perfectas, buenas, casi, falladas, racha, largas, sostenidas, vibratos, extra, base = -1;
         public String json() {
-            return String.format(java.util.Locale.US, "{\"nota\":%d,\"afinacion\":%.3f,\"ritmo\":%.3f,\"retrasoMs\":%d,\"segundos\":%.1f}", nota, afinacion, ritmo, retrasoMs, segundos);
+            return String.format(java.util.Locale.US, "{\"nota\":%d,\"afinacion\":%.3f,\"ritmo\":%.3f,\"retrasoMs\":%d,\"segundos\":%.1f,\"nivel\":%d,\"perfectas\":%d,\"buenas\":%d,\"casi\":%d,\"falladas\":%d,\"racha\":%d,\"largas\":%d,\"sostenidas\":%d,\"vibratos\":%d,\"extra\":%d,\"base\":%d}",
+                nota, afinacion, ritmo, retrasoMs, segundos, nivel, perfectas, buenas, casi, falladas, racha, largas, sostenidas, vibratos, extra, base);
         }
+    }
+
+    /** 8.4 beta 9 · Una nota del cantante: de la medida i0 a la i1 (sin incluir), en la nota m. */
+    public static final class Nota {
+        public final int i0, i1; public final float m;
+        Nota(int i0, int i1, float m) { this.i0 = i0; this.i1 = i1; this.m = m; }
+        public double segundos() { return (i1 - i0) * PASO; }
+    }
+
+    /**
+     * Las notas del cantante entre las medidas from y to: tramos en que canta seguido (con huecos de una medida como
+     * mucho) sin moverse más de dos tercios de semitono; de 160 ms o más.
+     */
+    public static java.util.List<Nota> trocea(float[] ref, int from, int to) {
+        java.util.List<Nota> out = new java.util.ArrayList<>();
+        to = Math.min(to, ref.length);
+        int i = Math.max(0, from);
+        while (i < to) {
+            if (Float.isNaN(ref[i])) { i++; continue; }
+            int a = i; double sum = ref[i]; int m = 1; int last = i; int k = i + 1;
+            while (k < to) {
+                float v = ref[k];
+                if (Float.isNaN(v)) { if (k - last > 1) break; k++; continue; }
+                if (Math.abs(v - sum / m) > 0.67) break;
+                sum += v; m++; last = k; k++;
+            }
+            if (last + 1 - a >= 8) out.add(new Nota(a, last + 1, (float) (sum / m)));
+            i = last + 1;
+        }
+        return out;
     }
 
     /** Lo que has cantado (una medida cada PASO, por el momento de la canción) y, al acabar, tu nota. */
@@ -168,35 +237,86 @@ public final class NovaNota {
         public synchronized boolean oida(int i) { return i >= 0 && i < oida.length && oida[i]; }
 
         /** Lo bien que va una nota tuya frente a la suya (en cualquier octava): 1 en su nota (un cuarto de semitono arriba o abajo), 0 a semitono y cuarto o más. */
-        static double acierto(float tu, float suya) {
+        static double acierto(float tu, float suya) { return acierto(tu, suya, NORMAL); }
+        static double acierto(float tu, float suya, int nivel) {
             double dd = tu - suya; dd -= 12 * Math.rint(dd / 12); dd = Math.abs(dd);
-            return dd <= 0.25 ? 1 : dd >= 1.25 ? 0 : 1 - (dd - 0.25);
+            double a = LLENO[nv(nivel)], b = CERO[nv(nivel)];
+            return dd <= a ? 1 : dd >= b ? 0 : 1 - (dd - a) / (b - a);
+        }
+        /** Lo mejor que diste su nota s (en la medida i, con el retraso L), con el margen de tiempo del nivel (-1: callabas). */
+        synchronized double mejor(float s, int i, int L, int nivel) {
+            int h = HOLGURA[nv(nivel)]; double b = -1;
+            for (int k = i + L - h; k <= i + L + h; k++) { float t = tu(k); if (!Float.isNaN(t)) b = Math.max(b, acierto(t, s, nivel)); }
+            return b;
+        }
+        /** Lo bien que cantaste una nota suya (0…1; NaN si callabas en toda ella). */
+        public synchronized double notaDe(Nota q, float[] ref, int tono, int nivel, int L) {
+            double sum = 0; int m = 0, oidas = 0;
+            for (int i = q.i0; i < q.i1 && i < ref.length; i++) {
+                if (Float.isNaN(ref[i])) continue;
+                double b = mejor(ref[i] + tono, i, L, nivel); m++;
+                if (b >= 0) { oidas++; sum += b; }
+            }
+            return oidas == 0 || m == 0 ? Double.NaN : sum / m;
+        }
+        public static int vale(double f) { return Double.isNaN(f) ? FALLO : f >= 0.75 ? PERFECTO : f >= 0.5 ? BIEN : f >= 0.25 ? CASI : FALLO; }
+        /** Si en una nota larga tuya hay vibrato: tu nota sube y baja de 3,5 a 8 veces por segundo, de 0,3 a 2 semitonos de arriba abajo. */
+        synchronized boolean vibrato(Nota q, int L) {
+            int n = q.i1 - q.i0; if (n < 30) return false;
+            double[] y = new double[n]; int ok = 0;
+            for (int k = 0; k < n; k++) { float t = tu(q.i0 + k + L); y[k] = Float.isNaN(t) ? Double.NaN : t; if (!Float.isNaN(t)) ok++; }
+            if (ok < n * 0.8) return false;
+            for (int k = 1; k < n; k++) if (Double.isNaN(y[k])) y[k] = y[k - 1];
+            if (Double.isNaN(y[0])) return false;
+            int cambios = 0; double e = 0; int prev = 0; int m = 0;
+            for (int k = 5; k < n - 5; k++) {
+                double avg = 0; for (int j = k - 5; j <= k + 5; j++) avg += y[j]; avg /= 11;
+                double dv = y[k] - avg; e += dv * dv; m++;
+                int sg = dv > 0.04 ? 1 : dv < -0.04 ? -1 : 0;
+                if (sg != 0 && prev != 0 && sg != prev) cambios++;
+                if (sg != 0) prev = sg;
+            }
+            if (m == 0) return false;
+            double hz = cambios / 2.0 / (m * PASO), amp = Math.sqrt(e / m) * Math.sqrt(2) * 2;
+            return hz >= 3.5 && hz <= 8 && amp >= 0.3 && amp <= 2.0;
+        }
+
+        /**
+         * 8.4 beta 9 · Lo que llega tarde el micrófono (en medidas), entre las medidas i0 e i1 de ref: el retraso con el que
+         * más coincide cuándo cantas con cuándo canta él (sin mirar la nota: así desafinar no lo cambia). -1 si en ese rato
+         * no cantáis a la vez al menos minAmbas medidas.
+         */
+        public synchronized int retraso(float[] ref, int i0, int i1, int minAmbas) {
+            i0 = Math.max(0, i0); i1 = Math.min(ref.length, i1);
+            int mejor = 0, ambas = 0; double mv = -1e18;
+            for (int L = 0; L <= RETRASO_MAX; L++) {
+                double s = 0; int a = 0;
+                for (int i = i0; i < i1; i++) {
+                    if (!oida(i + L)) continue;
+                    boolean canta = !Float.isNaN(ref[i]), cantas = !Float.isNaN(tu(i + L));
+                    if (canta && cantas) { s += 1; a++; } else if (canta != cantas) s -= 1;
+                }
+                if (s > mv + 1e-9) { mv = s; mejor = L; ambas = a; }
+            }
+            return ambas >= minAmbas ? mejor : -1;
         }
 
         /** Tu nota, frente a ref (las notas del cantante), entre las medidas i0 e i1; tono: los semitonos que subiste la canción. */
-        public synchronized Resultado puntua(float[] ref, int i0, int i1, int tono) {
-            Resultado r = new Resultado();
+        public synchronized Resultado puntua(float[] ref, int i0, int i1, int tono) { return puntua(ref, i0, i1, tono, NORMAL); }
+        public synchronized Resultado puntua(float[] ref, int i0, int i1, int tono, int nivel) {
+            Resultado r = new Resultado(); r.nivel = nv(nivel);
             i0 = Math.max(0, i0); i1 = Math.min(ref.length, i1);
             if (i1 - i0 < 50) return r;
             // el retraso del micrófono: con el que más coincide cuándo cantas con cuándo canta él (sin mirar la nota: así
             // desafinar no cambia el retraso)
-            int mejor = 0; double mv = -1e18;
-            for (int L = 0; L <= RETRASO_MAX; L++) {
-                double s = 0;
-                for (int i = i0; i < i1; i++) {
-                    if (!oida(i + L)) continue;
-                    boolean canta = !Float.isNaN(ref[i]), cantas = !Float.isNaN(tu(i + L));
-                    if (canta && cantas) s += 1; else if (canta != cantas) s -= 1;
-                }
-                if (s > mv + 1e-9) { mv = s; mejor = L; }
-            }
+            int mejor = retraso(ref, i0, i1, 0);
             int refV = 0, ambas = 0, tuV = 0, sobra = 0; double sum = 0;
             for (int i = i0; i < i1; i++) {
                 if (!oida(i + mejor)) continue;
                 float t = tu(i + mejor); boolean canta = !Float.isNaN(ref[i]), cantas = !Float.isNaN(t);
                 if (canta) refV++;
                 if (cantas) tuV++;
-                if (canta && cantas) { ambas++; sum += acierto(t, ref[i] + tono); }
+                if (canta) { double b = mejor(ref[i] + tono, i, mejor, nivel); if (b >= 0) { ambas++; sum += b; } }
                 if (cantas && !canta) {
                     // (cantar justo antes o después de él no es «de sobra»: un cuarto de segundo a cada lado)
                     boolean cerca = false;
@@ -212,17 +332,33 @@ public final class NovaNota {
             double deSobra = tuV > 0 ? sobra / (double) tuV : 0;
             r.ritmo = Math.max(0, Math.min(1, presencia * 1.15)) * (1 - 0.6 * deSobra);
             // (la afinación manda; el ritmo quita como mucho la mitad)
-            r.nota = (int) Math.round(100 * Math.pow(Math.max(0, Math.min(1, r.afinacion)), 0.7) * (0.5 + 0.5 * r.ritmo));
+            r.base = (int) Math.round(100 * Math.pow(Math.max(0, Math.min(1, r.afinacion)), 0.7) * (0.5 + 0.5 * r.ritmo));
+            // 8.4 beta 9 · nota a nota: cuántas perfectas, bien, casi y falladas, la mejor racha (seguidas, bien o mejor), las
+            // largas (0,8 s o más) que aguantaste y sus vibratos; si ya ibas bien (40 o más), te acercan al 100 (hasta 6 de cada
+            // 10 puntos que te faltaban)
+            int seguidas = 0;
+            for (Nota q : trocea(ref, i0, i1)) {
+                double f = notaDe(q, ref, tono, nivel, mejor); int v = vale(f);
+                if (v == PERFECTO) r.perfectas++; else if (v == BIEN) r.buenas++; else if (v == CASI) r.casi++; else r.falladas++;
+                seguidas = v >= BIEN ? seguidas + 1 : 0; r.racha = Math.max(r.racha, seguidas);
+                if (q.segundos() >= 0.8) { r.largas++; if (!Double.isNaN(f) && f >= 0.7) { r.sostenidas++; if (vibrato(q, mejor)) r.vibratos++; } }
+            }
+            if (r.base >= 40) {
+                double x = (r.largas > 0 ? 4.0 * r.sostenidas / r.largas : 0) + 3.0 * Math.min(1, r.vibratos / 2.0) + 3.0 * Math.min(1, r.racha / 10.0);
+                r.extra = (int) Math.round((100 - r.base) * 0.6 * Math.min(1, x / 10));
+            }
+            r.nota = Math.min(100, r.base + r.extra);
             return r;
         }
 
         /** Cómo vas ahora: la afinación de los últimos s segundos hasta la medida i (0…1; -1 si aún no hay bastante). */
-        public synchronized double vivo(Referencia ref, int i, double s, int tono, int retraso) {
+        public synchronized double vivo(Referencia ref, int i, double s, int tono, int retraso) { return vivo(ref, i, s, tono, retraso, NORMAL); }
+        public synchronized double vivo(Referencia ref, int i, double s, int tono, int retraso, int nivel) {
             int n = (int) Math.round(s / PASO); double sum = 0; int m = 0;
             for (int k = Math.max(0, i - n); k <= i; k++) {
                 float a = ref.nota(k); if (Float.isNaN(a)) continue;
-                float t = tu(k + retraso); if (Float.isNaN(t)) continue;
-                sum += acierto(t, a + tono); m++;
+                double b = mejor(a + tono, k, retraso, nivel); if (b < 0) continue;
+                sum += b; m++;
             }
             return m >= 15 ? sum / m : -1;
         }

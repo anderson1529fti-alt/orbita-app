@@ -475,10 +475,21 @@ object Copia {
                     if (nuevos.isNotEmpty()) Prefs.set("cabProjects", (cur + nuevos).sortedByDescending { Json.d(it["at"]) }.take(20))
                 }
                 k.startsWith("karNota:") -> {
-                    val id = mapId(k.removePrefix("karNota:")) ?: continue
+                    // (8.4 beta 9 · «karNota:<id>:<nivel>»: el récord de Fácil y Difícil)
+                    val partes = k.removePrefix("karNota:").split(":")
+                    val id = mapId(partes[0]) ?: continue
+                    val kk = "karNota:$id" + (if (partes.size > 1) ":" + partes[1] else "")
                     val n = (v as? Number)?.toDouble() ?: continue
-                    if (n > Prefs.num("karNota:$id", -1.0)) Prefs.set("karNota:$id", n)
+                    if (n > Prefs.num(kk, -1.0)) Prefs.set(kk, n)
                 }
+                // (8.4 beta 9 · tus últimas notas y lo que moviste la letra, en cada canción del karaoke)
+                k.startsWith("karHist:") -> {
+                    val id = mapId(k.removePrefix("karHist:")) ?: continue
+                    val cur = Json.list(Prefs.get("karHist:$id")) ?: emptyList()
+                    val l = (cur + (Json.list(v) ?: emptyList())).mapNotNull { Json.obj(it) }.distinctBy { Json.d(it["t"]) }.sortedByDescending { Json.d(it["t"]) }.take(10)
+                    Prefs.set("karHist:$id", l)
+                }
+                k.startsWith("karLetra:") -> { val id = mapId(k.removePrefix("karLetra:")) ?: continue; if (v is Number) Prefs.set("karLetra:$id", v) }
                 else -> Prefs.set(k, v)
             }
         }

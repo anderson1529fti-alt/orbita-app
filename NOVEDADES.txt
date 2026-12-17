@@ -1,3 +1,23 @@
+Órbita 8.4 beta 10: karaoke 2.0 (segunda parte). Va encima de la 8.4 beta 9.
+
+- Letra sacada escuchando: en el karaoke, si una canción no tiene letra (o la tiene sin tiempos), toca «Sacar la letra escuchando». Nova escucha la voz de la canción (la que ya separó para el karaoke) y escribe la letra con sus tiempos, así que se ilumina palabra a palabra como las demás. Entiende español, inglés y muchos idiomas más.
+- La primera vez descarga su oído (215 MB, mejor con wifi). Luego funciona sin internet. Mientras escucha, la canción sigue sonando; tarda un poco (más en móviles lentos).
+- Puede tener fallos, sobre todo en el reguetón o si la voz va muy tapada. «Corregir» (debajo de la letra) abre la letra con sus tiempos para que cambies lo que esté mal. La letra queda guardada en la canción: también la ves en el reproductor.
+- Grábate cantando: en el karaoke hay un mando nuevo, «Grabarme» (la primera vez te pide el micrófono). Al acabar la canción, Nova junta tu voz con la música (en el tono que elegiste, sin la voz guía) y la cuadra con lo que tarda el micrófono.
+- Tu voz va tal cual: sin eco, sin reverb, sin efectos. Solo se ajusta su volumen para que se oiga como la del cantante.
+- «Escuchar» la pone y «Guardar en mi música» la deja en tu biblioteca, en el álbum «Mis actuaciones», con la portada de la canción (y entra en la copia de seguridad). Si vuelves a cantar o cierras el karaoke sin guardarla, se borra.
+
+Órbita 8.4 beta 9: karaoke 2.0 (primera parte). Va encima de la 8.4 beta 8.
+
+- Con nota, Nova te oye aunque la música suene por el altavoz del móvil: sabe lo que está sonando y quita lo que se cuela de la canción en el micrófono. Si el micrófono llega muy flojo, prueba con el otro del móvil y, si aún hace falta, lo sube.
+- Un medidor pequeño te enseña lo fuerte que te llega el micrófono y «Te oigo» cuando te oye cantar. Si lleva un rato cantando él y no te oye, te dice qué hacer. Con auriculares te oye mejor.
+- Nota a nota: al acabar cada nota del cantante sale «¡Perfecto!», «¡Bien!», «Casi» o «Fallo», con tu racha de notas seguidas bien cantadas.
+- Si te vas de su nota, «Sube un poco» o «Baja un poco» con una flecha; cuando das su nota, «¡Afinado!» y tus puntos brillan.
+- Niveles Fácil, Normal y Difícil (debajo de «Con nota»). En Fácil hay mucho margen de nota y de tiempo; en Difícil, ninguno. Tu mejor nota se guarda por nivel.
+- Al acabar: cuántas notas perfectas, bien, casi y falladas, tu mejor racha, las notas largas que aguantaste y tus vibratos (suman puntos si ya ibas bien), y tus últimas notas en esa canción.
+- La letra con tiempos se cuadra sola con la canción (cuando es de otra versión y va antes o después) y se ilumina palabra a palabra mientras canta. Si aún no cuadra, «Antes» y «Después» la mueven medio segundo.
+- La copia de seguridad guarda también tus récords por nivel, tus últimas notas y lo que moviste cada letra.
+
 Órbita 8.4 beta 8: copia de seguridad completa. Va encima de la 8.4 beta 7.
 
 - En Ajustes › Copia de seguridad, «Hacer copia» guarda ahora también tus remixes, mezclas de DJ y mashups, con su sonido, su portada y su proyecto (para retocarlos después), y tus proyectos del Estudio.
