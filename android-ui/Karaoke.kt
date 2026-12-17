@@ -1193,7 +1193,7 @@ private fun KaraokeSacar(sk: Skin, corto: Boolean) {
                 EqBarras(sk)
                 T("${Nova.name()} está escuchando la letra…", 17f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)
                 Barra(LetraNova.prog, p.grad, Modifier.width(240.dp))
-                T("${(LetraNova.prog * 100).roundToInt()} % · La canción sigue sonando mientras tanto.", 13f * sk.tk, gris, align = TextAlign.Center)
+                T("${(LetraNova.prog * 100).roundToInt()} % · Mientras, puedes seguir cantando.", 13f * sk.tk, gris, align = TextAlign.Center)
             }
             est == "esperando" && (LetraNova.modelo == "bajando" || LetraNova.modelo == "comprobando") -> {
                 T(if (LetraNova.modelo == "comprobando") "Comprobando que está entero…" else "Descargando el oído de ${Nova.name()}…", 16f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)

@@ -1676,7 +1676,8 @@ try {
       // 8.4 beta 10 · «Grabarme»: tu voz (la del «cantante» de prueba) con la música, a m4a; escucharla y guardarla en tu música
       await U('karaokeNota', { on: false, prueba: false }); await sleep(300);
       await U('karaokeGrabar', { on: true, prueba: 'musica' }); await sleep(400);
-      await U('karaokeSeek', { s: 0 }); await sleep(5000); const kg0 = await K(); shot('kar84b10-grabando');
+      // (la canción ya acabó: «play» la empieza otra vez desde el principio)
+      await U('karaokePlay'); await sleep(5000); const kg0 = await K(); shot('kar84b10-grabando');
       const TOMA = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; const a = k.actuacion || {}; return k.acabado && ['lista', 'corta', 'error'].includes(a.estado);`;
       const okT = await until(TOMA, 150000); await sleep(1000); const kg1 = await K(); shot('kar84b10-actuacion');
       const a1 = kg1.actuacion || {};
@@ -1685,8 +1686,8 @@ try {
       const lib = (await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ids || s.lib || null;`).catch(() => null));
       log('  actuación: ' + JSON.stringify({ grabando: kg0.actuacion, lista: a1, sonando: a2.oyendo, guardada: a3 }));
       check('8.4 beta 10: «Grabarme» graba tu voz mientras cantas y, al acabar, la junta con la música (m4a) para escucharla y guardarla en tu música',
-        okT && kg0.grabar && (kg0.actuacion || {}).grabando && a1.estado === 'lista' && a1.seg > 10 && a1.bytes > 100000 && a1.ganancia > 0 && a2.oyendo && a3.estado === 'guardada' && !!a3.guardada,
-        JSON.stringify({ okT, grabar: kg0.grabar, grabando: (kg0.actuacion || {}).grabando, a1, oyendo: a2.oyendo, a3, lib: lib && String(lib).slice(0, 80) }));
+        okT && kg0.grabar && kg0.sonando && (kg0.actuacion || {}).grabado > 2 && a1.estado === 'lista' && a1.seg > 10 && a1.bytes > 100000 && a1.ganancia > 0 && a2.oyendo && a3.estado === 'guardada' && !!a3.guardada,
+        JSON.stringify({ okT, grabar: kg0.grabar, sonando: kg0.sonando, grabando: kg0.actuacion, a1, oyendo: a2.oyendo, a3, lib: lib && String(lib).slice(0, 80) }));
       await U('karaokeGrabar', { on: false, prueba: false }); await sleep(300);
       // 8.4 beta 10 · la letra sacada escuchando (Whisper): se baja el «oído» de Nova y entiende una voz de prueba en español
       await U('whisperBajar'); const tw0 = Date.now();
