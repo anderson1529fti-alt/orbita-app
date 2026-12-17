@@ -947,7 +947,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 // (8.4 beta 11) la mascota Nova en su sitio (más grande que el círculo, se sale un poco); con «la mía», el círculo
-                if (Mascota.on() && !dj.on("mine")) Box(Modifier.size(66.dp).spot("inicio-mascota"), contentAlignment = Alignment.Center) { NovaMascota(104.dp, Modifier.requiredSize(104.dp)) }
+                if (Mascota.on() && !dj.on("mine")) Box(Modifier.size(66.dp).spot("inicio-mascota"), contentAlignment = Alignment.Center) { NovaMascota(104.dp, Modifier.requiredSize(104.dp)) { Ventanas.stack.isEmpty() } }
                 else Avatar(sk, dj.on("mine"), dj.on("talk"), lite)
                 Column {
                     Eyebrow(dj.str("role"), sk, maxLines = 1)

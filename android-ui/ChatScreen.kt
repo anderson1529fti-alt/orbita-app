@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -93,8 +91,6 @@ fun ChatScreen() {
         Column(Modifier.fillMaxSize().padding(start = pad[3].dp, top = pad[0].dp, end = pad[1].dp, bottom = pad[2].dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // quién es y qué suena · borrar la conversación · cerrar
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // (8.4 beta 11) la mascota Nova, pequeña, junto a su nombre
-                if (Mascota.on()) { Box(Modifier.size(48.dp).spot("chat-mascota"), contentAlignment = Alignment.Center) { NovaMascota(72.dp, Modifier.requiredSize(72.dp)) }; Spacer(Modifier.width(10.dp)) }
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
                     T(UiState.chatName, 20.8f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f, maxLines = 1)
                     T(UiState.chatNow, 13.44f * sk.tk, p.muted, maxLines = 1)

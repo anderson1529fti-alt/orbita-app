@@ -24,7 +24,8 @@ function finish(why) {
 // (8.1 final · 104: con todo lo de la 8.1 y la 8.2 ya no llegaba a lo último —la compilada como la que se publica—; 8.2 beta 2: 110, con «Convertir a…», y el job 135;
 //  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145;
 //  8.2 beta 4: lo mismo, con los tres pasos, «Que lo haga Nova» y el retoque por secciones: unos 5 minutos más)
-setTimeout(() => finish('pasó de 132 minutos'), 132 * 60000).unref();
+//  8.4 beta 11: la mascota Nova (en el emulador se dibuja sin tarjeta gráfica y va más lento): 145
+setTimeout(() => finish('pasó de 145 minutos'), 145 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -3055,14 +3056,16 @@ try {
     const azul = (file, r) => { try { const p = png(file); let n = 0, tot = 0; for (let y = Math.max(0, Math.round(r[1])); y < Math.min(p.h, r[1] + r[3]); y += 2) for (let x = Math.max(0, Math.round(r[0])); x < Math.min(p.w, r[0] + r[2]); x += 2) { const [R, G, B] = p.at(x, y); tot++; if (B > 140 && B > R + 50) n++; } return tot ? n / tot : -1; } catch (e) { return -2; } };
     const M = async () => { const s = await js(NI).catch(() => null); return s && s.mascota; };
     try {
+      // (sin nada abierto encima de Inicio: si algo la tapa, se queda quieta)
+      for (const w of (((await js(NI).catch(() => null)) || {}).wins || [])) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
       await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await sleep(2500);
       const s0 = await js(NI).catch(() => null); const m0 = (s0 && s0.mascota) || {}; const r0 = s0 && s0.rects && s0.rects['inicio-mascota'];
-      await sleep(1500); const m1 = (await M()) || {};
+      await sleep(3000); const m1 = (await M()) || {};
       const f0 = shot('mascota84-inicio');
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
       check('8.4 beta 11: la mascota Nova sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.shader === true && !m0.err && m1.fotogramas > m0.fotogramas + 15 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+        !!r0 && m0.on === true && m0.shader === true && !m0.err && m1.fotogramas > m0.fotogramas + 1 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
       // sus caras
       const vistas = {};
       for (const m of ['feliz', 'baila', 'habla', 'piensa', 'duerme']) {
@@ -3075,11 +3078,15 @@ try {
       check('8.4 beta 11: la mascota cambia de cara (feliz, baila al golpe, habla, piensa y se duerme) y se sigue viendo en todas',
         Object.entries(vistas).every(([k, v]) => v.modo === k && v.azul > 0.02) && vistas.baila.golpes > (m1.golpes || 0),
         JSON.stringify(vistas));
-      // en el chat
-      await U('tab', { view: 'chat' }); await sleep(2000);
-      const sc = await js(NI).catch(() => null); const rc = sc && sc.rects && sc.rects['chat-mascota']; shot('mascota84-chat');
-      check('8.4 beta 11: la mascota sale también junto al nombre de Nova en el chat', !!rc, JSON.stringify({ rc }));
       await U('tab', { view: 'inicio' }); await sleep(1000);
+      // en el reproductor, bailando con lo que suena
+      await U('playAny'); await sleep(2500); await U('np-open'); await sleep(2500);
+      const p0 = (await M()) || {}; await sleep(2500); const sp = await js(NI).catch(() => null); const p1 = (sp && sp.mascota) || {};
+      const rp = sp && sp.rects && sp.rects['np-mascota']; shot('mascota84-reproductor');
+      log('  reproductor: ' + JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
+      check('8.4 beta 11: en el reproductor sale pequeña y baila al golpe de la canción', !!rp && p1.modo === 'baila' && p1.golpes > p0.golpes, JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
+      if (sp && sp.playing) await U('toggle');
+      await U('np-close'); await sleep(1500);
       // apagada: vuelve el círculo de siempre
       await U('mascota', { on: false }); await sleep(1500);
       const s2 = await js(NI).catch(() => null);

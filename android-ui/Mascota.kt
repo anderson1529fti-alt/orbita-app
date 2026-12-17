@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -41,9 +42,10 @@ import kotlin.math.sin
  * habla cuando habla Nova, piensa mientras hace un remix, una mezcla o saca una letra, y se duerme tras un minuto sin nada.
  */
 internal object Mascota {
-    fun on(): Boolean = Prefs.bool("mascota", true)
+    /** (lee [Ver.n] para que lo que la enseña se rehaga al encenderla o apagarla en Ajustes) */
+    fun on(): Boolean { @Suppress("UNUSED_VARIABLE") val v = Ver.n; return Prefs.bool("mascota", true) }
     // (para las pruebas y el diagnóstico)
-    @Volatile var shaderErr = ""; @Volatile var conShader = false; @Volatile var fotogramas = 0L; @Volatile var ultModo = ""; @Volatile var golpes = 0
+    @Volatile var shaderErr = ""; @Volatile var conShader = false; @Volatile var fotogramas = 0L; @Volatile var ultModo = ""; @Volatile var golpes = 0; @Volatile var carga = 0f
     private var actividad = SystemClock.uptimeMillis()
     @Volatile var forzado = ""   // (pruebas: un modo fijo)
 
@@ -85,7 +87,7 @@ internal object Mascota {
         }
         return true
     }
-    fun natInfo(): JSONObject = JSONObject().put("on", on()).put("shader", conShader).put("err", shaderErr).put("fotogramas", fotogramas).put("modo", ultModo).put("golpes", golpes)
+    fun natInfo(): JSONObject = JSONObject().put("on", on()).put("shader", conShader).put("err", shaderErr).put("fotogramas", fotogramas).put("modo", ultModo).put("golpes", golpes).put("carga", Math.round(carga))
 
     /** El dibujo (de la vista previa de la mascota, el mismo; fondo transparente). */
     const val AGSL = """
@@ -239,9 +241,9 @@ half4 main(float2 fc){
 /** Lo que se va suavizando de un fotograma a otro. */
 private class MascotaSt { var think = 0f; var sleep = 0f; var energy = 0f; var talk = 0f; var blink = 0f; var nextBlink = 2000L; var blinkAt = -1L; var t0 = 0L }
 
-/** Nova, con cuerpo y animada (tamaño: lo que mide de lado). */
+/** Nova, con cuerpo y animada (tamaño: lo que mide de lado; [activa]: si se ve, porque si algo la tapa se queda quieta y no gasta). */
 @Composable
-internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier) {
+internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, activa: () -> Boolean = { true }) {
     val shader = remember {
         if (Build.VERSION.SDK_INT >= 33 && !Nativo.lite()) try { android.graphics.RuntimeShader(Mascota.AGSL).also { Mascota.conShader = true } }
         catch (e: Throwable) { Mascota.shaderErr = (e.message ?: e.toString()).take(300); Mascota.conShader = false; Nativo.note("mascota: shader: ${Mascota.shaderErr}"); null }
@@ -251,7 +253,20 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier) {
     var tick by remember { mutableLongStateOf(0L) }
     // (a 30 fotogramas por segundo: va igual de suave y gasta la mitad; dormida, a 15)
     val lento = remember { Nativo.lite() || Nativo.reduceMotion() }
-    LaunchedEffect(Unit) { while (true) { withFrameNanos { tick = it / 1_000_000L }; delay(if (lento || st.sleep > 0.8f) 60L else 28L) } }
+    val act by rememberUpdatedState(activa)
+    // (si el móvil va tan justo que los fotogramas tardan mucho —un móvil sin tarjeta gráfica que la ayude—, va a 4 por segundo)
+    LaunchedEffect(Unit) {
+        var prev = 0L; var carga = 0f; var espera = 0L
+        while (true) {
+            if (!act()) { prev = 0L; delay(400); continue }
+            withFrameNanos { tick = it / 1_000_000L }
+            // (lo que tarda de más cada fotograma, sin contar la espera)
+            if (prev > 0L) { carga = carga * 0.85f + max(0L, tick - prev - espera) * 0.15f; Mascota.carga = carga }
+            prev = tick
+            espera = when { carga > 120f -> 250L; lento || st.sleep > 0.8f -> 60L; else -> 28L }
+            delay(espera)
+        }
+    }
     Canvas(modifier.size(tam).semantics { contentDescription = "Nova" }) {
         val now = tick
         if (now == 0L) return@Canvas
