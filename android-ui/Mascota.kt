@@ -60,7 +60,7 @@ internal object Mascota {
     }
 
     // el golpe de lo que suena (los graves del espectro: cuando suben de golpe por encima de su media)
-    private var media = 0.2f; private var golpeAt = 0L
+    private var media = 0.2f; private var golpeAt = 0L; private var oido = 0L; private var bpmDe = ""; private var bpm = 110.0
     fun golpe(now: Long, baila: Boolean): Float {
         if (!baila) return 0f
         Espectro.use()
@@ -68,11 +68,14 @@ internal object Mascota {
         if (sp != null && sp.size >= 8) {
             var s = 0f; for (i in 1..4) s += (sp[i].toInt() and 255) / 255f
             val b = s / 4f
-            if (b > media * 1.3f && b > 0.3f && now - golpeAt > 260) { golpeAt = now; golpes++ }
+            if (b > media * 1.3f && b > 0.3f && now - golpeAt > 260) { golpeAt = now; oido = now; golpes++ }
             media += (b - media) * 0.06f
-        } else {
-            // (sin espectro: un golpe a 110 por minuto)
-            val per = 60_000L / 110
+        }
+        if (now - oido > 2000) {
+            // (sin espectro, o si los graves no marcan el golpe: al ritmo de la canción, si Nova lo sabe; si no, a 110 por minuto)
+            val t = Player.current()
+            if ((t?.id ?: "") != bpmDe) { bpmDe = t?.id ?: ""; bpm = Analizador.get(t)?.takeIf { it.conf >= 1.5 && it.bpm in 60.0..200.0 }?.bpm ?: 110.0 }
+            val per = (60_000.0 / bpm).toLong()
             if (now - golpeAt > per) { golpeAt = now - (now - golpeAt) % per; golpes++ }
         }
         val dt = (now - golpeAt).toFloat()
