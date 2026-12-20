@@ -147,7 +147,7 @@ float sq(float x){return x*x;}
 float h1(float n){return fract(sin(n*127.1)*43758.5453);}
 float2x2 r2(float a){float c=cos(a),s=sin(a);return float2x2(c,-s,s,c);}
 float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}
-float capsule(float3 p,float3 a,float3 b,float ibb){float3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*h)-mix(0.1,0.16,h*h*(3.0-2.0*h));}
+float capsule(float3 p,float3 a,float3 b,float ibb){float3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*h)-mix(0.135,0.165,h*h*(3.0-2.0*h));}
 // (lo calcula la app una vez por fotograma: el giro y el aplastón del cuerpo, los brazos, dónde están los puntos de luz, las burbujas y las chispas)
 uniform float gBob;uniform float gWob;uniform float gPx;uniform float rph;
 uniform float4 rot;uniform float2 isq;
