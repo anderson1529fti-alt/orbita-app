@@ -157,6 +157,17 @@ public class PruebaKaraoke {
             double hp = hz(pp, SR / 2, SR * 2), want = 220 * Math.pow(2, st / 12.0);
             check((st > 0 ? "dos semitonos arriba" : "tres semitonos abajo") + ": el tono sube o baja lo justo", Math.abs(hp - want) / want < 0.02, f(hp) + " Hz (" + f(want) + ")");
         }
+        // 8.4 beta 14 · el modo práctica: más lenta (90, 80 y 70 %) en el mismo tono, y también con el tono cambiado
+        for (double[] vt : new double[][] { { 0.9, 0 }, { 0.8, 0 }, { 0.7, 0 }, { 0.7, 3 }, { 0.8, -3 } }) {
+            double vel = vt[0]; int st = (int) vt[1];
+            f2.seek(0); f2.setTono(st); f2.setVelocidad(vel);
+            float[] pp = new float[SR * 3 * 2]; int np = 0, gg = 0;
+            while (np < SR * 3 && gg++ < 10000) { int q = f2.read(buf, 2048); if (q < 0) break; int c = Math.min(q, SR * 3 - np); System.arraycopy(buf, 0, pp, np * 2, c * 2); np += c; }
+            double hp = hz(pp, SR / 2, SR * 2), want = 220 * Math.pow(2, st / 12.0), leido = f2.seg();
+            check(String.format(java.util.Locale.US, "práctica al %.0f %%%s: 3 s de karaoke son %.1f s de la canción, en su tono", vel * 100, st == 0 ? "" : " y " + (st > 0 ? "+" : "") + st + " semitonos", 3 * vel),
+                Math.abs(hp - want) / want < 0.02 && Math.abs(leido - 3 * vel) < 0.15, f(leido) + " s leídos · " + f(hp) + " Hz (" + f(want) + ")");
+        }
+        f2.setVelocidad(1); f2.setTono(0);
         f2.close();
 
         // ---- parar a medias
