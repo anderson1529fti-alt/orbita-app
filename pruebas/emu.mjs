@@ -3039,7 +3039,8 @@ try {
   };
 
   // (8.4 beta 11) la mascota Nova: que el shader se compile en el móvil, que se mueva y cambie de cara, y que se vea
-  // (8.4 beta 12) la mascota nueva en 3D (v 3), y que tome el color de la portada si se quiere. El emulador la dibuja sin
+  // (8.4 beta 12) la mascota nueva en 3D (v 4: más volumen y personalidad; si la tocas, reacciona), y que tome el color de
+  // la portada si se quiere. El emulador la dibuja sin
   // tarjeta gráfica: va muy lenta (un fotograma cada 2–3 s), así que aquí se espera más que en un móvil.
   const mascota = async () => {
     log('\n== Mascota Nova');
@@ -3067,7 +3068,18 @@ try {
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
       check('8.4 beta 12: la mascota Nova nueva (en 3D) sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.v === 3 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+        !!r0 && m0.on === true && m0.v === 4 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+      // si la tocas en Inicio, reacciona (la primera vez, salta). (El emulador dibuja un fotograma cada 2–3 s: se espera hasta 12 s.)
+      const k0 = (await M()) || {};
+      const xy = r0 ? [Math.round(r0[0] + r0[2] / 2), Math.round(r0[1] + r0[3] / 2)] : null;
+      const enPantalla = !!xy && xy[1] >= 80 && xy[1] <= 2330;
+      if (enPantalla) tap(...xy); else await U('mascotaToque');
+      let k1 = {};
+      for (let i = 0; i < 12; i++) { await sleep(1000); k1 = (await M()) || {}; if (k1.tocada === true && k1.accion === 3) break; }
+      shot('mascota84-tocada');
+      log('  toque: ' + JSON.stringify({ xy, enPantalla, antes: { toques: k0.toques, accion: k0.accion }, despues: { toques: k1.toques, accion: k1.accion, tocada: k1.tocada, fotogramas: (k1.fotogramas || 0) - (k0.fotogramas || 0) } }));
+      check('8.4 beta 12: si tocas la mascota en Inicio, reacciona (la primera vez, salta)',
+        k1.toques === (k0.toques || 0) + 1 && k1.tocada === true && k1.accion === 3, JSON.stringify({ xy, enPantalla, k0, k1 }));
       // sus caras
       const vistas = {};
       for (const m of ['feliz', 'baila', 'habla', 'piensa', 'duerme']) {
