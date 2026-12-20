@@ -50,11 +50,13 @@ import kotlin.math.sqrt
  * medidos en la imagen de Anderson), con vetas de luz finas, pliegues y puntitos de luz que suben por dentro. La luz no gira
  * con ella, así que al girar se nota el volumen. Física de agua: al subir se estira y al bajar se aplasta, al girar la parte
  * de arriba se queda atrás como un flan, tiembla al acabar un gesto o si la tocas, y por la piel le corren ondas pequeñas.
- * Ojos en media luna y boca en D con su lengüita, como en la imagen; con los ojos abiertos, pupila grande con dos brillitos
- * (como en el vídeo), y mirando o pensando, una sonrisita de lado. Hace cosas sola cuando está tranquila (cada 4,5 s una:
- * saluda, salta, se ríe, mira a los lados o arriba, da una vuelta entera), saca los bracitos de gelatina al moverse, baila
- * con los dos al golpe de lo que suena, habla mirándote, piensa mirando arriba y se duerme. En Inicio, si la tocas, reacciona
- * (y se despierta). Lo de alrededor se funde con la app: el borde es redondo y su brillo suma luz al fondo, sin oscurecerlo.
+ * Ojos en media luna y boca en D con su lengüita, como en la imagen; con los ojos abiertos, pupila grande del azul de su
+ * cuerpo (más honda en el centro, con luz abajo) y dos brillitos, y mirando o pensando, una sonrisita de lado. Hace cosas
+ * sola cuando está tranquila (cada 4,5 s una: saluda con la manita, salta, se ríe, mira a los lados o arriba, da una vuelta
+ * entera). Los bracitos son de gelatina en dos trozos que se doblan por el codo: la manita va 0,1 s detrás del brazo (y se
+ * pasa un poco), así que todo lo que hace con los brazos fluye; quieta, los mece como en el agua. Baila con los dos, uno y
+ * luego el otro, habla mirándote y acompañando con la mano, piensa mirando arriba con la manita levantada y se duerme. En
+ * Inicio, si la tocas, reacciona (y se despierta): pasa a lo que le toca desde como estaba, poco a poco, sin saltos. Lo de alrededor se funde con la app: el borde es redondo y su brillo suma luz al fondo, sin oscurecerlo.
  * Si se quiere (Ajustes › Detalles › «Mascota del color de la portada»), toma el color de la portada de lo que suena.
  * Va a 60 fotogramas por segundo si el móvil va sobrado (si no, a 30). En móviles más viejos o con «animaciones ligeras»,
  * una versión sencilla con formas.
@@ -142,7 +144,7 @@ internal object Mascota {
         return true
     }
     fun natInfo(): JSONObject = JSONObject().put("on", on()).put("shader", conShader).put("err", shaderErr).put("fotogramas", fotogramas).put("modo", ultModo).put("golpes", golpes).put("carga", Math.round(carga))
-        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 5).put("fps", fps).put("accion", accion).put("toques", toques).put("tocada", tocada)
+        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 6).put("fps", fps).put("accion", accion).put("toques", toques).put("tocada", tocada)
         .put("conPortada", JSONArray(try { synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net && Lib.coverFile(it) != null }.take(4).map { it.id } } } catch (t: Throwable) { emptyList<String>() }))
 
     /** Nova en 3D (de la vista previa de la mascota, el mismo dibujo; fondo transparente). */
@@ -151,12 +153,12 @@ uniform float2 res;uniform float t;uniform float beat;uniform float talk;uniform
 float sq(float x){return x*x;}
 float h1(float n){return fract(sin(n*127.1)*43758.5453);}
 float2x2 r2(float a){float c=cos(a),s=sin(a);return float2x2(c,-s,s,c);}
-float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}
-float capsule(float3 p,float3 a,float3 b,float ibb){float3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*h)-mix(0.16,0.112,h);}
+float smin(float a,float b,float k){float hm=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,hm)-k*hm*(1.0-hm);}
+float capsule(float3 p,float3 a,float3 b,float ibb,float r0,float r1){float3 pa=p-a,ba=b-a;float hc=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*hc)-mix(r0,r1,hc);}
 // (lo calcula la app una vez por fotograma: el giro y el aplastón del cuerpo, los brazos, dónde están los puntos de luz, las burbujas y las chispas)
 uniform float gBob;uniform float gWob;uniform float gPx;uniform float rph;
 uniform float4 rot;uniform float2 isq;
-uniform float3 aL;uniform float3 tL;uniform float3 aR;uniform float3 tR;uniform float2 ib;
+uniform float3 aL;uniform float3 eL;uniform float3 tL;uniform float3 aR;uniform float3 eR;uniform float3 tR;uniform float4 ib;
 uniform float4 cara;uniform float4 cara2;uniform float4 gel;uniform float4 inn[6];uniform float4 dots[16];uniform float4 bub[4];uniform float4 spk[22];uniform float spz[22];
 float3 toLocal(float3 p){
   p.y=(p.y-gBob)*isq.y; p.xz*=isq.x;
@@ -178,8 +180,14 @@ float body(float3 q){
 }
 float sdf(float3 q){
   float d=body(q);
-  d=smin(d,capsule(q,aL,tL,ib.x),0.19);
-  d=smin(d,capsule(q,aR,tR,ib.y),0.19);
+  // (cada trozo en su variable: con llamadas una dentro de otra, el compilador de shaders se lía y no dibuja el cuerpo)
+  // (el brazo se funde con el cuerpo; la manita, solo con el brazo: así se ve la mano)
+  float kA=capsule(q,aL,eL,ib.x,0.16,0.13); float kB=capsule(q,eL,tL,ib.y,0.13,0.095);
+  float kC=capsule(q,aR,eR,ib.z,0.16,0.13); float kD=capsule(q,eR,tR,ib.w,0.13,0.095);
+  d=smin(d,kA,0.16);
+  d=smin(d,kC,0.16);
+  d=smin(d,kB,0.05);
+  d=smin(d,kD,0.05);
   return d;
 }
 float3 nrm(float3 q){float2 e=float2(0.004,-0.004);
@@ -212,11 +220,16 @@ float4 face(float2 f){
     float de=mix(mix(happy,oval,op),sl,sleep);
     float m=1.0-smoothstep(-aw,aw,de);
     float3 ec=mix(float3(1.75,3.45,3.55),float3(2.5,3.5,3.55),(1.0-smoothstep(-0.16,0.02,e.y))*(1.0-op));
-    // la pupila: grande y oscura, arriba y hacia donde mira (el ojo se queda como una U), con dos brillitos
+    // la pupila: grande, arriba y hacia donde mira, del azul de su cuerpo (más honda en el centro, con luz abajo como la gelatina
+    // y un borde un poco más oscuro), con dos brillitos
     float2 pp=e-float2(lk.x*0.05,0.03+lk.y*0.085);
     float pu=length(pp)-0.088;
     float pm=(1.0-smoothstep(-aw,aw,pu))*smoothstep(0.35,0.8,op);
-    ec=mix(ec,float3(0.01,0.025,0.14),pm);
+    float pr=length(pp);
+    float3 pc=mix(float3(0.02,0.09,0.66),float3(0.09,0.4,1.7),smoothstep(0.0,0.07,pr));
+    pc=mix(pc,float3(0.3,1.1,2.6),smoothstep(0.0,0.06,-pp.y)*(1.0-smoothstep(0.045,0.08,pr))*0.8);
+    pc=mix(pc,float3(0.03,0.11,0.55),smoothstep(0.07,0.088,pr));
+    ec=mix(ec,pc,pm);
     float gl=min(length(pp-float2(-0.03,0.032))-0.025,length(pp-float2(0.032,-0.028))-0.011);
     ec=mix(ec,float3(3.4),(1.0-smoothstep(-aw,aw,gl))*pm);
     c+=ec*m; a=max(a,m);
@@ -473,31 +486,73 @@ private class MascotaSt { var think = 0f; var sleep = 0f; var energy = 0f; var t
  * (Lo mismo que hace la vista previa; en Double para que salga igual en todos los móviles.)
  */
 internal class MascotaCuadro {
-    val rot = FloatArray(4); val isq = FloatArray(2); val ib = FloatArray(2)
-    val aL = FloatArray(3); val tL = FloatArray(3); val aR = FloatArray(3); val tR = FloatArray(3)
+    val rot = FloatArray(4); val isq = FloatArray(2); val ib = FloatArray(4)
+    val aL = FloatArray(3); val eL = FloatArray(3); val tL = FloatArray(3); val aR = FloatArray(3); val eR = FloatArray(3); val tR = FloatArray(3)
     val cara = FloatArray(4); val cara2 = FloatArray(4); val gel = FloatArray(4); val inn = FloatArray(24)
     val dots = FloatArray(64); val bub = FloatArray(16); val spk = FloatArray(88); val spz = FloatArray(22)
     var gBob = 0f; var gWob = 0f
     /** Lo que hace ahora: 0 nada · 1 saluda · 2 mira arriba · 3 salta · 4 se ríe · 5 mira a los lados · 6 da una vuelta. */
     var accion = 0
 
-    fun calcula(t: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double, bph: Double, sph: Double, forzA: Int = -1, forzT0: Double = 0.0) {
+    // los toques: el último y el de antes (qué le toca, cuándo, y cómo estaba justo al tocarla: así pasa a lo nuevo sin saltos)
+    private var curA = -1; private var curT0 = 0.0; private val curS = DoubleArray(NP)
+    private var prevA = -1; private var prevT0 = 0.0; private val prevS = DoubleArray(NP)
+    // (cuentas de cada fotograma, sin crear nada nuevo)
+    private val p = DoubleArray(NP); private val q = DoubleArray(NP); private val tmpN = DoubleArray(NP); private val tmpF = DoubleArray(NP)
+
+    /** La han tocado: a los [t0] segundos le toca hacer [a] (salta, se ríe, da una vuelta o saluda). */
+    fun toca(a: Int, t0: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double) {
+        val s = DoubleArray(NP)
+        poseFull(t0, beat, think, sleep, energy, talkOn, s)
+        pose(t0, beat, think, sleep, energy, talkOn, a, 0.0, tmpF)
+        // (por qué lado del giro le queda más cerca lo nuevo)
+        s[P_YAW] += 6.2832 * floor((tmpF[P_YAW] - s[P_YAW]) / 6.2832 + 0.5)
+        prevA = curA; prevT0 = curT0; curS.copyInto(prevS)
+        curA = a; curT0 = t0; s.copyInto(curS)
+    }
+
+    /** Qué hace sola (cada 4,5 s una cosa: la primera, saludar; luego al azar, sin repetir seguido). */
+    private fun accionSola(t: Double, fzA: Int, fzT0: Double): Int {
+        val k = floor(t / SLOT)
+        var a = if (k <= 0.0) 1 else { var x = (h1(k * 7.31 + 3.1) * 7.0).toInt(); if (x == (h1((k - 1) * 7.31 + 3.1) * 7.0).toInt()) x = (x + 3) % 7; x }
+        // (lo que le tocaba empezar mientras hacía lo de un toque, no lo hace: así al acabar no salta)
+        if (fzA >= 0) { val s0 = k * SLOT; if (fzT0 < s0 && s0 < fzT0 + SLOT) a = 0 }
+        return a
+    }
+
+    private fun natural(t: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double, fzA: Int, fzT0: Double, o: DoubleArray) {
+        val u = t - floor(t / SLOT) * SLOT
+        pose(t, beat, think, sleep, energy, talkOn, accionSola(t, fzA, fzT0), u, o)
+    }
+
+    private fun poseFull(t: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double, o: DoubleArray) {
+        val a: Int; val t0: Double; val sS: DoubleArray
+        if (curA >= 0 && t >= curT0) { a = curA; t0 = curT0; sS = curS }
+        else if (prevA >= 0 && t >= prevT0) { a = prevA; t0 = prevT0; sS = prevS }
+        else { natural(t, beat, think, sleep, energy, talkOn, -1, 0.0, o); return }
+        natural(t, beat, think, sleep, energy, talkOn, a, t0, tmpN)
+        val v = t - t0
+        if (v >= SLOT) { tmpN.copyInto(o); return }
+        // si la tocan, pasa de cómo estaba a lo que le toca poco a poco (0,3 s), sin saltos, y al acabar vuelve igual
+        pose(t, beat, think, sleep, energy, talkOn, a, v, tmpF)
+        val w = ss(0.0, 0.3, v) * (1.0 - ss(SLOT - 0.3, SLOT, v))
+        val b = if (v < SLOT * 0.5) sS else tmpN
+        val dy = if (v < SLOT * 0.5) tmpF[P_YAW] - sS[P_YAW] else wrap(tmpF[P_YAW] - tmpN[P_YAW])
+        for (k in 0 until NP) o[k] = b[k] + (tmpF[k] - b[k]) * w
+        o[P_YAW] = b[P_YAW] + dy * w
+    }
+
+    /** Todo lo que depende de lo que está haciendo ([a] = la acción, [u] = desde cuándo), en [o] (P_…). */
+    private fun pose(t: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double, a: Int, u: Double, o: DoubleArray) {
         val alive = 1 - sleep * 0.7
-        val side = if (floor(t * 1.9).toLong() % 2L == 0L) -1.0 else 1.0
         // (solo hace sus cosas cuando está tranquila: sin bailar, hablar, pensar ni dormir)
         val calm = (1 - energy) * (1 - sleep) * (1 - think) * (1 - talkOn)
-        // qué hace: cada 4,5 s una cosa (la primera, saludar; luego al azar, sin repetir seguido); si la tocan, lo que le toca
-        val a: Int; val u: Double
-        if (forzA >= 0 && t >= forzT0 && t < forzT0 + SLOT) { a = forzA; u = t - forzT0 }
-        else {
-            val k = floor(t / SLOT); u = t - k * SLOT
-            a = if (k <= 0.0) 1 else { var x = (h1(k * 7.31 + 3.1) * 7.0).toInt(); if (x == (h1((k - 1) * 7.31 + 3.1) * 7.0).toInt()) x = (x + 3) % 7; x }
-        }
-        accion = a
-        val forced = if (forzA >= 0 && t >= forzT0 && t < forzT0 + SLOT) 1.0 else 0.0
         val wave = if (a == 1) env(u, 2.4) * calm else 0.0
+        // (el brazo del saludo sube con un rebotito y la manita saluda desde el codo)
+        val wv = if (a == 1 && u <= 2.4) (1.0 - exp(-7.0 * u) * cos(10.0 * u)) * (1.0 - ss(2.05, 2.4, u)) * calm else 0.0
         val look = if (a == 2 || a == 5) env(u, 2.6, 0.3, 0.4) * calm else 0.0
         val hop = if (a == 3 && u < 1.3) calm else 0.0
+        val hopE = if (a == 3) env(u, 1.3, 0.05, 0.3) * calm else 0.0
         val gig = if (a == 4) env(u, 1.4, 0.15, 0.3) * calm else 0.0
         val spin = if (a == 6) calm * ss(0.2, 1.8, u) else 0.0
         // el saltito: se encoge, salta estirándose, cae aplastándose y tiembla como gelatina
@@ -515,46 +570,85 @@ internal class MascotaCuadro {
         var lx = 0.0; var ly = 0.0
         if (a == 2) { lx = 0.55 * look; ly = 0.75 * look } else if (a == 5) { lx = 0.8 * sin(u * 2.4) * look; ly = 0.15 * look }
         lx = lx * (1 - think) - 0.5 * think; ly = ly * (1 - think) + 0.8 * think
-        val op = max(look, max(think, talkOn * (1 - energy)))
         val sp = 4.0 * spin * (1.0 - spin)
-        val hop3 = min(1.0, hop * 3.0)
-        val smile = max(max(gig, 0.6 * energy), max(max(0.5 * wave, 0.7 * hop3), sp))
         val breath = 0.022 * sin(t * 1.6) * (1 + sleep * 1.5)
-        // física de agua: al subir se estira y al bajar se aplasta; tiembla al acabar un saludo o una vuelta, al reírse y si la tocan
+        // física de agua: al subir se estira y al bajar se aplasta; tiembla al acabar un saludo o una vuelta y al reírse
         val vb = 0.07 * 1.3 * cos(t * 1.3) * alive
-        var wob = -0.3 * vb + 0.03 * gig * sin(t * 24.0) + 0.09 * forced * jig(u)
+        var wob = -0.3 * vb + 0.03 * gig * sin(t * 18.0)
         if (a == 1) wob += 0.05 * calm * jig(u - 2.4)
         if (a == 6) wob += 0.04 * calm * jig(u - 1.8)
         // al girar, la parte de arriba se queda un poco atrás (como un flan) y luego se recoloca
         val xs = (u - 0.2) / 1.6
-        var yawv = 0.14 * cos(t * 0.5) * alive + energy * 0.45 * 0.95 * PI * cos(t * 0.95 * PI) + gig * 0.12 * 28.0 * cos(t * 28.0)
+        var yawv = 0.14 * cos(t * 0.5) * alive + energy * 0.45 * 0.95 * PI * cos(t * 0.95 * PI) + gig * 0.08 * 18.0 * cos(t * 18.0)
         if (a == 6 && xs > 0.0 && xs < 1.0) yawv += calm * 6.2832 * 6.0 * xs * (1.0 - xs) / 1.6
         val twist = max(-0.28, min(0.28, -0.045 * yawv)) + (if (a == 6) 0.16 * calm * jig(u - 1.8) else 0.0)
-        gBob = (0.07 * sin(t * 1.3) * alive + beat * 0.14 - sleep * 0.05 + hb + 0.12 * sp + 0.035 * abs(sin(t * 12.0)) * gig).toFloat()
-        val gSq = beat * 0.09 - 0.02 * sleep + breath + hs + wob
-        val gYaw = 0.28 * sin(t * 0.5) * alive + energy * 0.45 * sin(t * 1.9 * PI * 0.5) + think * 0.25 - 0.1 + gig * 0.12 * sin(t * 28.0) + lx * 0.12 + spin * 6.2832
-        val gTilt = 0.16 + 0.06 * sin(t * 0.7) + think * 0.12 + energy * 0.12 * side * beat + wave * 0.07 - gig * 0.05
-        gWob = (0.03 + energy * 0.03 + beat * 0.04 + gig * 0.05 + abs(hs) * 0.3 + sp * 0.03).toFloat()
-        // los bracitos, recogidos; salen al moverse: saluda con el izquierdo, bailando arriba y abajo al golpe, pensando saca la manita a un lado
-        val gArmL = -1.35 + wave * (2.35 + 0.45 * sin(t * 11)) + energy * (1.25 + 1.3 * beat * (if (side > 0) 1.0 else 0.4)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0)) + ha + sp * 1.2
-        val gArmR = -1.35 + energy * (1.25 + 1.3 * beat * (if (side < 0) 1.0 else 0.4)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0 + 1.2)) + ha + sp * 1.2
-        val gLenL = 0.34 + 0.24 * max(max(energy, gig), max(hop3, sp)) + 0.34 * wave - 0.05 * sleep
-        val gLenR = 0.34 + 0.24 * max(max(energy, think), max(max(gig, hop3), sp)) - 0.05 * sleep
-        cara[0] = op.toFloat(); cara[1] = lx.toFloat(); cara[2] = ly.toFloat(); cara[3] = smile.toFloat()
+        // bailando: un brazo y luego el otro, seguido (sin saltos); quieta: los bracitos se mecen despacio, como en el agua
+        val sd = -sin(1.9 * PI * t)
+        val idle = 0.07 * (1 - sleep) * (1 - energy)
+        o[P_BOB] = 0.07 * sin(t * 1.3) * alive + beat * 0.14 - sleep * 0.05 + hb + 0.12 * sp + 0.035 * abs(sin(t * 12.0)) * gig
+        o[P_SQ] = beat * 0.09 - 0.02 * sleep + breath + hs + wob
+        // (la vuelta entera cuenta como nada al acabar: así no da un salto)
+        o[P_YAW] = 0.28 * sin(t * 0.5) * alive + energy * 0.45 * sin(t * 1.9 * PI * 0.5) + think * 0.25 - 0.1 + gig * 0.08 * sin(t * 18.0) + lx * 0.12 + (if (u < 1.8) spin * 6.2832 else 0.0) + 0.05 * wave * sin(W * t + 1.0)
+        o[P_TILT] = 0.16 + 0.06 * sin(t * 0.7) + think * 0.12 + energy * 0.12 * sd * beat - wave * 0.2 - gig * 0.05
+        o[P_WOB] = 0.03 + energy * 0.03 + beat * 0.04 + gig * 0.05 + abs(hs) * 0.3 + sp * 0.03
+        // los bracitos (0 = hacia fuera, más = arriba): recogidos; saluda con el izquierdo; bailando arriba y abajo;
+        // pensando saca la manita a un lado; hablando acompaña con la mano
+        o[P_ARML] = -1.35 + wv * (1.55 + 0.08 * sin(W * t - 0.6)) + energy * (1.15 + 0.35 * sd + 0.9 * beat * (0.7 + 0.3 * sd)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.18 * sin(t * 16.0)) + ha + sp * 1.2 + idle * sin(t * 1.5) + talkOn * 0.12 * sin(t * 1.7 + 2.0)
+        o[P_ARMR] = -1.35 + energy * (1.15 - 0.35 * sd + 0.9 * beat * (0.7 - 0.3 * sd)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.18 * sin(t * 16.0 + 1.2)) + ha + sp * 1.2 + idle * sin(t * 1.5 + 2.2) + talkOn * (0.7 + 0.3 * sin(t * 2.1))
+        o[P_LENL] = 0.34 + 0.24 * max(max(energy, gig), max(hopE, sp)) + 0.46 * wave - 0.05 * sleep
+        o[P_LENR] = 0.34 + 0.24 * max(max(energy, think), max(max(gig, hopE), sp)) - 0.05 * sleep + 0.16 * talkOn
+        // lo que dobla la manita además (saludando, pensando, hablando, meciéndose)
+        o[P_XL] = wv * (1.05 + 0.5 * sin(W * t)) + 1.3 * idle * sin(t * 1.5 - 0.9)
+        o[P_XR] = think * 1.1 + talkOn * 0.3 * sin(t * 3.3 + 0.5) + 1.3 * idle * sin(t * 1.5 + 1.3)
+        o[P_OP] = max(look, max(think, talkOn * (1 - energy))); o[P_LX] = lx; o[P_LY] = ly
+        o[P_SMILE] = max(max(gig, 0.6 * energy), max(max(0.5 * wave, 0.7 * hopE), sp))
+        o[P_SK] = max(look, think); o[P_TWIST] = twist
+        o[P_RIP] = 0.003 + 0.007 * beat + 0.003 * energy + 0.05 * abs(hs)
+    }
+
+    fun calcula(t: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double, bph: Double, sph: Double) {
+        val alive = 1 - sleep * 0.7
+        poseFull(t, beat, think, sleep, energy, talkOn, p)
+        // (dónde estaban los brazos hace un momento: la manita va detrás, como gelatina)
+        poseFull(t - DL, beat, think, sleep, energy, talkOn, q)
+        accion = if (curA >= 0 && t >= curT0 && t < curT0 + SLOT) curA else accionSola(t, curA, curT0)
+        // (si la tocas, tiembla como gelatina enseguida; si la tocas otra vez, se suman)
+        var poke = 0.0; var rp = 0.0
+        if (curA >= 0) { val v = t - curT0; if (v >= 0.0 && v < SLOT) { poke += 0.09 * jig(v); rp += 0.012 * exp(-v * 2.5) } }
+        if (prevA >= 0) { val v = t - prevT0; if (v >= 0.0 && v < SLOT) { poke += 0.09 * jig(v); rp += 0.012 * exp(-v * 2.5) } }
+        val rest = 0.35 * (1.0 - 0.5 * sleep)
+        gBob = p[P_BOB].toFloat()
+        val gSq = p[P_SQ] + poke
+        val gYaw = p[P_YAW]; val gTilt = p[P_TILT]
+        gWob = p[P_WOB].toFloat()
+        val gArmL = p[P_ARML]; val gArmR = p[P_ARMR]; val gLenL = p[P_LENL]; val gLenR = p[P_LENR]
+        val gForL = p[P_ARML] + LAG * (q[P_ARML] - p[P_ARML]) + rest + p[P_XL]
+        val gForR = p[P_ARMR] + LAG * (q[P_ARMR] - p[P_ARMR]) + rest + p[P_XR]
+        cara[0] = p[P_OP].toFloat(); cara[1] = p[P_LX].toFloat(); cara[2] = p[P_LY].toFloat(); cara[3] = p[P_SMILE].toFloat()
         // la sonrisita de lado (mirando o pensando); y la gelatina: el giro de flan, las ondas de la piel y por dónde van
-        cara2[0] = max(look, think).toFloat()
-        gel[0] = twist.toFloat(); gel[1] = (0.003 + 0.007 * beat + 0.003 * energy + 0.05 * abs(hs) + 0.012 * forced * exp(-u * 2.5)).toFloat(); gel[2] = ((t * 4.5) % (2 * PI)).toFloat()
+        cara2[0] = p[P_SK].toFloat()
+        gel[0] = p[P_TWIST].toFloat(); gel[1] = (p[P_RIP] + rp).toFloat(); gel[2] = ((t * 4.5) % (2 * PI)).toFloat()
         rot[0] = cos(gYaw).toFloat(); rot[1] = sin(gYaw).toFloat(); rot[2] = cos(gTilt).toFloat(); rot[3] = sin(gTilt).toFloat()
         isq[0] = (1 / (1 + gSq * 0.7)).toFloat(); isq[1] = (1 / (1 - gSq)).toFloat()
-        // (el hombro, la mano y 1/largo², para el dibujo)
+        // los bracitos: hombro, codo y manita (y 1/largo² de cada trozo, para el dibujo)
         val aLx = -0.78; val aLy = -0.1; val aLz = 0.1
-        val tLx = aLx - gLenL * cos(gArmL); val tLy = aLy + gLenL * sin(gArmL); val tLz = aLz + gLenL * 0.15
+        var l1 = gLenL * 0.52; var l2 = gLenL * 0.48
+        val eLx = aLx - l1 * cos(gArmL); val eLy = aLy + l1 * sin(gArmL); val eLz = aLz + l1 * 0.15
+        val tLx = eLx - l2 * cos(gForL); val tLy = eLy + l2 * sin(gForL); val tLz = eLz + l2 * 0.15
         val aRx = 0.8; val aRy = -0.08; val aRz = 0.1
-        val tRx = aRx + gLenR * cos(gArmR); val tRy = aRy + gLenR * sin(gArmR); val tRz = aRz + gLenR * 0.15
-        aL[0] = aLx.toFloat(); aL[1] = aLy.toFloat(); aL[2] = aLz.toFloat(); tL[0] = tLx.toFloat(); tL[1] = tLy.toFloat(); tL[2] = tLz.toFloat()
-        aR[0] = aRx.toFloat(); aR[1] = aRy.toFloat(); aR[2] = aRz.toFloat(); tR[0] = tRx.toFloat(); tR[1] = tRy.toFloat(); tR[2] = tRz.toFloat()
-        ib[0] = (1 / ((tLx - aLx) * (tLx - aLx) + (tLy - aLy) * (tLy - aLy) + (tLz - aLz) * (tLz - aLz))).toFloat()
-        ib[1] = (1 / ((tRx - aRx) * (tRx - aRx) + (tRy - aRy) * (tRy - aRy) + (tRz - aRz) * (tRz - aRz))).toFloat()
+        l1 = gLenR * 0.52; l2 = gLenR * 0.48
+        val eRx = aRx + l1 * cos(gArmR); val eRy = aRy + l1 * sin(gArmR); val eRz = aRz + l1 * 0.15
+        val tRx = eRx + l2 * cos(gForR); val tRy = eRy + l2 * sin(gForR); val tRz = eRz + l2 * 0.15
+        aL[0] = aLx.toFloat(); aL[1] = aLy.toFloat(); aL[2] = aLz.toFloat()
+        eL[0] = eLx.toFloat(); eL[1] = eLy.toFloat(); eL[2] = eLz.toFloat()
+        tL[0] = tLx.toFloat(); tL[1] = tLy.toFloat(); tL[2] = tLz.toFloat()
+        aR[0] = aRx.toFloat(); aR[1] = aRy.toFloat(); aR[2] = aRz.toFloat()
+        eR[0] = eRx.toFloat(); eR[1] = eRy.toFloat(); eR[2] = eRz.toFloat()
+        tR[0] = tRx.toFloat(); tR[1] = tRy.toFloat(); tR[2] = tRz.toFloat()
+        ib[0] = (1 / ((eLx - aLx) * (eLx - aLx) + (eLy - aLy) * (eLy - aLy) + (eLz - aLz) * (eLz - aLz))).toFloat()
+        ib[1] = (1 / ((tLx - eLx) * (tLx - eLx) + (tLy - eLy) * (tLy - eLy) + (tLz - eLz) * (tLz - eLz))).toFloat()
+        ib[2] = (1 / ((eRx - aRx) * (eRx - aRx) + (eRy - aRy) * (eRy - aRy) + (eRz - aRz) * (eRz - aRz))).toFloat()
+        ib[3] = (1 / ((tRx - eRx) * (tRx - eRx) + (tRy - eRy) * (tRy - eRy) + (tRz - eRz) * (tRz - eRz))).toFloat()
         // los puntos de luz de alrededor: dónde, tamaño y brillo (negativo: violeta)
         for (i in 0 until 16) {
             val fi = i.toDouble()
@@ -601,6 +695,14 @@ internal class MascotaCuadro {
         /** Sube en [a] segundos, baja en [b] y dura [d]. */
         fun env(u: Double, d: Double, a: Double = 0.25, b: Double = 0.35): Double = if (u in 0.0..d) ss(0.0, a, u) * (1 - ss(d - b, d, u)) else 0.0
         const val SLOT = 4.5
+        /** La manita va 0,1 s detrás del brazo (y se pasa un poco); lo rápido que saluda con la manita. */
+        const val DL = 0.1; const val LAG = 1.25; const val W = 12.0
+        // lo que sale de una pose (en este orden)
+        const val P_BOB = 0; const val P_SQ = 1; const val P_YAW = 2; const val P_TILT = 3; const val P_WOB = 4; const val P_ARML = 5; const val P_ARMR = 6
+        const val P_LENL = 7; const val P_LENR = 8; const val P_XL = 9; const val P_XR = 10; const val P_OP = 11; const val P_LX = 12; const val P_LY = 13
+        const val P_SMILE = 14; const val P_SK = 15; const val P_TWIST = 16; const val P_RIP = 17; const val NP = 18
+        /** Un giro, por el camino corto. */
+        fun wrap(x: Double): Double = x - 6.2832 * floor(x / 6.2832 + 0.5)
         /** El temblor de la gelatina después de un golpe: va y viene y se calma. */
         fun jig(x: Double): Double = if (x >= 0.0) exp(-x * 4.0) * sin(x * 17.0) else 0.0
         // el plano del anillo (el mismo que en el dibujo)
@@ -664,9 +766,12 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
         st.sleep += ((if (m == "duerme") 1f else 0f) - st.sleep) * (1f - exp(-dt / 0.6f))
         st.energy += ((if (m == "baila") 1f else 0f) - st.energy) * k
         st.talkOn += ((if (m == "habla") 1f else 0f) - st.talkOn) * k
-        // (la han tocado: salta, se ríe, da una vuelta o saluda, por turnos)
-        if (st.toque || (toque && Mascota.toquePendiente)) { st.toque = false; Mascota.toquePendiente = false; st.forzA = TOQUES[st.toques % TOQUES.size]; st.toques++; st.forzT0 = (now - st.t0) / 1000.0 }
         val beat = Mascota.golpe(SystemClock.uptimeMillis(), m == "baila")
+        // (la han tocado: salta, se ríe, da una vuelta o saluda, por turnos; pasa a eso desde como estaba, sin saltos)
+        if (st.toque || (toque && Mascota.toquePendiente)) {
+            st.toque = false; Mascota.toquePendiente = false; st.forzA = TOQUES[st.toques % TOQUES.size]; st.toques++; st.forzT0 = (now - st.t0) / 1000.0
+            cu.toca(st.forzA, st.forzT0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble())
+        }
         val ta = if (m == "habla") max(0f, sin(t * 13f) * 0.6f + sin(t * 7.3f) * 0.4f) * (if (sin(t * 1.7f) > -0.6f) 1f else 0f) else 0f
         st.talk += (ta - st.talk) * (1f - exp(-dt / 0.05f))
         if (now > st.t0 + st.nextBlink) { st.blinkAt = now; st.nextBlink = (now - st.t0) + 2200L + (Math.random() * 2500).toLong() }
@@ -690,11 +795,12 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
             st.rph = (st.rph + dt * (0.9 + st.energy * 1.6 - st.sleep * 0.6)) % (20 * PI)
             st.bph += dt * 0.18 * (1 + st.energy * 1.5) * alive
             st.sph += dt * (1 + st.energy * 2.5) * alive
-            cu.calcula((now - st.t0) / 1000.0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble(), st.bph, st.sph, st.forzA, st.forzT0)
+            cu.calcula((now - st.t0) / 1000.0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble(), st.bph, st.sph)
             if (toque) { val ts = (now - st.t0) / 1000.0; Mascota.accion = cu.accion; Mascota.tocada = st.forzA >= 0 && ts >= st.forzT0 && ts < st.forzT0 + MascotaCuadro.SLOT }
             shader.setFloatUniform("gBob", cu.gBob); shader.setFloatUniform("gWob", cu.gWob); shader.setFloatUniform("rph", st.rph.toFloat())
             shader.setFloatUniform("rot", cu.rot); shader.setFloatUniform("isq", cu.isq); shader.setFloatUniform("ib", cu.ib)
-            shader.setFloatUniform("aL", cu.aL); shader.setFloatUniform("tL", cu.tL); shader.setFloatUniform("aR", cu.aR); shader.setFloatUniform("tR", cu.tR)
+            shader.setFloatUniform("aL", cu.aL); shader.setFloatUniform("eL", cu.eL); shader.setFloatUniform("tL", cu.tL)
+            shader.setFloatUniform("aR", cu.aR); shader.setFloatUniform("eR", cu.eR); shader.setFloatUniform("tR", cu.tR)
             shader.setFloatUniform("dots", cu.dots); shader.setFloatUniform("bub", cu.bub); shader.setFloatUniform("spk", cu.spk); shader.setFloatUniform("spz", cu.spz)
             shader.setFloatUniform("cara", cu.cara); shader.setFloatUniform("cara2", cu.cara2); shader.setFloatUniform("gel", cu.gel); shader.setFloatUniform("inn", cu.inn)
             shader.setFloatUniform("gPx", 3.5f / min(size.width, size.height))
