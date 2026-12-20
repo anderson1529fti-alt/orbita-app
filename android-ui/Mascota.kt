@@ -348,7 +348,7 @@ float4 scene(float2 uv){
   float halo=hit>0.5?0.0:1.0;
   float aa=hit>0.5?0.0:1.0-smoothstep(0.0,gPx*1.6,dmin);
   col+=float3(0.2,0.85,1.0)*aa*1.1; alpha=max(alpha,aa);
-  col+=(float3(0.02,0.14,1.0)*exp(-max(dmin,0.0)*5.0)*0.42+float3(0.2,0.8,1.0)*exp(-max(dmin,0.0)*34.0)*1.2+float3(0.1,0.45,1.0)*exp(-max(dmin,0.0)*12.0)*0.3)*halo*(1.0+beat*0.6)*(1.0-sleep*0.5);
+  col+=(float3(0.02,0.14,1.0)*exp(-max(dmin,0.0)*5.0)*0.42+float3(0.2,0.8,1.0)*exp(-max(dmin,0.0)*34.0)*1.2+float3(0.1,0.45,1.0)*exp(-max(dmin,0.0)*12.0)*0.3)*halo*(1.0+beat*0.6)*(1.0-sleep*0.5)*(1.0-smoothstep(1.15,1.7,length(uv-float2(0.0,gBob))));
   if(hit>0.5){
     float3 p=ro+rd*tb; float3 q=toLocal(p); float3 n=nrm(q);
     float3 v=-rd; v.xz=float2(rot.x*v.x+rot.y*v.z,-rot.y*v.x+rot.x*v.z); v.xy=float2(rot.z*v.x+rot.w*v.y,-rot.w*v.x+rot.z*v.y);
@@ -455,7 +455,7 @@ half4 main(float2 fc){
   float2 uv=float2(fc.x-0.5*res.x,0.5*res.y-fc.y)/s*3.5;
   uv.y-=0.12;
   float4 o=scene(uv);
-  float edge=1.0-smoothstep(0.42,0.5,length((fc-0.5*res)/min(res.x,res.y)));
+  float edge=1.0-smoothstep(0.455,0.5,length((fc-0.5*res)/min(res.x,res.y)));
   return half4(o.rgb*edge,o.a*edge);
 }
 """
@@ -501,11 +501,15 @@ internal class MascotaCuadro {
         val gig = if (a == 4) env(u, 1.4, 0.15, 0.3) * calm else 0.0
         val spin = if (a == 6) calm * ss(0.2, 1.8, u) else 0.0
         // el saltito: se encoge, salta estirándose, cae aplastándose y tiembla como gelatina
-        var hb = 0.0; var hs = 0.0
+        // (al encogerse y al caer baja un poco, para que el aplastón apoye abajo; en el aire sube los bracitos)
+        var hb = 0.0; var hs = 0.0; var ha = 0.0
         if (hop > 0) {
-            if (u < 0.18) hs = 0.12 * ss(0.0, 0.18, u)
-            else if (u < 0.62) { val x = (u - 0.18) / 0.44; hb = 0.32 * sin(PI * x); hs = 0.12 * (1 - ss(0.18, 0.3, u)) - 0.1 * sin(PI * x) }
-            else { val x = u - 0.62; hs = 0.14 * exp(-x * 5.0) * cos(x * 22.0) }
+            if (u < 0.18) { hs = 0.12 * ss(0.0, 0.18, u); hb = -0.8 * hs; ha = -0.2 * ss(0.0, 0.18, u) }
+            else if (u < 0.62) {
+                val x = (u - 0.18) / 0.44; val k = 1 - ss(0.18, 0.3, u); val sx = sin(PI * x)
+                hs = 0.12 * k - 0.07 * sx; hb = 0.2 * sx - 0.096 * k; ha = 1.8 * sx - 0.2 * k
+            }
+            else { val x = u - 0.62; hs = 0.16 * exp(-x * 5.0) * sin(x * 22.0); hb = -0.8 * hs; ha = 0.35 * jig(x) }
         }
         // mirar: arriba a la derecha (2) o a un lado y al otro (5); pensando, arriba a la izquierda
         var lx = 0.0; var ly = 0.0
@@ -532,8 +536,8 @@ internal class MascotaCuadro {
         val gTilt = 0.16 + 0.06 * sin(t * 0.7) + think * 0.12 + energy * 0.12 * side * beat + wave * 0.07 - gig * 0.05
         gWob = (0.03 + energy * 0.03 + beat * 0.04 + gig * 0.05 + abs(hs) * 0.3 + sp * 0.03).toFloat()
         // los bracitos, recogidos; salen al moverse: saluda con el izquierdo, bailando arriba y abajo al golpe, pensando saca la manita a un lado
-        val gArmL = -1.35 + wave * (2.35 + 0.45 * sin(t * 11)) + energy * (1.25 + 1.3 * beat * (if (side > 0) 1.0 else 0.4)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0)) + hb * 3.2 + sp * 1.2
-        val gArmR = -1.35 + energy * (1.25 + 1.3 * beat * (if (side < 0) 1.0 else 0.4)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0 + 1.2)) + hb * 3.2 + sp * 1.2
+        val gArmL = -1.35 + wave * (2.35 + 0.45 * sin(t * 11)) + energy * (1.25 + 1.3 * beat * (if (side > 0) 1.0 else 0.4)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0)) + ha + sp * 1.2
+        val gArmR = -1.35 + energy * (1.25 + 1.3 * beat * (if (side < 0) 1.0 else 0.4)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0 + 1.2)) + ha + sp * 1.2
         val gLenL = 0.34 + 0.24 * max(max(energy, gig), max(hop3, sp)) + 0.34 * wave - 0.05 * sleep
         val gLenR = 0.34 + 0.24 * max(max(energy, think), max(max(gig, hop3), sp)) - 0.05 * sleep
         cara[0] = op.toFloat(); cara[1] = lx.toFloat(); cara[2] = ly.toFloat(); cara[3] = smile.toFloat()
