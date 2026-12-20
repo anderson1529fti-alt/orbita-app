@@ -2122,6 +2122,10 @@ try {
   // ================= 6.2 beta 5 · «Tu Órbita» › Diseño: Inicio, el reproductor y el paso entre canciones (con fotos) =================
   const disenos = async () => {
     log('\n== Tu Órbita: los diseños');
+    // (sin nada abierto encima de Inicio que haya quedado de antes: si no, no se ve lo que se prueba)
+    const quedaban = (((await js(NI).catch(() => null)) || {}).wins || []);
+    for (const w of quedaban) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
+    if (quedaban.length) log('  (cerradas antes de empezar: ' + quedaban.join(', ') + ')');
     const at = (s, n) => { const r = s && s.rects && s.rects[n]; return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
     const D = async () => { const s = await js(NI).catch(() => null); return s && s.diseno; };
@@ -3063,12 +3067,13 @@ try {
       for (const w of (((await js(NI).catch(() => null)) || {}).wins || [])) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
       await U('mascota', { on: true }); await U('mascotaColor', { on: false }); await U('tab', { view: 'inicio' }); await sleep(3000);
       const s0 = await js(NI).catch(() => null); const m0 = (s0 && s0.mascota) || {}; const r0 = s0 && s0.rects && s0.rects['inicio-mascota'];
-      await sleep(8000); const m1 = (await M()) || {};
+      // (sin tarjeta gráfica, como aquí, dibuja un fotograma cada 3 s para no frenar el emulador: se miran 10 s)
+      await sleep(10000); const m1 = (await M()) || {};
       const f0 = shot('mascota84-inicio');
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
       check('8.4 beta 12: la mascota Nova nueva (en 3D) sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.v === 4 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+        !!r0 && m0.on === true && m0.v === 5 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
       // si la tocas en Inicio, reacciona (la primera vez, salta). (El emulador dibuja un fotograma cada 2–3 s: se espera hasta 12 s.)
       const k0 = (await M()) || {};
       const xy = r0 ? [Math.round(r0[0] + r0[2] / 2), Math.round(r0[1] + r0[3] / 2)] : null;

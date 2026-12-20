@@ -1,15 +1,16 @@
 Órbita 8.4 beta 12: la mascota Nova, nueva y en 3D. Lleva dentro la 8.4 beta 11 (no hace falta subirla aparte). Va encima de la 8.4 beta 10.
 
-- Nova está hecha de nuevo, como la imagen: una burbuja de gelatina en 3D. Por dentro tiene un núcleo azul oscuro y, alrededor, una capa de gelatina que brilla: azul intenso, cian arriba y abajo y violeta a un lado, con el borde casi blanco. Los colores son los de la imagen.
-- Vetas de luz finas recorren su borde y se mueven como el agua, y unos puntitos de luz suben por dentro. La luz no gira con ella, así que cuando se mueve se nota que tiene volumen.
-- Su cara es la de la imagen: ojos en media luna que brillan y una boca en D (lila arriba, cian abajo). Cuando mira, abre los ojos y mueve las pupilas.
-- Tiene personalidad: al verte te saluda, y cuando está tranquila hace cosas sola, una cada pocos segundos. Salta como gelatina (se encoge, se estira y tiembla al caer), se ríe moviendo los bracitos, mira a los lados o arriba y da una vuelta entera. Los bracitos van recogidos y salen al moverse.
-- En Inicio, si la tocas, reacciona: salta, se ríe, da una vuelta o te saluda. Si estaba dormida, se despierta.
-- Su anillo de planeta da vueltas con una estela y chispas en remolino. Alrededor tiene burbujas con reflejos de colores, puntos de luz y su reflejo en el suelo.
-- Cuando suena música baila al golpe con los dos brazos. Al hablar te mira y mueve la boca. Al pensar (mientras hace un remix o una mezcla) mira arriba con los ojos abiertos y la boca en «o». Si pasa un minuto sin nada, se duerme (con sus «z»).
+- Nova está hecha de nuevo, como la imagen: una burbuja de gelatina en 3D, nítida y con los colores de la imagen. Por dentro tiene un núcleo azul noche y, alrededor, una capa gorda de gelatina que va de azul intenso a cian casi blanco en el borde, con violeta a un lado.
+- Vetas de luz finas recorren su borde y unos puntitos de luz suben por dentro. La luz no gira con ella, así que cuando se mueve se nota que tiene volumen.
+- Física de agua: al subir se estira y al bajar se aplasta, al girar la parte de arriba se queda un poco atrás como un flan, tiembla al acabar un gesto y por la piel le corren ondas pequeñas.
+- Su cara es la de la imagen: ojos en media luna que brillan y una boca en D con su lengüita. Cuando mira, abre los ojos (pupila grande con brillitos) y pone una sonrisita de lado.
+- Tiene personalidad: al verte te saluda, y cuando está tranquila hace cosas sola, una cada pocos segundos. Salta como gelatina, se ríe moviendo los bracitos, mira a los lados o arriba y da una vuelta entera. Los bracitos son de gelatina: van recogidos y salen al moverse.
+- En Inicio, si la tocas, reacciona: salta, se ríe, da una vuelta o te saluda (y tiembla un poco, como si la empujaras). Si estaba dormida, se despierta.
+- Su anillo de planeta da vueltas con una estela y chispas en remolino. Alrededor tiene burbujas con reflejos de colores, puntos de luz y su reflejo en el suelo. Todo eso se funde con el fondo de la app: sin cuadro alrededor, y su brillo ilumina lo que hay detrás.
+- Cuando suena música baila al golpe con los dos brazos. Al hablar te mira y mueve la boca. Al pensar (mientras hace un remix o una mezcla) mira arriba. Si pasa un minuto sin nada, se duerme (con sus «z»).
 - Más grande en Inicio.
 - Nuevo: «Mascota del color de la portada» (Ajustes › Detalles, debajo de «Mascota Nova»). Si la enciendes, Nova se pone poco a poco del color de la portada de lo que suena. Viene apagada: Nova es azul, como siempre.
-- Sigue gastando poco: se dibuja con la tarjeta gráfica del móvil (Android 13 o más), a 30 fotogramas por segundo, y si algo la tapa se queda quieta.
+- Más fluida: si tu móvil va sobrado, se mueve a 60 fotogramas por segundo (si no, a 30). Sigue gastando poco: se dibuja con la tarjeta gráfica del móvil (Android 13 o más) y, si algo la tapa, se queda quieta.
 
 Órbita 8.4 beta 11: mascota Nova. Va encima de la 8.4 beta 10.
 

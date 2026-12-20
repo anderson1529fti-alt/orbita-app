@@ -45,14 +45,19 @@ import kotlin.math.sqrt
  * sonrientes, burbujas y luces alrededor (de la imagen que hizo Anderson).
  *
  * (8.4 beta 12) Ahora en 3D de verdad: se dibuja en vivo con un shader (AGSL, Android 13 o más) que la «ve» con volumen.
- * Por dentro, un núcleo azul noche; alrededor, una capa de gelatina que brilla (azul intenso, cian arriba y abajo, violeta
- * a la izquierda; los colores, medidos en la imagen de Anderson), con vetas de luz finas que siguen el borde como el agua,
- * el borde casi blanco y puntitos de luz que suben por dentro. La luz no gira con ella, así que al girar se nota el volumen.
- * Ojos en media luna y boca en D, como en la imagen. Hace cosas sola cuando está tranquila (cada 4,5 s una: saluda, salta
- * como gelatina, se ríe, mira a los lados o arriba, da una vuelta entera), saca los bracitos al moverse, baila con los dos
- * al golpe de lo que suena, habla mirándote, piensa mirando arriba y se duerme. En Inicio, si la tocas, reacciona (y se
- * despierta). Si se quiere (Ajustes › Detalles › «Mascota del color de la portada»), toma el color de la portada de lo
- * que suena. En móviles más viejos o con «animaciones ligeras», una versión sencilla con formas.
+ * Por dentro, un núcleo azul noche más pequeño, con los mismos bultos que el cuerpo y un poco de luz en el centro; alrededor,
+ * una capa gorda de gelatina que va de azul intenso a cian casi blanco en el borde (violeta a la izquierda; los colores,
+ * medidos en la imagen de Anderson), con vetas de luz finas, pliegues y puntitos de luz que suben por dentro. La luz no gira
+ * con ella, así que al girar se nota el volumen. Física de agua: al subir se estira y al bajar se aplasta, al girar la parte
+ * de arriba se queda atrás como un flan, tiembla al acabar un gesto o si la tocas, y por la piel le corren ondas pequeñas.
+ * Ojos en media luna y boca en D con su lengüita, como en la imagen; con los ojos abiertos, pupila grande con dos brillitos
+ * (como en el vídeo), y mirando o pensando, una sonrisita de lado. Hace cosas sola cuando está tranquila (cada 4,5 s una:
+ * saluda, salta, se ríe, mira a los lados o arriba, da una vuelta entera), saca los bracitos de gelatina al moverse, baila
+ * con los dos al golpe de lo que suena, habla mirándote, piensa mirando arriba y se duerme. En Inicio, si la tocas, reacciona
+ * (y se despierta). Lo de alrededor se funde con la app: el borde es redondo y su brillo suma luz al fondo, sin oscurecerlo.
+ * Si se quiere (Ajustes › Detalles › «Mascota del color de la portada»), toma el color de la portada de lo que suena.
+ * Va a 60 fotogramas por segundo si el móvil va sobrado (si no, a 30). En móviles más viejos o con «animaciones ligeras»,
+ * una versión sencilla con formas.
  */
 internal object Mascota {
     /** (lee [Ver.n] para que lo que la enseña se rehaga al encenderla o apagarla en Ajustes) */
@@ -62,7 +67,7 @@ internal object Mascota {
     // (para las pruebas y el diagnóstico)
     @Volatile var shaderErr = ""; @Volatile var conShader = false; @Volatile var fotogramas = 0L; @Volatile var ultModo = ""; @Volatile var golpes = 0; @Volatile var carga = 0f
     @Volatile var tono = 0f; @Volatile var satur = 1f; @Volatile var paleta = false; @Volatile var tonoObj = 0f; @Volatile var saturObj = 1f
-    @Volatile var accion = 0; @Volatile var toques = 0; @Volatile var tocada = false
+    @Volatile var accion = 0; @Volatile var toques = 0; @Volatile var tocada = false; @Volatile var fps = 0
     private var actividad = SystemClock.uptimeMillis()
     @Volatile var toquePendiente = false   // (pruebas: como si la tocaran)
     @Volatile var forzado = ""   // (pruebas: un modo fijo)
@@ -137,7 +142,7 @@ internal object Mascota {
         return true
     }
     fun natInfo(): JSONObject = JSONObject().put("on", on()).put("shader", conShader).put("err", shaderErr).put("fotogramas", fotogramas).put("modo", ultModo).put("golpes", golpes).put("carga", Math.round(carga))
-        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 4).put("accion", accion).put("toques", toques).put("tocada", tocada)
+        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 5).put("fps", fps).put("accion", accion).put("toques", toques).put("tocada", tocada)
         .put("conPortada", JSONArray(try { synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net && Lib.coverFile(it) != null }.take(4).map { it.id } } } catch (t: Throwable) { emptyList<String>() }))
 
     /** Nova en 3D (de la vista previa de la mascota, el mismo dibujo; fondo transparente). */
@@ -147,12 +152,12 @@ float sq(float x){return x*x;}
 float h1(float n){return fract(sin(n*127.1)*43758.5453);}
 float2x2 r2(float a){float c=cos(a),s=sin(a);return float2x2(c,-s,s,c);}
 float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}
-float capsule(float3 p,float3 a,float3 b,float ibb){float3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*h)-mix(0.135,0.165,h*h*(3.0-2.0*h));}
+float capsule(float3 p,float3 a,float3 b,float ibb){float3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*h)-mix(0.16,0.112,h);}
 // (lo calcula la app una vez por fotograma: el giro y el aplastón del cuerpo, los brazos, dónde están los puntos de luz, las burbujas y las chispas)
 uniform float gBob;uniform float gWob;uniform float gPx;uniform float rph;
 uniform float4 rot;uniform float2 isq;
 uniform float3 aL;uniform float3 tL;uniform float3 aR;uniform float3 tR;uniform float2 ib;
-uniform float4 cara;uniform float4 inn[6];uniform float4 dots[16];uniform float4 bub[4];uniform float4 spk[22];uniform float spz[22];
+uniform float4 cara;uniform float4 cara2;uniform float4 gel;uniform float4 inn[6];uniform float4 dots[16];uniform float4 bub[4];uniform float4 spk[22];uniform float spz[22];
 float3 toLocal(float3 p){
   p.y=(p.y-gBob)*isq.y; p.xz*=isq.x;
   p.xz=float2(rot.x*p.x+rot.y*p.z,-rot.y*p.x+rot.x*p.z);
@@ -161,18 +166,20 @@ float3 toLocal(float3 p){
 }
 float body(float3 q){
   float3 s=q/float3(1.0,0.96,0.86); s.xz/=1.0-float2(0.05,0.04)*clamp(s.y,-1.2,1.2);
+  float tw=gel.x*s.y; s.xz=float2(s.x-tw*s.z,s.z+tw*s.x);
   float d=length(s)-1.0;
   float3 l1=s-float3(-0.12,0.95,0.06); float3 l2=s-float3(0.45,0.78,0.0); float3 l3=s-float3(0.95,-0.15,0.05); float3 l4=s-float3(-0.92,0.38,0.08);
   float3 l5=s-float3(0.5,-0.8,0.15); float3 c1=s-float3(0.76,0.55,0.05); float3 c2=s-float3(-0.7,-0.66,0.1); float3 c3=s-float3(-0.62,0.78,0.05); float3 c4=s-float3(-0.15,-0.98,0.1);
   d-=0.2*exp(-dot(l1,l1)*4.5)+0.07*exp(-dot(l2,l2)*7.0)+0.09*exp(-dot(l3,l3)*5.5)+0.09*exp(-dot(l4,l4)*6.5)+0.06*exp(-dot(l5,l5)*6.0);
   d+=0.07*exp(-dot(c1,c1)*9.0)+0.04*exp(-dot(c2,c2)*8.0)+0.07*exp(-dot(c3,c3)*12.0)+0.04*exp(-dot(c4,c4)*7.0);
   d-=gWob*sin(3.1*s.x+t*1.1)*sin(2.7*s.y+t*1.3+1.0)*sin(2.3*s.z+t*0.8);
+  d-=gel.y*sin(10.0*s.x+7.0*s.y+3.0*s.z-gel.z)*sin(8.0*s.y-6.0*s.x+2.0*s.z+gel.z);
   return d*0.85;
 }
 float sdf(float3 q){
   float d=body(q);
-  d=smin(d,capsule(q,aL,tL,ib.x),0.13);
-  d=smin(d,capsule(q,aR,tR,ib.y),0.13);
+  d=smin(d,capsule(q,aL,tL,ib.x),0.19);
+  d=smin(d,capsule(q,aR,tR,ib.y),0.19);
   return d;
 }
 float3 nrm(float3 q){float2 e=float2(0.004,-0.004);
@@ -187,46 +194,50 @@ float sdArc(float2 p,float2 sc,float ra,float rb){p.x=abs(p.x);return ((sc.y*p.x
 // la cara (en el plano de delante del cuerpo): ojos y boca que brillan. cara = (ojos abiertos, mirar x, mirar y, risa)
 float4 face(float2 f){
   float3 c=float3(0.0); float a=0.0; float aw=gPx*0.75;
-  float op=cara.x*(1.0-sleep); float2 lk=cara.yz; float sm=cara.w*(1.0-sleep);
+  float op=cara.x*(1.0-sleep); float2 lk=cara.yz; float sm=cara.w*(1.0-sleep); float sk=cara2.x*(1.0-sleep);
   float2 g=f-float2(lk.x*0.035,lk.y*0.03);
   for(int s=0;s<2;s++){
     float sx=s==0?-1.0:1.0;
-    float2 e=g-float2(sx*0.43,0.15);
+    float2 e=g-float2(sx*0.42,0.15);
     float bl=clamp(blink,0.0,1.0);
     e.y/=max(0.12,1.0-bl*0.88);
     // sonriendo: media luna gorda (como en tu foto); riéndose, más gorda
     float2 pe=e+float2(0.0,0.06);
-    float happy=sdMoon(float2(dot(pe,float2(0.298,-0.955)),dot(pe,float2(0.955,0.298))),0.168+0.035*sm,0.2,0.26)-0.012;
-    // abiertos: un óvalo
-    float oval=length(e*float2(1.0,0.8))-0.14;
+    float happy=sdMoon(float2(dot(pe,float2(0.298,-0.955)),dot(pe,float2(0.955,0.298))),0.182+0.03*sm,0.2,0.26)-0.014;
+    // abiertos: redondos y un poco más planos abajo (como en tu vídeo)
+    float2 eo=e-float2(0.0,0.02); eo.y*=eo.y<0.0?1.4:0.93;
+    float oval=length(eo)-0.135;
     // dormida: arco al revés
     float sl=sdArc(float2(e.x,-e.y)-float2(0.0,-0.11),float2(sin(1.05),cos(1.05)),0.14,0.022);
     float de=mix(mix(happy,oval,op),sl,sleep);
     float m=1.0-smoothstep(-aw,aw,de);
-    float3 ec=mix(float3(1.3,3.2,3.4),float3(2.2,3.4,3.4),smoothstep(0.0,0.14,e.y)*(1.0-op));
-    // la pupila, oscura, con su brillito
-    float2 pp=e-float2(lk.x*0.04,lk.y*0.045+0.008);
-    float pu=length(pp*float2(1.0,0.88))-0.08;
-    float pm=(1.0-smoothstep(-aw,aw,pu))*op;
-    ec=mix(ec,float3(0.01,0.03,0.16),pm);
-    float gl=length(pp-float2(-0.026,0.03))-0.022;
-    ec=mix(ec,float3(3.4),(1.0-smoothstep(-aw,aw,gl))*op);
+    float3 ec=mix(float3(1.75,3.45,3.55),float3(2.5,3.5,3.55),(1.0-smoothstep(-0.16,0.02,e.y))*(1.0-op));
+    // la pupila: grande y oscura, arriba y hacia donde mira (el ojo se queda como una U), con dos brillitos
+    float2 pp=e-float2(lk.x*0.05,0.03+lk.y*0.085);
+    float pu=length(pp)-0.088;
+    float pm=(1.0-smoothstep(-aw,aw,pu))*smoothstep(0.35,0.8,op);
+    ec=mix(ec,float3(0.01,0.025,0.14),pm);
+    float gl=min(length(pp-float2(-0.03,0.032))-0.025,length(pp-float2(0.032,-0.028))-0.011);
+    ec=mix(ec,float3(3.4),(1.0-smoothstep(-aw,aw,gl))*pm);
     c+=ec*m; a=max(a,m);
-    c+=float3(0.1,0.7,1.2)*exp(-max(de,0.0)/0.04);
+    c+=float3(0.1,0.7,1.2)*exp(-max(de,0.0)/0.04)*(1.0-m);
   }
-  // la boca: una D un poco torcida (como en tu foto), lila arriba y cian abajo; al hablar se abre
-  float2 mo=g-float2(0.0,-0.07); mo=float2(0.993*mo.x+0.12*mo.y,-0.12*mo.x+0.993*mo.y);
+  // la boca: una D con las esquinas redondas, lila arriba y la lengüita cian abajo (como en tu foto); al hablar se abre;
+  // mirando o pensando, una sonrisita pequeña de lado
+  float2 mo=g-float2(0.035*sk,0.035-0.01*sk); float ma=0.12+0.16*sk; mo=float2(cos(ma)*mo.x+sin(ma)*mo.y,-sin(ma)*mo.x+cos(ma)*mo.y);
   float open=clamp(talk,0.0,1.0);
-  float mw=0.13+sm*0.03; float mh=0.14+open*0.08+sm*0.03;
-  float2 mq=float2(mo.x/mw,mo.y/mh);
-  float md=max(length(mq)-1.0,mq.y)*min(mw,mh);
-  float oo=length(mo*float2(1.0,0.85))-0.05;
-  float sl2=max(abs(mo.y)-0.012,abs(mo.x)-0.05);
-  float dm=mix(mix(md,oo,think),sl2,sleep);
+  float mw=mix(0.125+sm*0.03,0.085,sk); float mh=mix(0.13+open*0.085+sm*0.03,0.048,sk);
+  float rc=min(0.028,mh*0.45);
+  float2 mq=float2(mo.x/(mw-rc),(mo.y+rc)/(mh-rc));
+  float md=max(length(mq)-1.0,mq.y)*min(mw-rc,mh-rc)-rc;
+  float sl2=max(abs(mo.y+0.01)-0.012,abs(mo.x)-0.05);
+  float dm=mix(md,sl2,sleep);
   float mm=1.0-smoothstep(-aw,aw,dm);
-  float3 mc=mix(float3(1.6,2.9,3.2),float3(1.6,1.7,3.2),smoothstep(-0.85,0.0,mq.y));
+  float2 tq=(mo-float2(0.012,-mh*1.02))/float2(mw*0.78,mh*0.62);
+  float tg=(length(tq)-1.0)*min(mw*0.78,mh*0.62);
+  float3 mc=mix(mix(float3(1.85,1.9,3.5),float3(1.95,2.3,3.5),(1.0-smoothstep(-0.1,0.0,mo.y))),float3(2.1,3.2,3.5),1.0-smoothstep(-aw,aw,tg));
   c+=mc*mm; a=max(a,mm);
-  c+=float3(0.4,0.5,1.2)*exp(-max(dm,0.0)/0.025)*0.6;
+  c+=float3(0.4,0.5,1.2)*exp(-max(dm,0.0)/0.025)*0.6*(1.0-mm);
   return float4(c,a);
 }
 float3 bubble(float3 ro,float3 rd,float3 c,float r,inout float tb,inout float ab){
@@ -258,16 +269,16 @@ float4 scene(float2 uv){
   // estrellitas de fondo
   float2 gp=uv*7.0; float2 cell=floor(gp); float2 fp=fract(gp)-0.5;
   float hs=h1(cell.x*17.0+cell.y*131.0);
-  if(hs>0.72){float2 o=float2(h1(hs*9.1),h1(hs*3.7))-0.5; float dd=length(fp-o*0.6);
+  if(hs>0.78){float2 o=float2(h1(hs*9.1),h1(hs*3.7))-0.5; float dd=length(fp-o*0.6);
     float tw=0.5+0.5*sin(t*(1.0+2.0*h1(hs*5.3))+hs*40.0);
     float3 sc=mix(float3(0.3,0.8,1.0),float3(0.7,0.5,1.0),step(0.86,hs));
     float sz=0.012+0.02*h1(hs*2.9);
-    col+=sc*(exp(-dd*dd/(sz*sz))*2.0+exp(-dd/(sz*2.5))*0.25)*tw*(0.5+0.5*alive)*(1.0-smoothstep(1.2,3.4,length(uv)));}
+    col+=sc*(exp(-dd*dd/(sz*sz))*2.0+exp(-dd/(sz*2.5))*0.25)*tw*(0.5+0.5*alive)*(1.0-smoothstep(0.85,1.6,length(uv)));}
   // puntos de luz alrededor, de varios tamaños
   for(int i=0;i<16;i++){float4 D=dots[i]; float2 dv=uv-D.xy; float dd2=dot(dv,dv); float s2=D.z*D.z;
     if(dd2<s2*144.0){float dd=sqrt(dd2);
       float3 dc=D.w>0.0?float3(0.25,0.85,1.0):float3(0.62,0.42,1.0);
-      col+=dc*(exp(-dd2/s2)*1.6+exp(-dd/(D.z*1.8))*0.3)*abs(D.w);}
+      col+=dc*(exp(-dd2/s2)*1.6+exp(-dd/(D.z*1.8))*0.3)*abs(D.w)*(1.0-smoothstep(1.3,1.7,length(D.xy)));}
   }
   // el reflejo de luz del suelo
   float2 fq=uv-float2(0.0,-1.38); float fl=exp(-(fq.x*fq.x/0.35+fq.y*fq.y/0.003))*1.5+exp(-(fq.x*fq.x/0.9+fq.y*fq.y/0.02))*0.35;
@@ -337,7 +348,7 @@ float4 scene(float2 uv){
   float halo=hit>0.5?0.0:1.0;
   float aa=hit>0.5?0.0:1.0-smoothstep(0.0,gPx*1.6,dmin);
   col+=float3(0.2,0.85,1.0)*aa*1.1; alpha=max(alpha,aa);
-  col+=(float3(0.02,0.14,1.0)*exp(-max(dmin,0.0)*4.5)*0.5+float3(0.2,0.8,1.0)*exp(-max(dmin,0.0)*20.0)*1.3)*halo*(1.0+beat*0.6)*(1.0-sleep*0.5);
+  col+=(float3(0.02,0.14,1.0)*exp(-max(dmin,0.0)*5.0)*0.42+float3(0.2,0.8,1.0)*exp(-max(dmin,0.0)*34.0)*1.2+float3(0.1,0.45,1.0)*exp(-max(dmin,0.0)*12.0)*0.3)*halo*(1.0+beat*0.6)*(1.0-sleep*0.5);
   if(hit>0.5){
     float3 p=ro+rd*tb; float3 q=toLocal(p); float3 n=nrm(q);
     float3 v=-rd; v.xz=float2(rot.x*v.x+rot.y*v.z,-rot.y*v.x+rot.x*v.z); v.xy=float2(rot.z*v.x+rot.w*v.y,-rot.w*v.x+rot.z*v.y);
@@ -351,63 +362,75 @@ float4 scene(float2 uv){
     float th=disc>0.0?max((-qb+sqrt(disc))/qa,0.03):0.03;
     th=max(th-sdf(p0+rr*th)*1.1,0.03);
     // el núcleo: una gota oscura algo más pequeña y más abajo; alrededor, la capa de gelatina que brilla (más gorda arriba)
-    float3 cr=float3(0.76,0.76,0.68); float3 ca=rr/cr; float3 cb=(p0-float3(0.0,0.0,0.04))/cr;
+    float3 cr=float3(0.64,0.64,0.58); float3 ca=rr/cr; float3 cb=(p0-float3(0.0,-0.02,0.03))/cr;
     float A=dot(ca,ca); float B=dot(ca,cb); float D=B*B-A*(dot(cb,cb)-1.0);
     float xe=D>0.0?(-B-sqrt(max(D,0.0)))/A:th;
     float shellL=clamp(xe,0.0,th);
-    float xm=clamp(-B/A,0.0,th); float dc=length(cb+ca*xm)-1.0;
-    float core=1.0-smoothstep(-0.05,0.08,dc);
+    float xm=clamp(-B/A,0.0,th);
+    // el núcleo tiene los mismos bultos que el cuerpo (más pequeño) y su borde tiembla como el agua
+    float dc=body((p0+rr*xm-float3(0.0,-0.02,0.03))/0.66)/0.85+0.03*sin(q.x*6.0+t*1.2)*sin(q.y*5.0-t*0.9); float cd=dc+1.0;
+    float core=1.0-smoothstep(-0.22,0.05,dc);
     float armk=smoothstep(1.0,1.15,length(p0/Sc));
     core*=1.0-armk; shellL=mix(shellL,0.6,armk);
     // la luz no gira con ella: la normal vista desde fuera
     float3 nw=n; nw.xy=float2(rot.z*nw.x-rot.w*nw.y,rot.w*nw.x+rot.z*nw.y); nw.xz=float2(rot.x*nw.x-rot.y*nw.z,rot.y*nw.x+rot.x*nw.z);
     float up=smoothstep(-0.3,0.9,nw.y); float rt=smoothstep(-0.2,0.9,nw.x); float dn=1.0-smoothstep(-0.9,-0.3,nw.y);
     float vio=(1.0-smoothstep(-0.85,-0.1,nw.x+0.35*nw.y))*(1.0-dn*0.7);
-    // colores (medidos en tu foto): núcleo azul noche; capa azul intensa, cian arriba, a la derecha y abajo, violeta a la izquierda
-    float3 coreC=float3(0.02,0.12,0.4)*(0.8+0.7*(1.0-smoothstep(-0.75,0.35,q.y)));
-    float3 shellC=mix(float3(0.42,0.55,2.6),float3(0.75,2.0,3.0),clamp(up*0.75+rt*0.25+dn*0.95,0.0,1.0));
-    shellC=mix(shellC,float3(0.95,0.42,2.7),vio*0.8);
-    float sh=1.0-exp(-shellL*shellL*7.0);
-    float lit=mix(0.65,1.1,smoothstep(0.12,0.75,edgeT));
-    float3 c=mix(coreC+shellC*0.07*sh,shellC*(0.4+0.6*sh)*lit,1.0-core);
-    c+=shellC*exp(-sq(dc/0.09))*0.05*(1.0-armk);
-    // pliegues de luz por dentro, anchos y suaves
+    // colores (medidos en tu foto, de dentro afuera): el núcleo azul noche, con una luz suave en el centro;
+    // la gelatina, de azul intenso a cian casi blanco en el borde, limpia (nada lechosa); violeta a la izquierda
+    float3 coreC=mix(float3(0.006,0.05,0.23),float3(0.006,0.15,0.5),exp(-cd*cd*2.2));
+    float e1=smoothstep(0.24,0.84,edgeT);
+    float rs=rt*(1.0-up);
+    float3 sIn=mix(float3(0.07,0.17,0.85),float3(0.16,0.1,0.85),vio);
+    float3 sMid=mix(mix(float3(0.7,1.45,3.2),float3(0.5,0.9,3.1),rs),float3(1.1,0.55,3.2),vio);
+    float3 sOut=mix(mix(float3(1.7,3.0,3.5),float3(1.3,2.5,3.4),rs),float3(2.1,1.6,3.4),vio);
+    float3 shellC=mix(sIn,sMid,smoothstep(0.0,0.6,e1));
+    shellC=mix(shellC,sOut,smoothstep(0.6,1.0,e1)*(0.55+0.45*max(up,dn)));
+    float sh=1.0-exp(-shellL*shellL*6.0);
+    float3 c=mix(coreC+sIn*0.04*sh,shellC*(0.6+0.4*sh),1.0-core);
+    // pliegues de luz por dentro (donde el rayo roza una capa de gelatina): finos
     float3 m1r=float3(0.86,0.82,0.74); float3 m1a=rr/m1r; float3 m1b=(p0-float3(-0.05,0.04,-0.03))/m1r;
     float dm1=length(m1b+m1a*clamp(-dot(m1a,m1b)/dot(m1a,m1a),0.0,th))-1.0;
     float3 m2r=float3(0.76,0.62,0.64); float3 m2a=rr/m2r; float3 m2b=(p0-float3(0.14,0.26,0.0))/m2r;
     float dm2=length(m2b+m2a*clamp(-dot(m2a,m2b)/dot(m2a,m2a),0.0,th))-1.0;
     float wob=0.015*sin(t*0.9+q.x*5.0);
-    float lam=exp(-sq((dm1+wob)/0.045))*0.8*(0.4+0.6*up)+exp(-sq((dm2-wob)/0.035))*0.7*smoothstep(-0.1,0.5,q.y);
-    c+=mix(float3(0.9,2.2,3.0),float3(1.6,1.2,3.0),vio)*lam*(1.0-core*0.7);
+    float lam=exp(-sq((dm1+wob)/0.025))*0.8*(0.4+0.6*up)+exp(-sq((dm2-wob)/0.02))*0.7*smoothstep(-0.1,0.5,q.y);
+    c+=mix(float3(0.35,1.1,1.8),float3(0.9,0.6,1.8),vio)*lam*(1.0-core*0.6);
+    // pliegues finos de la gelatina (como el celofán de tu foto): líneas finas y brillantes hacia el borde, que se mueven despacio
+    float f1=sin(q.x*6.0+sin(q.y*4.0+t*0.4)*1.6+q.z*3.0);
+    float f2=sin(q.y*7.0-q.z*5.0+sin(q.x*5.0-t*0.3)*1.3);
+    float ln=exp(-sq(f1/0.05))*0.35+exp(-sq(f2/0.045))*0.3;
+    c+=mix(float3(0.5,1.5,2.4),float3(1.4,0.9,2.4),vio)*ln*smoothstep(0.25,0.8,edgeT)*(1.0-core*0.85);
     // puntitos de luz dentro de la gelatina (se ven más cerca o más lejos al girar)
     for(int i=0;i<6;i++){float3 P=inn[i].xyz-p0; float tp=clamp(dot(P,rr),0.0,th); float dd=length(P-rr*tp);
       float hid=step(xe,tp)*core;
-      c+=float3(1.2,2.6,3.2)*exp(-sq(dd/0.028))*inn[i].w*(1.0-hid*0.85);}
-    // el borde: luz casi blanca (cian arriba, a la derecha y abajo; lila a la izquierda), gorda y suave
-    float rim=smoothstep(0.45,1.0,edgeT);
-    float3 rimC=mix(float3(1.5,3.0,3.4),float3(2.7,2.4,3.5),vio);
-    c=mix(c,rimC,rim*rim*(0.55+0.45*max(up,dn)));
-    c+=shellC*smoothstep(0.2,0.7,edgeT)*0.25;
-    // reflejo del «estudio» (una luz grande arriba a la izquierda y una franja a la derecha)
+      c+=float3(1.0,2.4,3.3)*exp(-sq(dd/0.03))*inn[i].w*1.3*(1.0-hid*0.85);}
+    // el borde: sube de golpe al final (cian arriba, a la derecha y abajo; lila a la izquierda)
+    float rimR=smoothstep(0.62,0.97,edgeT);
+    float3 rimC=mix(float3(1.5,3.0,3.4),float3(2.7,2.2,3.5),vio);
+    c+=mix(float3(0.25,1.5,2.5),float3(1.5,0.8,2.5),vio)*rimR*rimR*(0.35+0.35*max(up,dn));
+    // reflejo del «estudio» (una luz grande arriba a la izquierda y una franja a la derecha), solo en el borde
     float3 rf=reflect(rd,nw);
-    float F=0.04+0.96*pow(edgeT,4.0);
+    float F=pow(edgeT,3.0);
     float env=smoothstep(0.3,0.8,rf.y)*smoothstep(-0.95,-0.15,rf.x)+smoothstep(0.7,0.95,rf.x)*smoothstep(-0.35,0.45,rf.y)*0.7;
-    c+=float3(1.8,2.8,3.2)*env*F*1.0;
-    // brillos: uno pequeño y fuerte arriba a la derecha y uno grande y suave
+    c+=float3(1.1,3.0,3.3)*env*F*0.9;
+    // abajo, el labio de la gota: cian claro (la luz que entra por arriba sale por abajo)
+    c+=float3(0.4,1.6,2.2)*dn*smoothstep(0.35,0.85,edgeT)*0.6*(1.0-vio);
+    // brillos: uno pequeño y fuerte arriba a la derecha y uno suave azul
     float3 L=normalize(float3(0.5,0.7,-0.45)); float3 hv=normalize(L-rd);
     float nh=max(dot(nw,hv),0.0);
-    c+=float3(3.2)*pow(nh,160.0)+float3(0.6,1.5,2.4)*pow(nh,20.0)*0.18;
+    c+=float3(3.2)*pow(nh,160.0)+float3(0.15,0.7,1.6)*pow(nh,24.0)*0.2;
     // vetas de luz finas que siguen el borde (como el agua en tu foto): le dan el brillo de cristal
     float2 nd=normalize(nw.xy+0.0001);
     float wv=0.035*sin(nd.x*5.0+nd.y*3.0+t*0.6)+0.02*sin(nd.y*7.0-t*0.8);
-    float st1=exp(-sq((edgeT-0.7-wv)/0.022))*smoothstep(0.35,0.95,dot(nd,float2(-0.5,0.866)));
-    float st2=exp(-sq((edgeT-0.83+wv*0.5)/0.018))*smoothstep(0.45,0.95,dot(nd,float2(0.956,0.292)));
-    float st3=exp(-sq((edgeT-0.58-wv)/0.028))*smoothstep(0.6,0.98,dot(nd,float2(0.54,0.84)));
-    float st4=exp(-sq((edgeT-0.77+wv)/0.024))*smoothstep(0.5,0.95,dot(nd,float2(-0.985,-0.17)));
-    float st5=exp(-sq((edgeT-0.8-wv*0.7)/0.02))*smoothstep(0.4,0.95,dot(nd,float2(0.0,-1.0)));
-    c+=float3(1.9,3.1,3.4)*(st1*0.9+st3*0.6)+float3(1.0,2.6,3.3)*(st2*0.7+st5*0.6)+float3(2.6,2.0,3.4)*st4*0.8;
+    float st1=exp(-sq((edgeT-0.7-wv)/0.016))*smoothstep(0.35,0.95,dot(nd,float2(-0.5,0.866)));
+    float st2=exp(-sq((edgeT-0.83+wv*0.5)/0.014))*smoothstep(0.45,0.95,dot(nd,float2(0.956,0.292)));
+    float st3=exp(-sq((edgeT-0.58-wv)/0.02))*smoothstep(0.6,0.98,dot(nd,float2(0.54,0.84)));
+    float st4=exp(-sq((edgeT-0.77+wv)/0.017))*smoothstep(0.5,0.95,dot(nd,float2(-0.985,-0.17)));
+    float st5=exp(-sq((edgeT-0.8-wv*0.7)/0.015))*smoothstep(0.4,0.95,dot(nd,float2(0.0,-1.0)));
+    c+=float3(1.5,3.0,3.4)*(st1*0.9+st3*0.6)+float3(0.7,2.4,3.3)*(st2*0.8+st5*0.7)+float3(2.4,1.8,3.4)*st4*0.9;
     // el canto: una línea fina y muy brillante
-    c+=rimC*smoothstep(0.86,0.98,edgeT)*0.5;
+    c+=rimC*smoothstep(0.9,0.985,edgeT)*0.9;
     c*=(1.0+beat*0.25+energy*0.06)*(1.0-sleep*0.3);
     // la cara
     float facing=smoothstep(0.15,0.55,q.z);
@@ -422,9 +445,9 @@ float4 scene(float2 uv){
     float zd=min(min(abs(z.y-0.8),abs(z.y+0.8)),abs(z.x-z.y)); zd=max(zd,abs(z.x)-0.8); zd=max(zd,abs(z.y)-0.9);
     col+=float3(0.6,0.85,1.0)*(1.0-smoothstep(0.1,0.28,zd))*sin(ph*3.1416)*sleep;}}
   col=retinta(col);
-  float lc=max(col.r,max(col.g,col.b)); col*= (1.0-exp(-lc*1.35))/max(lc,0.0001); col=mix(col,float3(max(col.r,max(col.g,col.b))),smoothstep(3.0,4.6,lc)*0.45);
+  float lc=max(col.r,max(col.g,col.b)); col*= (1.0-exp(-lc*1.35))/max(lc,0.0001); col=mix(col,float3(max(col.r,max(col.g,col.b))),smoothstep(4.0,7.5,lc)*0.4);
   float mx=max(col.r,max(col.g,col.b));
-  alpha=max(alpha,max(mx,abub));
+  alpha=max(alpha,max(mx*0.3,abub));
   return float4(col,alpha);
 }
 half4 main(float2 fc){
@@ -432,7 +455,7 @@ half4 main(float2 fc){
   float2 uv=float2(fc.x-0.5*res.x,0.5*res.y-fc.y)/s*3.5;
   uv.y-=0.12;
   float4 o=scene(uv);
-  float2 e=fc/res; float edge=smoothstep(0.0,0.06,e.x)*(1.0-smoothstep(0.94,1.0,e.x))*smoothstep(0.0,0.06,e.y)*(1.0-smoothstep(0.94,1.0,e.y));
+  float edge=1.0-smoothstep(0.42,0.5,length((fc-0.5*res)/min(res.x,res.y)));
   return half4(o.rgb*edge,o.a*edge);
 }
 """
@@ -452,7 +475,7 @@ private class MascotaSt { var think = 0f; var sleep = 0f; var energy = 0f; var t
 internal class MascotaCuadro {
     val rot = FloatArray(4); val isq = FloatArray(2); val ib = FloatArray(2)
     val aL = FloatArray(3); val tL = FloatArray(3); val aR = FloatArray(3); val tR = FloatArray(3)
-    val cara = FloatArray(4); val inn = FloatArray(24)
+    val cara = FloatArray(4); val cara2 = FloatArray(4); val gel = FloatArray(4); val inn = FloatArray(24)
     val dots = FloatArray(64); val bub = FloatArray(16); val spk = FloatArray(88); val spz = FloatArray(22)
     var gBob = 0f; var gWob = 0f
     /** Lo que hace ahora: 0 nada · 1 saluda · 2 mira arriba · 3 salta · 4 se ríe · 5 mira a los lados · 6 da una vuelta. */
@@ -471,6 +494,7 @@ internal class MascotaCuadro {
             a = if (k <= 0.0) 1 else { var x = (h1(k * 7.31 + 3.1) * 7.0).toInt(); if (x == (h1((k - 1) * 7.31 + 3.1) * 7.0).toInt()) x = (x + 3) % 7; x }
         }
         accion = a
+        val forced = if (forzA >= 0 && t >= forzT0 && t < forzT0 + SLOT) 1.0 else 0.0
         val wave = if (a == 1) env(u, 2.4) * calm else 0.0
         val look = if (a == 2 || a == 5) env(u, 2.6, 0.3, 0.4) * calm else 0.0
         val hop = if (a == 3 && u < 1.3) calm else 0.0
@@ -487,22 +511,35 @@ internal class MascotaCuadro {
         var lx = 0.0; var ly = 0.0
         if (a == 2) { lx = 0.55 * look; ly = 0.75 * look } else if (a == 5) { lx = 0.8 * sin(u * 2.4) * look; ly = 0.15 * look }
         lx = lx * (1 - think) - 0.5 * think; ly = ly * (1 - think) + 0.8 * think
-        val op = max(look, max(think, 0.65 * talkOn * (1 - energy)))
+        val op = max(look, max(think, talkOn * (1 - energy)))
         val sp = 4.0 * spin * (1.0 - spin)
         val hop3 = min(1.0, hop * 3.0)
         val smile = max(max(gig, 0.6 * energy), max(max(0.5 * wave, 0.7 * hop3), sp))
         val breath = 0.022 * sin(t * 1.6) * (1 + sleep * 1.5)
+        // física de agua: al subir se estira y al bajar se aplasta; tiembla al acabar un saludo o una vuelta, al reírse y si la tocan
+        val vb = 0.07 * 1.3 * cos(t * 1.3) * alive
+        var wob = -0.3 * vb + 0.03 * gig * sin(t * 24.0) + 0.09 * forced * jig(u)
+        if (a == 1) wob += 0.05 * calm * jig(u - 2.4)
+        if (a == 6) wob += 0.04 * calm * jig(u - 1.8)
+        // al girar, la parte de arriba se queda un poco atrás (como un flan) y luego se recoloca
+        val xs = (u - 0.2) / 1.6
+        var yawv = 0.14 * cos(t * 0.5) * alive + energy * 0.45 * 0.95 * PI * cos(t * 0.95 * PI) + gig * 0.12 * 28.0 * cos(t * 28.0)
+        if (a == 6 && xs > 0.0 && xs < 1.0) yawv += calm * 6.2832 * 6.0 * xs * (1.0 - xs) / 1.6
+        val twist = max(-0.28, min(0.28, -0.045 * yawv)) + (if (a == 6) 0.16 * calm * jig(u - 1.8) else 0.0)
         gBob = (0.07 * sin(t * 1.3) * alive + beat * 0.14 - sleep * 0.05 + hb + 0.12 * sp + 0.035 * abs(sin(t * 12.0)) * gig).toFloat()
-        val gSq = beat * 0.09 - 0.02 * sleep + breath + hs
+        val gSq = beat * 0.09 - 0.02 * sleep + breath + hs + wob
         val gYaw = 0.28 * sin(t * 0.5) * alive + energy * 0.45 * sin(t * 1.9 * PI * 0.5) + think * 0.25 - 0.1 + gig * 0.12 * sin(t * 28.0) + lx * 0.12 + spin * 6.2832
         val gTilt = 0.16 + 0.06 * sin(t * 0.7) + think * 0.12 + energy * 0.12 * side * beat + wave * 0.07 - gig * 0.05
         gWob = (0.03 + energy * 0.03 + beat * 0.04 + gig * 0.05 + abs(hs) * 0.3 + sp * 0.03).toFloat()
-        // los brazos, recogidos; salen al moverse: saluda con el izquierdo, bailando arriba y abajo al golpe, pensando la mano a la cabeza
-        val gArmL = -1.35 + wave * (2.85 + 0.4 * sin(t * 11)) + energy * (1.25 + 1.3 * beat * (if (side > 0) 1.0 else 0.4)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0)) + hb * 3.2 + sp * 1.2
-        val gArmR = -1.35 + energy * (1.25 + 1.3 * beat * (if (side < 0) 1.0 else 0.4)) + think * 2.75 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0 + 1.2)) + hb * 3.2 + sp * 1.2
-        val gLenL = 0.3 + 0.24 * max(max(energy, gig), max(hop3, sp)) + 0.34 * wave - 0.05 * sleep
-        val gLenR = 0.3 + 0.24 * max(max(energy, think), max(max(gig, hop3), sp)) - 0.05 * sleep
+        // los bracitos, recogidos; salen al moverse: saluda con el izquierdo, bailando arriba y abajo al golpe, pensando saca la manita a un lado
+        val gArmL = -1.35 + wave * (2.35 + 0.45 * sin(t * 11)) + energy * (1.25 + 1.3 * beat * (if (side > 0) 1.0 else 0.4)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0)) + hb * 3.2 + sp * 1.2
+        val gArmR = -1.35 + energy * (1.25 + 1.3 * beat * (if (side < 0) 1.0 else 0.4)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.45 * sin(t * 24.0 + 1.2)) + hb * 3.2 + sp * 1.2
+        val gLenL = 0.34 + 0.24 * max(max(energy, gig), max(hop3, sp)) + 0.34 * wave - 0.05 * sleep
+        val gLenR = 0.34 + 0.24 * max(max(energy, think), max(max(gig, hop3), sp)) - 0.05 * sleep
         cara[0] = op.toFloat(); cara[1] = lx.toFloat(); cara[2] = ly.toFloat(); cara[3] = smile.toFloat()
+        // la sonrisita de lado (mirando o pensando); y la gelatina: el giro de flan, las ondas de la piel y por dónde van
+        cara2[0] = max(look, think).toFloat()
+        gel[0] = twist.toFloat(); gel[1] = (0.003 + 0.007 * beat + 0.003 * energy + 0.05 * abs(hs) + 0.012 * forced * exp(-u * 2.5)).toFloat(); gel[2] = ((t * 4.5) % (2 * PI)).toFloat()
         rot[0] = cos(gYaw).toFloat(); rot[1] = sin(gYaw).toFloat(); rot[2] = cos(gTilt).toFloat(); rot[3] = sin(gTilt).toFloat()
         isq[0] = (1 / (1 + gSq * 0.7)).toFloat(); isq[1] = (1 / (1 - gSq)).toFloat()
         // (el hombro, la mano y 1/largo², para el dibujo)
@@ -560,6 +597,8 @@ internal class MascotaCuadro {
         /** Sube en [a] segundos, baja en [b] y dura [d]. */
         fun env(u: Double, d: Double, a: Double = 0.25, b: Double = 0.35): Double = if (u in 0.0..d) ss(0.0, a, u) * (1 - ss(d - b, d, u)) else 0.0
         const val SLOT = 4.5
+        /** El temblor de la gelatina después de un golpe: va y viene y se calma. */
+        fun jig(x: Double): Double = if (x >= 0.0) exp(-x * 4.0) * sin(x * 17.0) else 0.0
         // el plano del anillo (el mismo que en el dibujo)
         private val RN: DoubleArray; private val UX: DoubleArray; private val UZ: DoubleArray
         private val RC = doubleArrayOf(-0.12, -0.2, 0.0)
@@ -586,20 +625,24 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
     val st = remember { MascotaSt() }
     val cu = remember { MascotaCuadro() }
     var tick by remember { mutableLongStateOf(0L) }
-    // (a 30 fotogramas por segundo: va igual de suave y gasta la mitad; dormida, a 15)
+    // (a 60 fotogramas por segundo si el móvil va sobrado —más fluida—; si no, a 30; dormida o con «animaciones ligeras», a 15)
     val lento = remember { Nativo.lite() || Nativo.reduceMotion() }
     val act by rememberUpdatedState(activa)
-    // (si el móvil va tan justo que los fotogramas tardan mucho —un móvil sin tarjeta gráfica que la ayude—, va a 4 por segundo)
+    // (si el móvil va tan justo que los fotogramas tardan mucho —un móvil sin tarjeta gráfica que la ayude, como el emulador de
+    //  las pruebas—, casi quieta: un fotograma cada 3 s. Lo aprendido vale para todas: la del reproductor o la de Remix ya empiezan
+    //  sabiéndolo, sin gastar de más los primeros fotogramas)
     LaunchedEffect(Unit) {
-        var prev = 0L; var carga = 0f; var espera = 0L
+        var prev = 0L; var carga = Mascota.carga; var espera = 0L; var rapida = false; var n = 0; var t1 = 0L
         while (true) {
             if (!act()) { prev = 0L; delay(400); continue }
             withFrameNanos { tick = it / 1_000_000L }
             // (lo que tarda de más cada fotograma, sin contar la espera)
             if (prev > 0L) { carga = carga * 0.85f + max(0L, tick - prev - espera) * 0.15f; Mascota.carga = carga }
             prev = tick
-            // (y si va justo, a 15; si va muy mal —el emulador de las pruebas, que dibuja sin tarjeta gráfica—, casi quieta)
-            espera = when { carga > 300f -> 1500L; carga > 120f -> 250L; carga > 45f || lento || st.sleep > 0.8f -> 60L; else -> 28L }
+            // (cuántos fotogramas por segundo salen de verdad)
+            n++; if (tick - t1 >= 2000L) { if (t1 > 0L) Mascota.fps = Math.round(n * 1000f / (tick - t1)); n = 0; t1 = tick }
+            if (carga < 9f) rapida = true else if (carga > 15f) rapida = false
+            espera = when { carga > 300f -> 3000L; carga > 120f -> 400L; carga > 45f || lento || st.sleep > 0.8f -> 60L; rapida -> 10L; else -> 28L }
             delay(espera)
         }
     }
@@ -649,7 +692,7 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
             shader.setFloatUniform("rot", cu.rot); shader.setFloatUniform("isq", cu.isq); shader.setFloatUniform("ib", cu.ib)
             shader.setFloatUniform("aL", cu.aL); shader.setFloatUniform("tL", cu.tL); shader.setFloatUniform("aR", cu.aR); shader.setFloatUniform("tR", cu.tR)
             shader.setFloatUniform("dots", cu.dots); shader.setFloatUniform("bub", cu.bub); shader.setFloatUniform("spk", cu.spk); shader.setFloatUniform("spz", cu.spz)
-            shader.setFloatUniform("cara", cu.cara); shader.setFloatUniform("inn", cu.inn)
+            shader.setFloatUniform("cara", cu.cara); shader.setFloatUniform("cara2", cu.cara2); shader.setFloatUniform("gel", cu.gel); shader.setFloatUniform("inn", cu.inn)
             shader.setFloatUniform("gPx", 3.5f / min(size.width, size.height))
             drawRect(ShaderBrush(shader))
         } else mascotaSencilla(t, beat, st)
