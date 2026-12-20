@@ -277,6 +277,11 @@ object Nativo {
             "hAsk" -> Ordenes.run(o.optString("text"))
             // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
             "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
+            // ---- (8.4 beta 13) la conversación con Nova («Conversación» en Inicio)
+            "chatSend", "chatCmd" -> { val s = o.optString("text").trim(); if (s.isNotEmpty()) Ordenes.run(s.take(240)); chatSync() }
+            "chatClear" -> { Prefs.set("chat", null); Ordenes.chips = emptyList(); chatSync(); toast("Conversación borrada") }
+            "chatClose" -> goBack()
+            "chatMic" -> Oido.listen()
             "earPart" -> {}
             "earEnd" -> { val a = o.optJSONArray("alts"); Ordenes.fromVoice(o.optString("text"), if (a != null) List(a.length()) { a.optString(it) } else emptyList(), o.optString("code")) }
             // ---- la barra de abajo
@@ -346,7 +351,7 @@ object Nativo {
     fun restart() { if (!on) return; ready = false; UiState.covers.clear(); UiState.asked.clear(); boot() }
 
     /** Las pantallas que ya hace Android. */
-    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz")
+    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat")
 
     /** Cambiar de pestaña (y apuntarlo, para volver con «atrás»). */
     fun go(view: String) {
@@ -360,6 +365,7 @@ object Nativo {
 
     private fun show(v: String) {
         if (v == "inicio") Inicio.sync(true)
+        if (v == "chat") chatSync()
         if (v in Paginas.NAMES) { UiState.screen = v; Paginas.sync(v, true) }
         Prefs.set("lastView", v)
         Ver.bump()
@@ -389,7 +395,20 @@ object Nativo {
     /** (el bocadillo de Nova: mientras se va escribiendo, solo él y el panel de la DJ —si habla—) */
     fun onNova() { Inicio.mark("bub", "dj") }
     fun onHome() { Inicio.mark() }
-    fun onChat() {}
+    /** Algo nuevo en la conversación: si se está viendo, se enseña. */
+    fun onChat() { if (on) main.post { if (UiState.screen == "chat") chatSync() } }
+
+    /** Lo que se le puede pedir a Nova, si después de contestar no ha propuesto nada. */
+    private val CHAT_IDEAS = listOf("¿Quién canta?", "Más movida", "Sáltate esta", "Algo para entrenar", "¿Qué puedes hacer?")
+    /** (8.4 beta 13) La conversación con Nova, en Android: lo que os habéis dicho, lo que suena y qué se le puede pedir. */
+    fun chatSync() {
+        UiState.chatName = Nova.name()
+        val t = Player.current()
+        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.playing) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
+        UiState.chatMsgs = Ordenes.log().map { UiMsg(Json.s(it["who"]) == "me", Json.s(it["text"])) }.filter { it.text.isNotEmpty() }
+        UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
+        UiState.chatMic = Oido.available()
+    }
     fun onLists() { Paginas.mark("listas") }
 
     /** Animaciones reducidas (las del móvil quitadas, salvo que en Ajustes se pida animar Órbita igualmente: [Escala]). */

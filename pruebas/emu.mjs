@@ -25,7 +25,8 @@ function finish(why) {
 //  8.2 beta 3: 120, con las tres versiones de cada remix y «Otra versión» de la convertida, y el job 145;
 //  8.2 beta 4: lo mismo, con los tres pasos, «Que lo haga Nova» y el retoque por secciones: unos 5 minutos más)
 //  8.4 beta 11: la mascota Nova (en el emulador se dibuja sin tarjeta gráfica y va más lento): 145
-setTimeout(() => finish('pasó de 145 minutos'), 145 * 60000).unref();
+//  8.4 beta 13: la mascota con «Por turnos» y la conversación (la 229 ya iba por 136): 155, y el job 185
+setTimeout(() => finish('pasó de 155 minutos'), 155 * 60000).unref();
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -3073,7 +3074,14 @@ try {
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
       check('8.4 beta 12: la mascota Nova nueva (en 3D) sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.v === 6 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+        !!r0 && m0.on === true && m0.v === 7 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+      // (8.4 beta 13) también con tu voz «por turnos» (antes salía el círculo): la mascota sigue en Inicio
+      await U('hSel', { sel: '#whoSel', v: 'mix' }); await sleep(2500);
+      const sT = await js(NI).catch(() => null); const rT = sT && sT.rects && sT.rects['inicio-mascota']; const fT = shot('mascota84-por-turnos');
+      const azT = rT ? azul(fT, rT) : -1;
+      await U('hSel', { sel: '#whoSel', v: 'nova' }); await sleep(1500);
+      check('8.4 beta 13: con «Por turnos» (tu voz y la de Nova) también sale la mascota en Inicio, no el círculo',
+        !!rT && azT > 0.03, JSON.stringify({ rT, azul: azT }));
       // si la tocas en Inicio, reacciona (la primera vez, salta). (El emulador dibuja un fotograma cada 2–3 s: se espera hasta 12 s.)
       const k0 = (await M()) || {};
       const xy = r0 ? [Math.round(r0[0] + r0[2] / 2), Math.round(r0[1] + r0[3] / 2)] : null;
@@ -3131,6 +3139,30 @@ try {
     } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11 y 12) terminó', false, e && e.stack || e); }
   };
 
+  // (8.4 beta 13) «Conversación» en Inicio: antes decía «Esta pantalla aún no está en la Órbita nativa»
+  const conversacion = async () => {
+    log('\n== Conversación con Nova');
+    try {
+      for (const w of (((await js(NI).catch(() => null)) || {}).wins || [])) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
+      await U('tab', { view: 'inicio' }); await sleep(1200);
+      await U('hTap', { k: '#openChat' });
+      const abierta = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'chat';`, 6000);
+      await sleep(1200); shot('chat-abierta');
+      await U('chatSend', { text: '¿Qué puedes hacer?' });
+      const contesta = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.chat || []; const i = c.map(m => m.who + ':' + m.text).lastIndexOf('me:¿Qué puedes hacer?'); return i >= 0 && c.slice(i + 1).some(m => m.who === 'nova' && m.text.length > 10) && s.chatUi >= 2;`, 15000);
+      await sleep(1500); shot('chat-respuesta');
+      const s1 = await js(NI).catch(() => null);
+      log('  conversación: ' + JSON.stringify({ abierta, contesta, screen: s1 && s1.screen, chatUi: s1 && s1.chatUi, chat: s1 && (s1.chat || []).slice(-2) }));
+      check('8.4 beta 13: «Conversación» abre el chat con Nova en la Órbita nativa (sin el aviso de «aún no está»)', abierta, JSON.stringify({ screen: s1 && s1.screen }));
+      check('8.4 beta 13: en la conversación le escribes a Nova y te contesta ahí mismo', contesta, JSON.stringify({ chatUi: s1 && s1.chatUi, chat: s1 && s1.chat }));
+      await U('chatClose');
+      const vuelve = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'inicio';`, 5000);
+      check('8.4 beta 13: «Cerrar» en la conversación vuelve a Inicio', vuelve, '');
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.speaking;`, 20000);
+      check('sin cierres por error en la conversación', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('la prueba de la conversación (8.4 beta 13) terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   let before = null;
@@ -3165,6 +3197,7 @@ try {
   await columnas();
   await claro();
   await mascota();
+  await conversacion();
   await vozHD();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memReal();
