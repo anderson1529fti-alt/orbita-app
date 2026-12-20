@@ -17,7 +17,7 @@ object Ajustes {
         Prefs.set(k, v)
         when (k) {
             "lkForYou", "lkMixer", "lkTicker", "heroMode" -> Inicio.mark()
-            "djFreq", "who" -> Inicio.mark()
+            "djFreq", "who", "mascota" -> Inicio.mark()
             "anim" -> { Nativo.look(); Inicio.mark(); Nativo.act?.let { Anfitrion.fluid(it) } }
             // 8.1 · «Animar Órbita aunque el móvil no anime»
             "animSys" -> { Escala.siempre = Prefs.bool("animSys", false); Nativo.look(); Inicio.mark(); Nativo.act?.let { Anfitrion.fluid(it) } }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -462,6 +463,8 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                             T("Cerrar", 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
                         }
                         Spacer(Modifier.weight(1f))
+                        // (8.4 beta 11) la mascota Nova, pequeña en medio, bailando con la canción
+                        if (Mascota.on()) { Box(Modifier.size(38.dp).spot("np-mascota"), contentAlignment = Alignment.Center) { NovaMascota(64.dp, Modifier.requiredSize(64.dp)) { Ventanas.npShown() } }; Spacer(Modifier.weight(1f)) }
                         if (t != null) Box(Modifier.size(38.dp).clip(CircleShape).background(hole(.4f)).border(sk.b, p.line2, CircleShape)
                             .press(feel = true) { MenuCancion.open(t.id) }.spot("np-more").semantics { contentDescription = "Más opciones" }, contentAlignment = Alignment.Center) {
                             Ico(M_MORE, 20f, p.fg, sw = 3.2f)
