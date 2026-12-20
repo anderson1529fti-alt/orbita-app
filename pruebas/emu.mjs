@@ -3039,6 +3039,8 @@ try {
   };
 
   // (8.4 beta 11) la mascota Nova: que el shader se compile en el móvil, que se mueva y cambie de cara, y que se vea
+  // (8.4 beta 12) la mascota nueva en 3D (v 3), y que tome el color de la portada si se quiere. El emulador la dibuja sin
+  // tarjeta gráfica: va muy lenta (un fotograma cada 2–3 s), así que aquí se espera más que en un móvil.
   const mascota = async () => {
     log('\n== Mascota Nova');
     // (lee un png de la pantalla: RGBA de 8 bits, sin entrelazar)
@@ -3058,18 +3060,18 @@ try {
     try {
       // (sin nada abierto encima de Inicio: si algo la tapa, se queda quieta)
       for (const w of (((await js(NI).catch(() => null)) || {}).wins || [])) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
-      await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await sleep(2500);
+      await U('mascota', { on: true }); await U('mascotaColor', { on: false }); await U('tab', { view: 'inicio' }); await sleep(3000);
       const s0 = await js(NI).catch(() => null); const m0 = (s0 && s0.mascota) || {}; const r0 = s0 && s0.rects && s0.rects['inicio-mascota'];
-      await sleep(3000); const m1 = (await M()) || {};
+      await sleep(8000); const m1 = (await M()) || {};
       const f0 = shot('mascota84-inicio');
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
-      check('8.4 beta 11: la mascota Nova sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.shader === true && !m0.err && m1.fotogramas > m0.fotogramas + 1 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+      check('8.4 beta 12: la mascota Nova nueva (en 3D) sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
+        !!r0 && m0.on === true && m0.v === 3 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
       // sus caras
       const vistas = {};
       for (const m of ['feliz', 'baila', 'habla', 'piensa', 'duerme']) {
-        await U('mascotaModo', { m }); await sleep(m === 'duerme' ? 3500 : 1800);
+        await U('mascotaModo', { m }); await sleep(m === 'duerme' ? 6000 : 4500);
         const a = (await M()) || {}; const f = shot('mascota84-' + m); const s = await js(NI).catch(() => null); const r = s && s.rects && s.rects['inicio-mascota'];
         vistas[m] = { modo: a.modo, golpes: a.golpes, azul: r ? azul(f, r) : -1 };
       }
@@ -3079,23 +3081,37 @@ try {
         Object.entries(vistas).every(([k, v]) => v.modo === k && v.azul > 0.02) && vistas.baila.golpes > (m1.golpes || 0),
         JSON.stringify(vistas));
       await U('tab', { view: 'inicio' }); await sleep(1000);
-      // en el reproductor, bailando con lo que suena
-      await U('playAny'); await sleep(2500); await U('np-open'); await sleep(2500);
-      const p0 = (await M()) || {}; await sleep(2500); const sp = await js(NI).catch(() => null); const p1 = (sp && sp.mascota) || {};
+      // (8.4 beta 12) del color de la portada de lo que suena (con una canción que tiene portada)
+      const conP = m1.conPortada || m0.conPortada || [];
+      await U('mascotaColor', { on: true }); await sleep(500);
+      if (conP.length) await U('play', { ids: [conP[conP.length - 1]], index: 0 }); else await U('playAny');
+      await sleep(9000);
+      const c1 = (await M()) || {}; shot('mascota84-color-portada');
+      log('  color: ' + JSON.stringify({ conP, c1 }));
+      check('8.4 beta 12: con «Mascota del color de la portada», Nova se pone del color de la portada de lo que suena',
+        conP.length > 0 && c1.color === true && c1.paleta === true && (Math.abs(c1.tonoObj) > 0.05 || c1.saturObj < 1) && Math.abs(c1.tono - c1.tonoObj) < 0.25, JSON.stringify({ conP, c1 }));
+      // en el reproductor, bailando con lo que suena (y del color de la portada)
+      await U('np-open'); await sleep(3000);
+      const p0 = (await M()) || {}; await sleep(6000); const sp = await js(NI).catch(() => null); const p1 = (sp && sp.mascota) || {};
       const rp = sp && sp.rects && sp.rects['np-mascota']; shot('mascota84-reproductor');
       log('  reproductor: ' + JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
       check('8.4 beta 11: en el reproductor sale pequeña y baila al golpe de la canción', !!rp && p1.modo === 'baila' && p1.golpes > p0.golpes, JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
       if (sp && sp.playing) await U('toggle');
       await U('np-close'); await sleep(1500);
+      // (sin la opción, vuelve a su azul)
+      await U('mascotaColor', { on: false }); await sleep(9000);
+      const c2 = (await M()) || {};
+      check('8.4 beta 12: sin «Mascota del color de la portada», Nova vuelve a su azul de siempre',
+        c2.color === false && c2.paleta === false && Math.abs(c2.tono) < 0.12 && Math.abs(c2.satur - 1) < 0.1, JSON.stringify(c2));
       // apagada: vuelve el círculo de siempre
       await U('mascota', { on: false }); await sleep(1500);
       const s2 = await js(NI).catch(() => null);
-      const fa = await (async () => { const a = (await M()) || {}; await sleep(1200); const b = (await M()) || {}; return b.fotogramas - a.fotogramas; })();
+      const fa = await (async () => { const a = (await M()) || {}; await sleep(3000); const b = (await M()) || {}; return b.fotogramas - a.fotogramas; })();
       shot('mascota84-apagada');
       check('8.4 beta 11: con la mascota apagada en Ajustes vuelve el círculo de Nova de siempre (y la mascota no gasta)', s2 && s2.mascota && s2.mascota.on === false && fa === 0, JSON.stringify({ on: s2 && s2.mascota && s2.mascota.on, fotogramas: fa, rect: s2 && s2.rects && s2.rects['inicio-mascota'] }));
       await U('mascota', { on: true }); await sleep(800);
       check('sin cierres por error con la mascota Nova', crashes() === 0, crashText().slice(0, 1500));
-    } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11) terminó', false, e && e.stack || e); }
+    } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11 y 12) terminó', false, e && e.stack || e); }
   };
 
   // ================= en orden =================

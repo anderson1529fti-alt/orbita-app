@@ -442,6 +442,8 @@ private fun LookPanel(sk: Skin) {
             Toggle("Vibración al tocar", Prefs.bool("haptics", true), sk) { Ajustes.set("haptics", !Prefs.bool("haptics", true)); Nativo.haptic(longArrayOf(0, 12)) }
             // (8.4 beta 11) Nova con cuerpo
             Box(Modifier.spot("ajustes-mascota")) { Toggle("Mascota Nova", Mascota.on(), sk) { val on = !Mascota.on(); Ajustes.set("mascota", on); Nativo.toast(if (on) "Nova vuelve a tener cuerpo" else "Nova vuelve a ser el círculo de siempre") } }
+            // (8.4 beta 12) la mascota toma el color de la portada que suena (apagado al principio: azul, como siempre)
+            if (Mascota.on()) Box(Modifier.spot("ajustes-mascota-color")) { Toggle("Mascota del color de la portada", Mascota.colorOn(), sk) { val on = !Mascota.colorOn(); Ajustes.set("mascotaColor", on); Nativo.toast(if (on) "Nova se pondrá del color de cada portada" else "Nova vuelve a su azul de siempre") } }
         }
     }
 }

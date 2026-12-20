@@ -1,3 +1,12 @@
+Órbita 8.4 beta 12: la mascota Nova, nueva y en 3D. Lleva dentro la 8.4 beta 11 (no hace falta subirla aparte). Va encima de la 8.4 beta 10.
+
+- Nova está hecha de nuevo, como la imagen: una burbuja de gelatina azul de verdad, en 3D. La luz entra en ella, se dobla y se oscurece por dentro como el agua; tiene su borde de luz cian y violeta, brillos como de cristal y luces que se mueven dentro.
+- Su anillo de planeta da vueltas con una estela y chispas en remolino. Alrededor tiene burbujas con reflejos de colores, puntos de luz y su reflejo en el suelo.
+- Se mueve como en tus vídeos: gira un poco hacia los lados, de vez en cuando saluda con un bracito, y cuando suena música baila al golpe con los dos brazos. Al hablar mueve la boca; al pensar (mientras hace un remix o una mezcla) pone los ojos redondos y la boca en «o» y mira a un lado; y si pasa un minuto sin nada, se duerme (con sus «z»).
+- Más grande en Inicio.
+- Nuevo: «Mascota del color de la portada» (Ajustes › Detalles, debajo de «Mascota Nova»). Si la enciendes, Nova se pone poco a poco del color de la portada de lo que suena. Viene apagada: Nova es azul, como siempre.
+- Sigue gastando poco: se dibuja con la tarjeta gráfica del móvil (Android 13 o más), a 30 fotogramas por segundo, y si algo la tapa se queda quieta.
+
 Órbita 8.4 beta 11: mascota Nova. Va encima de la 8.4 beta 10.
 
 - Nova tiene cuerpo: una burbuja azul de gelatina, translúcida y brillante, con su anillo de planeta, sus ojos sonrientes, su boquita y burbujas y luces alrededor.
