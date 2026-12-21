@@ -3,10 +3,10 @@
 - Pantalla nueva: la letra manda. El verso de ahora va grande en medio; los que ya cantaste suben y se apagan, y los que vienen esperan debajo. Abajo solo quedan el tiempo, la voz guía, cantar y «Practicar». Lo demás (voz guía, nota y nivel, grabarme, tono, letra, velocidad y pantalla) está en «Opciones».
 - La letra se llena de color palabra a palabra, con una luz que va por delante y chispitas (doradas cuando haces un «¡Perfecto!»). Al pasar al verso siguiente, todo se desliza suave.
 - Letra más a tiempo: Nova cuadra cada verso con la voz de la canción (también si la letra es de otra versión) y cuenta lo que tarda el sonido en salir de verdad por el altavoz o los auriculares (también por bluetooth).
-- Con nota, la afinación va en una franja fina arriba y ya no tapa la letra: sus notas llegan como pastillas, tu voz deja una estela y ves tu racha y si tienes que subir o bajar.
+- Con nota, la afinación va en una franja fina arriba y ya no tapa la letra: sus notas llegan como pastillas, tu voz deja una estela y ves tu racha, cuánto vas afinando y si tienes que subir o bajar.
 - Te escucha mejor: la melodía del cantante sale más limpia y saca más notas suyas para compararte.
 - Nova está contigo: baila pequeña abajo al ritmo de la canción; en los ratos sin voz sale encima del verso que viene y cuenta 3-2-1 antes de que entres (también al empezar); y mientras le quita la voz a la canción, piensa.
-- Al acabar, Nova te da la nota: sube contando, con estrellas, te dice algo según cómo te fue y, si lo bordas, cae confeti. Te dice tu mejor momento (para escucharlo) y te deja practicar el verso que más te costó.
+- Al acabar, Nova te da la nota: sube contando, con estrellas, te dice algo según cómo te fue y, si lo bordas, cae confeti. Te dice tu mejor momento (si te grabaste con «Grabarme», lo puedes escuchar) y te deja practicar el verso que más te costó.
 - Nuevo «Practicar»: repite un verso una y otra vez, con su nota en cada vuelta. Con ‹ › cambias de verso, con «+ verso» repites más de uno, y puedes ponerla al 90, 80 o 70 % de velocidad sin que cambie el tono. «Seguir» vuelve a la canción.
 - Nuevo «A lo ancho» (en Opciones › Pantalla): la pantalla se gira, la letra se ve gigante y Nova baila al lado.
 - Mientras el karaoke está abierto, la pantalla no se apaga.

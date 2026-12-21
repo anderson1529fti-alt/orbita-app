@@ -1932,12 +1932,15 @@ private fun KaraokeAfina(sk: Skin, pos: () -> Double, ancho: Boolean) {
                 if (Karaoke.racha >= 3) {
                     val salto = remember { Animatable(1f) }
                     LaunchedEffect(Karaoke.racha) { salto.snapTo(1.35f); salto.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 500f)) }
-                    T("Racha ×${Karaoke.racha}", 11.5f * sk.tk, ambar, Modifier.graphicsLayer { scaleX = salto.value; scaleY = salto.value }.spot("kar-racha"),
+                    // (con su fondo, para que las notas que pasan por arriba no lo tapen)
+                    T("Racha ×${Karaoke.racha}", 11.5f * sk.tk, ambar, Modifier.graphicsLayer { scaleX = salto.value; scaleY = salto.value }
+                        .clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 7.dp, vertical = 1.dp).spot("kar-racha"),
                         family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
                 val vi = Karaoke.vivo
-                T(if (vi < 0) "Canta…" else "${(vi * 100).roundToInt()} %", 11.5f * sk.tk, if (vi >= 0.7f) on else Color.White.copy(alpha = .75f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                T(if (vi < 0) "Canta…" else "${(vi * 100).roundToInt()} %", 11.5f * sk.tk, if (vi >= 0.7f) on else Color.White.copy(alpha = .75f),
+                    Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 7.dp, vertical = 1.dp), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
             }
             // nota a nota: «¡Perfecto!», «¡Bien!», «Casi» o «Fallo», que salta en la raya de ahora y se va
             val an = remember { Animatable(1f) }
