@@ -319,6 +319,9 @@ jobs:
           set -e
           BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
           KS="$RUNNER_TEMP/pruebas.jks"
+          # (8.4 beta 15 · en las pruebas por partes no se hace «Versiones publicadas»: la clave de las pruebas, aquí)
+          mkdir -p "$GITHUB_WORKSPACE/pruebas-antes"
+          [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias pruebas -dname "CN=Pruebas Orbita" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
           REL="$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)"
           rm -rf "$RUNNER_TEMP/rel" && mkdir -p "$RUNNER_TEMP/rel/x" && cp "$REL" "$RUNNER_TEMP/rel/orig.apk" && cd "$RUNNER_TEMP/rel/x"
           unzip -q ../orig.apk assets/capacitor.config.json
@@ -328,6 +331,8 @@ jobs:
           "$BT/zipalign" -f -p 4 tmp.apk al.apk
           "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias pruebas --key-pass pass:android --out "$GITHUB_WORKSPACE/pruebas-antes/nueva-release.apk" al.apk
           ls -la "$GITHUB_WORKSPACE/pruebas-antes"
+          # (8.4 beta 15 · lo que pesa la que se publica: la de aquí lleva además las piezas x86_64 del emulador)
+          cp orig.apk sin-x86.apk && zip -q -d sin-x86.apk 'lib/x86_64/*' && echo "la que se publica (sin x86_64): $(stat -c %s sin-x86.apk) bytes" || true
       - name: Errores de compilación
         if: failure()
         run: |

@@ -3326,9 +3326,17 @@ try {
       // (8.4 beta 15 · cada sitio, dos veces: «sin ahorro» —lo de debajo de una ventana se dibuja siempre y la aurora se mueve en
       //  cada fotograma, como hasta la beta 14— y como va ahora; en la misma app y el mismo emulador, para comparar)
       const T = async () => { const s = await js(NI).catch(() => null); return s ? { tapada: s.tapada, veces: s.tapadaVeces, shown: s.shown, wins: s.wins, npP: s.npP } : {}; };
-      const dos = async (nombre, seg = 10) => {
-        await U('ahorro', { on: false }); await sleep(1500); await mide(nombre + ' sin ahorro', seg);
-        await U('ahorro', { on: true }); await sleep(1500); return await mide(nombre, seg);
+      //  (en las pruebas por partes, dos vueltas de cada, alternadas, y su media: el emulador va a tirones. «prep», antes de cada
+      //   medida: en el karaoke, volver al principio —las canciones de prueba duran 40 s y si no se acaba a media medida—)
+      const media = rs => { const o = {}; for (const k of Object.keys(rs[0])) { const v = rs.map(r => r[k]).filter(x => typeof x === 'number' && x >= 0); o[k] = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : -1; } return o; };
+      const dos = async (nombre, seg = 10, prep = null) => {
+        const vueltas = SECCIONES.length ? 2 : 1; const sin = [], con = [];
+        for (let v = 0; v < vueltas; v++) {
+          await U('ahorro', { on: false }); if (prep) await prep(); await sleep(1500); sin.push(await mide(nombre + ' sin ahorro', seg));
+          await U('ahorro', { on: true }); if (prep) await prep(); await sleep(1500); con.push(await mide(nombre, seg));
+        }
+        if (vueltas > 1) { res[nombre + ' sin ahorro'] = media(sin); res[nombre] = media(con); log(`  ${nombre} (media de ${vueltas}): sin ahorro ${JSON.stringify(res[nombre + ' sin ahorro'])} · con ${JSON.stringify(res[nombre])}`); }
+        return res[nombre];
       };
       const dn = (await js(NI).catch(() => null)) || {}; const D = dn.dens || 2.625;
       // (la franja de arriba, debajo de la hora: si lo de debajo no se viera, sería un color liso)
@@ -3365,9 +3373,12 @@ try {
       const okK = await until(LISTO, 400000);
       if (okK) {
         await U('karaokeSeek', { s: 0 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay');
-        await sleep(2500); await dos('karaoke');
-        const tK = await T();
-        await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(3000); await dos('karaoke-nota');
+        // (cada medida, desde el segundo 2 y sonando; se apunta por dónde iba al acabar, para ver que no se paró)
+        const kPrep = async () => { await U('karaokeSeek', { s: 2 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay'); };
+        await sleep(2500); await dos('karaoke', 10, kPrep);
+        const tK = await T(); { const k = await K(); log('  (karaoke al acabar de medir: ' + JSON.stringify({ sonando: k.sonando, estado: k.estado, pos: k.pos }) + ')'); }
+        await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(3000); await dos('karaoke-nota', 10, kPrep);
+        { const k = await K(); log('  (karaoke con nota al acabar de medir: ' + JSON.stringify({ sonando: k.sonando, estado: k.estado, pos: k.pos, nota: k.nota && { on: k.nota.on, oyendo: k.nota.oyendo } }) + ')'); }
         await U('karaokeCerrar'); await sleep(2500);
         const tKf = await T(); const fK = shot('fluidez-tras-karaoke'); const vK = variaFranja(fK, Y0, Y1);
         log('  (tapado en el karaoke: ' + JSON.stringify({ tK, tKf, franja: vK }) + ')');
