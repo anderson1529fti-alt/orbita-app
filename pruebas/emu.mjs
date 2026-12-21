@@ -1721,6 +1721,84 @@ try {
         check('8.4 beta 10: «Sacar la letra escuchando» en el karaoke escucha su voz separada y acaba (con letra o sin entender nada, sin fallar)',
           okK && (w3.estado === 'nada' || (w3.estado === 'hecha' && kk.fuenteLetra === 'nova' && kk.letra === 'sync')), JSON.stringify({ estado: w3.estado, frases: w3.frases, ms: w3.ms, texto: w3.texto, err: w3.ultErr, letra: kk.letra, fuente: kk.fuenteLetra }));
       }
+      // ================= 8.4 beta 14 · karaoke 3.0: con una letra con tiempos (las canciones de prueba no traen), con nota y con Nova =================
+      try {
+        const S = async () => (await js(NI).catch(() => null)) || {};
+        const rect = (s, n) => s && s.rects && s.rects[n] || null;
+        const V = k => (k && k.v3) || {};
+        await U('mascota', { on: true }); await sleep(400);
+        const LRC = ['[00:04.00] La noche es joven y la luna brilla', '[00:08.00] Bailamos hasta que salga el sol', '[00:12.00] No pares la música',
+          '[00:15.00] Que suene otra vez', '[00:26.00] Siente el ritmo en el corazón', '[00:30.00] Esta canción es para ti', '[00:34.00] Levanta las manos'].join('\n');
+        await U('karaokeLetraPrueba', { lrc: LRC });
+        const okL = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.letra === 'sync' && k.lineas === 7;`, 15000);
+        // (y la cuadra con lo que se sabe de su voz, en su hilo)
+        await sleep(2500);
+        const q0 = await K(); const tq = V(q0).tiempos || [];
+        const T = i => (typeof tq[i] === 'number' ? tq[i] : [4, 8, 12, 15, 26, 30, 34][i]);
+        log('  karaoke 3.0, letra: ' + JSON.stringify({ letra: q0.letra, lineas: q0.lineas, fuente: q0.fuenteLetra, ajuste: q0.letraAjuste, movidos: V(q0).versosMovidos, tiempos: tq }));
+        check('8.4 beta 14: una letra con tiempos (como pegada en «Editar») entra en el karaoke abierto, con sus 7 versos en orden',
+          okL && q0.letra === 'sync' && q0.lineas === 7 && q0.fuenteLetra === 'manual' && tq.length === 7 && tq.every((x, i) => i === 0 || x > tq[i - 1]),
+          JSON.stringify({ okL, letra: q0.letra, lineas: q0.lineas, fuente: q0.fuenteLetra, tiempos: tq }));
+        // con nota (el «cantante» de prueba), desde el principio
+        await U('karaokeNota', { on: true, prueba: 'musica' }); await U('karaokeNivel', { n: 1 }); await sleep(300);
+        { const k = await K(); if (k.acabado || !k.empezado) await U('karaokePlay'); else { await U('karaokeSeek', { s: 0 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay'); } }
+        const hasta = async (p, ms = 25000) => { const t1 = Date.now(); let k = await K(); while (Date.now() - t1 < ms && !(k.pos >= p) && !k.acabado) { await sleep(120); k = await K(); } return k; };
+        // la cuenta 3-2-1 de Nova antes del primer verso
+        let c0 = null;
+        { const t1 = Date.now(); while (Date.now() - t1 < 15000) { const k = await K(); const v = V(k); if (v.cuenta > 0 && k.sonando) { c0 = { cuenta: v.cuenta, hueco: v.hueco, pos: k.pos, cuentas: v.cuentas, foco: v.foco }; shot('kar3-cuenta'); break; } if (k.pos > T(0) + 0.5) break; await sleep(120); } }
+        // el primer verso: grande, llenándose de color palabra a palabra, con Nova pequeña bailando abajo
+        await hasta(T(0) + 1.3); const s1 = await S(); shot('kar3-letra'); const k1 = s1.karaoke || {};
+        check('8.4 beta 14: la letra manda: el verso de ahora en medio (con nota, la franja de afinación arriba sin taparla) y Nova pequeña bailando abajo; la pantalla no se apaga',
+          k1.sonando && V(k1).verso === 0 && V(k1).foco === 1 && !!rect(s1, 'kar-letra') && !!rect(s1, 'kar-afina') && !!rect(s1, 'kar-nova-mini') && V(k1).encendida === true,
+          JSON.stringify({ sonando: k1.sonando, pos: k1.pos, verso: V(k1).verso, foco: V(k1).foco, letra: rect(s1, 'kar-letra'), afina: rect(s1, 'kar-afina'), mini: rect(s1, 'kar-nova-mini'), encendida: V(k1).encendida }));
+        // «Opciones»: todo lo demás en un panel; «Atrás» lo cierra (sin cerrar el karaoke)
+        await U('karaokeOpciones', { on: true }); await sleep(900); const so = await S(); shot('kar3-opciones'); const ko = so.karaoke || {};
+        sh('input keyevent KEYCODE_BACK'); await sleep(900); const sb = await S(); const kb = sb.karaoke || {};
+        check('8.4 beta 14: «Opciones» abre un panel con lo demás (voz guía, nota, nivel, grabar, tono, letra, practicar, velocidad, a lo ancho) y «Atrás» lo cierra sin cerrar el karaoke',
+          V(ko).opciones === true && ['kar-opciones-panel', 'kar-guia', 'kar-nota', 'kar-nivel', 'kar-grabar', 'kar-velocidad', 'kar-girar', 'kar-practicar-op'].every(n => !!rect(so, n)) && V(kb).opciones === false && (sb.wins || []).includes('karaoke') && kb.abierta,
+          JSON.stringify({ opciones: V(ko).opciones, panel: rect(so, 'kar-opciones-panel'), velocidad: rect(so, 'kar-velocidad'), girar: rect(so, 'kar-girar'), trasAtras: V(kb).opciones, wins: sb.wins, abierta: kb.abierta }));
+        // «A lo ancho»: la letra gigante y Nova al lado
+        const o0 = (await S()).orient;
+        await U('karaokeGirar', { on: true });
+        let sg = null; { const t1 = Date.now(); while (Date.now() - t1 < 15000) { await sleep(700); const s = await S(); if (s.orient === 2 && V(s.karaoke).girada) { sg = s; break; } } }
+        await sleep(1800); sg = (await S()) || sg; shot('kar3-a-lo-ancho'); const kgr = (sg && sg.karaoke) || {};
+        check('8.4 beta 14: «A lo ancho» gira la pantalla: la letra gigante y Nova al lado, y la canción sigue',
+          !!sg && sg.orient === 2 && V(kgr).girada === true && !!rect(sg, 'kar-nova-lado') && kgr.sonando, JSON.stringify({ orient: sg && sg.orient, girada: V(kgr).girada, lado: rect(sg, 'kar-nova-lado'), sonando: kgr.sonando, pos: kgr.pos }));
+        await U('karaokeGirar', { on: false });
+        { const t1 = Date.now(); while (Date.now() - t1 < 15000) { await sleep(700); const s = await S(); if (s.orient === o0 && V(s.karaoke).girada === false) break; } }
+        await sleep(1200);
+        // (si girar tardó tanto que ya pasó el rato sin voz, se vuelve a él)
+        { const k = await K(); if (k.pos > T(4) - 6) { await U('karaokeSeek', { s: Math.max(T(3) + 1, T(4) - 9) }); await sleep(500); if (!(await K()).sonando) await U('karaokePlay'); } }
+        // el rato sin voz entre versos: Nova sale encima del verso que viene y, al final, cuenta 3-2-1
+        let kh = null; { const t1 = Date.now(); while (Date.now() - t1 < 30000) { const k = await K(); const v = V(k); if (k.pos > T(3) + 0.5 && v.hueco > 2.5) { kh = k; break; } if (k.pos > T(4) || k.acabado) break; await sleep(150); } }
+        await sleep(900); const sr = await S(); shot('kar3-nova-rato');
+        const cs = { vista: 0, cuentas: 0, foco: -1, pos: 0 };
+        { const t1 = Date.now(); while (Date.now() - t1 < 20000) { const k = await K(); const v = V(k); if (k.pos > T(3) && v.cuenta > 0) { if (!cs.vista) shot('kar3-cuenta-verso'); cs.vista = Math.max(cs.vista, v.cuenta); } cs.cuentas = Math.max(cs.cuentas, v.cuentas || 0); if (v.hueco > 0) cs.foco = v.foco; cs.pos = k.pos; if (k.pos > T(4) + 0.4 || k.acabado) break; await sleep(150); } }
+        check('8.4 beta 14: en un rato sin voz entre versos sale Nova encima del verso que viene y cuenta 3-2-1 antes de que entre (y también antes del primero)',
+          (!!c0 || T(0) < 3.2) && !!kh && !!rect(sr, 'kar-nova-rato') && cs.vista > 0 && cs.cuentas >= 2 && cs.foco === 5,
+          JSON.stringify({ intro: c0, hueco: kh && { pos: kh.pos, hueco: V(kh).hueco, foco: V(kh).foco }, rato: rect(sr, 'kar-nova-rato'), cs, tiempos: tq }));
+        // modo práctica: el verso de ahora una y otra vez, más lento y en su tono, con su nota en cada vuelta
+        await U('karaokePracticar', {}); await sleep(500); const p0 = V(await K()).practica || {};
+        await U('karaokeVelocidad', { v: 0.8 });
+        let p1 = {}; { const t1 = Date.now(); while (Date.now() - t1 < 40000) { await sleep(400); const p = V(await K()).practica || {}; p1 = p; if (p.vueltas >= 2 && p.nota >= 0) break; } }
+        const sp = await S(); shot('kar3-practica');
+        await U('karaokePracticaMover', { d: 1 }); await sleep(500); const p2 = V(await K()).practica || {};
+        await U('karaokePracticaAlargar', { d: 1 }); await sleep(500); const p3 = V(await K()).practica || {};
+        sh('input keyevent KEYCODE_BACK'); await sleep(900); const sq = await S(); const kq = sq.karaoke || {}; const p4 = V(kq).practica || {};
+        log('  práctica: ' + JSON.stringify({ p0, p1, p2, p3, p4 }));
+        check('8.4 beta 14: «Practicar» repite el verso de ahora (al 80 %, en su tono) con su nota en cada vuelta; ‹ › cambia de verso, «+ verso» alarga y «Atrás» vuelve a la canción a su velocidad',
+          p0.on && p0.a === 4 && p0.b === 4 && p1.on && p1.vueltas >= 2 && Math.abs(p1.vel - 0.8) < 0.01 && p1.nota >= 0 && p1.desde < T(4) && p1.hasta > T(4) && !!rect(sp, 'kar-practica')
+            && p2.a === 5 && p2.b === 5 && p3.a === 5 && p3.b === 6 && !p4.on && Math.abs(p4.vel - 1) < 0.01 && kq.abierta && kq.sonando,
+          JSON.stringify({ p0, p1, p2: { a: p2.a, b: p2.b }, p3: { a: p3.a, b: p3.b }, p4: { on: p4.on, vel: p4.vel }, abierta: kq.abierta, sonando: kq.sonando }));
+        // al acabar: Nova te da tu nota (sube contando, estrellas, su frase) y tu mejor momento
+        const FIN3 = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.acabado && !!k.nota && !k.nota.calificando && !!k.nota.resultado && k.nota.resultado.nota !== undefined;`;
+        const okF3 = await until(FIN3, 70000); await sleep(3000); const sf = await S(); shot('kar3-nota-final'); const kf = sf.karaoke || {}; const vf = V(kf); const rf3 = (kf.nota || {}).resultado || {};
+        log('  karaoke 3.0, final: ' + JSON.stringify({ nota: rf3.nota, mejorMomento: vf.mejorMomento, peorMomento: vf.peorMomento, conHora: vf.conHora, golpes: vf.golpes, cuentas: vf.cuentas }));
+        check('8.4 beta 14: al acabar, Nova te da tu nota (con estrellas y su frase) y te dice tu mejor momento para escucharlo',
+          okF3 && rf3.nota >= 0 && !!rect(sf, 'kar-nova-final') && !!rect(sf, 'kar-nova-dice') && typeof (vf.mejorMomento || {}).verso === 'number' && !!rect(sf, 'kar-mejor-momento'),
+          JSON.stringify({ okF3, nota: rf3.nota, final: rect(sf, 'kar-nova-final'), dice: rect(sf, 'kar-nova-dice'), mejor: vf.mejorMomento, momento: rect(sf, 'kar-mejor-momento') }));
+      } catch (e) { check('la prueba del karaoke 3.0 (8.4 beta 14) terminó', false, e && e.stack || e); }
+      await U('karaokeNota', { on: false, prueba: false }); await U('mascota', { on: false }); await sleep(400);
       await U('karaokeCerrar'); await sleep(800);
     } catch (e) { check('la prueba del karaoke (8.3 beta 3) terminó', false, e && e.stack || e); }
     await U('remixClose'); await sleep(400);

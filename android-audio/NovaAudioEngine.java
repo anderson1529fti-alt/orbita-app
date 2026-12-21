@@ -959,6 +959,8 @@ public final class NovaAudioEngine {
             tail = new float[O * 2];
         }
         void setTempo(double t) { tempo = Math.max(0.8, Math.min(1.25, t)); }
+        /** 8.4 beta 14 · Para el modo práctica del karaoke: más lento (hasta la mitad) o más deprisa (hasta el doble). */
+        void setTempoLibre(double t) { tempo = Math.max(0.5, Math.min(2.0, t)); }
         double tempo() { return tempo; }
         int outFrames() { return outFrames; }
 

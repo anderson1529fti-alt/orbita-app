@@ -109,10 +109,52 @@ public final class NovaNota {
         }
         /** Las medidas hechas. */
         public synchronized int hechas() { return n; }
-        /** La nota de la medida i (NaN: no canta o aún no se sabe). */
-        public synchronized float nota(int i) { return i >= 0 && i < n ? notas[i] : Float.NaN; }
-        public synchronized float[] todas() { return java.util.Arrays.copyOf(notas, n); }
+        /**
+         * 8.4 beta 14 · Cuándo canta de verdad (una medida cada 100 ms, de lo fuerte que canta en su voz separada): donde no
+         * canta, lo que mide no son notas suyas (lo que se cuela de los instrumentos, un respiro). null: no se sabe.
+         */
+        public void setCanta(boolean[] c) { canta = c; }
+        private volatile boolean[] canta;
+        /** La nota de la medida i (NaN: no canta o aún no se sabe), ya limpia (ver [limpia]). */
+        public synchronized float nota(int i) { return i >= 0 && i < n ? limpia(notas, i, n, canta) : Float.NaN; }
+        public synchronized float[] todas() {
+            float[] o = new float[n]; boolean[] c = canta;
+            for (int i = 0; i < n; i++) o[i] = limpia(notas, i, n, c);
+            return o;
+        }
+        /** Las notas tal cual se midieron (para las pruebas). */
+        public synchronized float[] crudas() { return java.util.Arrays.copyOf(notas, n); }
         @Override public void close() { try { f.close(); } catch (IOException ignored) { } }
+    }
+
+    /**
+     * 8.4 beta 14 · La nota de la medida i del cantante, limpia: una medida suelta (menos de tres de las cinco de alrededor
+     * con nota) es ruido o una consonante; un salto de octava del medidor frente a las de al lado se devuelve a su octava;
+     * y se queda la mediana de las cinco (sin los picos de una medida). Un hueco de una medida entre dos parecidas se
+     * rellena. Donde canta (si se sabe) dice que no canta, no hay nota.
+     */
+    static float limpia(float[] r, int i, int n, boolean[] canta) {
+        if (canta != null && canta.length > 0) {
+            int k = (int) (i * PASO / 0.1);
+            if (k < canta.length && !canta[k] && !(k > 0 && canta[k - 1]) && !(k + 1 < canta.length && canta[k + 1])) return Float.NaN;
+        }
+        float v = r[i];
+        if (Float.isNaN(v)) {
+            if (i > 0 && i + 1 < n && !Float.isNaN(r[i - 1]) && !Float.isNaN(r[i + 1]) && Math.abs(r[i - 1] - r[i + 1]) < 1f) return (r[i - 1] + r[i + 1]) / 2;
+            return Float.NaN;
+        }
+        int m = 0;
+        float[] w = new float[5];
+        for (int k = i - 2; k <= i + 2; k++) if (k >= 0 && k < n && !Float.isNaN(r[k])) w[m++] = r[k];
+        if (m < 3) return Float.NaN;
+        // (la octava de las de alrededor, sin plegar: la mediana de todas)
+        float[] u = java.util.Arrays.copyOf(w, m); java.util.Arrays.sort(u);
+        float med0 = u[m / 2];
+        if (Math.abs(v - med0) > 6f) v += 12f * Math.round((med0 - v) / 12f);
+        // la mediana, con cada una plegada a la octava de esta
+        for (int k = 0; k < m; k++) w[k] += 12f * Math.round((v - w[k]) / 12f);
+        java.util.Arrays.sort(w, 0, m);
+        return w[m / 2];
     }
 
     // ---------------------------------------------------------------- tu voz
@@ -233,6 +275,23 @@ public final class NovaNota {
             u[i] = midi; oida[i] = true;
         }
         public synchronized void borra() { java.util.Arrays.fill(oida, false); }
+        /** 8.4 beta 14 · Borra lo oído entre las medidas i0 e i1 (el modo práctica: cada vuelta, de cero). */
+        public synchronized void borra(int i0, int i1) { for (int i = Math.max(0, i0); i < Math.min(oida.length, i1); i++) oida[i] = false; }
+        /**
+         * 8.4 beta 14 · La nota (0…100) de un trozo, de sus notas una a una (cada una cuenta lo que dura; las que callaste,
+         * cero): para cada vuelta del modo práctica y para tu mejor momento. -1 si en el trozo hay menos de minNotas notas
+         * suyas o no cantaste ninguna.
+         */
+        public synchronized int tramo(float[] ref, int i0, int i1, int tono, int nivel, int L, int minNotas) {
+            double sum = 0, peso = 0; int notas = 0, oidas = 0;
+            for (Nota q : trocea(ref, i0, i1)) {
+                double f = notaDe(q, ref, tono, nivel, L), w = q.i1 - q.i0;
+                notas++; peso += w;
+                if (!Double.isNaN(f)) { oidas++; sum += f * w; }
+            }
+            if (notas < Math.max(1, minNotas) || oidas == 0 || peso <= 0) return -1;
+            return (int) Math.round(100 * Math.pow(Math.max(0, Math.min(1, sum / peso)), 0.8));
+        }
         public synchronized float tu(int i) { return i >= 0 && i < u.length && oida[i] ? u[i] : Float.NaN; }
         public synchronized boolean oida(int i) { return i >= 0 && i < oida.length && oida[i]; }
 
