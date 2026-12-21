@@ -1,3 +1,12 @@
+Órbita 8.4 beta 13: Nova con ojos nuevos y aletas, la mascota también «por turnos» y la conversación. Va encima de la 8.4 beta 12.
+
+- Ojos nuevos: cuando Nova abre los ojos son grandes y brillantes, con el iris turquesa, la pupila grande azul marino, dos brillitos, pestañitas y unas cejas que se mueven con lo que siente.
+- Brazos nuevos: ahora son aletas de gelatina de una sola pieza, gorditas donde salen del cuerpo, sin codo y con la punta redonda. Se mecen como en el agua, saluda con la aleta y baila con las dos.
+- Arreglado: a veces, al bailar o al saltar, se le cortaba la punta del brazo.
+- La mascota sale en Inicio también si Nova habla con tu voz o «por turnos» (antes salía el círculo).
+- Nuevo en Ajustes › Tu DJ › «Cómo se ve»: elige «Mascota» o «Círculo de siempre». Ahí está también «Mascota del color de la portada» (antes estaban en Detalles).
+- «Conversación» (en Inicio) ya funciona en la Órbita nativa: escríbele a Nova o háblale con el micrófono y te contesta ahí mismo. Debajo tienes ideas de cosas que le puedes pedir. «Borrar» borra la conversación y «Cerrar» te devuelve a donde estabas.
+
 Órbita 8.4 beta 12: la mascota Nova, nueva y en 3D. Lleva dentro la 8.4 beta 11 (no hace falta subirla aparte). Va encima de la 8.4 beta 10.
 
 - Nova está hecha de nuevo, como la imagen: una burbuja de gelatina en 3D, nítida y con los colores de la imagen. Por dentro tiene un núcleo azul noche y, alrededor, una capa gorda de gelatina que va de azul intenso a cian casi blanco en el borde, con violeta a un lado.

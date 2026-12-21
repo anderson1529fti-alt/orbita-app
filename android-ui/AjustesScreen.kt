@@ -440,10 +440,6 @@ private fun LookPanel(sk: Skin) {
         RowWrap {
             Toggle("Animación al abrir", !Prefs.bool("introOff", false), sk) { val off = !Prefs.bool("introOff", false); Ajustes.set("introOff", off); Nativo.toast(if (!off) "La animación de entrada vuelve la próxima vez que abras Órbita" else "Órbita se abrirá sin animación de entrada") }
             Toggle("Vibración al tocar", Prefs.bool("haptics", true), sk) { Ajustes.set("haptics", !Prefs.bool("haptics", true)); Nativo.haptic(longArrayOf(0, 12)) }
-            // (8.4 beta 11) Nova con cuerpo
-            Box(Modifier.spot("ajustes-mascota")) { Toggle("Mascota Nova", Mascota.on(), sk) { val on = !Mascota.on(); Ajustes.set("mascota", on); Nativo.toast(if (on) "Nova vuelve a tener cuerpo" else "Nova vuelve a ser el círculo de siempre") } }
-            // (8.4 beta 12) la mascota toma el color de la portada que suena (apagado al principio: azul, como siempre)
-            if (Mascota.on()) Box(Modifier.spot("ajustes-mascota-color")) { Toggle("Mascota del color de la portada", Mascota.colorOn(), sk) { val on = !Mascota.colorOn(); Ajustes.set("mascotaColor", on); Nativo.toast(if (on) "Nova se pondrá del color de cada portada" else "Nova vuelve a su azul de siempre") } }
         }
     }
 }
@@ -468,7 +464,21 @@ private fun DjPanel(sk: Skin) {
     val p = sk.pal
     val name = Nova.name()
     Panel(sk, glow = true) {
-        H2("Tu DJ: nombre, carácter y voz", sk)
+        H2("Tu DJ: cómo se ve, nombre, carácter y voz", sk)
+        // (8.4 beta 13) cómo se ve: la mascota (con cuerpo) o el círculo de siempre, en Inicio, el reproductor, la bienvenida,
+        // el despertador y los remix (antes era «Mascota Nova» en Detalles, y con «Mi voz» o «Por turnos» salía siempre el círculo)
+        Eyebrow("Cómo se ve", sk)
+        RowWrap {
+            Box(Modifier.spot("ajustes-mascota")) {
+                Seg(listOf("mascota" to "Mascota", "circulo" to "Círculo de siempre"), if (Mascota.on()) "mascota" else "circulo", sk) { v ->
+                    val on = v == "mascota"
+                    if (on != Mascota.on()) { Ajustes.set("mascota", on); Nativo.toast(if (on) "$name tiene cuerpo: sale la mascota" else "$name vuelve a ser el círculo de siempre") }
+                }
+            }
+            // (8.4 beta 12) la mascota toma el color de la portada que suena (apagado al principio: azul, como siempre)
+            if (Mascota.on()) Box(Modifier.spot("ajustes-mascota-color")) { Toggle("Mascota del color de la portada", Mascota.colorOn(), sk) { val on = !Mascota.colorOn(); Ajustes.set("mascotaColor", on); Nativo.toast(if (on) "$name se pondrá del color de cada portada" else "$name vuelve a su azul de siempre") } }
+        }
+        Note(if (Mascota.on()) "Sale en Inicio, en el reproductor, en la bienvenida, en el despertador y mientras hace un remix. En Inicio, si la tocas, reacciona." else "El círculo de antes, con sus barritas cuando habla.", sk)
         Eyebrow("Tu ciudad", sk)
         val city = Json.obj(Prefs.get("city"))
         var cityIn by remember { mutableStateOf("") }

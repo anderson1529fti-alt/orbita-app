@@ -144,7 +144,7 @@ internal object Mascota {
         return true
     }
     fun natInfo(): JSONObject = JSONObject().put("on", on()).put("shader", conShader).put("err", shaderErr).put("fotogramas", fotogramas).put("modo", ultModo).put("golpes", golpes).put("carga", Math.round(carga))
-        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 6).put("fps", fps).put("accion", accion).put("toques", toques).put("tocada", tocada)
+        .put("color", colorOn()).put("tono", Math.round(tono * 1000) / 1000.0).put("satur", Math.round(satur * 1000) / 1000.0).put("paleta", paleta).put("tonoObj", Math.round(tonoObj * 1000) / 1000.0).put("saturObj", saturObj.toDouble()).put("v", 7).put("fps", fps).put("accion", accion).put("toques", toques).put("tocada", tocada)
         .put("conPortada", JSONArray(try { synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net && Lib.coverFile(it) != null }.take(4).map { it.id } } } catch (t: Throwable) { emptyList<String>() }))
 
     /** Nova en 3D (de la vista previa de la mascota, el mismo dibujo; fondo transparente). */
@@ -156,9 +156,9 @@ float2x2 r2(float a){float c=cos(a),s=sin(a);return float2x2(c,-s,s,c);}
 float smin(float a,float b,float k){float hm=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,hm)-k*hm*(1.0-hm);}
 float capsule(float3 p,float3 a,float3 b,float ibb,float r0,float r1){float3 pa=p-a,ba=b-a;float hc=clamp(dot(pa,ba)*ibb,0.0,1.0);return length(pa-ba*hc)-mix(r0,r1,hc);}
 // (lo calcula la app una vez por fotograma: el giro y el aplastón del cuerpo, los brazos, dónde están los puntos de luz, las burbujas y las chispas)
-uniform float gBob;uniform float gWob;uniform float gPx;uniform float rph;
+uniform float gBob;uniform float gWob;uniform float gPx;uniform float rph;uniform float bR;
 uniform float4 rot;uniform float2 isq;
-uniform float3 aL;uniform float3 eL;uniform float3 tL;uniform float3 aR;uniform float3 eR;uniform float3 tR;uniform float4 ib;
+uniform float3 aL;uniform float3 eL;uniform float3 fL;uniform float3 tL;uniform float3 aR;uniform float3 eR;uniform float3 fR;uniform float3 tR;uniform float3 ibL;uniform float3 ibR;
 uniform float4 cara;uniform float4 cara2;uniform float4 gel;uniform float4 inn[6];uniform float4 dots[16];uniform float4 bub[4];uniform float4 spk[22];uniform float spz[22];
 float3 toLocal(float3 p){
   p.y=(p.y-gBob)*isq.y; p.xz*=isq.x;
@@ -178,16 +178,23 @@ float body(float3 q){
   d-=gel.y*sin(10.0*s.x+7.0*s.y+3.0*s.z-gel.z)*sin(8.0*s.y-6.0*s.x+2.0*s.z+gel.z);
   return d*0.85;
 }
+float armsD(float3 q){
+  float jA=capsule(q,aL,eL,ibL.x,0.2,0.16); float jB=capsule(q,eL,fL,ibL.y,0.16,0.13); float jC=capsule(q,fL,tL,ibL.z,0.13,0.115);
+  float jD=capsule(q,aR,eR,ibR.x,0.2,0.16); float jE=capsule(q,eR,fR,ibR.y,0.16,0.13); float jF=capsule(q,fR,tR,ibR.z,0.13,0.115);
+  float m=min(jA,jB); m=min(m,jC); m=min(m,jD); m=min(m,jE); m=min(m,jF);
+  return m;
+}
 float sdf(float3 q){
   float d=body(q);
   // (cada trozo en su variable: con llamadas una dentro de otra, el compilador de shaders se lía y no dibuja el cuerpo)
-  // (el brazo se funde con el cuerpo; la manita, solo con el brazo: así se ve la mano)
-  float kA=capsule(q,aL,eL,ib.x,0.16,0.13); float kB=capsule(q,eL,tL,ib.y,0.13,0.095);
-  float kC=capsule(q,aR,eR,ib.z,0.16,0.13); float kD=capsule(q,eR,tR,ib.w,0.13,0.095);
-  d=smin(d,kA,0.16);
-  d=smin(d,kC,0.16);
-  d=smin(d,kB,0.05);
-  d=smin(d,kD,0.05);
+  // (v8 · cada bracito es una curva suave de tres trozos, sin codo: gordito donde sale del cuerpo y con la punta redonda, como aletas)
+  float kA=capsule(q,aL,eL,ibL.x,0.2,0.16); float kB=capsule(q,eL,fL,ibL.y,0.16,0.13); float kC=capsule(q,fL,tL,ibL.z,0.13,0.115);
+  float kD=capsule(q,aR,eR,ibR.x,0.2,0.16); float kE=capsule(q,eR,fR,ibR.y,0.16,0.13); float kF=capsule(q,fR,tR,ibR.z,0.13,0.115);
+  // (los tres trozos se juntan sin costura y la aleta entera se funde con el cuerpo)
+  float mL=min(kA,kB); mL=min(mL,kC);
+  float mR=min(kD,kE); mR=min(mR,kF);
+  d=smin(d,mL,0.16);
+  d=smin(d,mR,0.16);
   return d;
 }
 float3 nrm(float3 q){float2 e=float2(0.004,-0.004);
@@ -199,6 +206,7 @@ float sdMoon(float2 p,float d,float ra,float rb){
   return max(length(p)-ra,-(length(p-float2(d,0.0))-rb));
 }
 float sdArc(float2 p,float2 sc,float ra,float rb){p.x=abs(p.x);return ((sc.y*p.x>sc.x*p.y)?length(p-sc*ra):abs(length(p)-ra))-rb;}
+float sdSeg(float2 p,float2 a,float2 b){float2 pa=p-a,ba=b-a;float hs=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);return length(pa-ba*hs);}
 // la cara (en el plano de delante del cuerpo): ojos y boca que brillan. cara = (ojos abiertos, mirar x, mirar y, risa)
 float4 face(float2 f){
   float3 c=float3(0.0); float a=0.0; float aw=gPx*0.75;
@@ -206,34 +214,58 @@ float4 face(float2 f){
   float2 g=f-float2(lk.x*0.035,lk.y*0.03);
   for(int s=0;s<2;s++){
     float sx=s==0?-1.0:1.0;
-    float2 e=g-float2(sx*0.42,0.15);
+    float2 e0=g-float2(sx*0.42,0.15); float2 e=e0;
     float bl=clamp(blink,0.0,1.0);
     e.y/=max(0.12,1.0-bl*0.88);
     // sonriendo: media luna gorda (como en tu foto); riéndose, más gorda
     float2 pe=e+float2(0.0,0.06);
     float happy=sdMoon(float2(dot(pe,float2(0.298,-0.955)),dot(pe,float2(0.955,0.298))),0.182+0.03*sm,0.2,0.26)-0.014;
-    // abiertos: redondos y un poco más planos abajo (como en tu vídeo)
-    float2 eo=e-float2(0.0,0.02); eo.y*=eo.y<0.0?1.4:0.93;
-    float oval=length(eo)-0.135;
+    // abiertos: grandes y redondos (como en tu vídeo), un poco más planos abajo
+    float2 eo=e-float2(0.0,0.02); eo.y*=eo.y<0.0?1.18:0.96;
+    float oval=length(eo)-0.158;
     // dormida: arco al revés
     float sl=sdArc(float2(e.x,-e.y)-float2(0.0,-0.11),float2(sin(1.05),cos(1.05)),0.14,0.022);
     float de=mix(mix(happy,oval,op),sl,sleep);
     float m=1.0-smoothstep(-aw,aw,de);
+    float ov=smoothstep(0.35,0.8,op);
+    // cerrados (media luna): cian que brilla; abiertos: el blanco del ojo, celeste muy claro
     float3 ec=mix(float3(1.75,3.45,3.55),float3(2.5,3.5,3.55),(1.0-smoothstep(-0.16,0.02,e.y))*(1.0-op));
-    // la pupila: grande, arriba y hacia donde mira, del azul de su cuerpo (más honda en el centro, con luz abajo como la gelatina
-    // y un borde un poco más oscuro), con dos brillitos
-    float2 pp=e-float2(lk.x*0.05,0.03+lk.y*0.085);
-    float pu=length(pp)-0.088;
-    float pm=(1.0-smoothstep(-aw,aw,pu))*smoothstep(0.35,0.8,op);
-    float pr=length(pp);
-    float3 pc=mix(float3(0.02,0.09,0.66),float3(0.09,0.4,1.7),smoothstep(0.0,0.07,pr));
-    pc=mix(pc,float3(0.3,1.1,2.6),smoothstep(0.0,0.06,-pp.y)*(1.0-smoothstep(0.045,0.08,pr))*0.8);
-    pc=mix(pc,float3(0.03,0.11,0.55),smoothstep(0.07,0.088,pr));
-    ec=mix(ec,pc,pm);
-    float gl=min(length(pp-float2(-0.03,0.032))-0.025,length(pp-float2(0.032,-0.028))-0.011);
-    ec=mix(ec,float3(3.4),(1.0-smoothstep(-aw,aw,gl))*pm);
+    ec=mix(ec,float3(2.55,3.35,3.6),ov);
+    // el iris (como en tu vídeo): turquesa, más claro abajo, con rayitas y un aro más oscuro; mira hacia donde mira ella
+    // (un poco hacia dentro: así se ve el blanco por fuera)
+    float2 ic=float2(lk.x*0.05-sx*0.03,0.004+lk.y*0.06);
+    float2 ip=e-ic; float ir=0.14; float il=length(ip); float rr2=il/ir;
+    float im=(1.0-smoothstep(ir-aw,ir+aw,il))*ov;
+    float3 icl=mix(float3(0.17,0.68,1.3),float3(0.62,1.6,1.8),1.0-smoothstep(-0.8,0.25,ip.y/ir));
+    icl*=0.86+0.14*sin(atan(ip.y,ip.x)*13.0+sx*1.7);
+    icl=mix(icl,float3(0.07,0.3,0.9),smoothstep(0.7,0.92,rr2));
+    icl=mix(icl,float3(0.03,0.11,0.42),smoothstep(0.9,1.0,rr2));
+    // la pupila: grande y azul marino (no negra)
+    float pmk=1.0-smoothstep(0.5*ir-aw*1.5,0.5*ir+aw*1.5,il);
+    icl=mix(icl,mix(float3(0.04,0.1,0.3),float3(0.09,0.24,0.55),smoothstep(0.0,0.55*ir,length(ip+float2(0.0,0.04)))),pmk);
+    ec=mix(ec,icl,im);
+    // dos brillos blancos: uno grande arriba a la derecha y otro pequeño abajo a la izquierda
+    float gl=min(length(ip-float2(0.04,0.05))-0.036,length(ip-float2(-0.05,-0.052))-0.017);
+    ec=mix(ec,float3(3.9),(1.0-smoothstep(-aw,aw,gl))*ov);
+    // el contorno de arriba, más oscuro (el párpado)
+    ec=mix(ec,float3(0.04,0.12,0.7),smoothstep(-0.024,-0.006,de)*smoothstep(-0.03,0.07,eo.y)*ov*0.9);
     c+=ec*m; a=max(a,m);
-    c+=float3(0.1,0.7,1.2)*exp(-max(de,0.0)/0.04)*(1.0-m);
+    c+=float3(0.1,0.7,1.2)*exp(-max(de,0.0)/0.04)*(1.0-m)*(1.0-0.65*ov);
+    // pestañitas: dos en la esquina de fuera, arriba
+    float2 q1=float2(sx*cos(0.62),sin(0.62))*0.15+float2(0.0,0.025); float2 q2=float2(sx*cos(0.28),sin(0.28))*0.156+float2(0.0,0.02);
+    float ld=min(sdSeg(e,q1,q1+float2(sx*cos(1.0),sin(1.0))*0.034),sdSeg(e,q2,q2+float2(sx*cos(0.62),sin(0.62))*0.03))-0.0068;
+    float lm=(1.0-smoothstep(-aw,aw,ld))*ov;
+    c=mix(c,float3(0.04,0.09,0.42),lm*0.9); a=max(a,lm);
+    // las cejas: arquitos cian gorditos encima de los ojos abiertos; suben al mirar arriba, al pensar o al sonreír,
+    // y la de un lado, con la sonrisita de lado
+    float bu=0.03*max(lk.y,0.0)+0.028*think+0.012*sm+0.035*sk*step(0.0,sx);
+    float bk=0.2*max(lk.y,0.0)+0.12*think;
+    float2 bp=e0-float2(sx*0.012,0.235+bu); float ps=sx*bk; bp=float2(cos(ps)*bp.x-sin(ps)*bp.y,sin(ps)*bp.x+cos(ps)*bp.y);
+    float bw=0.24*sin(0.5);
+    float bd=sdArc(bp+float2(0.0,0.24),float2(sin(0.5),cos(0.5)),0.24,0.0)-0.029*(1.0-0.55*(bp.x/bw)*(bp.x/bw));
+    float bm=(1.0-smoothstep(-aw,aw,bd))*ov*(1.0-sleep);
+    c+=float3(1.45,3.05,3.4)*bm; a=max(a,bm);
+    c+=float3(0.1,0.7,1.2)*exp(-max(bd,0.0)/0.03)*(1.0-bm)*ov*0.5;
   }
   // la boca: una D con las esquinas redondas, lila arriba y la lengüita cian abajo (como en tu foto); al hablar se abre;
   // mirando o pensando, una sonrisita pequeña de lado
@@ -302,9 +334,9 @@ float4 scene(float2 uv){
     // (solo se busca el cuerpo cerca de él: lejos, el halo se calcula sin buscar)
     float3 oc=ro-float3(0.0,gBob,0.0); float b=dot(oc,rd); float c2=dot(oc,oc)-b*b;
     float perp=sqrt(max(c2,0.0));
-    if(perp>1.45){dmin=(perp-1.1)*0.9;}
+    if(perp>bR){dmin=(perp-1.1)*0.9;}
     else{
-      float h=1.45*1.45-c2;
+      float h=bR*bR-c2;
       float tt=-b-sqrt(h); float tend=-b+sqrt(h);
       for(int i=0;i<44;i++){
         float3 p=ro+rd*tt; float d=sdf(toLocal(p));
@@ -315,7 +347,7 @@ float4 scene(float2 uv){
     }
   }
   float hit=step(tb,100000000.0);
-  {float3 oc=ro-float3(0.0,gBob,0.0); float b=dot(oc,rd); float pp=sqrt(max(dot(oc,oc)-b*b,0.0)); dmin=mix(dmin,(pp-1.1)*0.9,smoothstep(1.25,1.45,pp));}
+  {float3 oc=ro-float3(0.0,gBob,0.0); float b=dot(oc,rd); float pp=sqrt(max(dot(oc,oc)-b*b,0.0)); dmin=mix(dmin,(pp-1.1)*0.9,smoothstep(bR-0.2,bR,pp));}
   // burbujas (antes del cuerpo, para saber cuál tapa a cuál)
   float tbub=1000000000.0; float abub=0.0; float3 bc=float3(0.0);
   for(int i=0;i<4;i++){float3 c=bub[i].xyz; float r=bub[i].w;
@@ -337,7 +369,7 @@ float4 scene(float2 uv){
     float3 rh=(ux*pl.x+uz*pl.y)/max(rad,0.0001);
     float comp=sqrt(max(1.0-dot(rh,rd)*dot(rh,rd),0.02));
     float ang=atan(pl.y,pl.x);
-    float occ=(hit>0.5&&tb<tr)?0.07:1.0;
+    float occ=hit>0.5?mix(1.0,0.07,smoothstep(0.0,0.3,tr-tb)):1.0;
     float RR=1.6;
     float ds=abs(rad-RR)*comp;
         float hx=mod(ang-rph+3.1416,6.2832)-3.1416; trail=0.55+1.1*(hx<0.0?exp(hx*0.9):exp(-hx*14.0));
@@ -383,7 +415,8 @@ float4 scene(float2 uv){
     // el núcleo tiene los mismos bultos que el cuerpo (más pequeño) y su borde tiembla como el agua
     float dc=body((p0+rr*xm-float3(0.0,-0.02,0.03))/0.66)/0.85+0.03*sin(q.x*6.0+t*1.2)*sin(q.y*5.0-t*0.9); float cd=dc+1.0;
     float core=1.0-smoothstep(-0.22,0.05,dc);
-    float armk=smoothstep(1.0,1.15,length(p0/Sc));
+    float bq=body(q)/0.85; float ad=armsD(q);
+    float armk=max(smoothstep(1.0,1.15,length(p0/Sc))*(1.0-smoothstep(-0.02,0.03,ad)),smoothstep(-0.1,0.1,bq-ad));
     core*=1.0-armk; shellL=mix(shellL,0.6,armk);
     // la luz no gira con ella: la normal vista desde fuera
     float3 nw=n; nw.xy=float2(rot.z*nw.x-rot.w*nw.y,rot.w*nw.x+rot.z*nw.y); nw.xz=float2(rot.x*nw.x-rot.y*nw.z,rot.y*nw.x+rot.x*nw.z);
@@ -392,7 +425,7 @@ float4 scene(float2 uv){
     // colores (medidos en tu foto, de dentro afuera): el núcleo azul noche, con una luz suave en el centro;
     // la gelatina, de azul intenso a cian casi blanco en el borde, limpia (nada lechosa); violeta a la izquierda
     float3 coreC=mix(float3(0.006,0.05,0.23),float3(0.006,0.15,0.5),exp(-cd*cd*2.2));
-    float e1=smoothstep(0.24,0.84,edgeT);
+    float e1=max(smoothstep(0.24,0.84,edgeT),0.45*armk);
     float rs=rt*(1.0-up);
     float3 sIn=mix(float3(0.07,0.17,0.85),float3(0.16,0.1,0.85),vio);
     float3 sMid=mix(mix(float3(0.7,1.45,3.2),float3(0.5,0.9,3.1),rs),float3(1.1,0.55,3.2),vio);
@@ -408,7 +441,7 @@ float4 scene(float2 uv){
     float dm2=length(m2b+m2a*clamp(-dot(m2a,m2b)/dot(m2a,m2a),0.0,th))-1.0;
     float wob=0.015*sin(t*0.9+q.x*5.0);
     float lam=exp(-sq((dm1+wob)/0.025))*0.8*(0.4+0.6*up)+exp(-sq((dm2-wob)/0.02))*0.7*smoothstep(-0.1,0.5,q.y);
-    c+=mix(float3(0.35,1.1,1.8),float3(0.9,0.6,1.8),vio)*lam*(1.0-core*0.6);
+    c+=mix(float3(0.35,1.1,1.8),float3(0.9,0.6,1.8),vio)*lam*(1.0-core*0.6)*(1.0-armk);
     // pliegues finos de la gelatina (como el celofán de tu foto): líneas finas y brillantes hacia el borde, que se mueven despacio
     float f1=sin(q.x*6.0+sin(q.y*4.0+t*0.4)*1.6+q.z*3.0);
     float f2=sin(q.y*7.0-q.z*5.0+sin(q.x*5.0-t*0.3)*1.3);
@@ -417,7 +450,7 @@ float4 scene(float2 uv){
     // puntitos de luz dentro de la gelatina (se ven más cerca o más lejos al girar)
     for(int i=0;i<6;i++){float3 P=inn[i].xyz-p0; float tp=clamp(dot(P,rr),0.0,th); float dd=length(P-rr*tp);
       float hid=step(xe,tp)*core;
-      c+=float3(1.0,2.4,3.3)*exp(-sq(dd/0.03))*inn[i].w*1.3*(1.0-hid*0.85);}
+      c+=float3(1.0,2.4,3.3)*exp(-sq(dd/0.03))*inn[i].w*1.3*(1.0-hid*0.85)*(1.0-armk);}
     // el borde: sube de golpe al final (cian arriba, a la derecha y abajo; lila a la izquierda)
     float rimR=smoothstep(0.62,0.97,edgeT);
     float3 rimC=mix(float3(1.5,3.0,3.4),float3(2.7,2.2,3.5),vio);
@@ -486,11 +519,14 @@ private class MascotaSt { var think = 0f; var sleep = 0f; var energy = 0f; var t
  * (Lo mismo que hace la vista previa; en Double para que salga igual en todos los móviles.)
  */
 internal class MascotaCuadro {
-    val rot = FloatArray(4); val isq = FloatArray(2); val ib = FloatArray(4)
-    val aL = FloatArray(3); val eL = FloatArray(3); val tL = FloatArray(3); val aR = FloatArray(3); val eR = FloatArray(3); val tR = FloatArray(3)
+    val rot = FloatArray(4); val isq = FloatArray(2); val ibL = FloatArray(3); val ibR = FloatArray(3)
+    val aL = FloatArray(3); val eL = FloatArray(3); val fL = FloatArray(3); val tL = FloatArray(3)
+    val aR = FloatArray(3); val eR = FloatArray(3); val fR = FloatArray(3); val tR = FloatArray(3)
     val cara = FloatArray(4); val cara2 = FloatArray(4); val gel = FloatArray(4); val inn = FloatArray(24)
     val dots = FloatArray(64); val bub = FloatArray(16); val spk = FloatArray(88); val spz = FloatArray(22)
     var gBob = 0f; var gWob = 0f
+    /** Hasta dónde se busca el cuerpo (más lejos si una aleta sale mucho, para que no se corte la punta). */
+    var bR = 1.45f
     /** Lo que hace ahora: 0 nada · 1 saluda · 2 mira arriba · 3 salta · 4 se ríe · 5 mira a los lados · 6 da una vuelta. */
     var accion = 0
 
@@ -501,6 +537,26 @@ internal class MascotaCuadro {
     private val p = DoubleArray(NP); private val q = DoubleArray(NP); private val tmpN = DoubleArray(NP); private val tmpF = DoubleArray(NP)
 
     /** La han tocado: a los [t0] segundos le toca hacer [a] (salta, se ríe, da una vuelta o saluda). */
+    /**
+     * La curva (de segundo grado) que sale de A, pasa por E a la mitad y llega a H: sus puntos a 1/3 (P) y 2/3 (Q),
+     * 1/largo² de cada trozo (ib) y hasta dónde llega (para [bR]). Devuelve el nuevo «hasta dónde».
+     */
+    private fun curva(ax: Double, ay: Double, az: Double, ex: Double, ey: Double, ez: Double, hx: Double, hy: Double, hz: Double,
+                      P: FloatArray, Q: FloatArray, ib: FloatArray, sc: Double, far0: Double): Double {
+        val cx = 2 * ex - (ax + hx) / 2; val cy = 2 * ey - (ay + hy) / 2; val cz = 2 * ez - (az + hz) / 2
+        val px = (4 * ax + 4 * cx + hx) / 9; val py = (4 * ay + 4 * cy + hy) / 9; val pz = (4 * az + 4 * cz + hz) / 9
+        val qx = (ax + 4 * cx + 4 * hx) / 9; val qy = (ay + 4 * cy + 4 * hy) / 9; val qz = (az + 4 * cz + 4 * hz) / 9
+        P[0] = px.toFloat(); P[1] = py.toFloat(); P[2] = pz.toFloat(); Q[0] = qx.toFloat(); Q[1] = qy.toFloat(); Q[2] = qz.toFloat()
+        ib[0] = (1 / ((px - ax) * (px - ax) + (py - ay) * (py - ay) + (pz - az) * (pz - az))).toFloat()
+        ib[1] = (1 / ((qx - px) * (qx - px) + (qy - py) * (qy - py) + (qz - pz) * (qz - pz))).toFloat()
+        ib[2] = (1 / ((hx - qx) * (hx - qx) + (hy - qy) * (hy - qy) + (hz - qz) * (hz - qz))).toFloat()
+        var far = far0
+        far = max(far, sqrt(px * px + py * py + pz * pz) * sc + 0.16 + 0.05)
+        far = max(far, sqrt(qx * qx + qy * qy + qz * qz) * sc + 0.13 + 0.05)
+        far = max(far, sqrt(hx * hx + hy * hy + hz * hz) * sc + 0.115 + 0.05)
+        return far
+    }
+
     fun toca(a: Int, t0: Double, beat: Double, think: Double, sleep: Double, energy: Double, talkOn: Double) {
         val s = DoubleArray(NP)
         poseFull(t0, beat, think, sleep, energy, talkOn, s)
@@ -593,12 +649,12 @@ internal class MascotaCuadro {
         o[P_WOB] = 0.03 + energy * 0.03 + beat * 0.04 + gig * 0.05 + abs(hs) * 0.3 + sp * 0.03
         // los bracitos (0 = hacia fuera, más = arriba): recogidos; saluda con el izquierdo; bailando arriba y abajo;
         // pensando saca la manita a un lado; hablando acompaña con la mano
-        o[P_ARML] = -1.35 + wv * (1.55 + 0.08 * sin(W * t - 0.6)) + energy * (1.15 + 0.35 * sd + 0.9 * beat * (0.7 + 0.3 * sd)) + think * 0.3 - sleep * 0.2 + gig * (1.0 + 0.18 * sin(t * 16.0)) + ha + sp * 1.2 + idle * sin(t * 1.5) + talkOn * 0.12 * sin(t * 1.7 + 2.0)
-        o[P_ARMR] = -1.35 + energy * (1.15 - 0.35 * sd + 0.9 * beat * (0.7 - 0.3 * sd)) + think * 0.85 - sleep * 0.2 + gig * (1.0 + 0.18 * sin(t * 16.0 + 1.2)) + ha + sp * 1.2 + idle * sin(t * 1.5 + 2.2) + talkOn * (0.7 + 0.3 * sin(t * 2.1))
-        o[P_LENL] = 0.34 + 0.24 * max(max(energy, gig), max(hopE, sp)) + 0.46 * wave - 0.05 * sleep
-        o[P_LENR] = 0.34 + 0.24 * max(max(energy, think), max(max(gig, hopE), sp)) - 0.05 * sleep + 0.16 * talkOn
+        o[P_ARML] = -0.36 + wv * (1.3 + 0.35 * sin(W * t - 0.6)) + energy * (0.55 + 0.35 * sd + 0.9 * beat * (0.7 + 0.3 * sd)) + think * 0.3 - sleep * 0.25 + gig * (0.55 + 0.25 * sin(t * 16.0)) + ha + sp * 0.8 + idle * sin(t * 1.5) + talkOn * 0.12 * sin(t * 1.7 + 2.0)
+        o[P_ARMR] = -0.36 + energy * (0.55 - 0.35 * sd + 0.9 * beat * (0.7 - 0.3 * sd)) + think * 0.75 - sleep * 0.25 + gig * (0.55 + 0.25 * sin(t * 16.0 + 1.2)) + ha + sp * 0.8 + idle * sin(t * 1.5 + 2.2) + talkOn * (0.45 + 0.3 * sin(t * 2.1))
+        o[P_LENL] = 0.58 + 0.08 * max(max(energy, gig), max(hopE, sp)) + 0.04 * wave - 0.08 * sleep
+        o[P_LENR] = 0.58 + 0.08 * max(max(energy, think), max(max(gig, hopE), sp)) - 0.08 * sleep + 0.03 * talkOn
         // lo que dobla la manita además (saludando, pensando, hablando, meciéndose)
-        o[P_XL] = wv * (1.05 + 0.5 * sin(W * t)) + 1.3 * idle * sin(t * 1.5 - 0.9)
+        o[P_XL] = wv * (0.15 + 0.3 * sin(W * t - 1.4)) + 1.3 * idle * sin(t * 1.5 - 0.9)
         o[P_XR] = think * 1.1 + talkOn * 0.3 * sin(t * 3.3 + 0.5) + 1.3 * idle * sin(t * 1.5 + 1.3)
         o[P_OP] = max(look, max(think, talkOn * (1 - energy))); o[P_LX] = lx; o[P_LY] = ly
         o[P_SMILE] = max(max(gig, 0.6 * energy), max(max(0.5 * wave, 0.7 * hopE), sp))
@@ -616,7 +672,7 @@ internal class MascotaCuadro {
         var poke = 0.0; var rp = 0.0
         if (curA >= 0) { val v = t - curT0; if (v >= 0.0 && v < SLOT) { poke += 0.09 * jig(v); rp += 0.012 * exp(-v * 2.5) } }
         if (prevA >= 0) { val v = t - prevT0; if (v >= 0.0 && v < SLOT) { poke += 0.09 * jig(v); rp += 0.012 * exp(-v * 2.5) } }
-        val rest = 0.35 * (1.0 - 0.5 * sleep)
+        val rest = -0.2 - 0.15 * sleep
         gBob = p[P_BOB].toFloat()
         val gSq = p[P_SQ] + poke
         val gYaw = p[P_YAW]; val gTilt = p[P_TILT]
@@ -630,7 +686,7 @@ internal class MascotaCuadro {
         gel[0] = p[P_TWIST].toFloat(); gel[1] = (p[P_RIP] + rp).toFloat(); gel[2] = ((t * 4.5) % (2 * PI)).toFloat()
         rot[0] = cos(gYaw).toFloat(); rot[1] = sin(gYaw).toFloat(); rot[2] = cos(gTilt).toFloat(); rot[3] = sin(gTilt).toFloat()
         isq[0] = (1 / (1 + gSq * 0.7)).toFloat(); isq[1] = (1 / (1 - gSq)).toFloat()
-        // los bracitos: hombro, codo y manita (y 1/largo² de cada trozo, para el dibujo)
+        // los bracitos (aletas, como en tu vídeo): hombro, mitad y punta
         val aLx = -0.78; val aLy = -0.1; val aLz = 0.1
         var l1 = gLenL * 0.52; var l2 = gLenL * 0.48
         val eLx = aLx - l1 * cos(gArmL); val eLy = aLy + l1 * sin(gArmL); val eLz = aLz + l1 * 0.15
@@ -640,15 +696,14 @@ internal class MascotaCuadro {
         val eRx = aRx + l1 * cos(gArmR); val eRy = aRy + l1 * sin(gArmR); val eRz = aRz + l1 * 0.15
         val tRx = eRx + l2 * cos(gForR); val tRy = eRy + l2 * sin(gForR); val tRz = eRz + l2 * 0.15
         aL[0] = aLx.toFloat(); aL[1] = aLy.toFloat(); aL[2] = aLz.toFloat()
-        eL[0] = eLx.toFloat(); eL[1] = eLy.toFloat(); eL[2] = eLz.toFloat()
-        tL[0] = tLx.toFloat(); tL[1] = tLy.toFloat(); tL[2] = tLz.toFloat()
         aR[0] = aRx.toFloat(); aR[1] = aRy.toFloat(); aR[2] = aRz.toFloat()
-        eR[0] = eRx.toFloat(); eR[1] = eRy.toFloat(); eR[2] = eRz.toFloat()
+        tL[0] = tLx.toFloat(); tL[1] = tLy.toFloat(); tL[2] = tLz.toFloat()
         tR[0] = tRx.toFloat(); tR[1] = tRy.toFloat(); tR[2] = tRz.toFloat()
-        ib[0] = (1 / ((eLx - aLx) * (eLx - aLx) + (eLy - aLy) * (eLy - aLy) + (eLz - aLz) * (eLz - aLz))).toFloat()
-        ib[1] = (1 / ((tLx - eLx) * (tLx - eLx) + (tLy - eLy) * (tLy - eLy) + (tLz - eLz) * (tLz - eLz))).toFloat()
-        ib[2] = (1 / ((eRx - aRx) * (eRx - aRx) + (eRy - aRy) * (eRy - aRy) + (eRz - aRz) * (eRz - aRz))).toFloat()
-        ib[3] = (1 / ((tRx - eRx) * (tRx - eRx) + (tRy - eRy) * (tRy - eRy) + (tRz - eRz) * (tRz - eRz))).toFloat()
+        // (sin codo: una curva suave que sale del hombro, pasa por la mitad y llega a la punta, en tres trozos)
+        val sc = max(1 + 0.7 * gSq, 1 - gSq); var far = 1.45
+        far = curva(aLx, aLy, aLz, eLx, eLy, eLz, tLx, tLy, tLz, eL, fL, ibL, sc, far)
+        far = curva(aRx, aRy, aRz, eRx, eRy, eRz, tRx, tRy, tRz, eR, fR, ibR, sc, far)
+        bR = far.toFloat()
         // los puntos de luz de alrededor: dónde, tamaño y brillo (negativo: violeta)
         for (i in 0 until 16) {
             val fi = i.toDouble()
@@ -798,9 +853,10 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
             cu.calcula((now - st.t0) / 1000.0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble(), st.bph, st.sph)
             if (toque) { val ts = (now - st.t0) / 1000.0; Mascota.accion = cu.accion; Mascota.tocada = st.forzA >= 0 && ts >= st.forzT0 && ts < st.forzT0 + MascotaCuadro.SLOT }
             shader.setFloatUniform("gBob", cu.gBob); shader.setFloatUniform("gWob", cu.gWob); shader.setFloatUniform("rph", st.rph.toFloat())
-            shader.setFloatUniform("rot", cu.rot); shader.setFloatUniform("isq", cu.isq); shader.setFloatUniform("ib", cu.ib)
-            shader.setFloatUniform("aL", cu.aL); shader.setFloatUniform("eL", cu.eL); shader.setFloatUniform("tL", cu.tL)
-            shader.setFloatUniform("aR", cu.aR); shader.setFloatUniform("eR", cu.eR); shader.setFloatUniform("tR", cu.tR)
+            shader.setFloatUniform("rot", cu.rot); shader.setFloatUniform("isq", cu.isq); shader.setFloatUniform("bR", cu.bR)
+            shader.setFloatUniform("ibL", cu.ibL); shader.setFloatUniform("ibR", cu.ibR)
+            shader.setFloatUniform("aL", cu.aL); shader.setFloatUniform("eL", cu.eL); shader.setFloatUniform("fL", cu.fL); shader.setFloatUniform("tL", cu.tL)
+            shader.setFloatUniform("aR", cu.aR); shader.setFloatUniform("eR", cu.eR); shader.setFloatUniform("fR", cu.fR); shader.setFloatUniform("tR", cu.tR)
             shader.setFloatUniform("dots", cu.dots); shader.setFloatUniform("bub", cu.bub); shader.setFloatUniform("spk", cu.spk); shader.setFloatUniform("spz", cu.spz)
             shader.setFloatUniform("cara", cu.cara); shader.setFloatUniform("cara2", cu.cara2); shader.setFloatUniform("gel", cu.gel); shader.setFloatUniform("inn", cu.inn)
             shader.setFloatUniform("gPx", 3.5f / min(size.width, size.height))
