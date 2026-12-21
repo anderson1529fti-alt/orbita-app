@@ -3295,6 +3295,19 @@ try {
     log('\n== Fluidez: lo que gasta cada pantalla');
     const res = {};
     try {
+      // (en la compilada como la que se publica, si está: es la que va como en el móvil de verdad)
+      const REL = 'pruebas-antes/nueva-release.apk';
+      if (fs.existsSync(REL)) {
+        adb(`uninstall ${PKG}`);
+        const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
+        startW(); await sleep(3000); await cdpConnect();
+        const okR = /Success/.test(i0) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
+        await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await sleep(1500);
+        log('  (en la compilada como la que se publica: ' + (okR ? 'lista' : 'NO ARRANCA · ' + i0.trim().split('\n').pop()) + ')');
+        check('fluidez: la compilada como la que se publica arranca', okR, i0.trim().split('\n').pop());
+        if (!okR) return;
+      } else log('  (sin la compilada como la que se publica: se mide la de pruebas)');
+      await separador();
       const pidO = () => sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
       const cpu = p => { const f = (sh(`cat /proc/${p}/stat`).split(') ')[1] || '').split(' '); return (+f[11] || 0) + (+f[12] || 0); };
       const masc = async () => { const s = await js(NI).catch(() => null); return (s && s.mascota && s.mascota.fotogramas) || 0; };
@@ -3342,7 +3355,7 @@ try {
     await sinAvisoAnr('antes de las partes');
     const partes = { fluidez, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
     for (const x of SECCIONES) {
-      if ((x === 'karaoke' || x === 'fluidez') && !SECCIONES.includes('voces')) await separador();
+      if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
       if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));
     }
     check('sin cierres por error en estas partes', crashes() === 0, crashText().slice(0, 1500));

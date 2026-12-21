@@ -15,6 +15,10 @@ on:
         description: 'solo estas partes de la prueba del emulador, sobre la recién instalada (p. ej. «mascota,conversacion,karaoke»)'
         required: false
         default: ''
+      r8:
+        description: '8.4 beta 15 · compilar optimizada (R8, como la que se publica): «no» para medir sin ella'
+        required: false
+        default: 'si'
 
 permissions:
   contents: write
@@ -58,6 +62,10 @@ jobs:
         env:
           BUILD_NUMBER: 9${{ github.run_number }}
           REPO: ${{ github.repository }}
+          # (8.4 beta 15 · el emulador es x86_64: solo aquí van sus piezas; y la de pruebas, optimizada como la que se publica)
+          ORBITA_X86: '1'
+          ORBITA_R8: ${{ inputs.r8 == 'no' && '0' || '1' }}
+          ORBITA_R8_DEBUG: ${{ inputs.r8 == 'no' && '0' || '1' }}
         run: |
           npx cap add android
           node scripts/prepare-android.mjs
@@ -74,6 +82,24 @@ jobs:
             echo "(descargas: otra vez en 60 s)"; sleep 60
           done
           [ $ok = 1 ]
+      - name: Compilar optimizada (R8, como la que se publica)
+        if: inputs.r8 != 'no'
+        run: |
+          cd android
+          set -o pipefail
+          ok=0
+          for i in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../salida/gradle-r8.txt | tail -n 40; then ok=1; break; fi
+            grep -qE "status code (429|5[0-9][0-9])|Could not GET|Read timed out|Connection reset" ../salida/gradle-r8.txt || break
+            echo "(descargas: otra vez en 60 s)"; sleep 60
+          done
+          ls -la app/build/outputs/apk/release/ 2>/dev/null || true
+          [ $ok = 1 ]
+      - name: Errores de la optimizada (R8)
+        if: failure() && inputs.r8 != 'no'
+        run: |
+          grep -E "ERROR|Missing class|R8:|error:" salida/gradle-r8.txt 2>/dev/null | head -n 40 | cut -c1-900 | sed 's/^/::error::/' || true
+          grep -nE "What went wrong" -A6 salida/gradle-r8.txt 2>/dev/null | head -n 16 | sed 's/^/::warning::/' || true
       - name: Errores de compilación
         if: failure()
         run: |
@@ -168,6 +194,10 @@ jobs:
         env:
           BUILD_NUMBER: 9${{ github.run_number }}
           REPO: ${{ github.repository }}
+          # (8.4 beta 15 · el emulador es x86_64: solo aquí van sus piezas; y la de pruebas, optimizada como la que se publica)
+          ORBITA_X86: '1'
+          ORBITA_R8: ${{ inputs.r8 == 'no' && '0' || '1' }}
+          ORBITA_R8_DEBUG: ${{ inputs.r8 == 'no' && '0' || '1' }}
         run: |
           npx cap add android
           node scripts/prepare-android.mjs
@@ -270,7 +300,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && !inputs.secciones
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez'))
         run: |
           cd android
           set -o pipefail
@@ -283,7 +313,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && !inputs.secciones
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez'))
         continue-on-error: true
         run: |
           set -e
