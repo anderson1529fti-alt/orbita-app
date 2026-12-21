@@ -61,6 +61,8 @@ internal object Base {
     @Volatile var drawn = ""
     @Volatile var noiseMs = -1L
     @Volatile var live = false
+    /** (para las pruebas: la aurora en cada fotograma, como hasta la 8.4 beta 14, para medir cuánto ahorra) */
+    @Volatile var cadaFotograma = false
     // 8.4 beta 15 · el reloj de la aurora: corre solo mientras se mueve a la vista (tapada o quieta, se queda donde estaba)
     // y ya no vuelve a empezar al cambiar de canción o de color (antes daba un saltito)
     //  (cuántos lo mueven: al cambiar el fondo, el de antes se para y el nuevo arranca, en el orden que sea)
@@ -176,7 +178,7 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
     val on = Base.on
     if (bg.moving && bg.mode != "negro" && on && !Tapa.on) LaunchedEffect(bg) {
         Base.relojSigue(SystemClock.uptimeMillis())
-        try { while (true) { withFrameNanos { tick = it }; kotlinx.coroutines.delay(40) } }
+        try { while (true) { withFrameNanos { tick = it }; if (!Base.cadaFotograma) kotlinx.coroutines.delay(40) } }
         finally { Base.relojPara(SystemClock.uptimeMillis()) }
     }
     // la portada: al cambiar de canción, la nueva aparece encima de la de antes (0,9 s, como el «background-image» de

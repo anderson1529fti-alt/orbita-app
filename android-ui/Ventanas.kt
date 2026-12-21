@@ -234,12 +234,14 @@ object Ventanas {
 internal object Tapa {
     /** Lo de debajo, escondido: el fondo, la barra y la pantalla no se dibujan ni se mueven. */
     var on by mutableStateOf(false); private set
-    /** (para las pruebas) cuántas veces se ha escondido */
+    /** (para las pruebas) cuántas veces se ha escondido, y si se ha apagado para medir cuánto ahorra */
     @Volatile var veces = 0; private set
+    @Volatile var apagada = false
     /** Las ventanas que tapan toda la pantalla, con su fondo sin transparencia. */
     private val OPACAS = setOf("karaoke", "cabina", "recap", "viz", "onb", "alarm")
     /** Si ahora mismo hay una ventana que lo tapa todo (el reproductor, abierto del todo y sin moverse). */
     fun tapada(st: List<String> = Ventanas.stack): Boolean {
+        if (apagada) return false
         if (st.any { it in OPACAS }) return true
         return !Dos.on && "np" in st && Ventanas.npOpen && !NpMove.dragging && !Ventanas.npP.isRunning && Ventanas.npP.value >= 0.9995f
     }

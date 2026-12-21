@@ -193,6 +193,19 @@ function ui(again = 3) {
 const find = (nodes, text) => nodes.find(n => n.text === text) || nodes.find(n => n.text.startsWith(text));
 const center = n => [Math.round((n.b[0] + n.b[2]) / 2), Math.round((n.b[1] + n.b[3]) / 2)];
 const tap = (x, y) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+// (lee un png de la pantalla: RGBA de 8 bits, sin entrelazar)
+const pngLee = (file) => {
+  const b = fs.readFileSync(file); let o = 8, w = 0, h = 0, ct = 6; const idat = [];
+  while (o < b.length) { const n = b.readUInt32BE(o), ty = b.toString('ascii', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n); if (ty === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; } else if (ty === 'IDAT') idat.push(d); else if (ty === 'IEND') break; o += 12 + n; }
+  const bpp = ct === 6 ? 4 : 3, st = w * bpp, raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(st * h);
+  for (let y = 0; y < h; y++) { const f = raw[y * (st + 1)], src = y * (st + 1) + 1, dst = y * st;
+    for (let x = 0; x < st; x++) { const a = x >= bpp ? px[dst + x - bpp] : 0, up = y ? px[dst - st + x] : 0, c = y && x >= bpp ? px[dst - st + x - bpp] : 0; let v = raw[src + x];
+      if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1; else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+      px[dst + x] = v & 255; } }
+  return { w, h, at: (x, y) => { const i = y * st + x * bpp; return [px[i], px[i + 1], px[i + 2]]; } };
+};
+// (8.4 beta 15) lo que varía una franja de la pantalla (de y0 a y1, en px): un color liso da casi 0
+const variaFranja = (file, y0, y1) => { try { const p = pngLee(file); let n = 0, m = 0, m2 = 0; for (let y = Math.max(0, Math.round(y0)); y < Math.min(p.h, y1); y += 2) for (let x = 0; x < p.w; x += 2) { const [r, g, b] = p.at(x, y); const v = (r + g + b) / 3; n++; m += v; m2 += v * v; } if (!n) return -1; m /= n; return Math.round(Math.sqrt(Math.max(0, m2 / n - m * m)) * 10) / 10; } catch (e) { return -2; } };
 async function tapText(text, wait = 1200) { const n = find(ui(), text); if (!n) { log('  (no encuentro en pantalla: ' + text + ')'); return false; } tap(...center(n)); await sleep(wait); return true; }
 const titlesOnScreen = nodes => nodes.filter(n => SONGS.includes(n.text)).sort((a, b) => a.b[1] - b.b[1]).map(n => n.text);
 const SONGS = ['Luz de las siete', 'Faros', 'Pulso', 'Marea lenta', 'Viernes 23:59', 'Domingo', 'Andén 3', 'Lámpara de escritorio'];
@@ -3155,17 +3168,7 @@ try {
   // tarjeta gráfica: va muy lenta (un fotograma cada 2–3 s), así que aquí se espera más que en un móvil.
   const mascota = async () => {
     log('\n== Mascota Nova');
-    // (lee un png de la pantalla: RGBA de 8 bits, sin entrelazar)
-    const png = (file) => {
-      const b = fs.readFileSync(file); let o = 8, w = 0, h = 0, ct = 6; const idat = [];
-      while (o < b.length) { const n = b.readUInt32BE(o), ty = b.toString('ascii', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n); if (ty === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; } else if (ty === 'IDAT') idat.push(d); else if (ty === 'IEND') break; o += 12 + n; }
-      const bpp = ct === 6 ? 4 : 3, st = w * bpp, raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(st * h);
-      for (let y = 0; y < h; y++) { const f = raw[y * (st + 1)], src = y * (st + 1) + 1, dst = y * st;
-        for (let x = 0; x < st; x++) { const a = x >= bpp ? px[dst + x - bpp] : 0, up = y ? px[dst - st + x] : 0, c = y && x >= bpp ? px[dst - st + x - bpp] : 0; let v = raw[src + x];
-          if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1; else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
-          px[dst + x] = v & 255; } }
-      return { w, h, at: (x, y) => { const i = y * st + x * bpp; return [px[i], px[i + 1], px[i + 2]]; } };
-    };
+    const png = pngLee;
     // cuántos puntos azules brillantes (el cuerpo de Nova) hay en ese rectángulo
     const azul = (file, r) => { try { const p = png(file); let n = 0, tot = 0; for (let y = Math.max(0, Math.round(r[1])); y < Math.min(p.h, r[1] + r[3]); y += 2) for (let x = Math.max(0, Math.round(r[0])); x < Math.min(p.w, r[0] + r[2]); x += 2) { const [R, G, B] = p.at(x, y); tot++; if (B > 140 && B > R + 50) n++; } return tot ? n / tot : -1; } catch (e) { return -2; } };
     const M = async () => { const s = await js(NI).catch(() => null); return s && s.mascota; };
@@ -3320,12 +3323,37 @@ try {
           p50: num(/50th percentile: (\d+)ms/), p90: num(/90th percentile: (\d+)ms/), p99: num(/99th percentile: (\d+)ms/), mascota: Math.round((m1 - m0) / dt * 10) / 10, mb: pss() };
         res[nombre] = r; log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
       };
+      // (8.4 beta 15 · cada sitio, dos veces: «sin ahorro» —lo de debajo de una ventana se dibuja siempre y la aurora se mueve en
+      //  cada fotograma, como hasta la beta 14— y como va ahora; en la misma app y el mismo emulador, para comparar)
+      const T = async () => { const s = await js(NI).catch(() => null); return s ? { tapada: s.tapada, veces: s.tapadaVeces, shown: s.shown, wins: s.wins, npP: s.npP } : {}; };
+      const dos = async (nombre, seg = 10) => {
+        await U('ahorro', { on: false }); await sleep(1500); await mide(nombre + ' sin ahorro', seg);
+        await U('ahorro', { on: true }); await sleep(1500); return await mide(nombre, seg);
+      };
+      const dn = (await js(NI).catch(() => null)) || {}; const D = dn.dens || 2.625;
+      // (la franja de arriba, debajo de la hora: si lo de debajo no se viera, sería un color liso)
+      const Y0 = 40 * D, Y1 = 100 * D;
       await U('tab', { view: 'inicio' }); await sleep(4000);
       const s0 = await js(NI).catch(() => null); log('  (mascota: ' + JSON.stringify(s0 && s0.mascota) + ')');
-      await mide('inicio');
-      await U('playAny'); await sleep(4000); await mide('inicio-musica');
-      await U('np-open'); await sleep(3000); await mide('reproductor');
-      await U('winClose', { id: 'np' }); await sleep(1500);
+      await dos('inicio');
+      await U('tab', { view: 'biblioteca' }); await sleep(3000); await dos('biblioteca');
+      await U('tab', { view: 'inicio' }); await sleep(2500);
+      await U('playAny'); await sleep(4000); await dos('inicio-musica');
+      const fRef = shot('fluidez-inicio'); const vRef = variaFranja(fRef, Y0, Y1);
+      await U('np-open'); await sleep(3000); await dos('reproductor');
+      const tNp = await T();
+      // al empezar a bajarlo con el dedo, lo de debajo ya se ve (no un hueco negro)
+      sh('input motionevent DOWN 540 900'); await sleep(250);
+      for (const y of [940, 1000, 1080, 1160, 1250]) { sh(`input motionevent MOVE 540 ${y}`); await sleep(120); }
+      await sleep(1500);
+      const tDrag = await T(); const fDrag = shot('fluidez-reproductor-bajando'); const vDrag = variaFranja(fDrag, Y0, Y1);
+      sh('input motionevent UP 540 1250'); await sleep(2500);
+      await U('np-close'); await sleep(2500);
+      const tFuera = await T(); const fFuera = shot('fluidez-reproductor-cerrado'); const vFuera = variaFranja(fFuera, Y0, Y1);
+      log('  (tapado: ' + JSON.stringify({ tNp, tDrag, tFuera, franja: { inicio: vRef, bajando: vDrag, cerrado: vFuera } }) + ')');
+      check('8.4 beta 15: con el reproductor abierto del todo, lo de debajo deja de dibujarse', tNp.tapada === true && (tNp.veces || 0) >= 1, JSON.stringify(tNp));
+      check('8.4 beta 15: al bajarlo con el dedo, Inicio ya se ve por arriba (no un hueco)', tDrag.tapada === false && vDrag > Math.max(1.5, vRef * 0.4), JSON.stringify({ tDrag, vRef, vDrag }));
+      check('8.4 beta 15: al cerrarlo, Inicio se ve como antes', tFuera.tapada === false && tFuera.shown === true && vFuera > Math.max(1.5, vRef * 0.6), JSON.stringify({ tFuera, vRef, vFuera }));
       // el karaoke cantando, con nota (lo que más gasta)
       const KI = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.karaoke || {};`;
       const K = async () => (await js(KI).catch(() => ({}))) || {};
@@ -3337,11 +3365,19 @@ try {
       const okK = await until(LISTO, 400000);
       if (okK) {
         await U('karaokeSeek', { s: 0 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay');
-        await sleep(2500); await mide('karaoke');
-        await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(3000); await mide('karaoke-nota');
-        await U('karaokeCerrar'); await sleep(1500);
+        await sleep(2500); await dos('karaoke');
+        const tK = await T();
+        await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(3000); await dos('karaoke-nota');
+        await U('karaokeCerrar'); await sleep(2500);
+        const tKf = await T(); const fK = shot('fluidez-tras-karaoke'); const vK = variaFranja(fK, Y0, Y1);
+        log('  (tapado en el karaoke: ' + JSON.stringify({ tK, tKf, franja: vK }) + ')');
+        check('8.4 beta 15: con el karaoke abierto, lo de debajo deja de dibujarse; al cerrarlo, Inicio se ve como antes',
+          tK.tapada === true && tKf.tapada === false && tKf.shown === true && vK > Math.max(1.5, vRef * 0.6), JSON.stringify({ tK, tKf, vRef, vK }));
       } else log('  (el karaoke no quedó listo: ' + JSON.stringify(await K()) + ')');
       await mide('inicio-final');
+      // (lo que se ahorra: menos procesador y fotogramas más cortos con el ahorro que sin él)
+      const ah = {}; for (const k of Object.keys(res)) if (res[k + ' sin ahorro']) { const a0 = res[k + ' sin ahorro'], a1 = res[k]; ah[k] = { cpu: [a0.cpu, a1.cpu], p50: [a0.p50, a1.p50], fps: [a0.fps, a1.fps] }; }
+      log('  ahorro (sin → con): ' + JSON.stringify(ah));
       check('fluidez: se midió lo que gasta cada pantalla', Object.keys(res).length >= 4, JSON.stringify(res));
     } catch (e) { check('la prueba de fluidez terminó', false, e && e.stack || e); }
   };
