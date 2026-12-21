@@ -77,11 +77,23 @@ internal object Mascota {
     /** La han tocado (en Inicio): se despierta si dormía. */
     fun toque() { actividad = SystemClock.uptimeMillis(); toques++ }
 
+    /**
+     * 8.4 beta 14 · Que haga algo ahora (el karaoke: saluda al contar 3-2-1, salta con un «¡Perfecto!», da una vuelta con
+     * tu récord): 1 saluda · 2 mira arriba · 3 salta · 4 se ríe · 5 mira a los lados · 6 da una vuelta. La que se ve lo hace.
+     */
+    fun haz(a: Int) { if (a in 1..6) { pedida = a; pedidas++; actividad = SystemClock.uptimeMillis() } }
+    @Volatile var pedida = 0; private set
+    @Volatile var pedidas = 0; private set
+    /** 8.4 beta 14 · Que mueva la boca (como si hablara) hasta entonces (uptime, ms): el karaoke, al darte la nota. */
+    @Volatile var hablaHasta = 0L
+
     /** Qué hace ahora: "habla" · "piensa" · "baila" · "duerme" · "feliz". */
     fun modo(now: Long): String {
         if (forzado.isNotEmpty()) return forzado
-        val habla = Voz.speaking
-        val piensa = Remix.busy || LetraNova.estado == "escuchando" || Actuacion.estado == "mezclando"
+        val habla = Voz.speaking || now < hablaHasta
+        // (8.4 beta 14 · y en el karaoke, mientras le quita la voz antes de que suene y mientras calcula tu nota)
+        val piensa = Remix.busy || LetraNova.estado == "escuchando" || Actuacion.estado == "mezclando" || Karaoke.calificando ||
+            (Karaoke.estado == "separando" && !Karaoke.sonando && !Karaoke.acabado && Karaoke.maxPos <= 0.0 && "karaoke" in Ventanas.stack)
         val suena = Bar.playing || Karaoke.sonando
         if (habla || piensa || suena) actividad = now
         return when { habla -> "habla"; piensa -> "piensa"; suena -> "baila"; now - actividad > 60_000 -> "duerme"; else -> "feliz" }
@@ -91,6 +103,8 @@ internal object Mascota {
     private var media = 0.2f; private var golpeAt = 0L; private var oido = 0L; private var bpmDe = ""; private var bpm = 110.0
     fun golpe(now: Long, baila: Boolean): Float {
         if (!baila) return 0f
+        // (8.4 beta 14 · en el karaoke, a los golpes de lo que suena en él: su sonido no pasa por el espectro del reproductor)
+        if (Karaoke.sonando) { val g = Karaoke.golpe(); if (g >= 0f) return g }
         Espectro.use()
         val sp = Espectro.now()
         if (sp != null && sp.size >= 8) {
@@ -511,7 +525,9 @@ half4 main(float2 fc){
 private class MascotaSt { var think = 0f; var sleep = 0f; var energy = 0f; var talkOn = 0f; var talk = 0f; var blink = 0f; var nextBlink = 2000L; var blinkAt = -1L; var t0 = 0L; var prev = 0L; var hue = 0f; var sat = 1f
     var rph = 0.0; var bph = 0.0; var sph = 0.0
     // (si la tocan: lo que hace —salta, se ríe, da una vuelta, saluda, por turnos— y desde cuándo)
-    @Volatile var toque = false; var toques = 0; var forzA = -1; var forzT0 = 0.0 }
+    @Volatile var toque = false; var toques = 0; var forzA = -1; var forzT0 = 0.0
+    // (8.4 beta 14 · lo que le piden hacer —[Mascota.haz]—: las que ya ha hecho esta)
+    var pedidasVistas = Mascota.pedidas }
 
 /**
  * Lo que el dibujo necesita y es igual en toda la mascota (el giro y el aplastón del cuerpo, los brazos, dónde están los
@@ -825,6 +841,12 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
         // (la han tocado: salta, se ríe, da una vuelta o saluda, por turnos; pasa a eso desde como estaba, sin saltos)
         if (st.toque || (toque && Mascota.toquePendiente)) {
             st.toque = false; Mascota.toquePendiente = false; st.forzA = TOQUES[st.toques % TOQUES.size]; st.toques++; st.forzT0 = (now - st.t0) / 1000.0
+            cu.toca(st.forzA, st.forzT0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble())
+        }
+        // (8.4 beta 14 · lo que le piden hacer: igual que un toque, pero lo que se pide)
+        if (Mascota.pedidas != st.pedidasVistas) {
+            st.pedidasVistas = Mascota.pedidas
+            st.forzA = Mascota.pedida; st.forzT0 = (now - st.t0) / 1000.0
             cu.toca(st.forzA, st.forzT0, beat.toDouble(), st.think.toDouble(), st.sleep.toDouble(), st.energy.toDouble(), st.talkOn.toDouble())
         }
         val ta = if (m == "habla") max(0f, sin(t * 13f) * 0.6f + sin(t * 7.3f) * 0.4f) * (if (sin(t * 1.7f) > -0.6f) 1f else 0f) else 0f
