@@ -3437,6 +3437,44 @@ try {
     } catch (e) { check('la prueba de fluidez terminó', false, e && e.stack || e); }
   };
 
+  // ================= 8.4 beta 16 · reposo: lo que gasta Órbita sin mirarla (la batería) =================
+  // (por hilos: % de un núcleo y veces por segundo que se despierta; sonando con la pantalla apagada, en pausa y a la vista sin tocar nada)
+  const reposo = async () => {
+    log('\n== Reposo: lo que gasta sin mirarla');
+    try {
+      const REL = 'pruebas-antes/nueva-release.apk';
+      if (fs.existsSync(REL)) {
+        adb(`uninstall ${PKG}`);
+        const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
+        startW(); await sleep(3000); await cdpConnect();
+        const okR = /Success/.test(i0) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
+        await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await sleep(1500);
+        if (!okR) { check('reposo: la compilada como la que se publica arranca', false, i0.trim().split('\n').pop()); return; }
+      }
+      const p = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
+      const hilos = () => { const o = {}; for (const l of sh(`for t in /proc/${p}/task/*; do echo "$(cat $t/stat) @ $(grep ^vol $t/status)"; done`).split('\n')) {
+        const m = l.match(/^(\d+) \((.*)\) (.*) @ .*?(\d+)/); if (!m) continue; const f = m[3].split(' '); o[m[1]] = { n: m[2], t: (+f[11] || 0) + (+f[12] || 0), v: +m[4] }; } return o; };
+      const mide = async (nombre, seg = 30) => {
+        const a = hilos(), t0 = Date.now(); await sleep(seg * 1000); const b = hilos(), dt = (Date.now() - t0) / 1000; const g = {}; let cpu = 0, desp = 0;
+        for (const k of Object.keys(b)) { const x = a[k] || { t: 0, v: 0 }; const c = (b[k].t - x.t) / dt, v = (b[k].v - x.v) / dt; cpu += c; desp += v; const y = g[b[k].n] || (g[b[k].n] = { cpu: 0, desp: 0 }); y.cpu += c; y.desp += v; }
+        const r1 = v => Math.round(v * 10) / 10;
+        const top = Object.entries(g).sort((x, y) => y[1].cpu * 20 + y[1].desp - x[1].cpu * 20 - x[1].desp).slice(0, 9).map(([n, v]) => `${n} ${r1(v.cpu)}%/${r1(v.desp)}`);
+        const r = { cpu: r1(cpu), despiertos: r1(desp), hilos: Object.keys(b).length, top }; log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
+      };
+      await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await sleep(5000);
+      const vista = await mide('a la vista, sin música, con la mascota', 20);
+      await U('playAny'); await sleep(1500); if (((await js(NI).catch(() => null)) || {}).repeat !== 'one') for (let i = 0; i < 3; i++) { await U('repeat'); await sleep(300); if (((await js(NI).catch(() => null)) || {}).repeat === 'one') break; }
+      await sleep(1500); sh('input keyevent KEYCODE_HOME'); await sleep(1500); sh('input keyevent KEYCODE_SLEEP'); await sleep(9000);
+      const sonando = await mide('sonando con la pantalla apagada'); const s1 = await js(NI).catch(() => null);
+      log('  (' + JSON.stringify({ sonando: s1 && s1.playing, repeat: s1 && s1.repeat }) + ')');
+      await U('toggle'); await sleep(12000); const pausa = await mide('en pausa con la pantalla apagada');
+      sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await sleep(1500); startW(); await sleep(4000);
+      check('reposo: se midió lo que gasta sin mirarla', !!vista && !!sonando && !!pausa && !!s1 && s1.playing === true, JSON.stringify({ vista, sonando, pausa }));
+      check('8.4 beta 16: apuntar algo no espera al disco (WAL, synchronous=NORMAL)', !!s1 && s1.disco === 1, JSON.stringify(s1 && s1.disco));
+      check('sin cierres por error en reposo', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('la prueba de reposo terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   // (8.4 beta 15 · antes de las pruebas por partes: algunas, como «uso», miran lo que había antes de instalarla)
   let before = null;
@@ -3446,7 +3484,7 @@ try {
     log('\n(solo estas partes: ' + SECCIONES.join(', ') + ')');
     await U('winClose', { id: 'onb' }); await sleep(800);
     await sinAvisoAnr('antes de las partes');
-    const partes = { fluidez, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
+    const partes = { fluidez, reposo, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
     for (const x of SECCIONES) {
       if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
       if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));

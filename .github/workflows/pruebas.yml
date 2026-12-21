@@ -24,7 +24,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pruebas-fase2${{ inputs.solo == 'compilar' && '-compilar' || '' }}${{ inputs.secciones && '-partes' || '' }}
+  group: pruebas-fase2${{ inputs.solo == 'compilar' && '-compilar' || '' }}${{ inputs.secciones && format('-partes-{0}', inputs.secciones) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -313,7 +313,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez'))
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo'))
         continue-on-error: true
         run: |
           set -e
