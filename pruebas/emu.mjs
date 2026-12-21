@@ -1806,6 +1806,9 @@ try {
         // el rato sin voz entre versos: Nova sale encima del verso que viene y, al final, cuenta 3-2-1
         let kh = null; { const t1 = Date.now(); while (Date.now() - t1 < 30000) { const k = await K(); const v = V(k); if (k.pos > T(3) + 0.5 && v.hueco > 2.5) { kh = k; break; } if (k.pos > T(4) || k.acabado) break; await sleep(150); } }
         await sleep(900); const sr = await S(); shot('kar3-nova-rato');
+        // (8.4 beta 15 · en la prueba completa la foto tardó tanto que, al acabar, la cuenta ya había pasado: si ya va por ella o
+        //  más allá, se vuelve un poco atrás dentro del mismo rato sin voz, para verla)
+        { const k = await K(); if (k.pos > T(4) - 3.2 && !k.acabado) { await U('karaokeSeek', { s: T(4) - 5.5 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay'); } }
         const cs = { vista: 0, cuentas: 0, foco: -1, pos: 0 };
         { const t1 = Date.now(); while (Date.now() - t1 < 20000) { const k = await K(); const v = V(k); if (k.pos > T(3) && v.cuenta > 0) { if (!cs.vista) shot('kar3-cuenta-verso'); cs.vista = Math.max(cs.vista, v.cuenta); } cs.cuentas = Math.max(cs.cuentas, v.cuentas || 0); if (v.hueco > 0) cs.foco = v.foco; cs.pos = k.pos; if (k.pos > T(4) + 0.4 || k.acabado) break; await sleep(150); } }
         check('8.4 beta 14: en un rato sin voz entre versos sale Nova encima del verso que viene y cuenta 3-2-1 antes de que entre (y también antes del primero)',
@@ -2390,6 +2393,8 @@ try {
     await U('np-close'); await sleep(800);
     await U('usoGesto', { k: 'gArriba', v: 'abrir' }); await sleep(600);
     if (uy) sh(`input swipe 540 ${uy} 540 ${uy - 900} 500`); await sleep(1800); g.arribaAbre = await npOpen();
+    // (8.4 beta 15 · como al deslizar la canción: el dedo simulado a veces no llega; se repite una vez antes de darlo por malo)
+    if (!g.arribaAbre && uy) { await sleep(800); sh(`input swipe 540 ${uy} 540 ${uy - 900} 600`); await sleep(2200); g.arribaAbre = await npOpen(); g.arribaRepetido = true; }
     // bajar el reproductor: con «Nada», se queda; con «Lo cierra», se cierra
     await U('np-open'); await sleep(1800);
     await U('usoGesto', { k: 'gAbajo', v: 'nada' }); await sleep(600);
@@ -3394,6 +3399,8 @@ try {
   };
 
   // ================= en orden =================
+  // (8.4 beta 15 · antes de las pruebas por partes: algunas, como «uso», miran lo que había antes de instalarla)
+  let before = null;
   await fresh();
   if (SECCIONES.length) {
     // (8.4 beta 14 · solo esas partes: la recién instalada, sin la bienvenida, y el separador de voces si hace falta)
@@ -3408,7 +3415,6 @@ try {
     check('sin cierres por error en estas partes', crashes() === 0, crashText().slice(0, 1500));
     saveLogs(); finish('');
   }
-  let before = null;
   for (const [v, f] of OLD) { const b = await upgrade(v, f); if (b) before = b; }
   if (!before) {
     // (sin las versiones publicadas: la 6.2 recién instalada, con la música del emulador)
