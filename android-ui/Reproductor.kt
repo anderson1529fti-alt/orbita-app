@@ -451,7 +451,7 @@ object Player {
     fun next(auto: Boolean) {
         if (queue.isEmpty()) return
         if (auto && Prefs.str("repeat", "off") == "one") { if (mode == 2) { Calle.seek(0.0); Calle.resume() } else if (mode == 0) { NovaCore.eng().seek(slot, 0.0); NovaCore.play(slot) } else loadCurrent(true); return }
-        if (!auto) { markManual(); netManual = true }
+        if (!auto) { markManual(); netManual = true; Mascota.saltada() }
         Radio.onNext(auto)
         val xf = if (auto) 0.0 else if (playing) MANUAL_XF else 0.0
         Bar.dir = 1
@@ -468,7 +468,7 @@ object Player {
         val pos = if (mode == 2) Calle.pos() else if (mode == 3) Tubo.pos() else try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (t: Throwable) { 0.0 }
         val live = mode == 2 && Calle.dur() <= 0
         if (pos > 3 && !live) { seek(0.0); return }
-        markManual()
+        markManual(); Mascota.saltada()
         Bar.dir = -1
         qi = if (qi > 0) qi - 1 else if (Prefs.str("repeat", "off") == "all") queue.size - 1 else 0
         loadCurrent(true, if (playing) MANUAL_XF else 0.0)
@@ -530,7 +530,7 @@ object Player {
                 val left = sleepLeft()
                 if (auto && left != null && left < 4000) { sleepFinish(); return }
                 if (idx < 0) return
-                if (!auto) markManual()
+                if (!auto) { markManual(); Mascota.saltada() }
                 playing = true; Bar.playing = true
                 if (auto && idx == qi) { current()?.let { begin(it, again = true) }; return }
                 Bar.dir = if (idx >= qi || (idx == 0 && qi == queue.size - 1)) 1 else -1
@@ -686,7 +686,7 @@ object Player {
         NovaCore.setSleep(sleepEnd, sleepFade); plKey = ""; syncPlaylist(); barSync()
         val m = v.toDoubleOrNull() ?: 0.0
         Nativo.toast(if (v == "track") "Me paro al terminar esta canción" else "Me paro dentro de " + (if (m >= 60) { val h = (m / 60); if (h % 1.0 == 0.5) "${h.toInt()} h 30" else "${h.toInt()} h" } else "${m.toInt()} min"))
-        Nativo.onSleep()
+        Nativo.onSleep(); Mascota.pasa(Suceso.BUENAS_NOCHES)
     }
 
     private fun sleepTick() {

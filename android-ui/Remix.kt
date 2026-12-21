@@ -2404,7 +2404,7 @@ private fun RemixBusy(sk: Skin) {
         // 7.0 · mientras trabaja, se mueve: unas barras como de ecualizador y la barra de lo que lleva, que avanza suave
         // y con un brillo que la recorre (según «Tu forma de usarla»)
         // (8.4 beta 11) la mascota Nova, pensando mientras lo hace
-        if (Mascota.on()) Box(Modifier.fillMaxWidth().spot("remix-mascota"), contentAlignment = Alignment.Center) { NovaMascota(120.dp) }
+        if (Mascota.on()) Box(Modifier.fillMaxWidth().spot("remix-mascota"), contentAlignment = Alignment.Center) { NovaMascota(150.dp, toque = true) }
         Trabajando(p.accent, p.accent2, Modifier.fillMaxWidth().height(44.dp).spot("remix-trabajando"))
         T(Remix.step, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2, num = true)
         val lv = remember { Mov.nivel() }

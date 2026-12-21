@@ -232,6 +232,8 @@ public final class NovaAudioEngine {
     public double heardPosition(int slot) { Slot s = slots[slot]; long pf = s.playedFrames - latNow; return s.baseSec + Math.max(0, pf) * s.speedNow / rate; }
 
     private volatile boolean mixingNow;
+    /** 8.4 beta 16 · Si ahora mismo suenan dos canciones a la vez (un fundido o una mezcla): la mascota Nova se pone a los platos. */
+    public boolean mezclando() { return mixingNow; }
     private void process(float[] buf, int frames) {
         final float target = master * sleepGain;
         final boolean useEq = eqOn && !direct;

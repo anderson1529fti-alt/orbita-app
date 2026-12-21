@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -91,7 +93,9 @@ fun ChatScreen() {
         Column(Modifier.fillMaxSize().padding(start = pad[3].dp, top = pad[0].dp, end = pad[1].dp, bottom = pad[2].dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // quién es y qué suena · borrar la conversación · cerrar
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                // (8.4 beta 16) Nova en persona: te mira mientras le escribes y contesta también con el cuerpo
+                if (Mascota.on()) { Box(Modifier.size(58.dp).spot("chat-mascota"), contentAlignment = Alignment.Center) { NovaMascota(104.dp, Modifier.requiredSize(104.dp), toque = true) { Ventanas.stack.isEmpty() } }; Spacer(Modifier.width(12.dp)) }
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     T(UiState.chatName, 20.8f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f, maxLines = 1)
                     T(UiState.chatNow, 13.44f * sk.tk, p.muted, maxLines = 1)
                 }
@@ -193,10 +197,10 @@ private fun ChatInput(sk: Skin) {
         }
         Box(box.clip(shape).background(hole(0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
             BasicTextField(
-                value = UiState.chatDraft, onValueChange = { UiState.chatDraft = it.take(240) },
+                value = UiState.chatDraft, onValueChange = { UiState.chatDraft = it.take(240); Mascota.tecla() },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Mensaje para la DJ" }.onFocusChanged {
                     if (it.isFocused && !focused) UiState.send("chatFocus")
-                    focused = it.isFocused
+                    focused = it.isFocused; Mascota.leyendo = it.isFocused
                 },
                 singleLine = true, textStyle = style(15.68f * sk.tk, p.fg), cursorBrush = SolidColor(p.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { submit() }),

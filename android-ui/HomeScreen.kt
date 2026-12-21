@@ -986,7 +986,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
                 // (8.4 beta 11) la mascota Nova en su sitio (más grande que el círculo, se sale un poco)
                 // (8.4 beta 13) también con «Mi voz» y «Por turnos»: el círculo de siempre, solo si se elige en Ajustes › Tu DJ › «Cómo se ve»
                 // (8.4 beta 12) más grande, para que se vea bien en 3D: su anillo, sus burbujas y su reflejo se salen del hueco; si la tocas, reacciona
-                if (Mascota.on()) Box(Modifier.size(84.dp).spot("inicio-mascota"), contentAlignment = Alignment.Center) { NovaMascota(132.dp, Modifier.requiredSize(132.dp), toque = true) { Ventanas.stack.isEmpty() } }
+                if (Mascota.on()) Box(Modifier.size(84.dp).spot("inicio-mascota"), contentAlignment = Alignment.Center) { NovaMascota(142.dp, Modifier.requiredSize(142.dp), toque = true) { Ventanas.stack.isEmpty() } }
                 else Avatar(sk, dj.on("mine"), dj.on("talk"), lite)
                 Column {
                     Eyebrow(dj.str("role"), sk, maxLines = 1)
@@ -1104,10 +1104,10 @@ private fun AskBox(dj: JSONObject?, sk: Skin) {
         }
         Box(box.clip(shape).background(hole(0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
             BasicTextField(
-                value = UiState.homeDraft, onValueChange = { UiState.homeDraft = it.take(200) },
+                value = UiState.homeDraft, onValueChange = { UiState.homeDraft = it.take(200); Mascota.tecla() },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Pídele algo a la DJ" }.onFocusChanged {
                     if (it.isFocused && !focused) UiState.send("hFocus")
-                    focused = it.isFocused
+                    focused = it.isFocused; Mascota.leyendo = it.isFocused
                 },
                 singleLine = true, textStyle = style(15.68f * sk.tk, p.fg), cursorBrush = SolidColor(p.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { submit() }),

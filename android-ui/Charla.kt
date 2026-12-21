@@ -626,6 +626,7 @@ object Charla {
         val franja = if (h < 6) "noches" else if (h < 13) "días" else if (h < 21) "tardes" else "noches"
         val top = try { Memoria.stats(30).artists.firstOrNull()?.name } catch (e: Throwable) { null }
         val yo = Saber.name().let { n -> if (n.isNotEmpty()) ", ${n.split(" ").first()}" else "" }
+        Mascota.siente(it)
         when (it) {
             "c_saludo" -> return sayO(by(mapOf(
                 "cercana" to listOf("¡Hola$yo! Buenas $franja. ¿Qué te apetece escuchar?", "¡Hola$yo! Aquí estoy. ¿Te pongo algo?", "¡Buenas $franja$yo! ¿Qué tal todo?"),

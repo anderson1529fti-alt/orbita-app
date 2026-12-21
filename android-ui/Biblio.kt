@@ -332,6 +332,7 @@ object Biblio {
         if (Player.current() === t) Player.barSync()
         Memoria.onLike(t)
         Nativo.toast(if (t.liked) "Añadida a favoritas" else "Quitada de favoritas", 1600)
+        Mascota.pasa(if (t.liked) Suceso.ME_GUSTA else Suceso.YA_NO_GUSTA)
     }
 
     /** «deleteTrack»: una importada se borra; una del móvil solo se quita de Órbita (el archivo sigue ahí). */
