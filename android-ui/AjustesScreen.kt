@@ -478,7 +478,7 @@ private fun DjPanel(sk: Skin) {
             // (8.4 beta 12) la mascota toma el color de la portada que suena (apagado al principio: azul, como siempre)
             if (Mascota.on()) Box(Modifier.spot("ajustes-mascota-color")) { Toggle("Mascota del color de la portada", Mascota.colorOn(), sk) { val on = !Mascota.colorOn(); Ajustes.set("mascotaColor", on); Nativo.toast(if (on) "$name se pondrá del color de cada portada" else "$name vuelve a su azul de siempre") } }
         }
-        Note(if (Mascota.on()) "Sale en Inicio, en el reproductor, en la bienvenida, en el despertador y mientras hace un remix. En Inicio, si la tocas, reacciona." else "El círculo de antes, con sus barritas cuando habla.", sk)
+        Note(if (Mascota.on()) "Sale en Inicio, en el reproductor, en la conversación, en el karaoke, en la bienvenida, en el despertador y mientras hace un remix. Baila según el género de lo que suena. Tócala o acaríciala: reacciona." else "El círculo de antes, con sus barritas cuando habla.", sk)
         Eyebrow("Tu ciudad", sk)
         val city = Json.obj(Prefs.get("city"))
         var cityIn by remember { mutableStateOf("") }

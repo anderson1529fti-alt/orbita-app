@@ -230,6 +230,7 @@ object Alarma {
     fun wake(ring0: Long, kind0: String = "alarm", test0: Boolean = false) {
         if (active && ring == ring0) { show(); return }
         gen++; active = true; ring = ring0; kind = kind0; test = test0; acked = false; noMusic = false
+        Mascota.pasa(Suceso.DESPIERTA, vale = 8000L)   // (8.4 beta 16 · Nova se estira y te da los buenos días contigo)
         val c = cfg()
         // un despertador de una sola vez se apaga solo al sonar (el móvil hace lo mismo)
         if (!test0 && kind0 == "alarm" && c.days.isEmpty() && c.on) { c.on = false; Prefs.set("alarm", c.toMap()); changed() }

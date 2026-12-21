@@ -119,6 +119,8 @@ object Nativo {
             try { Lib.load() } catch (t: Throwable) { note("biblioteca: ${t.message}") }
             try { Memoria.load() } catch (t: Throwable) { note("memoria: ${t.message}") }
             try { Cerebro.load() } catch (t: Throwable) { note("cerebro: ${t.message}") }
+            // (8.4 beta 16 · la mascota se prepara a la vez, en su hilo: al acabar la entrada ya está lista)
+            try { if (Mascota.on()) MascotaGL.prepara() } catch (t: Throwable) { note("mascota: ${t.message}") }
             // (8.1 · montar la pantalla, cuando la animación de entrada ya ha entrado: así no le quita fluidez; leer lo de
             //  arriba ya se ha hecho a la vez, en este hilo)
             Intro.whenCalm {

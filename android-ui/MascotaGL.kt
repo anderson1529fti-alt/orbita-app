@@ -179,7 +179,7 @@ internal object MascotaGL {
 
     // ---------------------------------------------------------------- lo que llega de la pantalla
     /** Que lo tenga todo listo (al abrir Órbita: así aparece sin esperar). */
-    fun prepara() { hilo().post { if (vale) try { arranca() } catch (e: Throwable) { falla(e) } } }
+    fun prepara() { val k = hilo(); k.post { if (vale) try { arranca() } catch (e: Throwable) { falla(e) } }; k.removeCallbacks(aligera); k.postDelayed(aligera, 30_000) }
     fun entra(v: MascotaVista) { hilo().post { if (v !in vistas) vistas.add(v); v.fallos = 0; pide() } }
     fun sale(v: MascotaVista, s: SurfaceTexture) { hilo().post { try { suelta(v) } catch (ignored: Throwable) { }; if (v.st == null) vistas.remove(v); try { s.release() } catch (ignored: Throwable) { } } }
     fun despierta() { hilo().post { pide() } }

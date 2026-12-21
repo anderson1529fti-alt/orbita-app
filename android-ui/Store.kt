@@ -31,6 +31,8 @@ object Store {
     }
 
     val ready: Boolean get() = helper != null
+    /** (pruebas) 1: no espera al disco en cada cosa que se apunta; 2: sí. */
+    fun espera(): Int = db.rawQuery("PRAGMA synchronous", null).use { if (it.moveToFirst()) it.getInt(0) else -1 }
     private val db: SQLiteDatabase get() = helper!!.writableDatabase
 
     // ---------------------------------------------------------------- ajustes
@@ -163,6 +165,11 @@ object Store {
             d.execSQL("CREATE TABLE ev (n INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT NOT NULL)")
         }
         override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) {}
-        override fun onConfigure(d: SQLiteDatabase) { d.enableWriteAheadLogging() }
+        // (8.4 beta 16 · con el diario —WAL— no hace falta esperar al disco en cada cosa que se apunta: un «me gusta» o un ajuste no
+        //  frenan la pantalla. Si Órbita se cierra de golpe no se pierde nada; si se apaga el móvil de golpe, como mucho lo último)
+        override fun onConfigure(d: SQLiteDatabase) {
+            d.enableWriteAheadLogging()
+            if (android.os.Build.VERSION.SDK_INT >= 30) try { d.execPerConnectionSQL("PRAGMA synchronous=NORMAL", null) } catch (ignored: Throwable) { }
+        }
     }
 }

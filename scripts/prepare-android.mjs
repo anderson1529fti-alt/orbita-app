@@ -292,11 +292,18 @@ if (extras && !gradle.includes('onnxruntime-android')) {
   // (8.4 beta 15 · las piezas para procesadores x86_64 solo sirven en el emulador de las pruebas —ORBITA_X86=1—: en los
   //  móviles no se usan y hacían la app 20 MB más grande)
   const abis = ["'arm64-v8a'", "'armeabi-v7a'"].concat(process.env.ORBITA_X86 === '1' ? ["'x86_64'"] : []).join(', ');
+  // (8.4 beta 16 · y las que sí se usan van comprimidas: la app se descarga en la mitad y, instalada, ocupa lo mismo, porque
+  //  el móvil las saca al instalarla)
   gradle += `
 android {
     defaultConfig {
         ndk {
             abiFilters ${abis}
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 }
@@ -385,15 +392,20 @@ android {
     buildTypes {
         ${tipo} {
             minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
 `;
-  gradle = gradle.replace(/(release\s*\{[^}]*?)minifyEnabled\s+false/, '$1minifyEnabled true')
+  // (8.4 beta 16 · también fuera las imágenes y los textos de las librerías que Órbita no usa)
+  gradle = gradle.replace(/(release\s*\{[^}]*?)minifyEnabled\s+false/, '$1minifyEnabled true\n            shrinkResources true')
     .replace(/getDefaultProguardFile\(\s*['"]proguard-android\.txt['"]\s*\)/g, "getDefaultProguardFile('proguard-android-optimize.txt')");
   if (!/minifyEnabled\s+true/.test(gradle)) gradle += r8('release');
   if (process.env.ORBITA_R8_DEBUG === '1') gradle += r8('debug');
+  // (este dibujo se busca por su nombre: que no lo quite)
+  fs.mkdirSync(path.join(app, 'src/main/res/raw'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'src/main/res/raw/keep.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_despertador" />\n');
   const rulesPath = path.join(app, 'proguard-rules.pro');
   const old = fs.existsSync(rulesPath) ? fs.readFileSync(rulesPath, 'utf8') : '';
   if (!old.includes('---- Órbita')) fs.writeFileSync(rulesPath, old + `

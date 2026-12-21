@@ -1,3 +1,17 @@
+Órbita 8.4 beta 16: la mascota Nova, hecha de nuevo. Va encima de la 8.4 beta 15.
+
+- Nova es ahora un modelo 3D de verdad, que dibuja la tarjeta gráfica del móvil: más nítida, con más brillo y mejor color, y mucho más fluida. Por fuera es gelatina que se estira, se aplasta y tiembla; por dentro, pliegues como de seda que se mueven con ella. Y gasta menos que la de antes.
+- El aro es de cristal y luz: pasa por detrás y por delante de ella y se refleja en su cuerpo. Alrededor flotan burbujas y motas de luz, y de vez en cuando cruza un cometa.
+- 25 caras: se ríe, se sorprende, te guiña un ojo, se enamora (ojos de corazón), alucina (ojos de estrella), se pone gafas de sol, se marea, se pone triste, bosteza…
+- Baila según el género. Tiene 33 pasos: perreo en el reguetón, paso de salsa, de bachata y de cumbia, cabezazos en el rock y el metal, palmas en el flamenco, robot y saltos en la electrónica, la batuta en la clásica… Va cambiando de paso y cae en el golpe de la canción. Si no se sabe el género, lo saca de cómo suena.
+- Reacciona a lo que pasa en Órbita: a un «me gusta», al saltar de canción, a la pausa, al subir o bajar el volumen, a la ruleta, a un remix terminado (o que ha fallado) y a lo que le dices en la conversación. Cuando pasa de una canción a otra mezclando, pincha.
+- Al hablar mueve la boca con su voz de verdad. Sus ojos siguen tu dedo, y si le escribes, lee lo que pones.
+- Tócala y reacciona; deja el dedo encima o pásalo de lado y la acaricias. Si inclinas el móvil, se ladea; si lo agitas, se marea.
+- Ahora también está arriba en la conversación. En el karaoke se emociona con tus rachas y te anima si se te resiste un verso.
+- Si tu móvil no puede con ella, sale una más sencilla. Y en Ajustes › Tu DJ › «Cómo se ve» puedes volver al círculo de siempre.
+- La app se descarga en la mitad: de unos 39 a unos 18 MB (instalada ocupa lo mismo que antes).
+- Con la música en pausa gasta menos, y guardar un ajuste o un «me gusta» ya no espera al disco.
+
 Órbita 8.4 beta 15: más fluida y más ligera. Va encima de la 8.4 beta 14. Por fuera se ve igual.
 
 - Lo que queda tapado del todo ya no se dibuja: con el reproductor abierto, el karaoke, el Estudio de DJ, el resumen, el visualizador a pantalla completa, la bienvenida o el despertador, Inicio y el fondo de debajo dejan de dibujarse y de moverse. Lo de encima va más suelto y gasta menos batería, y al cerrarlo (o al empezar a bajar el reproductor con el dedo) todo vuelve a verse al momento.

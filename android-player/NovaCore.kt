@@ -146,6 +146,7 @@ object NovaCore : NovaAudioEngine.Listener {
     private var noisy: BroadcastReceiver? = null
     private var btTick = 0
     private var saveTick = 0
+    private var quietos = 0
     private var controller: ListenableFuture<MediaController>? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
@@ -249,6 +250,8 @@ object NovaCore : NovaAudioEngine.Listener {
                     emit(o)
                 }
             }
+            // (8.4 beta 16 · sin nada sonando, a los dos segundos solo mira cada dos: en pausa casi no gasta)
+            if (any) quietos = 0 else if (++quietos > 8 && quietos % 8 != 0) return
             keepAwake(any)
             countListen(e)
             sleepTick(e)
