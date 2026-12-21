@@ -3167,90 +3167,129 @@ try {
     check('sin cierres por error con NOVA Voice Studio', crashes() === 0, crashText().slice(0, 1500));
   };
 
-  // (8.4 beta 11) la mascota Nova: que el shader se compile en el móvil, que se mueva y cambie de cara, y que se vea
-  // (8.4 beta 12) la mascota nueva en 3D (v 4: más volumen y personalidad; si la tocas, reacciona), y que tome el color de
-  // la portada si se quiere. El emulador la dibuja sin
-  // tarjeta gráfica: va muy lenta (un fotograma cada 2–3 s), así que aquí se espera más que en un móvil.
+  // (8.4 beta 11) la mascota Nova: que se dibuje en el móvil sin errores, que se mueva y cambie de cara, y que se vea
+  // (8.4 beta 16) con su modelo 3D de verdad (v 9, OpenGL ES 3.0): baila según el género, reacciona a lo que pasa en la app
+  // y sale también en la conversación. El emulador la dibuja sin tarjeta gráfica: va muy lenta (de unos pocos fotogramas
+  // por segundo a uno cada 3 s), así que aquí se espera más que en un móvil.
   const mascota = async () => {
     log('\n== Mascota Nova');
     const png = pngLee;
     // cuántos puntos azules brillantes (el cuerpo de Nova) hay en ese rectángulo
     const azul = (file, r) => { try { const p = png(file); let n = 0, tot = 0; for (let y = Math.max(0, Math.round(r[1])); y < Math.min(p.h, r[1] + r[3]); y += 2) for (let x = Math.max(0, Math.round(r[0])); x < Math.min(p.w, r[0] + r[2]); x += 2) { const [R, G, B] = p.at(x, y); tot++; if (B > 140 && B > R + 50) n++; } return tot ? n / tot : -1; } catch (e) { return -2; } };
     const M = async () => { const s = await js(NI).catch(() => null); return s && s.mascota; };
+    const sitio = async (id) => { const s = await js(NI).catch(() => null); return { s, r: s && s.rects && s.rects[id], m: (s && s.mascota) || {} }; };
+    // espera a que dibuje [n] fotogramas más (o [ms] milisegundos como mucho)
+    const dibuja = async (n, ms = 20000) => { const a = ((await M()) || {}).fotogramas || 0; const t = Date.now(); let b = a; while (Date.now() - t < ms) { await sleep(700); b = ((await M()) || {}).fotogramas || 0; if (b >= a + n) break; } return b - a; };
+    // …y a que se cumpla algo de lo que dice de sí misma
+    const cumple = async (f, ms = 20000) => { const t = Date.now(); let m = {}; while (Date.now() - t < ms) { m = (await M()) || {}; if (f(m)) return m; await sleep(700); } return m; };
+    const corto = (m) => m && ({ modo: m.modo, paso: m.paso, cara: m.cara, gesto: m.gesto, suceso: m.suceso, sucesos: m.sucesos, golpes: m.golpes, genero: m.genero, bpm: m.bpm, ritmo: m.ritmo, fotogramas: m.fotogramas, carga: m.carga, nivel: m.nivel, err: m.err });
     try {
       // (sin nada abierto encima de Inicio: si algo la tapa, se queda quieta)
       for (const w of (((await js(NI).catch(() => null)) || {}).wins || [])) { await U(w === 'np' ? 'np-close' : 'winClose', { id: w }); await sleep(900); }
-      await U('mascota', { on: true }); await U('mascotaColor', { on: false }); await U('tab', { view: 'inicio' }); await sleep(3000);
-      const s0 = await js(NI).catch(() => null); const m0 = (s0 && s0.mascota) || {}; const r0 = s0 && s0.rects && s0.rects['inicio-mascota'];
-      // (sin tarjeta gráfica, como aquí, dibuja un fotograma cada 3 s para no frenar el emulador: se miran 10 s)
-      await sleep(10000); const m1 = (await M()) || {};
+      await U('mascota', { on: true }); await U('mascotaColor', { on: false }); await U('mascotaPrueba', {}); await U('mascotaModo', { m: '' }); await U('tab', { view: 'inicio' }); await sleep(3000);
+      const { r: r0, m: m0 } = await sitio('inicio-mascota');
+      await dibuja(3, 25000); const m1 = (await M()) || {};
       const f0 = shot('mascota84-inicio');
       const az = r0 ? azul(f0, r0) : -1;
       log('  mascota: ' + JSON.stringify({ m0, m1, r0, azul: az }));
-      check('8.4 beta 12: la mascota Nova nueva (en 3D) sale en Inicio, dibujada con su shader en el móvil (sin error) y moviéndose',
-        !!r0 && m0.on === true && m0.v === 7 && m0.shader === true && !m0.err && m1.fotogramas >= m0.fotogramas + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
+      check('8.4 beta 16: la mascota Nova nueva (modelo 3D con OpenGL) sale en Inicio, dibujada sin errores y moviéndose',
+        !!r0 && m1.on === true && m1.v === 9 && m1.gl === true && !m1.err && m1.fotogramas >= (m0.fotogramas || 0) + 2 && az > 0.03, JSON.stringify({ r0, m0, m1, azul: az }));
       // (8.4 beta 13) también con tu voz «por turnos» (antes salía el círculo): la mascota sigue en Inicio
       await U('hSel', { sel: '#whoSel', v: 'mix' }); await sleep(2500);
-      const sT = await js(NI).catch(() => null); const rT = sT && sT.rects && sT.rects['inicio-mascota']; const fT = shot('mascota84-por-turnos');
+      const { r: rT } = await sitio('inicio-mascota'); const fT = shot('mascota84-por-turnos');
       const azT = rT ? azul(fT, rT) : -1;
       await U('hSel', { sel: '#whoSel', v: 'nova' }); await sleep(1500);
       check('8.4 beta 13: con «Por turnos» (tu voz y la de Nova) también sale la mascota en Inicio, no el círculo',
         !!rT && azT > 0.03, JSON.stringify({ rT, azul: azT }));
-      // si la tocas en Inicio, reacciona (la primera vez, salta). (El emulador dibuja un fotograma cada 2–3 s: se espera hasta 12 s.)
+      // si la tocas en Inicio, reacciona
       const k0 = (await M()) || {};
       const xy = r0 ? [Math.round(r0[0] + r0[2] / 2), Math.round(r0[1] + r0[3] / 2)] : null;
       const enPantalla = !!xy && xy[1] >= 80 && xy[1] <= 2330;
       if (enPantalla) tap(...xy); else await U('mascotaToque');
-      let k1 = {};
-      for (let i = 0; i < 12; i++) { await sleep(1000); k1 = (await M()) || {}; if (k1.tocada === true && k1.accion === 3) break; }
+      const k1 = await cumple(m => m.toques === (k0.toques || 0) + 1 && m.suceso === 'TOQUE' && m.fotogramas > k0.fotogramas + 1, 15000);
       shot('mascota84-tocada');
-      log('  toque: ' + JSON.stringify({ xy, enPantalla, antes: { toques: k0.toques, accion: k0.accion }, despues: { toques: k1.toques, accion: k1.accion, tocada: k1.tocada, fotogramas: (k1.fotogramas || 0) - (k0.fotogramas || 0) } }));
-      check('8.4 beta 12: si tocas la mascota en Inicio, reacciona (la primera vez, salta)',
-        k1.toques === (k0.toques || 0) + 1 && k1.tocada === true && k1.accion === 3, JSON.stringify({ xy, enPantalla, k0, k1 }));
-      // sus caras
+      log('  toque: ' + JSON.stringify({ xy, enPantalla, antes: { toques: k0.toques, ...corto(k0) }, despues: { toques: k1.toques, ...corto(k1) } }));
+      check('8.4 beta 12: si tocas la mascota en Inicio, reacciona',
+        k1.toques === (k0.toques || 0) + 1 && k1.suceso === 'TOQUE', JSON.stringify({ xy, enPantalla, k0: corto(k0), k1: corto(k1) }));
+      // lo que hace en cada momento
       const vistas = {};
-      for (const m of ['feliz', 'baila', 'habla', 'piensa', 'duerme']) {
-        await U('mascotaModo', { m }); await sleep(m === 'duerme' ? 6000 : 4500);
-        const a = (await M()) || {}; const f = shot('mascota84-' + m); const s = await js(NI).catch(() => null); const r = s && s.rects && s.rects['inicio-mascota'];
-        vistas[m] = { modo: a.modo, golpes: a.golpes, azul: r ? azul(f, r) : -1 };
+      for (const m of ['feliz', 'baila', 'habla', 'escucha', 'piensa', 'mezcla', 'duerme']) {
+        await U('mascotaModo', { m }); await cumple(a => a.modo === m, 6000); const n = await dibuja(m === 'duerme' ? 6 : 4, m === 'duerme' ? 14000 : 9000);
+        const f = shot('mascota84-' + m); const { r, m: a } = await sitio('inicio-mascota');
+        vistas[m] = { modo: a.modo, paso: a.paso, cara: a.cara, golpes: a.golpes, dibujos: n, azul: r ? azul(f, r) : -1 };
       }
       await U('mascotaModo', { m: '' });
-      log('  caras: ' + JSON.stringify(vistas));
-      check('8.4 beta 11: la mascota cambia de cara (feliz, baila al golpe, habla, piensa y se duerme) y se sigue viendo en todas',
-        Object.entries(vistas).every(([k, v]) => v.modo === k && v.azul > 0.02) && vistas.baila.golpes > (m1.golpes || 0),
+      log('  lo que hace: ' + JSON.stringify(vistas));
+      check('8.4 beta 16: la mascota cambia según el momento (contenta, baila, habla, escucha, piensa, pincha un remix y se duerme) y se sigue viendo en todos',
+        Object.entries(vistas).every(([k, v]) => v.modo === k && v.azul > 0.02) && vistas.baila.golpes > (m1.golpes || 0) && !!vistas.baila.paso && vistas.mezcla.paso === 'DJ' && vistas.duerme.cara === 'DORMIDA',
         JSON.stringify(vistas));
+      // (8.4 beta 16) un baile distinto para cada género, con una canción sonando de verdad
+      const ids = (before && before.ids && before.ids.length > 1 ? before.ids : m1.conPortada || []).slice(0, 4);
+      await U('tab', { view: 'inicio' }); if (ids.length > 1) await U('playIds', { ids }); else await U('playAny'); await cumple(m => m.modo === 'baila', 12000);
+      const suyos = { REGUETON: 'PERREO BAJO LADO VUELTA PUNO HOMBROS OLA PALMAS', SALSA: 'SALSA VUELTA HOMBROS PALMAS CONGA', METAL: 'CABEZAZOS GUITARRA SALTOS PUNO', CLASICA: 'DIRECTOR FLOTA VAIVEN', FLAMENCO: 'FLAMENCO PALMAS VUELTA ZAPATEO' };
+      const bailes = {};
+      for (const g of Object.keys(suyos)) {
+        await U('mascotaPrueba', { genero: g }); const m = await cumple(a => a.modo === 'baila' && a.genero && suyos[g].split(' ').includes(a.paso), 16000); await dibuja(3, 8000);
+        shot('mascota84-baila-' + g.toLowerCase()); bailes[g] = { genero: m.genero, paso: m.paso, cara: m.cara, modo: m.modo };
+      }
+      await U('mascotaPrueba', {});
+      log('  bailes: ' + JSON.stringify(bailes));
+      check('8.4 beta 16: baila distinto según el género de la canción (reguetón, salsa, metal, clásica y flamenco)',
+        Object.entries(bailes).every(([g, b]) => b.modo === 'baila' && suyos[g].split(' ').includes(b.paso)) && new Set(Object.values(bailes).map(b => b.paso)).size >= 4, JSON.stringify(bailes));
+      // (8.4 beta 16) reacciona a lo que pasa en la app: un «me gusta», otra canción y la pausa
+      const que = ((await js(NI).catch(() => null)) || {}).now;
+      const g0 = (await M()) || {}; let g1 = {}, g2 = {};
+      if (que) { await U('like', { id: que }); g1 = await cumple(m => /GUSTA/.test(m.suceso) && m.sucesos > g0.sucesos, 9000); await dibuja(3, 8000); shot('mascota84-me-gusta'); await U('like', { id: que }); g2 = await cumple(m => /GUSTA/.test(m.suceso) && m.suceso !== g1.suceso, 9000); }
+      await U('next'); const g3 = await cumple(m => m.suceso === 'SALTA' || m.suceso === 'CANCION', 12000);
+      await sleep(1500); await U('toggle'); const g4 = await cumple(m => m.suceso === 'PAUSA', 9000); await dibuja(2, 6000); shot('mascota84-pausa');
+      log('  reacciones: ' + JSON.stringify({ que, g0: corto(g0), g1: corto(g1), g2: corto(g2), g3: corto(g3), g4: corto(g4) }));
+      check('8.4 beta 16: reacciona al «me gusta» (y al quitarlo), a otra canción y a la pausa',
+        /GUSTA/.test(g1.suceso || '') && /GUSTA/.test(g2.suceso || '') && g1.suceso !== g2.suceso && /SALTA|CANCION/.test(g3.suceso || '') && g4.suceso === 'PAUSA', JSON.stringify({ que, g1: corto(g1), g2: corto(g2), g3: corto(g3), g4: corto(g4) }));
+      // (8.4 beta 16) en la conversación, con lo que le dices
+      await U('hTap', { k: '#openChat' }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'chat';`, 6000); await dibuja(3, 12000);
+      const { r: rc } = await sitio('chat-mascota'); const fc = shot('mascota84-conversacion'); const azC = rc ? azul(fc, rc) : -1;
+      const h0 = (await M()) || {}; await U('chatSend', { text: 'gracias' }); const h1 = await cumple(m => m.suceso === 'c_gracias', 12000); await dibuja(2, 6000); shot('mascota84-conversacion-gracias');
+      log('  conversación: ' + JSON.stringify({ rc, azul: azC, h0: corto(h0), h1: corto(h1) }));
+      check('8.4 beta 16: en la conversación también está Nova con su cuerpo, y reacciona a lo que le dices', !!rc && azC > 0.03 && h1.suceso === 'c_gracias', JSON.stringify({ rc, azul: azC, h1: corto(h1) }));
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.speaking;`, 20000);
+      await U('chatClose'); await sleep(900);
+      // (8.4 beta 16) con el fondo claro
+      const est0 = (await js(NI).catch(() => null)) || {};
+      await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1500); await dibuja(3, 12000);
+      const { r: rl } = await sitio('inicio-mascota'); const fl = shot('mascota84-claro'); const azL = rl ? azul(fl, rl) : -1;
+      await U('estiloModo', { v: 'oscuro' }); await sleep(1200);
+      check('8.4 beta 16: con el fondo claro también se la ve bien', !!rl && azL > 0.03, JSON.stringify({ rl, azul: azL, estilo: est0.estilo }));
       await U('tab', { view: 'inicio' }); await sleep(1000);
       // (8.4 beta 12) del color de la portada de lo que suena (con una canción que tiene portada)
       const conP = m1.conPortada || m0.conPortada || [];
       await U('mascotaColor', { on: true }); await sleep(500);
       if (conP.length) await U('play', { ids: [conP[conP.length - 1]], index: 0 }); else await U('playAny');
-      await sleep(9000);
-      const c1 = (await M()) || {}; shot('mascota84-color-portada');
+      const c1 = await cumple(c => c.color === true && c.paleta === true && Math.abs(c.tono - c.tonoObj) < 0.25 && (Math.abs(c.tonoObj) > 0.05 || c.saturObj < 1), 20000); shot('mascota84-color-portada');
       log('  color: ' + JSON.stringify({ conP, c1 }));
       check('8.4 beta 12: con «Mascota del color de la portada», Nova se pone del color de la portada de lo que suena',
         conP.length > 0 && c1.color === true && c1.paleta === true && (Math.abs(c1.tonoObj) > 0.05 || c1.saturObj < 1) && Math.abs(c1.tono - c1.tonoObj) < 0.25, JSON.stringify({ conP, c1 }));
       // en el reproductor, bailando con lo que suena (y del color de la portada)
       await U('np-open'); await sleep(3000);
-      const p0 = (await M()) || {}; await sleep(6000); const sp = await js(NI).catch(() => null); const p1 = (sp && sp.mascota) || {};
-      const rp = sp && sp.rects && sp.rects['np-mascota']; shot('mascota84-reproductor');
-      log('  reproductor: ' + JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
-      check('8.4 beta 11: en el reproductor sale pequeña y baila al golpe de la canción', !!rp && p1.modo === 'baila' && p1.golpes > p0.golpes, JSON.stringify({ rp, p0, p1, playing: sp && sp.playing }));
+      const p0 = (await M()) || {}; const p1 = await cumple(m => m.modo === 'baila' && m.golpes > p0.golpes, 15000); await dibuja(3, 8000); const { s: sp, r: rp } = await sitio('np-mascota'); shot('mascota84-reproductor');
+      log('  reproductor: ' + JSON.stringify({ rp, p0: corto(p0), p1: corto(p1), playing: sp && sp.playing }));
+      check('8.4 beta 11: en el reproductor sale pequeña y baila al golpe de la canción', !!rp && p1.modo === 'baila' && p1.golpes > p0.golpes, JSON.stringify({ rp, p0: corto(p0), p1: corto(p1), playing: sp && sp.playing }));
       if (sp && sp.playing) await U('toggle');
       await U('np-close'); await sleep(1500);
       // (sin la opción, vuelve a su azul)
-      await U('mascotaColor', { on: false }); await sleep(9000);
-      const c2 = (await M()) || {};
+      await U('mascotaColor', { on: false });
+      const c2 = await cumple(c => c.color === false && c.paleta === false && Math.abs(c.tono) < 0.12 && Math.abs(c.satur - 1) < 0.1, 20000);
       check('8.4 beta 12: sin «Mascota del color de la portada», Nova vuelve a su azul de siempre',
         c2.color === false && c2.paleta === false && Math.abs(c2.tono) < 0.12 && Math.abs(c2.satur - 1) < 0.1, JSON.stringify(c2));
       // apagada: vuelve el círculo de siempre
-      await U('mascota', { on: false }); await sleep(1500);
+      await U('mascota', { on: false }); await sleep(2500);
       const s2 = await js(NI).catch(() => null);
       const fa = await (async () => { const a = (await M()) || {}; await sleep(3000); const b = (await M()) || {}; return b.fotogramas - a.fotogramas; })();
       shot('mascota84-apagada');
       check('8.4 beta 11: con la mascota apagada en Ajustes vuelve el círculo de Nova de siempre (y la mascota no gasta)', s2 && s2.mascota && s2.mascota.on === false && fa === 0, JSON.stringify({ on: s2 && s2.mascota && s2.mascota.on, fotogramas: fa, rect: s2 && s2.rects && s2.rects['inicio-mascota'] }));
-      await U('mascota', { on: true }); await sleep(800);
-      check('sin cierres por error con la mascota Nova', crashes() === 0, crashText().slice(0, 1500));
-    } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11 y 12) terminó', false, e && e.stack || e); }
+      await U('mascota', { on: true }); await dibuja(1, 12000);
+      const mf = (await M()) || {}; log('  al final: ' + JSON.stringify(mf));
+      check('sin cierres por error con la mascota Nova', crashes() === 0 && !mf.err, (mf.err || '') + crashText().slice(0, 1500));
+    } catch (e) { check('la prueba de la mascota Nova (8.4 beta 16) terminó', false, e && e.stack || e); }
   };
 
   // (8.4 beta 14 · solo algunas partes) el separador de voces, para el karaoke sin pasar por «Voces separadas»
