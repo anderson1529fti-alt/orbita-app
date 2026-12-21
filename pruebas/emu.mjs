@@ -3288,6 +3288,51 @@ try {
     } catch (e) { check('la prueba de la conversación (8.4 beta 13) terminó', false, e && e.stack || e); }
   };
 
+  // ================= 8.4 beta 15 · fluidez: lo que gasta Órbita en cada pantalla (para comparar antes y después) =================
+  // (procesador: % de un núcleo de todo lo de Órbita —pantalla, su hilo de dibujo y el sonido—; fotogramas: los que pintó
+  //  Android y cuántos llegaron tarde; mascota: sus fotogramas por segundo, de todas las que haya)
+  const fluidez = async () => {
+    log('\n== Fluidez: lo que gasta cada pantalla');
+    const res = {};
+    try {
+      const pidO = () => sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
+      const cpu = p => { const f = (sh(`cat /proc/${p}/stat`).split(') ')[1] || '').split(' '); return (+f[11] || 0) + (+f[12] || 0); };
+      const masc = async () => { const s = await js(NI).catch(() => null); return (s && s.mascota && s.mascota.fotogramas) || 0; };
+      const mide = async (nombre, seg = 10) => {
+        const p = pidO(); sh(`dumpsys gfxinfo ${PKG} reset`); const c0 = cpu(p), m0 = await masc(), t0 = Date.now();
+        await sleep(seg * 1000);
+        const c1 = cpu(p), m1 = await masc(), dt = (Date.now() - t0) / 1000; const d = sh(`dumpsys gfxinfo ${PKG}`);
+        const num = re => { const m = d.match(re); return m ? +m[1] : -1; };
+        const r = { cpu: Math.round((c1 - c0) / dt), fps: Math.round(num(/Total frames rendered: (\d+)/) / dt * 10) / 10, lentos: num(/Janky frames: \d+ \(([\d.]+)%\)/),
+          p50: num(/50th percentile: (\d+)ms/), p90: num(/90th percentile: (\d+)ms/), p99: num(/99th percentile: (\d+)ms/), mascota: Math.round((m1 - m0) / dt * 10) / 10, mb: pss() };
+        res[nombre] = r; log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
+      };
+      await U('tab', { view: 'inicio' }); await sleep(4000);
+      const s0 = await js(NI).catch(() => null); log('  (mascota: ' + JSON.stringify(s0 && s0.mascota) + ')');
+      await mide('inicio');
+      await U('playAny'); await sleep(4000); await mide('inicio-musica');
+      await U('np-open'); await sleep(3000); await mide('reproductor');
+      await U('winClose', { id: 'np' }); await sleep(1500);
+      // el karaoke cantando, con nota (lo que más gasta)
+      const KI = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.karaoke || {};`;
+      const K = async () => (await js(KI).catch(() => ({}))) || {};
+      const R = async () => { const s = await js(NI).catch(() => null); return s && s.remix; };
+      await U('remixAgain'); await U('remixPick', { n: 30 }); const todas = (((await R()) || {}).picked || []); const una = todas.find(x => !/^demo/.test(x)) || todas[0];
+      await U('remixAgain'); await U('remixClose'); await sleep(500);
+      await U('karaokeAbrir', { id: una }); await sleep(2500);
+      const LISTO = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.estado === 'listo' || k.estado === 'error';`;
+      const okK = await until(LISTO, 400000);
+      if (okK) {
+        await U('karaokeSeek', { s: 0 }); await sleep(300); if (!(await K()).sonando) await U('karaokePlay');
+        await sleep(2500); await mide('karaoke');
+        await U('karaokeNota', { on: true, prueba: 'musica' }); await sleep(3000); await mide('karaoke-nota');
+        await U('karaokeCerrar'); await sleep(1500);
+      } else log('  (el karaoke no quedó listo: ' + JSON.stringify(await K()) + ')');
+      await mide('inicio-final');
+      check('fluidez: se midió lo que gasta cada pantalla', Object.keys(res).length >= 4, JSON.stringify(res));
+    } catch (e) { check('la prueba de fluidez terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   await fresh();
   if (SECCIONES.length) {
@@ -3295,9 +3340,9 @@ try {
     log('\n(solo estas partes: ' + SECCIONES.join(', ') + ')');
     await U('winClose', { id: 'onb' }); await sleep(800);
     await sinAvisoAnr('antes de las partes');
-    const partes = { mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
+    const partes = { fluidez, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
     for (const x of SECCIONES) {
-      if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
+      if ((x === 'karaoke' || x === 'fluidez') && !SECCIONES.includes('voces')) await separador();
       if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));
     }
     check('sin cierres por error en estas partes', crashes() === 0, crashText().slice(0, 1500));
