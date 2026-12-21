@@ -1630,7 +1630,8 @@ try {
     try {
       const KI = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.karaoke || {};`;
       const K = async () => (await js(KI).catch(() => ({}))) || {};
-      await U('remixAgain'); await U('remixPick', { n: 1 }); const una = (((await R()) || {}).picked || []).slice(0, 1);
+      // (una canción de verdad: recién instalada, por partes, las primeras son las de muestra, que no se pueden cantar)
+      await U('remixAgain'); await U('remixPick', { n: 30 }); const todas = (((await R()) || {}).picked || []); const una = [todas.find(x => !/^demo/.test(x)) || todas[0]].filter(Boolean);
       await U('remixAgain'); await U('remixClose'); await sleep(500);
       await U('karaokeBorrar'); await sleep(500);
       await U('karaokeAbrir', { id: una[0] }); await sleep(2500);
@@ -1726,6 +1727,8 @@ try {
         const S = async () => (await js(NI).catch(() => null)) || {};
         const rect = (s, n) => s && s.rects && s.rects[n] || null;
         const V = k => (k && k.v3) || {};
+        // (sin el karaoke abierto con su canción ya sin voz no se sigue: girar la pantalla con la app en otra cosa no es lo que se prueba)
+        { const k = await K(); if (!k.abierta || k.estado !== 'listo') throw new Error('el karaoke no está abierto con la canción lista: ' + JSON.stringify({ abierta: k.abierta, estado: k.estado, id: k.id })); }
         await U('mascota', { on: true }); await sleep(400);
         const LRC = ['[00:04.00] La noche es joven y la luna brilla', '[00:08.00] Bailamos hasta que salga el sol', '[00:12.00] No pares la música',
           '[00:15.00] Que suene otra vez', '[00:26.00] Siente el ritmo en el corazón', '[00:30.00] Esta canción es para ti', '[00:34.00] Levanta las manos'].join('\n');
