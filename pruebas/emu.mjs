@@ -81,6 +81,19 @@ const sinTeclado = async (donde) => {
   log(`  (el teclado estaba abierto ${donde}: ${t.quien || '?'}; cerrado con «atrás»: ${!teclado().si})`);
   return true;
 };
+// (8.4 beta 14 · un aviso de Android «… no responde» de OTRA app, encima de todo: en la prueba 235 el Pixel Launcher se
+//  colgó al arrancar el emulador —antes de que la prueba pida que esos avisos no salgan— y su aviso se quedó encima toda la
+//  prueba, así que «atrás» y los toques de verdad iban al aviso y no a Órbita. Se cierra como «Cerrar app» (la app de Android
+//  vuelve a abrirse sola). Si la que no responde es Órbita, no se toca: solo se apunta)
+const focoAndroid = () => ((sh('dumpsys window | grep -m1 mCurrentFocus').match(/\{[^}]*\}/) || [''])[0]).slice(0, 140);
+const sinAvisoAnr = async (donde) => {
+  const m = focoAndroid().match(/Application Not Responding: ([\w.:]+)/);
+  if (!m) return false;
+  if (m[1].split(':')[0] === PKG) { log(`  (¡ÓRBITA NO RESPONDE ${donde}! su aviso de Android está encima)`); return true; }
+  sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); await sleep(1500);
+  log(`  (había un aviso de Android «${m[1]} no responde» encima ${donde}; cerrado: ${!/Application Not Responding/.test(focoAndroid())})`);
+  return true;
+};
 
 // lo que va diciendo Android, guardado sobre la marcha (si el emulador se cae a mitad, al final ya no se le puede preguntar)
 try { const fd = fs.openSync(`${OUT}/logcat-vivo.txt`, 'w'); const lc = spawn('adb', ['logcat', '-v', 'time', '*:W'], { stdio: ['ignore', fd, 'ignore'] }); lc.unref(); } catch {}
@@ -222,6 +235,8 @@ try {
 
   // que los avisos de «no responde» del propio emulador no tapen la pantalla
   sh('settings put global hide_error_dialogs 1'); sh('settings put secure anr_show_background 0');
+  // (y el que ya estuviera encima de antes —del arranque del emulador— se cierra)
+  await sinAvisoAnr('al empezar la prueba');
   // ================= 5.4 · Órbita sin la parte web =================
   const APK = 'android/app/build/outputs/apk/debug/app-debug.apk';
   // las versiones publicadas (las de GitHub tal cual; solo firmadas con la clave de las pruebas y con la depuración del
@@ -1756,10 +1771,13 @@ try {
           JSON.stringify({ sonando: k1.sonando, pos: k1.pos, verso: V(k1).verso, foco: V(k1).foco, letra: rect(s1, 'kar-letra'), afina: rect(s1, 'kar-afina'), mini: rect(s1, 'kar-nova-mini'), encendida: V(k1).encendida }));
         // «Opciones»: todo lo demás en un panel; «Atrás» lo cierra (sin cerrar el karaoke)
         await U('karaokeOpciones', { on: true }); await sleep(900); const so = await S(); shot('kar3-opciones'); const ko = so.karaoke || {};
+        await sinAvisoAnr('en el karaoke');
         sh('input keyevent KEYCODE_BACK'); await sleep(900); const sb = await S(); const kb = sb.karaoke || {};
+        // (si «atrás» no llegó, se apunta qué tenía Android delante y se cierra a mano, para que lo demás se pueda probar)
+        const focoO = V(kb).opciones === false ? '' : focoAndroid(); if (focoO) { await U('karaokeOpciones', { on: false }); await sleep(500); }
         check('8.4 beta 14: «Opciones» abre un panel con lo demás (voz guía, nota, nivel, grabar, tono, letra, practicar, velocidad, a lo ancho) y «Atrás» lo cierra sin cerrar el karaoke',
           V(ko).opciones === true && ['kar-opciones-panel', 'kar-guia', 'kar-nota', 'kar-nivel', 'kar-grabar', 'kar-velocidad', 'kar-girar', 'kar-practicar-op'].every(n => !!rect(so, n)) && V(kb).opciones === false && (sb.wins || []).includes('karaoke') && kb.abierta,
-          JSON.stringify({ opciones: V(ko).opciones, panel: rect(so, 'kar-opciones-panel'), velocidad: rect(so, 'kar-velocidad'), girar: rect(so, 'kar-girar'), trasAtras: V(kb).opciones, wins: sb.wins, abierta: kb.abierta }));
+          JSON.stringify({ opciones: V(ko).opciones, panel: rect(so, 'kar-opciones-panel'), velocidad: rect(so, 'kar-velocidad'), girar: rect(so, 'kar-girar'), trasAtras: V(kb).opciones, wins: sb.wins, abierta: kb.abierta, foco: focoO || undefined }));
         // «A lo ancho»: la letra gigante y Nova al lado
         const o0 = (await S()).orient;
         await U('karaokeGirar', { on: true });
@@ -1787,12 +1805,14 @@ try {
         const sp = await S(); shot('kar3-practica');
         await U('karaokePracticaMover', { d: 1 }); await sleep(500); const p2 = V(await K()).practica || {};
         await U('karaokePracticaAlargar', { d: 1 }); await sleep(500); const p3 = V(await K()).practica || {};
+        await sinAvisoAnr('en el karaoke');
         sh('input keyevent KEYCODE_BACK'); await sleep(900); const sq = await S(); const kq = sq.karaoke || {}; const p4 = V(kq).practica || {};
+        const focoP = p4.on ? focoAndroid() : ''; if (focoP) { await U('karaokePracticaSalir'); await sleep(500); }
         log('  práctica: ' + JSON.stringify({ p0, p1, p2, p3, p4 }));
         check('8.4 beta 14: «Practicar» repite un verso (al 80 %, en su tono) con su nota en cada vuelta; ‹ › cambia de verso, «+ verso» alarga y «Atrás» vuelve a la canción a su velocidad',
           p0.on && p0.a === 4 && p0.b === 4 && p1.on && p1.vueltas >= 2 && Math.abs(p1.vel - 0.8) < 0.01 && p1.nota >= 0 && p1.desde < T(4) && p1.hasta > T(4) && !!rect(sp, 'kar-practica')
             && p2.a === 5 && p2.b === 5 && p3.a === 5 && p3.b === 6 && !p4.on && Math.abs(p4.vel - 1) < 0.01 && kq.abierta && kq.sonando,
-          JSON.stringify({ p0, p1, p2: { a: p2.a, b: p2.b }, p3: { a: p3.a, b: p3.b }, p4: { on: p4.on, vel: p4.vel }, abierta: kq.abierta, sonando: kq.sonando }));
+          JSON.stringify({ p0, p1, p2: { a: p2.a, b: p2.b }, p3: { a: p3.a, b: p3.b }, p4: { on: p4.on, vel: p4.vel }, abierta: kq.abierta, sonando: kq.sonando, foco: focoP || undefined }));
         // al acabar: Nova te da tu nota (sube contando, estrellas, su frase) y tu mejor momento
         const FIN3 = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.acabado && !!k.nota && !k.nota.calificando && !!k.nota.resultado && k.nota.resultado.nota !== undefined;`;
         const okF3 = await until(FIN3, 70000); await sleep(3000); const sf = await S(); shot('kar3-nota-final'); const kf = sf.karaoke || {}; const vf = V(kf); const rf3 = (kf.nota || {}).resultado || {};
@@ -3274,6 +3294,7 @@ try {
     // (8.4 beta 14 · solo esas partes: la recién instalada, sin la bienvenida, y el separador de voces si hace falta)
     log('\n(solo estas partes: ' + SECCIONES.join(', ') + ')');
     await U('winClose', { id: 'onb' }); await sleep(800);
+    await sinAvisoAnr('antes de las partes');
     const partes = { mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
     for (const x of SECCIONES) {
       if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
