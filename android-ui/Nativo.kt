@@ -385,7 +385,7 @@ object Nativo {
     fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway() }
     /** De vuelta: lo que esperaba (el vídeo), y la música del móvil, por si hay canciones nuevas. */
     fun onBack() {
-        awake = true; Tubo.onBack(); CerebroGrande.onBack()
+        awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
         val now = System.currentTimeMillis()
         if (ready && Biblio.devState() == "granted" && now - lastBack > 60000) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, 800) }
         if (ready) { Alarma.changed(); Ver.bump() }

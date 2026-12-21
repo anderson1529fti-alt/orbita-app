@@ -300,7 +300,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez'))
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo'))
         run: |
           cd android
           set -o pipefail
@@ -333,6 +333,31 @@ jobs:
           ls -la "$GITHUB_WORKSPACE/pruebas-antes"
           # (8.4 beta 15 · lo que pesa la que se publica: la de aquí lleva además las piezas x86_64 del emulador)
           cp orig.apk sin-x86.apk && zip -q -d sin-x86.apk 'lib/x86_64/*' && echo "la que se publica (sin x86_64): $(stat -c %s sin-x86.apk) bytes" || true
+      # (8.4 beta 16 · lo que gasta sin mirarla: la última publicada y la nueva, las dos con la clave de las pruebas y sin sus
+      #  piezas nativas —la publicada no las lleva para el emulador, y para esto no hacen falta—)
+      - name: La publicada y la nueva, para comparar lo que gastan
+        if: success() && contains(inputs.secciones, 'reposo')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          BT="$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)"
+          KS="$RUNNER_TEMP/pruebas.jks"
+          mkdir -p "$GITHUB_WORKSPACE/pruebas-antes"
+          ANTES="$(gh release list -R "${{ github.repository }}" -L 1 --json tagName --jq '.[0].tagName')"
+          echo "la publicada: $ANTES"
+          HAZ() {
+            rm -rf "$RUNNER_TEMP/rep" && mkdir -p "$RUNNER_TEMP/rep/x" && cp "$1" "$RUNNER_TEMP/rep/tmp.apk"
+            ( cd "$RUNNER_TEMP/rep/x" && unzip -q ../tmp.apk assets/capacitor.config.json && sed -i 's/"webContentsDebuggingEnabled": *false/"webContentsDebuggingEnabled": true/' assets/capacitor.config.json && grep -q '"webContentsDebuggingEnabled": *true' assets/capacitor.config.json && zip -q ../tmp.apk assets/capacitor.config.json )
+            zip -q -d "$RUNNER_TEMP/rep/tmp.apk" 'lib/*' || true
+            "$BT/zipalign" -f -p 4 "$RUNNER_TEMP/rep/tmp.apk" "$RUNNER_TEMP/rep/al.apk"
+            "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias pruebas --key-pass pass:android --out "$2" "$RUNNER_TEMP/rep/al.apk"
+          }
+          gh release download "$ANTES" -R "${{ github.repository }}" -p '*.apk' -O "$RUNNER_TEMP/publicada.apk"
+          HAZ "$RUNNER_TEMP/publicada.apk" "$GITHUB_WORKSPACE/pruebas-antes/reposo-antes.apk"
+          HAZ "$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)" "$GITHUB_WORKSPACE/pruebas-antes/reposo-nueva.apk"
+          ls -la "$GITHUB_WORKSPACE/pruebas-antes" "$RUNNER_TEMP/publicada.apk"
       - name: Errores de compilación
         if: failure()
         run: |

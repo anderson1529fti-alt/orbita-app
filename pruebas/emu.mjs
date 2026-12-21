@@ -64,6 +64,8 @@ function saveLogs() {
 let adbFails = 0;
 const adb = (c, o = {}) => { if (adbFails > 12) finish('el emulador dejó de contestar'); try { const r = execSync('adb ' + c, { encoding: 'utf8', timeout: 45000, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64e6, ...o }); adbFails = 0; return r; } catch (e) { if (e.killed || /ETIMEDOUT|offline|no devices|device '[^']*' not found/.test(String(e.message) + e.stderr)) adbFails++; return 'ERR ' + (e.stdout || '') + (e.stderr || e.message); } };
 const sh = c => adb(`shell "${c.replace(/"/g, '\\"')}"`);
+// (igual, pero sin que el ordenador toque lo que lleva «$» o «*»: eso, para el móvil)
+const shTal = c => adb(`shell '${c.replace(/'/g, `'\\''`)}'`);
 let shotN = 0;
 const shot = name => { const f = `${OUT}/${String(++shotN).padStart(2, '0')}-${name}.png`; const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); if (r.stdout && r.stdout.length > 1000) fs.writeFileSync(f, r.stdout); return f; };
 const check = (name, ok, info = '') => { res.push({ name, ok: !!ok, info: String(info).slice(0, 600) }); log((ok ? 'ok    ' : 'FALLA ') + '· ' + name + (info !== '' ? ' · ' + String(info).slice(0, 600) : '')); };
@@ -3438,39 +3440,59 @@ try {
   };
 
   // ================= 8.4 beta 16 · reposo: lo que gasta Órbita sin mirarla (la batería) =================
-  // (por hilos: % de un núcleo y veces por segundo que se despierta; sonando con la pantalla apagada, en pausa y a la vista sin tocar nada)
+  // (por hilos: % de un núcleo y veces por segundo que se despierta; sonando con la pantalla apagada, en pausa y a la vista sin
+  //  tocar nada. La publicada —la de antes— y la nueva, una detrás de otra en el mismo emulador y las dos sin sus piezas
+  //  nativas, que aquí no hacen falta: así la diferencia es de Órbita y no del emulador de ese día)
   const reposo = async () => {
     log('\n== Reposo: lo que gasta sin mirarla');
-    try {
-      const REL = 'pruebas-antes/nueva-release.apk';
-      if (fs.existsSync(REL)) {
+    const todo = {};
+    const una = async (nombre, apk) => {
+      if (apk) {
         adb(`uninstall ${PKG}`);
-        const i0 = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants();
+        const i0 = adb(`install -r -g ${apk}`, { timeout: 240000 }); grants();
         startW(); await sleep(3000); await cdpConnect();
         const okR = /Success/.test(i0) && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
         await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await sleep(1500);
-        if (!okR) { check('reposo: la compilada como la que se publica arranca', false, i0.trim().split('\n').pop()); return; }
+        if (!okR) { check(`reposo (${nombre}): arranca`, false, i0.trim().split('\n').pop()); return null; }
       }
       const p = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
-      const hilos = () => { const o = {}; for (const l of sh(`for t in /proc/${p}/task/*; do echo "$(cat $t/stat) @ $(grep ^vol $t/status)"; done`).split('\n')) {
-        const m = l.match(/^(\d+) \((.*)\) (.*) @ .*?(\d+)/); if (!m) continue; const f = m[3].split(' '); o[m[1]] = { n: m[2], t: (+f[11] || 0) + (+f[12] || 0), v: +m[4] }; } return o; };
-      const mide = async (nombre, seg = 30) => {
+      const hilos = () => {
+        const o = {};
+        for (const l of shTal(`cat /proc/${p}/task/*/stat; grep ^vol /proc/${p}/task/*/status`).split('\n')) {
+          let m = l.match(/^(\d+) \((.*)\) (.*)$/); if (m) { const f = m[3].split(' '); (o[m[1]] || (o[m[1]] = { v: 0 })).n = m[2]; o[m[1]].t = (+f[11] || 0) + (+f[12] || 0); continue; }
+          m = l.match(/task\/(\d+)\/status:voluntary_ctxt_switches:\s*(\d+)/); if (m) (o[m[1]] || (o[m[1]] = { n: '?', t: 0 })).v = +m[2];
+        }
+        return o;
+      };
+      const mide = async (que, seg = 30) => {
         const a = hilos(), t0 = Date.now(); await sleep(seg * 1000); const b = hilos(), dt = (Date.now() - t0) / 1000; const g = {}; let cpu = 0, desp = 0;
         for (const k of Object.keys(b)) { const x = a[k] || { t: 0, v: 0 }; const c = (b[k].t - x.t) / dt, v = (b[k].v - x.v) / dt; cpu += c; desp += v; const y = g[b[k].n] || (g[b[k].n] = { cpu: 0, desp: 0 }); y.cpu += c; y.desp += v; }
         const r1 = v => Math.round(v * 10) / 10;
         const top = Object.entries(g).sort((x, y) => y[1].cpu * 20 + y[1].desp - x[1].cpu * 20 - x[1].desp).slice(0, 9).map(([n, v]) => `${n} ${r1(v.cpu)}%/${r1(v.desp)}`);
-        const r = { cpu: r1(cpu), despiertos: r1(desp), hilos: Object.keys(b).length, top }; log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
+        const r = { cpu: r1(cpu), despiertos: r1(desp), hilos: Object.keys(b).length, top }; log(`  ${nombre} · ${que}: ${JSON.stringify(r)}`); return r;
       };
-      await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await sleep(5000);
-      const vista = await mide('a la vista, sin música, con la mascota', 20);
+      await U('tab', { view: 'inicio' }); await sleep(4000);
       await U('playAny'); await sleep(1500); if (((await js(NI).catch(() => null)) || {}).repeat !== 'one') for (let i = 0; i < 3; i++) { await U('repeat'); await sleep(300); if (((await js(NI).catch(() => null)) || {}).repeat === 'one') break; }
-      await sleep(1500); sh('input keyevent KEYCODE_HOME'); await sleep(1500); sh('input keyevent KEYCODE_SLEEP'); await sleep(9000);
-      const sonando = await mide('sonando con la pantalla apagada'); const s1 = await js(NI).catch(() => null);
-      log('  (' + JSON.stringify({ sonando: s1 && s1.playing, repeat: s1 && s1.repeat }) + ')');
-      await U('toggle'); await sleep(12000); const pausa = await mide('en pausa con la pantalla apagada');
-      sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await sleep(1500); startW(); await sleep(4000);
-      check('reposo: se midió lo que gasta sin mirarla', !!vista && !!sonando && !!pausa && !!s1 && s1.playing === true, JSON.stringify({ vista, sonando, pausa }));
-      check('8.4 beta 16: apuntar algo no espera al disco (WAL, synchronous=NORMAL)', !!s1 && s1.disco === 1, JSON.stringify(s1 && s1.disco));
+      await sleep(1500); sh('input keyevent KEYCODE_HOME'); await sleep(1500); sh('input keyevent KEYCODE_SLEEP'); await sleep(15000);
+      const s0 = await js(NI).catch(() => null), sonando = await mide('sonando con la pantalla apagada', 40), s1 = await js(NI).catch(() => null);
+      log('  (' + JSON.stringify({ sonando: [s0 && s0.playing, s1 && s1.playing], pos: [s0 && s0.pos, s1 && s1.pos], repeat: s1 && s1.repeat }) + ')');
+      await U('toggle'); await sleep(12000); const pausa = await mide('en pausa con la pantalla apagada', 40), s2 = await js(NI).catch(() => null);
+      sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await sleep(1500); startW(); await sleep(6000);
+      const vista = await mide('a la vista en Inicio, en pausa', 20);
+      // (que haya medido de verdad: con los hilos de la app, y no ceros porque la orden no llegó bien al móvil)
+      const bien = [sonando, pausa, vista].every(x => x && x.hilos > 10 && x.despiertos > 0) && sonando.cpu > 0;
+      check(`reposo (${nombre}): se midió lo que gasta sin mirarla`, bien && !!s1 && s1.playing === true && !!s2 && s2.playing === false, JSON.stringify({ sonando, pausa, vista }));
+      return todo[nombre] = { sonando, pausa, vista, disco: s1 && s1.disco };
+    };
+    try {
+      const A = 'pruebas-antes/reposo-antes.apk', N = 'pruebas-antes/reposo-nueva.apk', hay = fs.existsSync(A) && fs.existsSync(N);
+      const a = hay ? await una('la publicada', A) : null, n = await una('la nueva', hay ? N : null);
+      if (a && n) {
+        const par = k => ({ cpu: [a[k].cpu, n[k].cpu], despiertos: [a[k].despiertos, n[k].despiertos] });
+        log('  antes → ahora: ' + JSON.stringify({ sonando: par('sonando'), pausa: par('pausa'), vista: par('vista') }));
+        check('8.4 beta 16: sin mirarla, se despierta bastante menos que la publicada', n.sonando.despiertos < a.sonando.despiertos * 0.8 && n.pausa.despiertos < a.pausa.despiertos * 0.8, JSON.stringify({ sonando: par('sonando'), pausa: par('pausa') }));
+      } else log('  (sin la publicada al lado, no hay con qué comparar)');
+      check('8.4 beta 16: apuntar algo no espera al disco (WAL, synchronous=NORMAL)', !!n && n.disco === 1, JSON.stringify(n && n.disco));
       check('sin cierres por error en reposo', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('la prueba de reposo terminó', false, e && e.stack || e); }
   };

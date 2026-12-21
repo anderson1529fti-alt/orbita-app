@@ -38,7 +38,7 @@ object Player {
     private val main = Handler(Looper.getMainLooper())
     private var gen = 0
     private var plKey = ""
-    private var lastSave = 0L
+    private var lastSave = 0L; private var saveQ: List<String>? = null; private var saveKey = ""
     /** La escucha de ahora (lo que solo sabe la app: si se cambió a mano y de dónde venía). */
     private class Listen(val id: String, val at: Long, val src: String, val nat: String?) { var manual = false }
     private var listen: Listen? = null
@@ -68,37 +68,41 @@ object Player {
     fun position(): Double = try {
         when { current() == null -> 0.0; mode == 2 -> Calle.pos(); mode == 3 -> Tubo.pos(); else -> NovaCore.position(slot).optDouble("pos", 0.0) }
     } catch (t: Throwable) { Bar.pos }
-    private var tickN = 0
-    private fun tick() {
-        main.postDelayed({
-            if (Nativo.on) try {
-                val t = current()
-                if (t != null && mode != 0) {
-                    Bar.pos = if (mode == 2) Calle.pos() else Tubo.pos()
-                    Bar.dur = (if (mode == 2) Calle.dur() else Tubo.dur()).let { if (it > 0) it else if (t.kind == "radio") 0.0 else t.duration }
-                    val pl = if (mode == 2) Calle.playing else Tubo.playing
-                    if (pl != playing) { playing = pl; Bar.playing = pl }
-                    netListenTick(); netState()
-                } else if (t != null) {
-                    val p = NovaCore.position(slot)
-                    Bar.pos = p.optDouble("pos", 0.0)
-                    Bar.dur = p.optDouble("dur", 0.0).let { if (it > 0) it else t.duration }
-                    val pl = p.optBoolean("playing")
-                    if (pl != playing) { playing = pl; Bar.playing = pl }
-                    if (Bar.dur > 0 && (t.duration == 0.0 || kotlin.math.abs(t.duration - Bar.dur) > 1)) { t.duration = Bar.dur; Lib.save(t) }
-                }
-                sleepTick()
-                VizCtl.sync()
-                if (tickN % 4 == 0) Recibir.widgetSync()
-                // «Ahora»: el disco (lo que suena, para que gire) y, cada 2 s, la cabecera y el panel de la DJ (la hora…)
-                if (tickN % 2 == 0 && UiState.screen == "inicio") Inicio.vinyl()
-                if (tickN % 8 == 0 && UiState.screen == "inicio") Inicio.mark()
-                if (++tickN % 32 == 0) saveSession(false)
-                if (tickN % 120 == 0) takeListens()
-            } catch (ignored: Throwable) { }
-            tick()
-        }, 250)
+    private var tickN = 0; private var tickAt = 0L
+    // (8.4 beta 16 · cada cuarto de segundo mientras se ve Órbita; con ella escondida o la pantalla apagada, cada segundo y sin
+    //  lo que solo sirve para pintar: la batería)
+    private val vuelta = Runnable {
+        val lejos = !Nativo.awake; val now = SystemClock.uptimeMillis(); val dt = if (tickAt > 0) min(2.0, (now - tickAt) / 1000.0) else 0.25; tickAt = now
+        if (lejos) tickN += (4 - tickN % 4) % 4   // (de cuatro en cuatro: lo de cada segundo, cada 8 y cada 30 sigue tocando)
+        if (Nativo.on) try {
+            val t = current()
+            if (t != null && mode != 0) {
+                Bar.pos = if (mode == 2) Calle.pos() else Tubo.pos()
+                Bar.dur = (if (mode == 2) Calle.dur() else Tubo.dur()).let { if (it > 0) it else if (t.kind == "radio") 0.0 else t.duration }
+                val pl = if (mode == 2) Calle.playing else Tubo.playing
+                if (pl != playing) { playing = pl; Bar.playing = pl }
+                netListenTick(dt); netState()
+            } else if (t != null) {
+                val p = NovaCore.position(slot)
+                Bar.pos = p.optDouble("pos", 0.0)
+                Bar.dur = p.optDouble("dur", 0.0).let { if (it > 0) it else t.duration }
+                val pl = p.optBoolean("playing")
+                if (pl != playing) { playing = pl; Bar.playing = pl }
+                if (Bar.dur > 0 && (t.duration == 0.0 || kotlin.math.abs(t.duration - Bar.dur) > 1)) { t.duration = Bar.dur; Lib.save(t) }
+            }
+            sleepTick()
+            if (lejos) Espectro.sync(false) else VizCtl.sync()
+            if (tickN % 4 == 0) Recibir.widgetSync()
+            // «Ahora»: el disco (lo que suena, para que gire) y, cada 2 s, la cabecera y el panel de la DJ (la hora…)
+            if (!lejos && UiState.screen == "inicio") { if (tickN % 2 == 0) Inicio.vinyl(); if (tickN % 8 == 0) Inicio.mark() }
+        } catch (ignored: Throwable) { }
+        tickN += if (lejos) 4 else 1
+        if (Nativo.on) try { if (tickN % 32 == 0) saveSession(false); if (tickN % 120 == 0) takeListens() } catch (ignored: Throwable) { }
+        tick()
     }
+    private fun tick() { main.removeCallbacks(vuelta); main.postDelayed(vuelta, if (Nativo.awake) 250 else 1000) }
+    /** Órbita vuelve a verse: al día ya, sin esperar a la siguiente vuelta. */
+    fun back() { if (looping) { main.removeCallbacks(vuelta); main.post(vuelta) } }
 
     fun uiTrack(it: Track): UiTrack = UiTrack(it.id, it.title, it.artist, it.album, it.folder, it.duration, it.addedAt, Biblio.plays(it), it.lastPlayed,
         Biblio.liked(it), it.demo, it.mine, it.dev, Lib.coverFile(it) != null || (it.net && (it.art.isNotEmpty() || it.artBig.isNotEmpty())), Momento.phHue(it).toFloat())
@@ -247,12 +251,12 @@ object Player {
     }
     /** Lo que se oyó de internet cuenta como escucha (la web lo apuntaba igual). */
     private var netAcc = 0.0; private var netLast = -1.0; private var netId = ""; private var netManual = false; private var netSrc = ""
-    private fun netListenTick() {
+    private fun netListenTick(dt: Double) {
         val t = current() ?: return
         if (!t.net || mode == 0) return
         if (netId != t.id) { netListenEnd(); netId = t.id; netAcc = 0.0; netLast = -1.0; netManual = false; netSrc = source }
-        // (cada vuelta del reloj, un cuarto de segundo, si suena)
-        if (playing) netAcc += 0.25
+        // (cada vuelta del reloj, lo que haya pasado desde la anterior, si suena)
+        if (playing) netAcc += dt
     }
     private fun netListenEnd() {
         if (netId.isEmpty()) return
@@ -628,6 +632,9 @@ object Player {
         val t = current() ?: return
         if (t.net) return
         val pos = try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (e: Throwable) { 0.0 }
+        // (8.4 beta 16 · en pausa no cambia nada: no se vuelve a apuntar lo mismo cada 8 segundos)
+        val que = "$qi|${Math.floor(pos).toLong()}|$source"; if (!force && queue === saveQ && que == saveKey) return
+        saveQ = queue; saveKey = que
         val o = LinkedHashMap<String, Any?>()
         o["q"] = queue.subList(max(0, qi - 50), min(queue.size, qi + 150))
         o["i"] = min(qi, 50); o["pos"] = Math.floor(pos).toLong(); o["src"] = source; o["ts"] = System.currentTimeMillis()

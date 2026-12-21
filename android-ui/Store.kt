@@ -27,7 +27,7 @@ object Store {
         if (helper != null) return
         val app = ctx.applicationContext
         root = File(app.filesDir, "orbita").also { it.mkdirs() }
-        helper = Helper(app)
+        val h = Helper(app); lee(h.writableDatabase); helper = h
     }
 
     val ready: Boolean get() = helper != null
@@ -36,11 +36,30 @@ object Store {
     private val db: SQLiteDatabase get() = helper!!.writableDatabase
 
     // ---------------------------------------------------------------- ajustes
-    fun kv(k: String): String? = db.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(k)).use { if (it.moveToFirst()) it.getString(0) else null }
+    // (8.4 beta 16 · se leen de la base una vez, al abrir, y luego de memoria: la pantalla los mira a cada momento —decenas al
+    //  abrir una ventana, y cada cuarto de segundo aunque nadie toque nada— y cada mirada era una consulta. Lo que cambia se
+    //  apunta en los dos sitios, dentro de la misma operación: así, si dos hilos cambian lo mismo, manda el mismo en los dos)
+    private val ajustes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun lee(d: SQLiteDatabase) {
+        d.beginTransactionNonExclusive()   // (mientras se leen, que nadie cambie uno a medias)
+        try {
+            val m = HashMap<String, String>()
+            try { d.rawQuery("SELECT k, v FROM kv", null).use { while (it.moveToNext()) m[it.getString(0)] = it.getString(1) } }
+            catch (t: Throwable) {   // (si uno no cabe al leerlos juntos, de uno en uno: solo se queda sin leer ese, como antes)
+                val ks = ArrayList<String>(); d.rawQuery("SELECT k FROM kv", null).use { while (it.moveToNext()) ks.add(it.getString(0)) }
+                for (k in ks) try { d.rawQuery("SELECT v FROM kv WHERE k = ?", arrayOf(k)).use { if (it.moveToFirst()) m[k] = it.getString(0) } } catch (ignored: Throwable) { }
+            }
+            ajustes.keys.retainAll(m.keys); ajustes.putAll(m)
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+    }
 
-    fun setKv(k: String, v: String?) {
-        if (v == null) db.delete("kv", "k = ?", arrayOf(k))
-        else db.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE)
+    fun kv(k: String): String? = ajustes[k]
+
+    fun setKv(k: String, v: String?) = tx {
+        if (v == null) { db.delete("kv", "k = ?", arrayOf(k)); ajustes.remove(k) }
+        else { db.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE); ajustes[k] = v }
+        Unit
     }
 
     fun kvAll(): Map<String, String> {
@@ -137,15 +156,21 @@ object Store {
     @Synchronized fun clearEvents() { db.delete("ev", null, null) }
 
     fun clearAll() {
-        db.beginTransaction()
-        try { db.delete("kv", null, null); db.delete("rec", null, null); db.delete("ev", null, null); db.setTransactionSuccessful() } finally { db.endTransaction() }
+        tx { db.delete("kv", null, null); db.delete("rec", null, null); db.delete("ev", null, null); ajustes.clear() }
         File(root, "blob").deleteRecursively()
         File(root, "cache").deleteRecursively()
     }
 
+    /** Todo o nada (y si es nada, los ajustes de memoria vuelven a ser los de la base: al acabar la de fuera, si iba una dentro de otra). */
+    private val nada = ThreadLocal<Boolean>()
     fun <T> tx(f: () -> T): T {
-        db.beginTransaction()
-        try { val r = f(); db.setTransactionSuccessful(); return r } finally { db.endTransaction() }
+        val d = db; var bien = false
+        d.beginTransactionNonExclusive()
+        try { val r = f(); d.setTransactionSuccessful(); bien = true; return r }
+        finally {
+            if (!bien) nada.set(true)
+            try { d.endTransaction() } finally { if (nada.get() == true && !d.inTransaction()) { nada.remove(); lee(d) } }
+        }
     }
 
     fun sha1(s: String): String = hex(MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)))
