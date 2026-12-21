@@ -313,7 +313,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }
-        r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.visibility == View.VISIBLE)
+        r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
         r.put("hue", UiState.look.h.toDouble()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
@@ -358,7 +358,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         h = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
         place()
         UiState.screen = screen
-        host?.visibility = View.VISIBLE
+        host?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
         // 6.1 · (la animación de entrada se va cuando esta pantalla ya se ha dibujado de verdad: sin un rato en negro)
         if (Intro.drawn == 0L && !drawWatch) host?.let { v ->
             drawWatch = true
@@ -376,7 +376,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         if (!showWatch) {
             // (si cambian el tamaño o la barra de arriba —al girar, con el teclado, la primera vez que Android los sabe—, otra vez)
             showWatch = true
-            wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { if (host?.visibility == View.VISIBLE) wv.post { reShow() } } catch (ignored: Throwable) { } }
+            wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { if (host?.let { it.visibility != View.GONE } == true) wv.post { reShow() } } catch (ignored: Throwable) { } }
         }
     }
     private var showWatch = false
@@ -428,6 +428,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
 
     /** (las pruebas, al volver a la app de siempre) la web a la vista y las capas nativas fuera */
     internal fun nativoOff() {
+        tapado = false
         Nativo.stop()
         natWinHost?.visibility = View.GONE
         Base.on = false; baseHost?.visibility = View.GONE
@@ -468,7 +469,21 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         Bar.inset = (inset / dens).toDouble()
         Base.bg = bg; Base.on = true
         baseHost?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        baseHost?.visibility = View.VISIBLE
+        baseHost?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
+    }
+
+    /**
+     * 8.4 beta 15 · Lo de debajo de una ventana que lo tapa todo ([Tapa]): el fondo con la barra y la pantalla, escondidos
+     * (siguen en su sitio, pero Android no los dibuja) o a la vista otra vez. Se ven en el mismo fotograma en que la ventana
+     * empieza a irse, así que no se nota.
+     */
+    @Volatile internal var tapado = false; private set
+    internal fun tapar(on: Boolean) {
+        if (on == tapado) return
+        tapado = on
+        val vis = if (on) View.INVISIBLE else View.VISIBLE
+        baseHost?.let { if (it.visibility != View.GONE) it.visibility = vis }
+        host?.let { if (it.visibility != View.GONE) it.visibility = vis }
     }
 
     // ---------------------------------------------------------------- la animación de entrada de siempre (6.1: la dibuja Android)

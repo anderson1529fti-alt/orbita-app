@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.abs
@@ -114,7 +115,7 @@ object Ventanas {
     }
 
     fun close(id: String) {
-        if (id == "np") { npOpen = false; Tubo.place(); return }   // (se va con su animación; al acabar, [gone])
+        if (id == "np") { Tapa.fuera(); npOpen = false; Tubo.place(); return }   // (se va con su animación; al acabar, [gone])
         gone(id)
     }
 
@@ -124,6 +125,8 @@ object Ventanas {
     fun npFull(): Boolean = Dos.on || npP.value >= 0.999f
 
     fun gone(id: String) {
+        // (8.4 beta 15 · lo de debajo, a la vista antes de quitarla, si sin ella ya no queda tapado del todo)
+        if (!Tapa.tapada(stack - id)) Tapa.fuera()
         stack = stack - id
         if (id == "karaoke") Karaoke.parar()
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
@@ -221,6 +224,33 @@ object Ventanas {
     }
 }
 
+/**
+ * 8.4 beta 15 · Lo que queda tapado del todo. Con una ventana que tapa toda la pantalla (el karaoke, el Estudio de DJ, el
+ * resumen, el visualizador grande, la bienvenida, el despertador, o el reproductor abierto del todo y quieto), lo de debajo
+ * (el fondo, la barra y la pantalla) no se ve: deja de dibujarse y de moverse, y la ventana de encima va más suelta. Vuelve
+ * a verse justo antes de que la ventana se aparte (al cerrarla o al empezar a bajar el reproductor con el dedo), así que
+ * por fuera no cambia nada.
+ */
+internal object Tapa {
+    /** Lo de debajo, escondido: el fondo, la barra y la pantalla no se dibujan ni se mueven. */
+    var on by mutableStateOf(false); private set
+    /** (para las pruebas) cuántas veces se ha escondido, y si se ha apagado para medir cuánto ahorra */
+    @Volatile var veces = 0; private set
+    @Volatile var apagada = false
+    /** Las ventanas que tapan toda la pantalla, con su fondo sin transparencia. */
+    private val OPACAS = setOf("karaoke", "cabina", "recap", "viz", "onb", "alarm")
+    /** Si ahora mismo hay una ventana que lo tapa todo (el reproductor, abierto del todo y sin moverse). */
+    fun tapada(st: List<String> = Ventanas.stack): Boolean {
+        if (apagada) return false
+        if (st.any { it in OPACAS }) return true
+        return !Dos.on && "np" in st && Ventanas.npOpen && !NpMove.dragging && !Ventanas.npP.isRunning && Ventanas.npP.value >= 0.9995f
+    }
+    /** Que se esconda (lo pide la capa de las ventanas cuando ya lleva un rato tapada del todo). */
+    fun esconde() { if (!on) { on = true; veces++ }; Nativo.ui?.tapar(true) }
+    /** Que se vea otra vez: antes de que la ventana de encima se aparte (al cerrarla o al empezar a moverla). */
+    fun fuera() { if (on) on = false; Nativo.ui?.tapar(false) }
+}
+
 // ---------------------------------------------------------------- iconos
 private const val I_DOWN = "M6 9l6 6 6-6"
 private const val I_PREV = "M6 5h2v14H6zM20 5v14L9 12z"
@@ -244,6 +274,19 @@ private fun fmtT(s: Double): String {
 fun NatWindows() {
     val sk = rememberSkin()
     val list = Ventanas.stack
+    // 8.4 beta 15 · con una ventana que lo tapa todo desde hace medio segundo (y la entrada de Órbita ya fuera), lo de
+    // debajo deja de dibujarse; si deja de taparlo sin pasar por cerrarla (no debería), vuelve a verse
+    if (list.isNotEmpty()) LaunchedEffect(Unit) {
+        var desde = 0L
+        while (true) {
+            delay(250)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (Tapa.tapada() && !Intro.up && Intro.drawn != 0L) {
+                if (desde == 0L) desde = now
+                if (now - desde >= 500L && (!Tapa.on || Nativo.ui?.tapado == false)) Tapa.esconde()
+            } else { desde = 0L; if (Tapa.on || Nativo.ui?.tapado == true) Tapa.fuera() }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         for (id in list) key(id) {
             when (id) {
@@ -370,7 +413,7 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             var on = false; var at = 1f
             fun move(dy: Float) {
-                if (!on) { on = true; at = prog.value }
+                if (!on) { on = true; at = prog.value; Tapa.fuera() }
                 at = (at - dy / NpMove.travelOr()).coerceIn(0f, 1f)
                 val to = at; scope.launch { prog.snapTo(to) }
             }
@@ -406,6 +449,7 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             if (docked) return@graphicsLayer
             val q = 1f - prog.value
+            if (q > 0.0005f && Tapa.on) Tapa.fuera()
             translationY = q * NpMove.travelOr(size.height)
             if (q > 0.001f) { shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp); clip = true }
             // (al llegar abajo del todo se deja ver la barra: la portada que vuela es la que se queda)
@@ -419,7 +463,7 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                 // (hacia abajo, con la lista arriba del todo: se cierra siguiendo al dedo)
                 var dragging = false; var v = 0f; var lastT = 0L
                 detectVerticalDragGestures(
-                    onDragStart = { dragging = !docked && scroll.value <= 2 && Uso.abajo == "cerrar"; v = 0f; lastT = System.currentTimeMillis() },
+                    onDragStart = { dragging = !docked && scroll.value <= 2 && Uso.abajo == "cerrar"; v = 0f; lastT = System.currentTimeMillis(); if (dragging) Tapa.fuera() },
                     onDragEnd = {
                         if (!dragging) return@detectVerticalDragGestures
                         dragging = false

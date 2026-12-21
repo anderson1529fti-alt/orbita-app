@@ -289,11 +289,14 @@ android {
 //     En el plan B (EXTRAS=0) no se incluye y la voz usa el motor web, como en la beta 2.
 if (extras && !gradle.includes('onnxruntime-android')) {
   gradle = gradle.replace(/dependencies\s*\{/, m => `${m}\n    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0'`);
+  // (8.4 beta 15 · las piezas para procesadores x86_64 solo sirven en el emulador de las pruebas —ORBITA_X86=1—: en los
+  //  móviles no se usan y hacían la app 20 MB más grande)
+  const abis = ["'arm64-v8a'", "'armeabi-v7a'"].concat(process.env.ORBITA_X86 === '1' ? ["'x86_64'"] : []).join(', ');
   gradle += `
 android {
     defaultConfig {
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            abiFilters ${abis}
         }
     }
 }
@@ -371,6 +374,46 @@ android {
 `;
     console.log('Pantallas nativas: Compose (BOM 2025.09.00)');
   }
+}
+// 4d) 8.4 beta 15 · La app compilada optimizada (R8): fuera lo que no se usa de las librerías y del código, y lo que queda,
+//     optimizado: más ligera y más rápida al abrir. Sin cambiar los nombres (si algo falla, el aviso se sigue leyendo).
+//     ORBITA_R8=0 es el respaldo: sin optimizar. ORBITA_R8_DEBUG=1 (las pruebas del emulador): también la de pruebas, para
+//     probar en el emulador lo mismo que se publica.
+if (process.env.ORBITA_R8 !== '0') {
+  const r8 = (tipo) => `
+android {
+    buildTypes {
+        ${tipo} {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+`;
+  gradle = gradle.replace(/(release\s*\{[^}]*?)minifyEnabled\s+false/, '$1minifyEnabled true')
+    .replace(/getDefaultProguardFile\(\s*['"]proguard-android\.txt['"]\s*\)/g, "getDefaultProguardFile('proguard-android-optimize.txt')");
+  if (!/minifyEnabled\s+true/.test(gradle)) gradle += r8('release');
+  if (process.env.ORBITA_R8_DEBUG === '1') gradle += r8('debug');
+  const rulesPath = path.join(app, 'proguard-rules.pro');
+  const old = fs.existsSync(rulesPath) ? fs.readFileSync(rulesPath, 'utf8') : '';
+  if (!old.includes('---- Órbita')) fs.writeFileSync(rulesPath, old + `
+# ---- Órbita (scripts/prepare-android.mjs) ----
+# (optimizar y quitar lo que no se usa, sin cambiar los nombres: los avisos de errores se siguen leyendo)
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+# ONNX Runtime (voces separadas, letra con Whisper, voz HD): su parte nativa crea y llama a sus clases por su nombre
+-keep class ai.onnxruntime.** { *; }
+# el cerebro grande (llama.cpp): se busca por su nombre
+-keep class orbita.nova.NovaLlm { *; }
+# el widget: se le avisa por su nombre (en el plan B no está en la app)
+-keep class **.OrbitaWidget { public static void refresh(android.content.Context); }
+# las pruebas del emulador y el diagnóstico llaman a lo de Órbita por su nombre
+-keepclassmembers class **.OrbitaUiPlugin { public void *(**.Llamada); }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+# (si una librería nombra algo que no está en la app, no es un error: no se usa)
+-ignorewarnings
+`);
+  console.log('Compilada optimizada (R8)' + (process.env.ORBITA_R8_DEBUG === '1' ? ', también la de pruebas' : ''));
 }
 fs.writeFileSync(gradlePath, gradle);
 

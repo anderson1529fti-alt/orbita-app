@@ -317,6 +317,9 @@ object Nativo {
             "vizNP" -> VizCtl.setNP(o.optBoolean("on"))
             "vizFull" -> VizCtl.openFull()
             "winClose" -> Ventanas.close(o.optString("id"))
+            // (8.4 beta 15 · para medir el antes y el después en las pruebas: sin el ahorro, lo de debajo se dibuja siempre y la
+            //  aurora se mueve en cada fotograma, como hasta la beta 14)
+            "ahorro" -> { val on = o.optBoolean("on", true); Tapa.apagada = !on; Base.cadaFotograma = !on; if (!on) Tapa.fuera() }
             "recapOpen" -> Recap.open(0)
             "recapGo" -> RcWin.show(o.optInt("i"))
             "recapClose" -> RcWin.close()

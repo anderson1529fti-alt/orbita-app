@@ -1,3 +1,10 @@
+Órbita 8.4 beta 15: más fluida y más ligera. Va encima de la 8.4 beta 14. Por fuera se ve igual.
+
+- Lo que queda tapado del todo ya no se dibuja: con el reproductor abierto, el karaoke, el Estudio de DJ, el resumen, el visualizador a pantalla completa, la bienvenida o el despertador, Inicio y el fondo de debajo dejan de dibujarse y de moverse. Lo de encima va más suelto y gasta menos batería, y al cerrarlo (o al empezar a bajar el reproductor con el dedo) todo vuelve a verse al momento.
+- El fondo de aurora se mueve tan despacio que ya no hace falta repintar toda la pantalla en cada fotograma por él: en las pantallas quietas, el móvil descansa. Y ya no da un saltito al cambiar de canción.
+- El disco de Inicio se pinta en capas: el plato y la etiqueta, una vez (solo giran); en cada fotograma, solo las barras y el arco.
+- La app pesa mucho menos (de 66 a unos 40 MB): ya no lleva las piezas para ordenadores (solo las usaba el emulador de las pruebas) y se compila optimizada, sin el código de las librerías que Órbita no usa.
+
 Órbita 8.4 beta 14: karaoke 3.0. Lleva dentro la 8.4 beta 13 (no hace falta subirla aparte). Va encima de la 8.4 beta 12.
 
 - Pantalla nueva: la letra manda. El verso de ahora va grande en medio; los que ya cantaste suben y se apagan, y los que vienen esperan debajo. Abajo solo quedan el tiempo, la voz guía, cantar y «Practicar». Lo demás (voz guía, nota y nivel, grabarme, tono, letra, velocidad y pantalla) está en «Opciones».

@@ -591,7 +591,7 @@ internal fun HeroTopRow(top: JSONObject, sk: Skin, lite: Boolean, modifier: Modi
     val pill = RoundedCornerShape(999.dp)
     Row(modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
         // «ÓRBITA FM» y la hora
-        val blink = if (lite) null else rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "b")
+        val blink = if (lite || Tapa.on) null else rememberInfiniteTransition(label = "dot").animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "b")
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f, fill = false).clip(pill).background(hole(0.35f)).border(sk.b, p.line2, pill).padding(horizontal = 12.dp + sk.b, vertical = 5.dp + sk.b),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -674,6 +674,7 @@ private fun Hero(top: JSONObject, sk: Skin, vw: Float, lite: Boolean) {
 private class VinylMem {
     var angle = 0f
     var last = 0L
+    var dt = 0f
     var kick = 0f
     var level = 0f
     val rings = ArrayList<FloatArray>()   // [radio 0..1, opacidad]
@@ -682,7 +683,12 @@ private class VinylMem {
     var body: Typeface? = null
 }
 
-/** El disco que gira, con sus barras alrededor (se mueven con lo que suena) y el arco de por dónde va la canción. */
+/**
+ * El disco que gira, con sus barras alrededor (se mueven con lo que suena) y el arco de por dónde va la canción. 8.4 beta 15 ·
+ * en capas, como el del reproductor: el plato y sus surcos, quietos, se pintan una vez; la etiqueta y sus brillos giran en su
+ * capa (el móvil solo la gira, sin volver a pintarla); en cada fotograma solo se vuelven a pintar las barras, el resplandor
+ * y el arco. Se ve exactamente igual.
+ */
 @Composable
 private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
     val v = UiState.hVin
@@ -694,10 +700,19 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
         mem.body = try { ResourcesCompat.getFont(ctx, R.font.figtree_700) } catch (t: Throwable) { null } ?: Typeface.DEFAULT_BOLD
     }
     var frame by remember { mutableStateOf(0L) }
+    // (lo que ha girado, para su capa)
+    val ang = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val slow = v.on("slow")
     LaunchedEffect(playing, slow) {
         while (true) {
-            withFrameNanos { frame = it }
+            // (8.4 beta 15 · tapado del todo por una ventana, quieto: no se ve)
+            if (Tapa.on) { delay(300); continue }
+            withFrameNanos { n ->
+                mem.dt = if (mem.last == 0L) 0f else min(0.05f, (n - mem.last) / 1.0e9f)
+                mem.last = n
+                if (playing && !UiState.hVin.on("rm")) { mem.angle += mem.dt * 2f; ang.floatValue = mem.angle }
+                frame = n
+            }
             delay(if (!playing) 90L else if (slow) 50L else 20L)
         }
     }
@@ -706,71 +721,85 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
     val dens = LocalDensity.current.density
     if (art.isNotEmpty() && bmp == null) LaunchedEffect(art) { needArt(art, 60, dens) }
     val look = UiState.look
-    Canvas(modifier) {
-        val ts = frame / 1.0e6
-        val dt = if (mem.last == 0L) 0f else min(0.05f, (frame - mem.last) / 1.0e9f)
-        mem.last = frame
-        val rm = v.on("rm")
-        if (playing && !rm) mem.angle += dt * 2f
-        val hue = look.h; val sat = look.s
-        fun c(h: Float, s: Float, l: Float, a: Float) = hsl(h, s * sat / 100f, l / 100f, a)
-        // (la web lo dibuja en un lienzo de 1,5 puntos por «px»: las medidas fijas van en esa escala)
-        val f = size.width / (side * 1.5f)
-        val wc = side * 1.5f
-        val cx = size.width / 2; val cy = size.height / 2
-        val R = (wc / 2 - 2f) * f
-        val dR = R * 0.74f
-        val ctr = Offset(cx, cy)
-        // lo que suena, por frecuencias
-        if (playing && v.on("own")) Espectro.use()   // (6.2 · que el motor lo analice mientras se ve el disco)
-        val spec = NovaCore.lastSpec
-        val own = playing && v.on("own") && spec != null && spec.size >= 256 && SystemClock.uptimeMillis() - NovaCore.lastSpecAt < 500
-        var level = 0f
-        val n = 64
-        for (i in 0 until n) {
-            val x = if (own) { val k = floor((i.toFloat() / n).toDouble().pow(1.6) * (256 * 0.7)).toInt() + 1; (spec!![min(255, k)].toInt() and 0xff) / 255f }
-            else if (playing) (0.22 + 0.2 * sin(ts / 260 + i * 0.55) * sin(ts / 410 + i * 0.21) + 0.08 * sin(ts / 90 + i)).toFloat()
-            else (0.04 + 0.03 * sin(ts / 900 + i * 0.4)).toFloat()
-            mem.vals[i] = x.coerceIn(0f, 1f); level += mem.vals[i]
-        }
-        level /= n
-        val lit = v.on("lit") && playing
-        if (lit) {
-            var hit = 0; var lv = 0f
-            if (own && spec!!.size > 774) { lv = (spec[773].toInt() and 0xff) / 255f; hit = NovaCore.specHits; NovaCore.specHits = 0 }
-            if (hit and 1 != 0) { mem.kick = 1f; mem.rings.add(floatArrayOf(0f, 0.75f)); if (mem.rings.size > 4) mem.rings.removeAt(0) }
-            else mem.kick *= exp(-dt * 6.5f)
-            val L = ((lv - 0.45f) / 0.45f).coerceIn(0f, 1f)
-            mem.level += (L - mem.level) * min(1f, dt * (if (L > mem.level) 12f else 4f))
-            level = max(level, mem.level * 0.8f)
-        } else { mem.kick = 0f; mem.level = 0f; mem.rings.clear() }
-        // el resplandor
-        val h0 = c(hue, 96f, 60f, 0f)
-        drawCircle(Brush.radialGradient(0f to h0, 0.55f to h0, 0.82f to c(hue, 96f, 60f, (0.12f + level * 0.35f + (if (lit) mem.kick * 0.3f else 0f)).coerceIn(0f, 1f)), 1f to c(hue - 45f, 92f, 60f, 0f), center = ctr, radius = R), R, ctr)
-        if (lit) {
-            val it = mem.rings.iterator()
-            while (it.hasNext()) {
-                val w = it.next()
-                w[0] += 0.033f * 1.6f; w[1] *= 0.86f
-                drawCircle(c(hue, 96f, 72f, w[1] * 0.7f), R * (0.8f + 0.2f * min(1f, w[0])), ctr, style = Stroke(max(1f, wc / 220f) * f))
-                if (w[1] <= 0.04f || w[0] >= 1f) it.remove()
+    val hue = look.h; val sat = look.s
+    fun c(h: Float, s: Float, l: Float, a: Float) = hsl(h, s * sat / 100f, l / 100f, a)
+    // (la web lo dibuja en un lienzo de 1,5 puntos por «px»: las medidas fijas van en esa escala)
+    val wc = side * 1.5f
+    Box(modifier) {
+        // lo que se mueve con la música: el resplandor, sus ondas y las barras de alrededor (en cada fotograma)
+        Canvas(Modifier.matchParentSize()) {
+            val ts = frame / 1.0e6
+            val dt = mem.dt
+            val rm = v.on("rm")
+            val f = size.width / wc
+            val cx = size.width / 2; val cy = size.height / 2
+            val R = (wc / 2 - 2f) * f
+            val ctr = Offset(cx, cy)
+            // lo que suena, por frecuencias
+            if (playing && v.on("own")) Espectro.use()   // (6.2 · que el motor lo analice mientras se ve el disco)
+            val spec = NovaCore.lastSpec
+            val own = playing && v.on("own") && spec != null && spec.size >= 256 && SystemClock.uptimeMillis() - NovaCore.lastSpecAt < 500
+            var level = 0f
+            val n = 64
+            for (i in 0 until n) {
+                val x = if (own) { val k = floor((i.toFloat() / n).toDouble().pow(1.6) * (256 * 0.7)).toInt() + 1; (spec!![min(255, k)].toInt() and 0xff) / 255f }
+                else if (playing) (0.22 + 0.2 * sin(ts / 260 + i * 0.55) * sin(ts / 410 + i * 0.21) + 0.08 * sin(ts / 90 + i)).toFloat()
+                else (0.04 + 0.03 * sin(ts / 900 + i * 0.4)).toFloat()
+                mem.vals[i] = x.coerceIn(0f, 1f); level += mem.vals[i]
+            }
+            level /= n
+            val lit = v.on("lit") && playing
+            if (lit) {
+                var hit = 0; var lv = 0f
+                if (own && spec!!.size > 774) { lv = (spec[773].toInt() and 0xff) / 255f; hit = NovaCore.specHits; NovaCore.specHits = 0 }
+                if (hit and 1 != 0) { mem.kick = 1f; mem.rings.add(floatArrayOf(0f, 0.75f)); if (mem.rings.size > 4) mem.rings.removeAt(0) }
+                else mem.kick *= exp(-dt * 6.5f)
+                val L = ((lv - 0.45f) / 0.45f).coerceIn(0f, 1f)
+                mem.level += (L - mem.level) * min(1f, dt * (if (L > mem.level) 12f else 4f))
+                level = max(level, mem.level * 0.8f)
+            } else { mem.kick = 0f; mem.level = 0f; mem.rings.clear() }
+            // el resplandor
+            val h0 = c(hue, 96f, 60f, 0f)
+            drawCircle(Brush.radialGradient(0f to h0, 0.55f to h0, 0.82f to c(hue, 96f, 60f, (0.12f + level * 0.35f + (if (lit) mem.kick * 0.3f else 0f)).coerceIn(0f, 1f)), 1f to c(hue - 45f, 92f, 60f, 0f), center = ctr, radius = R), R, ctr)
+            if (lit) {
+                val it = mem.rings.iterator()
+                while (it.hasNext()) {
+                    val w = it.next()
+                    w[0] += 0.033f * 1.6f; w[1] *= 0.86f
+                    drawCircle(c(hue, 96f, 72f, w[1] * 0.7f), R * (0.8f + 0.2f * min(1f, w[0])), ctr, style = Stroke(max(1f, wc / 220f) * f))
+                    if (w[1] <= 0.04f || w[0] >= 1f) it.remove()
+                }
+            }
+            // las barras de alrededor
+            val lw = max(2f, wc / 120f) * f
+            for (i in 0 until n) {
+                val a = (i.toFloat() / n) * 2f * PI.toFloat() - PI.toFloat() / 2f + (if (rm) 0f else mem.angle * 0.05f)
+                val r1 = R * 0.79f; val r2 = r1 + R * 0.025f + mem.vals[i] * R * 0.18f
+                drawLine(c(hue - 45f * (i.toFloat() / n), 95f, 64f, 0.35f + mem.vals[i] * 0.65f), Offset(cx + cos(a) * r1, cy + sin(a) * r1), Offset(cx + cos(a) * r2, cy + sin(a) * r2), lw, StrokeCap.Round)
             }
         }
-        // las barras de alrededor
-        val lw = max(2f, wc / 120f) * f
-        for (i in 0 until n) {
-            val a = (i.toFloat() / n) * 2f * PI.toFloat() - PI.toFloat() / 2f + (if (rm) 0f else mem.angle * 0.05f)
-            val r1 = R * 0.79f; val r2 = r1 + R * 0.025f + mem.vals[i] * R * 0.18f
-            drawLine(c(hue - 45f * (i.toFloat() / n), 95f, 64f, 0.35f + mem.vals[i] * 0.65f), Offset(cx + cos(a) * r1, cy + sin(a) * r1), Offset(cx + cos(a) * r2, cy + sin(a) * r2), lw, StrokeCap.Round)
+        // el disco y sus surcos (quietos: en su propia capa, se pintan una vez)
+        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
+            val f = size.width / wc
+            val cx = size.width / 2; val cy = size.height / 2
+            val R = (wc / 2 - 2f) * f
+            val dR = R * 0.74f
+            val ctr = Offset(cx, cy)
+            drawCircle(Brush.radialGradient(0f to Color(0xFF1D1828), 0.2f to Color(0xFF1D1828), 1f to Color(0xFF050409), center = ctr, radius = dR), dR, ctr)
+            val gw = max(1f, wc / 500f) * f
+            for (k in 0 until 22) drawCircle(Color.White.copy(alpha = if (k % 4 == 0) 0.07f else 0.03f), dR * (0.47f + k * 0.024f), ctr, style = Stroke(gw))
+            val rim = max(2f, wc / 150f) * f
+            drawCircle(Color.White.copy(alpha = 0.08f), dR + R * 0.025f, ctr, style = Stroke(rim))
         }
-        // el disco y sus surcos
-        drawCircle(Brush.radialGradient(0f to Color(0xFF1D1828), 0.2f to Color(0xFF1D1828), 1f to Color(0xFF050409), center = ctr, radius = dR), dR, ctr)
-        val gw = max(1f, wc / 500f) * f
-        for (k in 0 until 22) drawCircle(Color.White.copy(alpha = if (k % 4 == 0) 0.07f else 0.03f), dR * (0.47f + k * 0.024f), ctr, style = Stroke(gw))
-        val rim = max(2f, wc / 150f) * f
-        drawCircle(Color.White.copy(alpha = 0.08f), dR + R * 0.025f, ctr, style = Stroke(rim))
-        val lR = dR * 0.42f
-        rotate(mem.angle * 180f / PI.toFloat(), ctr) {
+        // la etiqueta (la portada o el nombre de la app) y sus dos brillos: se pintan una vez y gira su capa
+        val title = v.str("title"); val noId = v.str("id").isEmpty()
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = ang.floatValue * 180f / PI.toFloat() }) {
+            val f = size.width / wc
+            val cx = size.width / 2; val cy = size.height / 2
+            val R = (wc / 2 - 2f) * f
+            val dR = R * 0.74f
+            val ctr = Offset(cx, cy)
+            val lR = dR * 0.42f
             // los dos brillos
             for (off in 0..1) {
                 val dir = if (off == 0) 1f else -1f
@@ -790,19 +819,27 @@ private fun Vinyl(modifier: Modifier, sk: Skin, side: Float) {
                     val lc = lR / f
                     pt.typeface = mem.label; pt.textSize = Math.round(lc * 0.3f) * f
                     cv.nativeCanvas.drawText("ÓRBITA", cx, cy - lR * 0.38f - (pt.ascent() + pt.descent()) / 2f, pt)
-                    val title = v.str("title")
                     pt.typeface = mem.body; pt.textSize = Math.round(lc * 0.16f) * f
-                    cv.nativeCanvas.drawText(if (v.str("id").isEmpty()) "FM" else if (title.length > 18) title.take(17) + "…" else title, cx, cy + lR * 0.42f - (pt.ascent() + pt.descent()) / 2f, pt)
+                    cv.nativeCanvas.drawText(if (noId) "FM" else if (title.length > 18) title.take(17) + "…" else title, cx, cy + lR * 0.42f - (pt.ascent() + pt.descent()) / 2f, pt)
                 }
             }
         }
-        drawCircle(Color(0xFF06050B), R * 0.03f, ctr)
-        // por dónde va la canción
-        val dur = v.num("dur", 0f)
-        if (v.str("id").isNotEmpty() && dur > 0f) {
-            val pos = (v.num("pos", 0f) + (if (playing) (SystemClock.uptimeMillis() - UiState.hVinAt) / 1000f else 0f)).coerceIn(0f, dur)
-            val rr = dR + R * 0.025f
-            drawArc(c(hue, 96f, 66f, 1f), -90f, pos / dur * 360f, false, Offset(cx - rr, cy - rr), Size(rr * 2, rr * 2), style = Stroke(rim, cap = StrokeCap.Round))
+        // el eje y por dónde va la canción (en cada fotograma)
+        Canvas(Modifier.matchParentSize()) {
+            @Suppress("UNUSED_VARIABLE") val fr = frame
+            val f = size.width / wc
+            val cx = size.width / 2; val cy = size.height / 2
+            val R = (wc / 2 - 2f) * f
+            val dR = R * 0.74f
+            val ctr = Offset(cx, cy)
+            drawCircle(Color(0xFF06050B), R * 0.03f, ctr)
+            val dur = v.num("dur", 0f)
+            if (v.str("id").isNotEmpty() && dur > 0f) {
+                val rim = max(2f, wc / 150f) * f
+                val pos = (v.num("pos", 0f) + (if (playing) (SystemClock.uptimeMillis() - UiState.hVinAt) / 1000f else 0f)).coerceIn(0f, dur)
+                val rr = dR + R * 0.025f
+                drawArc(c(hue, 96f, 66f, 1f), -90f, pos / dur * 360f, false, Offset(cx - rr, cy - rr), Size(rr * 2, rr * 2), style = Stroke(rim, cap = StrokeCap.Round))
+            }
         }
     }
 }
@@ -824,7 +861,7 @@ private fun Ticker(o: JSONObject, sk: Skin) {
     if (!still) LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
-            if (!Dos.on && Ventanas.npP.value >= 0.999f) { last = 0L; delay(400); continue }
+            if ((!Dos.on && Ventanas.npP.value >= 0.999f) || Tapa.on) { last = 0L; delay(400); continue }
             // (y mientras la animación de entrada está encima: empieza a moverse cuando se ve)
             if (Intro.up) { last = 0L; delay(120); continue }
             withFrameNanos { n ->
@@ -861,7 +898,7 @@ private fun Ticker(o: JSONObject, sk: Skin) {
 @Composable
 private fun Avatar(sk: Skin, mine: Boolean, talk: Boolean, lite: Boolean) {
     val p = sk.pal
-    val tr = if (lite) null else rememberInfiniteTransition(label = "nova")
+    val tr = if (lite || Tapa.on) null else rememberInfiniteTransition(label = "nova")
     val spinS = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(if (talk) 3500 else 7000, easing = LinearEasing)), label = "s")
     val beatS = if (tr != null && talk) tr.animateFloat(0f, 1f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "b") else null
     val barsS = if (tr != null && talk) tr.animateFloat(0f, 1f, infiniteRepeatable(tween(500, easing = LinearEasing)), label = "t") else null

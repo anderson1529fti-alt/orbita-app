@@ -61,6 +61,17 @@ internal object Base {
     @Volatile var drawn = ""
     @Volatile var noiseMs = -1L
     @Volatile var live = false
+    /** (para las pruebas: la aurora en cada fotograma, como hasta la 8.4 beta 14, para medir cuánto ahorra) */
+    @Volatile var cadaFotograma = false
+    // 8.4 beta 15 · el reloj de la aurora: corre solo mientras se mueve a la vista (tapada o quieta, se queda donde estaba)
+    // y ya no vuelve a empezar al cambiar de canción o de color (antes daba un saltito)
+    //  (cuántos lo mueven: al cambiar el fondo, el de antes se para y el nuevo arranca, en el orden que sea)
+    private var relojMs = 0.0
+    private var relojAt = 0L
+    private var relojN = 0
+    fun relojSigue(now: Long) { if (relojN++ == 0) relojAt = now }
+    fun relojPara(now: Long) { if (relojN > 0 && --relojN == 0) relojMs += (now - relojAt).coerceAtLeast(0L) }
+    fun reloj(now: Long): Double = relojMs + if (relojN > 0) (now - relojAt).coerceAtLeast(0L).toDouble() else 0.0
 }
 
 /** El fondo: su tono, cómo es, la portada (si va con portada) y por dónde va su movimiento. */
@@ -105,7 +116,7 @@ fun OrbitaBase() {
             Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
             // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
             val ns = rememberSkin()
-            Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin })
+            Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin }, debajo = true)
             // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
             if (Dos.on) DosBase(ns)
             else Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
@@ -150,7 +161,7 @@ private fun easeInOut(x: Float): Float {
 
 /** Por dónde va el movimiento de la aurora (46 s de ida y otros tantos de vuelta), de 0 a 1. */
 internal fun driftAt(bg: Bg, now: Long): Float {
-    val ms = bg.t + if (bg.moving) (now - bg.at).toDouble() else 0.0
+    val ms = bg.t + if (bg.moving) Base.reloj(now) else 0.0
     val it = floor(ms / 46000.0)
     var f = ((ms - it * 46000.0) / 46000.0).toFloat()
     if (it.toLong() % 2L != 0L) f = 1f - f
@@ -161,9 +172,15 @@ internal fun driftAt(bg: Bg, now: Long): Float {
 private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graphics.ImageBitmap?, wantCover: Boolean) {
     val dens = LocalDensity.current.density
     var tick by remember { mutableStateOf(0L) }
-    // (se mueve en cada fotograma solo mientras se ve: guardada, no gasta)
+    // (se mueve solo mientras se ve: guardada o tapada del todo por una ventana, no gasta. 8.4 beta 15 · va tan despacio
+    //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla 20 veces por segundo se ve igual, y así la
+    //  pantalla no tiene que volver a pintarse entera en cada fotograma solo por ella: con nada más moviéndose, el móvil descansa)
     val on = Base.on
-    if (bg.moving && bg.mode != "negro" && on) LaunchedEffect(bg) { while (true) withFrameNanos { tick = it } }
+    if (bg.moving && bg.mode != "negro" && on && !Tapa.on) LaunchedEffect(bg) {
+        Base.relojSigue(SystemClock.uptimeMillis())
+        try { while (true) { withFrameNanos { tick = it }; if (!Base.cadaFotograma) kotlinx.coroutines.delay(40) } }
+        finally { Base.relojPara(SystemClock.uptimeMillis()) }
+    }
     // la portada: al cambiar de canción, la nueva aparece encima de la de antes (0,9 s, como el «background-image» de
     // la web); al poner o quitar el fondo con portada, aparece o se va (su «opacity», 0,9 s); si la nueva aún no ha
     // llegado, se queda la de antes
