@@ -137,8 +137,6 @@ public final class NovaKaraoke {
         private volatile float guia;       // la voz guía que se pide (0…1)
         private float g;                   // la que suena (va hacia la pedida, suave)
         private volatile int tono, tonoUsado;
-        // 8.4 beta 14 · la velocidad (el modo práctica: más lenta sin cambiar el tono)
-        private volatile double vel = 1, velUsada = 1;
         private NovaAudioEngine.Resampler rs; private NovaAudioEngine.Stretch st;
         private final byte[] bi = new byte[1024 * 4], bv = new byte[1024 * 2];
         private final float[] raw = new float[1024 * 2];
@@ -154,42 +152,37 @@ public final class NovaKaraoke {
         /** En semitonos (−3…3); 0, el de la canción. */
         public void setTono(int s) { tono = Math.max(-TONO_MAX, Math.min(TONO_MAX, s)); }
         public int tono() { return tono; }
-        /** 8.4 beta 14 · La velocidad (de 0,5 a 1: más lenta, en el mismo tono; 1, la de la canción). */
-        public void setVelocidad(double v) { vel = Math.max(0.5, Math.min(1.0, v)); }
-        public double velocidad() { return vel; }
         /** Por dónde va (s) lo que ya ha salido de aquí. */
         public synchronized double seg() { return pos / (double) SR; }
-        public synchronized void seek(double s) { pos = Math.max(0, Math.round(s * SR)); ol = 0; rs = null; st = null; tonoUsado = 0; velUsada = 1; }
+        public synchronized void seek(double s) { pos = Math.max(0, Math.round(s * SR)); ol = 0; rs = null; st = null; tonoUsado = 0; }
 
         /**
          * Llena dst con hasta n tramas estéreo. Devuelve las que ha puesto, 0 si aún no hay (Nova va separando por detrás:
          * hay que esperar) o −1 al acabar la canción.
          */
         public synchronized int read(float[] dst, int n) throws IOException {
-            int t = tono; double v = vel;
-            if (t != tonoUsado || v != velUsada) {
-                // (otro tono u otra velocidad: lo que quedaba con lo de antes se tira; se sigue desde donde iba)
-                ol = 0; tonoUsado = t; velUsada = v;
-                if (t == 0 && v == 1) { rs = null; st = null; }
+            int t = tono;
+            if (t != tonoUsado) {
+                // (otro tono: lo que quedaba con el anterior se tira; se sigue desde donde iba)
+                ol = 0; tonoUsado = t;
+                if (t == 0) { rs = null; st = null; }
                 else {
                     double pf = Math.pow(2, t / 12.0);
-                    rs = t == 0 ? null : new NovaAudioEngine.Resampler((int) Math.round(SR * pf), SR);
-                    // (leída más deprisa sube de tono; el estirador la devuelve a su ritmo, o a la velocidad de practicar)
-                    st = new NovaAudioEngine.Stretch(SR); st.setTempoLibre(v / pf);
+                    rs = new NovaAudioEngine.Resampler((int) Math.round(SR * pf), SR);
+                    st = new NovaAudioEngine.Stretch(SR); st.setTempo(1 / pf);   // (leída más deprisa sube de tono; el estirador la devuelve a su ritmo)
                 }
             }
-            if (t == 0 && v == 1) {
+            if (t == 0) {
                 int k = crudo(dst, n);
                 return k;
             }
-            // con otro tono o más lenta: se lee la música, se cambia de velocidad (y tono) y el estirador la deja a su ritmo
+            // con otro tono: se lee la música, se cambia de velocidad (y tono) y el estirador la devuelve a su ritmo
             int guard = 0;
             while (ol < n && guard++ < 64) {
                 int k = crudo(raw, 1024);
                 if (k < 0) { if (ol == 0) return -1; break; }
                 if (k == 0) break;
-                float[] r = raw; int rn = k;
-                if (rs != null) { r = rs.process(raw, k); rn = rs.outFrames(); }
+                float[] r = rs.process(raw, k); int rn = rs.outFrames();
                 float[] o = st.process(r, rn); int on = st.outFrames();
                 if ((ol + on) * 2 > out.length) out = java.util.Arrays.copyOf(out, Math.max((ol + on) * 2, out.length * 2));
                 System.arraycopy(o, 0, out, ol * 2, on * 2); ol += on;

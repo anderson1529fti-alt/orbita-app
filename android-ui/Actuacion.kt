@@ -108,20 +108,6 @@ internal object Actuacion {
             p.start(); mp = p; oyendo = true; ver++
         } catch (e: Throwable) { Nativo.toast("No he podido ponerla") }
     }
-    /** 8.4 beta 14 · Escuchar solo un trozo (de desde a hasta, en segundos de la canción): tu mejor momento. */
-    fun escuchaTrozo(desde: Double, hasta: Double) {
-        para()
-        val f = hecha?.takeIf { it.isFile } ?: guardadaFile() ?: return
-        try {
-            val p = MediaPlayer(); p.setDataSource(f.absolutePath); p.prepare()
-            p.seekTo((desde * 1000).toInt().coerceAtLeast(0))
-            p.setOnCompletionListener { para() }
-            p.start(); mp = p; oyendo = true; ver++
-            val my = ++trozo
-            main.postDelayed({ if (my == trozo && mp === p) para() }, ((hasta - desde) * 1000).toLong().coerceIn(500L, 20000L))
-        } catch (e: Throwable) { Nativo.toast("No he podido ponerla") }
-    }
-    private var trozo = 0
     fun para() {
         val p = mp; mp = null
         if (p != null) try { p.stop(); p.release() } catch (ignored: Throwable) { }

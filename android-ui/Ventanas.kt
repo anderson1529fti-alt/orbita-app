@@ -215,8 +215,6 @@ object Ventanas {
         if (top == "alarm") return true
         if (top == "recap") { RcWin.close(); return true }
         if (top == "onb") { Bienvenida.back(); return true }
-        // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
-        if (top == "karaoke" && Karaoke.atras()) return true
         close(top); return true
     }
 }

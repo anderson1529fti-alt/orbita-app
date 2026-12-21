@@ -26,7 +26,12 @@ function finish(why) {
 //  8.2 beta 4: lo mismo, con los tres pasos, «Que lo haga Nova» y el retoque por secciones: unos 5 minutos más)
 //  8.4 beta 11: la mascota Nova (en el emulador se dibuja sin tarjeta gráfica y va más lento): 145
 //  8.4 beta 13: la mascota con «Por turnos» y la conversación (la 229 ya iba por 136): 155, y el job 185
-setTimeout(() => finish('pasó de 155 minutos'), 155 * 60000).unref();
+//  8.4 beta 14: la 230 se cortó en «Modo claro» (con la mascota dibujándose sin tarjeta gráfica en Inicio todo el rato, con
+//  «Por turnos», todo iba un 20 % más lento): la mascota, apagada hasta su parte; y el karaoke 3.0: 165, y el job 195
+setTimeout(() => finish('pasó de 165 minutos'), 165 * 60000).unref();
+// 8.4 beta 14 · solo algunas partes (SECCIONES=mascota,conversacion,karaoke…), sobre la recién instalada (sin las versiones
+// de antes): para probar enseguida lo nuevo. Sin SECCIONES, la prueba entera de siempre.
+const SECCIONES = (process.env.SECCIONES || '').split(',').map(x => x.trim()).filter(Boolean);
 // la pantalla en crudo (sin PNG: así se puede comparar aquí mismo, píxel a píxel)
 const grab = () => {
   const r = spawnSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }); const b = r.stdout;
@@ -3139,6 +3144,25 @@ try {
     } catch (e) { check('la prueba de la mascota Nova (8.4 beta 11 y 12) terminó', false, e && e.stack || e); }
   };
 
+  // (8.4 beta 14 · solo algunas partes) el separador de voces, para el karaoke sin pasar por «Voces separadas»
+  const separador = async () => {
+    log('\n== El separador de voces (para el karaoke)');
+    const V = async () => { const s = await js(NI).catch(() => null); return s && s.voces; };
+    await U('vocesBajar');
+    const got = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const v = s.voces; return !!v && (v.ready === true || (v.state === '' && !!v.err));`, 360000);
+    if (!((await V()) || {}).ready) {
+      const F = 'pruebas/voces/UVR_MDXNET_1_9703.onnx';
+      if (fs.existsSync(F) && fs.statSync(F).size > 29000000) {
+        adb(`push ${F} /data/local/tmp/voces.onnx`, { timeout: 240000 });
+        sh(`run-as ${PKG} mkdir -p files/nova-voces`);
+        adb(`shell "cat /data/local/tmp/voces.onnx | run-as ${PKG} sh -c 'cat > files/nova-voces/UVR_MDXNET_1_9703.onnx'"`, { timeout: 240000 });
+        await U('vocesMirar'); await sleep(800);
+      }
+    }
+    const v = (await V()) || {};
+    check('el separador de voces está (para el karaoke)', v.ready === true, JSON.stringify({ got, v }));
+  };
+
   // (8.4 beta 13) «Conversación» en Inicio: antes decía «Esta pantalla aún no está en la Órbita nativa»
   const conversacion = async () => {
     log('\n== Conversación con Nova');
@@ -3165,6 +3189,18 @@ try {
 
   // ================= en orden =================
   await fresh();
+  if (SECCIONES.length) {
+    // (8.4 beta 14 · solo esas partes: la recién instalada, sin la bienvenida, y el separador de voces si hace falta)
+    log('\n(solo estas partes: ' + SECCIONES.join(', ') + ')');
+    await U('winClose', { id: 'onb' }); await sleep(800);
+    const partes = { mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
+    for (const x of SECCIONES) {
+      if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
+      if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));
+    }
+    check('sin cierres por error en estas partes', crashes() === 0, crashText().slice(0, 1500));
+    saveLogs(); finish('');
+  }
   let before = null;
   for (const [v, f] of OLD) { const b = await upgrade(v, f); if (b) before = b; }
   if (!before) {
@@ -3175,6 +3211,8 @@ try {
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 30000);
     await U('winClose', { id: 'onb' }); await sleep(800);
   }
+  // (8.4 beta 14 · la mascota, apagada hasta su parte: aquí se dibuja sin tarjeta gráfica y frena todo el emulador)
+  await U('mascota', { on: false }); await sleep(300);
   const ajustes = await natTests(before || { songs: songs.length, ids: [], titles: [], all: [], arts: 0, meta: '', dev: '' });
   await vozPropia();
   await vozEstudio();
