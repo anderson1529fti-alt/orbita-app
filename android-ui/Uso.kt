@@ -253,7 +253,7 @@ private class Mota(var x: Float, var y: Float, val r: Float, val v: Float, val p
  * todo). Con música, las partículas van más deprisa y brillan con el bombo, y las ondas crecen con lo fuerte que suena.
  */
 @Composable
-internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor: (() -> Float)? = null) {
+internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor: (() -> Float)? = null, debajo: Boolean = false) {
     if (!Uso.intense) return
     val rnd = remember { java.util.Random(7) }
     val motas = remember { List(44) { Mota(rnd.nextFloat(), rnd.nextFloat(), 0.8f + rnd.nextFloat() * 2.2f, 0.010f + rnd.nextFloat() * 0.028f, rnd.nextFloat() * 6.28f, 0.4f + rnd.nextFloat() * 1.4f, rnd.nextBoolean()) } }
@@ -261,17 +261,21 @@ internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor
     val clock = remember { floatArrayOf(0f) }
     LaunchedEffect(Unit) {
         var last = 0L
-        while (true) withFrameMillis { ms ->
-            val dt = if (last == 0L) 0.016f else min(0.05f, (ms - last) / 1000f); last = ms
-            Luces.step(ms, Bar.playing && Player.mode == 0)
-            val go = 1f + 1.6f * Luces.l + 2.2f * Luces.k
-            clock[0] += dt * (0.6f + 0.8f * Luces.slow)
-            for (m in motas) {
-                m.y -= m.v * dt * go
-                m.x += sin(m.ph + clock[0] * 0.7f) * 0.0009f
-                if (m.y < -0.04f) { m.y = 1.04f; m.x = rnd.nextFloat() }
+        while (true) {
+            // (8.4 beta 15 · [debajo]: las del fondo, quietas mientras una ventana lo tapa todo)
+            if (debajo && Tapa.on) { last = 0L; kotlinx.coroutines.delay(300); continue }
+            withFrameMillis { ms ->
+                val dt = if (last == 0L) 0.016f else min(0.05f, (ms - last) / 1000f); last = ms
+                Luces.step(ms, Bar.playing && Player.mode == 0)
+                val go = 1f + 1.6f * Luces.l + 2.2f * Luces.k
+                clock[0] += dt * (0.6f + 0.8f * Luces.slow)
+                for (m in motas) {
+                    m.y -= m.v * dt * go
+                    m.x += sin(m.ph + clock[0] * 0.7f) * 0.0009f
+                    if (m.y < -0.04f) { m.y = 1.04f; m.x = rnd.nextFloat() }
+                }
+                frame = ms
             }
-            frame = ms
         }
     }
     Canvas(modifier.fillMaxSize()) {

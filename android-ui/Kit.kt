@@ -438,7 +438,8 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 @Composable
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
-    val quieto = Nativo.reduceMotion()
+    // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
+    val quieto = Nativo.reduceMotion() || Tapa.on
     val ph = if (quieto) null else rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e")
     Canvas(modifier) {
         val f = ph?.value
