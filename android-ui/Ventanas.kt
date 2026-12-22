@@ -2,15 +2,16 @@ package __PACKAGE__
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,17 +58,22 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -587,7 +591,10 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     NpSeek(sk, MiniVisual.on() && !lite && mode != 1 && mode != 3)
                     // los botones grandes
                     // (6.2 beta 6 · con «Tamaño de los controles: grande», más grandes)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Uso.sz(16f, 1.4f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    // (9.0 · y a los lados, aleatorio y repetir)
+                    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    NpOpcion(sk, Dib.ALEATORIO, Bar.shuffle, if (Bar.shuffle) "Aleatorio, puesto" else "Aleatorio", "np-aleatorio", 180f) { Player.setShuffle(!Bar.shuffle) }
+                    Row(horizontalArrangement = Arrangement.spacedBy((if (wDp < 385f) min(12f, Uso.sz(16f, 1.4f)) else Uso.sz(16f, 1.4f)).dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                         val pl = Bar.playing
                         // (el icono gira al cambiar, como el de la barra)
@@ -603,6 +610,8 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                         }
                         Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                     }
+                    NpOpcion(sk, Dib.REPITE, Bar.repeat != "off", when (Bar.repeat) { "all" -> "Repetir, toda la lista"; "one" -> "Repetir, esta canción"; else -> "Repetir" }, "np-repetir", 360f, Bar.repeat == "one") { Player.cycleRepeat() }
+                    }
                     NpChips(sk, cur)
                     NpBrain(sk, cur)
                     NpQueue(sk)
@@ -611,6 +620,21 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
         }
         // la portada que vuela (por encima de todo, fuera de lo que se mueve)
         if (ghost) NpGhost(sk, t, dsn)
+    }
+}
+
+/** 9.0 · Aleatorio o repetir: encendido, con el color de Órbita y un punto debajo ([uno]: solo esta canción). Al tocarlo da una vuelta. */
+@Composable
+private fun NpOpcion(sk: Skin, dib: Dibujo, on: Boolean, dice: String, sitio: String, vuelta: Float, uno: Boolean = false, toca: () -> Unit) {
+    val p = sk.pal; val lv = Mov.nivel(); val x = animateFloatAsState(if (on) 1f else 0f, tween(if (lv == 0) 0 else 260), label = "opcion"); val gira = remember { Animatable(0f) }; var veces by remember { mutableStateOf(0) }
+    LaunchedEffect(veces) { if (veces > 0 && lv > 0) { gira.snapTo(0f); gira.animateTo(vuelta, tween(460, easing = CURVA)); gira.snapTo(0f) } }
+    Box(Modifier.size(44.dp).spot(sitio).press(.88f, feel = true) { veces++; toca() }.semantics { contentDescription = dice; role = Role.Button; selected = on }, contentAlignment = Alignment.Center) {
+        // (aleatorio se da la vuelta como una carta; repetir, como una rueda)
+        Box(Modifier.graphicsLayer { if (vuelta < 360f) { rotationX = gira.value; cameraDistance = 12f * density } else rotationZ = gira.value }, contentAlignment = Alignment.Center) {
+            Dibuja(dib, 23f, androidx.compose.ui.graphics.lerp(p.muted, p.accent, x.value))
+            if (uno) T("1", 9.5f, p.accent, weight = FontWeight.Black, lh = 1f, maxLines = 1)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).size(4.dp).graphicsLayer { alpha = x.value; scaleX = x.value; scaleY = x.value }.background(p.accent, CircleShape))
     }
 }
 
