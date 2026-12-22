@@ -111,7 +111,7 @@ object Ventanas {
         if (id !in stack) stack = stack + id
         if (id == "np") npOpen = true
         gen++
-        Nativo.ui?.nativoWin(true)
+        Nativo.ui?.nativoWin(true); Nativo.barras()
         if (id == "np") Tubo.place()
     }
 
@@ -130,8 +130,9 @@ object Ventanas {
         // (8.4 beta 15 · lo de debajo, a la vista antes de quitarla, si sin ella ya no queda tapado del todo)
         if (!Tapa.tapada(stack - id)) Tapa.fuera()
         stack = stack - id; Hojas.olvida(id)
-        if (id == "karaoke") Karaoke.parar()
+        if (id == "karaoke") { Karaoke.parar(); Canta.enTab = false }
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
+        Nativo.barras()
         if (id == "np") Tubo.place()
     }
 
@@ -221,7 +222,7 @@ object Ventanas {
         if (top == "recap") { RcWin.close(); return true }
         if (top == "onb") { Bienvenida.back(); return true }
         // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
-        if (top == "karaoke" && Karaoke.atras()) return true
+        if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
         close(top); return true
     }
 }
@@ -244,7 +245,8 @@ internal object Tapa {
     /** Si ahora mismo hay una ventana que lo tapa todo (el reproductor, abierto del todo y sin moverse). */
     fun tapada(st: List<String> = Ventanas.stack): Boolean {
         if (apagada) return false
-        if (st.any { it in OPACAS }) return true
+        // (9.0 · cantando en su apartado, la función va en la propia pantalla: no hay ninguna ventana encima)
+        if (st.any { it in OPACAS && !(it == "karaoke" && Canta.aqui()) }) return true
         return !Dos.on && "np" in st && Ventanas.npOpen && !NpMove.dragging && !Ventanas.npP.isRunning && Ventanas.npP.value >= 0.9995f
     }
     /** Que se esconda (lo pide la capa de las ventanas cuando ya lleva un rato tapada del todo). */
@@ -315,7 +317,7 @@ fun NatWindows() {
                 // 7.0 b4 · lo que Nova sabe de ti
                 "saber" -> SaberWindow(sk)
                 // 8.3 b3 · el karaoke (siempre oscuro)
-                "karaoke" -> KaraokeWindow(remember(sk) { sk.dark() })
+                "karaoke" -> if (!Canta.aqui()) KaraokeWindow(remember(sk) { sk.dark() })
                 // 9.0 · las hojas de «Ahora»
                 "mezcladj" -> MezclaDjHoja(sk)
                 "mas" -> MasHoja(sk)

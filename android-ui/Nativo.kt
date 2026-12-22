@@ -190,7 +190,13 @@ object Nativo {
         val light = Prefs.str("lkMode", "oscuro") == "claro"
         UiState.look = UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
             !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light)
-        bars(light)
+        barras()
+    }
+    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…). */
+    fun barras() {
+        var osc: Boolean? = null
+        for (id in Ventanas.stack.asReversed()) { osc = when (id) { "karaoke", "cabina", "viz" -> true; "np", "recap", "onb", "alarm" -> false; else -> null }; if (osc != null) break }
+        bars(UiState.look.light && !(osc ?: (UiState.screen == "karaoke" && !Dos.on)))
     }
 
     /** 6.2 beta 8 · Los iconos de arriba (la hora, la batería) y los de abajo: oscuros con el modo claro, claros si no. */
@@ -361,12 +367,14 @@ object Nativo {
     fun go(view: String) {
         val v = if (view in VIEWS) view else "biblioteca"
         val cur = UiState.screen
-        if (cur == v) { show(v); return }
+        if (cur == v) { Canta.otraVez++; show(v); return }
         if (cur.isNotEmpty() && cur != "chat") { hist.add(cur); if (hist.size > 40) hist.removeAt(0) }
         show(v)
     }
 
     private fun show(v: String) {
+        // (se va a otro sitio cantando en el apartado de Karaoke: la función se acaba)
+        if (v != "karaoke" && Canta.enTab && "karaoke" in Ventanas.stack) Ventanas.close("karaoke")
         if (v == "inicio") Inicio.sync(true)
         if (v == "chat") chatSync()
         if (v in Paginas.NAMES) { UiState.screen = v; Paginas.sync(v, true) }

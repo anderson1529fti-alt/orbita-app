@@ -518,7 +518,7 @@ fun OrbitaScreens() {
     val prev = remember { arrayOf("") }
     val dir = remember(scr) {
         val ids = Uso.tabs().map { it.id }; val a = ids.indexOf(prev[0]); val b = ids.indexOf(scr)
-        prev[0] = scr; if (a >= 0 && b >= 0 && a != b) (if (b > a) 1f else -1f) else 0f
+        prev[0] = scr; if (scr != "karaoke" && a >= 0 && b >= 0 && a != b) (if (b > a) 1f else -1f) else 0f
     }
     androidx.compose.runtime.key(scr) {
         val lv = remember { Mov.nivel() }

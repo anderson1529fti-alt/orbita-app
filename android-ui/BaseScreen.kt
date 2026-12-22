@@ -6,6 +6,8 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -112,14 +115,19 @@ fun OrbitaBase() {
     if (!live) return
     // (fase 4, parte 2 · la Órbita nativa: la barra es de Android de verdad, y se toca y se lee aquí)
     if (Nativo.on) {
+        // 9.0 · en el Karaoke todo está a oscuras y la barra lleva los colores de la canción del escenario (y se va al cantar)
+        val enCanta = UiState.screen == "karaoke" && !Dos.on
+        val noche = animateFloatAsState(if (enCanta) 1f else 0f, tween(if (Mov.nivel() == 0) 0 else 280), label = "noche")
         Box(Modifier.fillMaxSize()) {
-            Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
-            // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
             val ns = rememberSkin()
-            Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin }, debajo = true)
+            Box(Modifier.fillMaxSize().drawWithContent { val v = noche.value; if (v < 1f) drawContent(); if (v > 0f) drawRect(NOCHE, alpha = v) }) {
+                Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover, quieto = enCanta)
+                // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
+                if (!enCanta) Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin }, debajo = true)
+            }
             // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
             if (Dos.on) DosBase(ns)
-            else Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
+            else Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = Canta.baja * 1.1f * size.height }) { NatBar(if (enCanta) pielCanta(ns) else ns, Bar.inset.toFloat()) }
         }
         return
     }
@@ -169,14 +177,14 @@ internal fun driftAt(bg: Bg, now: Long): Float {
 }
 
 @Composable
-private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graphics.ImageBitmap?, wantCover: Boolean) {
+private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graphics.ImageBitmap?, wantCover: Boolean, quieto: Boolean = false) {
     val dens = LocalDensity.current.density
     var tick by remember { mutableStateOf(0L) }
     // (se mueve solo mientras se ve: guardada o tapada del todo por una ventana, no gasta. 8.4 beta 15 · va tan despacio
     //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla 20 veces por segundo se ve igual, y así la
     //  pantalla no tiene que volver a pintarse entera en cada fotograma solo por ella: con nada más moviéndose, el móvil descansa)
     val on = Base.on
-    if (bg.moving && bg.mode != "negro" && on && !Tapa.on) LaunchedEffect(bg) {
+    if (bg.moving && bg.mode != "negro" && on && !Tapa.on && !quieto) LaunchedEffect(bg) {
         Base.relojSigue(SystemClock.uptimeMillis())
         try { while (true) { withFrameNanos { tick = it }; if (!Base.cadaFotograma) kotlinx.coroutines.delay(40) } }
         finally { Base.relojPara(SystemClock.uptimeMillis()) }

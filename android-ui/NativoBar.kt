@@ -1,6 +1,5 @@
 package __PACKAGE__
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -46,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -224,7 +224,8 @@ private fun Pestanas(sk: Skin, bottomInset: Float, navOnly: Boolean) {
             // 6.2 · al elegirla, su icono da un saltito
             val salto = remember { Animatable(0f) }; var antes by remember { mutableStateOf(cur) }
             LaunchedEffect(cur) { if (cur && !antes && !Nativo.lite()) { salto.snapTo(0f); salto.animateTo(1f, tween(380, easing = EASE)) }; antes = cur }
-            val tinta by animateColorAsState(if (cur) p.accent else p.muted, tween(220), label = "icono"); val letras by animateColorAsState(if (cur) p.fg else p.muted, tween(220), label = "nombre")
+            // (se anima cuánto está elegida, no el color: así va a la par si a la vez cambian los colores de la app)
+            val puesta by animateFloatAsState(if (cur) 1f else 0f, tween(220), label = "puesta"); val tinta = lerp(p.muted, p.accent, puesta); val letras = lerp(p.muted, p.fg, puesta)
             Column(Modifier.weight(1f).fillMaxHeight().spot("tab-${t.id}").semantics { contentDescription = t.nombre; role = Role.Tab; selected = cur }.press(.94f, feel = true) { Nativo.onUi("tab", JSONObject().put("view", t.id)) },
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                 Dibuja(t.dib, if (limpia) Uso.sz(24f, 1.15f) else Uso.sz(21f, 1.2f), tinta, Modifier.graphicsLayer {
@@ -246,7 +247,7 @@ internal fun Range(sk: Skin, frac: Float, held: Boolean = false) {
     Canvas(Modifier.fillMaxWidth().height(20.dp)) {
         val h = 6.dp.toPx(); val y = (size.height - h) / 2; val th = 8.dp.toPx()
         val cx = th + frac * (size.width - 2 * th)
-        drawRoundRect(ink(0.13f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(if (p.light) ink(0.13f) else Color.White.copy(alpha = .13f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
         if (cx > 0f) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, size.width), Offset(0f, y), Size(cx, h), CornerRadius(h / 2))
         val c = Offset(cx, size.height / 2)
         val k = 1f + 0.25f * grow

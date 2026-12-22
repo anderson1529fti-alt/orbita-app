@@ -33,7 +33,19 @@ internal object Canta {
     var id by mutableStateOf(""); private set
     var lado = 0; private set
     /** Lo que se ve en el cancionero: el filtro ("": el primero que haya), lo que se busca y si están todas o las primeras. */
-    var filtro by mutableStateOf(""); var busca by mutableStateOf(""); var enteras by mutableStateOf(false)
+    var filtro by mutableStateOf(""); private set
+    var busca by mutableStateOf(""); var enteras by mutableStateOf(false)
+    fun filtroVa(): String { val l = libro?.filtros ?: return "todas"; return if (filtro in l) filtro else l.first() }
+    fun filtra(k: String) { busca = ""; enteras = false; vistas.clear(); tanda++; filtro = k }
+    /** Las del cancionero, con el filtro y lo que se busca (la misma lista mientras no cambie nada). */
+    fun filas(): List<Ficha> {
+        val l = libro ?: return emptyList(); val k = listOf(l, filtroVa(), busca); if (filasDe == k) return filasL
+        filasL = Cancionero.filtra(l.fichas, filtroVa(), busca, l.tes); filasDe = k; return filasL
+    }
+    private var filasDe: List<Any>? = null; private var filasL: List<Ficha> = emptyList()
+    /** Las filas que ya se han visto entrar (al volver a pasar por ellas no se mueven); [tanda]: cambia con el filtro. */
+    private val vistas = HashSet<String>(); var tanda by mutableIntStateOf(0); private set
+    fun nueva(i: String): Boolean = vistas.add(i)
     var fiesta by mutableStateOf(Fiesta()); private set
     private var leida = false; private var sonaba = ""
 
@@ -59,6 +71,7 @@ internal object Canta {
     /** Se entra: si lo que suena ha cambiado desde la última vez, eso sale al escenario; si no, sigue la que estaba. */
     fun entra() {
         if (!leida) { leida = true; fiesta = Fiesta.de(Prefs.get("karFiesta")) }
+        vistas.clear(); busca = ""; enteras = false; enMiTono = Prefs.bool("karaokeTono", true)
         if ("karaoke" !in Ventanas.stack) Karaoke.prefs()
         val s = Player.current()?.takeIf { cantable(it) }?.id ?: ""
         if (s.isNotEmpty() && s != sonaba) pon(s, 0)
@@ -66,8 +79,14 @@ internal object Canta {
             val antes = Lib.byId(Prefs.str("karEscena", "")); val masOida = if (cantable(antes)) antes else synchronized(Lib) { Lib.tracks.filter { cantable(it) && !it.demo }.maxByOrNull { it.plays } ?: Lib.tracks.firstOrNull { cantable(it) } }
             pon(masOida?.id ?: "", 0)
         }
-        sonaba = s; carga()
+        sonaba = s; coloresYa(Lib.byId(id)).let { (h, d) -> pinta(h, d) }; carga()
     }
+    /** Se sale del apartado: la función se acaba y Nova vuelve a lo suyo. */
+    fun fuera() { if (enTab && "karaoke" in Ventanas.stack) Ventanas.close("karaoke"); baja = 0f; Mascota.escenaHasta = 0 }
+    /** Ha empezado a sonar otra con el apartado abierto: el escenario no se mueve, pero ella pasa a ser la primera. */
+    fun suena(i: String) { val s = if (cantable(Lib.byId(i))) i else ""; if (s == sonaba) return; sonaba = s; refresca() }
+    /** Los colores de la canción del escenario (el tono, por el camino más corto). */
+    fun pinta(h: Float, d2: Float) { val de = (((h - tono) % 360f) + 540f) % 360f - 180f; if (kotlin.math.abs(de) > .3f) tono += de; segundo = d2 }
     fun pon(i: String, de: Int) { if (i == id) return; lado = de; id = i; if (i.isNotEmpty()) Prefs.set("karEscena", i) }
     /** La siguiente (1) o la de antes (-1). */
     fun mueve(d: Int) { val o = libro?.orden ?: return; if (o.size > 1) pon(Cancionero.vecina(o, id, d), d) }
@@ -110,6 +129,9 @@ internal object Canta {
     /** De qué nota a qué nota canta el cantante (lo apunta [Karaoke] al acabar de cantarla); null, si aún no se sabe. */
     fun rango(tid: String): Tesitura? { val l = Json.list(Prefs.get("karRango:$tid")) ?: return null; return if (l.size < 2) null else Tesitura(Json.d(l[0]).toFloat(), Json.d(l[1]).toFloat()) }
     fun miVoz(): MiVoz = MiVoz.de(Json.list(Prefs.get("karVoz")))
+    /** «Poner cada canción en mi tono». */
+    var enMiTono by mutableStateOf(true); private set
+    fun ponTono(si: Boolean) { enMiTono = si; Prefs.set("karaokeTono", si) }
     /** Los semitonos que Nova sube o baja la canción para que te vaya bien (0: ninguno, o aún no se sabe). */
     fun enTuTono(tid: String): Int { if (!Prefs.bool("karaokeTono", true)) return 0; val c = rango(tid) ?: return 0; val v = miVoz().tes ?: return 0; return Tesitura.cambio(c, v, NovaKaraoke.TONO_MAX) }
 
@@ -156,5 +178,8 @@ internal object Canta {
         cambia(fiesta.empieza()); if (!Karaoke.nota) Karaoke.pickNota(true); Mascota.pide { it.haz(Gesto.CELEBRA) }
     }
     /** (la nota de la que se acaba de cantar, para quien le tocaba) */
-    fun apunta(n: Int) { if (fiesta.en) cambia(fiesta.canta(n)) }
+    fun apunta(n: Int) { if (fiesta.en) { cambia(fiesta.canta(n)); cantada = true } }
+    private var cantada = false
+    /** Se deja de cantar. En la fiesta, si ya ha salido la nota, le toca al siguiente. */
+    fun cierra() { Ventanas.close("karaoke"); if (cantada) { cantada = false; cambia(fiesta.sigue()) } }
 }

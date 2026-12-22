@@ -92,6 +92,8 @@ internal class MascotaNucleo(niveles: Int = 5) {
     var bBombo = 0f; var bBajo = 0f; var bCaja = 0f; var bVoz = 0f; var bAgudo = 0f; var bNivel = 0f
     /** La boca cuando habla (0 a 1). */
     var habla = 0f
+    /** La boca cuando canta la letra, palabra a palabra (0 a 1); -1: la abre con la voz que se oye. */
+    var canta = -1f
     /** Movimientos suaves (ajustes de Órbita o del móvil): menos saltos y ninguna sacudida. */
     var suave = false
     /** El color de la portada: cuánto se gira el tono y cuánto color lleva. */
@@ -337,7 +339,8 @@ internal class MascotaNucleo(niveles: Int = 5) {
         // los ojos de dibujo: si toca otro distinto, primero se va el que hay
         if (c.glifo > 0 && c.glifo.toFloat() != glifo) { if (v[Q.GL] < .10f) glifo = c.glifo.toFloat() else car[Q.GL] = 0f }
         // canta con la voz de la canción; habla con la suya
-        if (modo == 1 && c.canta) { val a = (bVoz * 1.5f - .25f).coerceIn(0f, 1f) * (.65f + .35f * sin(t * 9f)); car[Q.BH] = max(car[Q.BH], .02f + .15f * a); car[Q.BO] = max(car[Q.BO], .55f * a) }
+        if (modo == 1 && canta >= 0f) { car[Q.BH] = max(car[Q.BH], .15f * canta); car[Q.BO] = max(car[Q.BO], .55f * canta) }
+        else if (modo == 1 && c.canta) { val a = (bVoz * 1.5f - .25f).coerceIn(0f, 1f) * (.65f + .35f * sin(t * 9f)); car[Q.BH] = max(car[Q.BH], .02f + .15f * a); car[Q.BO] = max(car[Q.BO], .55f * a) }
         if (modo == 2) { car[Q.BH] = .015f + .15f * habla; car[Q.BO] = max(car[Q.BO], .30f + .35f * sin(t * 7f) * habla); car[Q.BW] = .125f + .025f * sin(t * 5f) }
         for (j in Q.FX until Q.AB) meta[j] = if (j <= Q.FR) meta[j] + car[j] else car[j]
         meta[Q.FS] = 1.10f + car[Q.FS]; meta[Q.FY] = meta[Q.FY]

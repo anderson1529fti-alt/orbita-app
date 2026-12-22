@@ -182,10 +182,15 @@ internal object Mascota {
         // (en el karaoke, mientras le quita la voz antes de que suene y mientras calcula tu nota)
         val piensa = (Ear.on && Ear.step == "think") || Mezclas.busy || Karaoke.calificando ||
             (Karaoke.estado == "separando" && !Karaoke.sonando && !Karaoke.acabado && Karaoke.maxPos <= 0.0 && "karaoke" in Ventanas.stack)
-        val suena = Bar.playing || Karaoke.sonando
+        val suena = Bar.playing || Karaoke.sonando || now < escenaHasta
         if (habla || escucha || mezcla || piensa || suena || leyendo) actividad = now
         return when { habla -> "habla"; escucha -> "escucha"; piensa -> "piensa"; mezcla -> "mezcla"; suena -> "baila"; now - actividad > 60_000 -> "duerme"; else -> "feliz" }
     }
+
+    // 9.0 · En el escenario del karaoke: hasta cuándo baila aunque no suene nada, y qué canción; y canta contigo la letra
+    @Volatile var escenaHasta = 0L; @Volatile var escenaDe = ""; @Volatile private var cantaHasta = 0L
+    /** Empieza a cantarse una palabra de [letras] letras que dura [dura] segundos: la dice con la boca. */
+    fun canta(letras: Int, dura: Double) { Boca.canta(letras, dura); cantaHasta = SystemClock.uptimeMillis() + 4000 }
 
     /** Unas doce veces por segundo, y solo mientras se la ve. */
     private fun mira() {
@@ -200,8 +205,10 @@ internal object Mascota {
         giro = try { val w = Nativo.act; @Suppress("DEPRECATION") (if (Build.VERSION.SDK_INT >= 30) w?.display else w?.windowManager?.defaultDisplay)?.rotation ?: 0 } catch (t: Throwable) { 0 }
         // lo que suena
         val kar = Karaoke.sonando || ("karaoke" in Ventanas.stack && Karaoke.id.isNotEmpty())
-        val t = if (kar) Lib.byId(Karaoke.id) else Player.current(); val suena = if (kar) Karaoke.sonando else Bar.playing
-        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Player.mode == 0) 1 else 0; val slot = Player.slot; val a = if (t != null) Analizador.get(t) else null
+        // (9.0 · en el escenario, mientras eliges qué cantar, baila esa canción aunque no suene nada)
+        val esc = !kar && !Bar.playing && now < escenaHasta
+        val t = if (kar) Lib.byId(Karaoke.id) else if (esc) Lib.byId(escenaDe) else Player.current(); val suena = if (kar) Karaoke.sonando else Bar.playing || esc
+        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Player.mode == 0 && !esc) 1 else 0; val slot = Player.slot; val a = if (t != null) Analizador.get(t) else null
         val g = generoDe(t, a); val c = cancion
         if (c == null || c.id != id || c.a !== a || c.donde != donde || c.slot != slot || c.gen != g) cancion = suya(id, a, g, donde, slot)
         color(now, id)
@@ -287,6 +294,7 @@ internal object Mascota {
         while (true) { val q = cosas.poll() ?: break; if (now <= q.hasta) try { q.f(n) } catch (t: Throwable) { Nativo.note("mascota: ${t.message}") } }
         ritmo(n, c, dt, adelanto); sonido(n, c, m, dt)
         n.habla = if (m == "habla") Boca.ahora(now, dt, adelanto) else 0f
+        n.canta = if (m == "baila" && now < cantaHasta) Boca.cantando(now, dt) else -1f
         // el color: va despacio, por el camino corto
         var d = tonoObj - tono; while (d > PI) d -= (2 * PI).toFloat(); while (d < -PI) d += (2 * PI).toFloat()
         val k = 1f - exp(-dt / .8f); tono += d * k; if (tono > PI) tono -= (2 * PI).toFloat() else if (tono < -PI) tono += (2 * PI).toFloat(); satur += (saturObj - satur) * k; n.tono = tono; n.satur = satur
@@ -442,6 +450,13 @@ internal object Boca {
     fun calla() { d = null }
     /** La voz del móvil empieza una palabra de [letras] letras. */
     fun palabra(letras: Int) { palN = max(1, Math.round(letras / 2.5f)); palMs = 40f + 62f * letras; palAt = SystemClock.uptimeMillis() }
+
+    /** Una palabra cantada: se abre con cada sílaba, mientras dura. */
+    fun canta(letras: Int, dura: Double) { palN = max(1, Math.round(letras / 2.7f)); palMs = (dura * 940).toFloat().coerceIn(90f, 2600f); palAt = SystemClock.uptimeMillis() }
+    fun cantando(now: Long, dt: Float): Float {
+        val u = (now - palAt) / palMs; val x = if (u in 0f..1f) .3f + .7f * abs(sin(PI.toFloat() * palN * u)) else 0f
+        nivel += (x - nivel) * (1f - exp(-dt / (if (x > nivel) .03f else .06f))); return nivel
+    }
 
     /** Lo abierta que va, de 0 a 1 (en el hilo del dibujo). */
     fun ahora(now: Long, dt: Float, adelanto: Float): Float {

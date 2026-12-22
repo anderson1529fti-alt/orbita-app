@@ -356,10 +356,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val top = topCut() / dens
         // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), en la de la izquierda y sin la barra de la canción
         cols(dens, inset)
-        dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
+        dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = if (entera(screen)) 0f else top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
         h = altoHost(screen, top, inset / dens, dens)
         place()
-        UiState.screen = screen
+        UiState.screen = screen; Nativo.barras()
         host?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
         // 6.1 · (la animación de entrada se va cuando esta pantalla ya se ha dibujado de verdad: sin un rato en negro)
         if (Intro.drawn == 0L && !drawWatch) host?.let { v ->
@@ -392,16 +392,21 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val nh = altoHost(UiState.screen, top, inset / dens, dens)
         val nx = if (Dos.on) Dos.padL else 0f
         val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        if (y == top && h == nh && w == nw && x == nx) return
-        x = nx; y = top; w = nw; h = nh
-        place()
+        val ny = if (entera(UiState.screen)) 0f else top
+        if (y == ny && h == nh && w == nw && x == nx) return
+        x = nx; y = ny; w = nw; h = nh
+        place(); Nativo.barras()
     }
+    /** 9.0 · El Karaoke ocupa la ventana entera: los focos llegan arriba del todo y, al cantar, la barra se va y el escenario crece. */
+    private fun entera(screen: String): Boolean = screen == "karaoke" && !Dos.on
 
     /** 9.0 · Lo que mide la pantalla [screen], en dp: hasta la barra de abajo o, con el teclado a la vista, hasta donde él empieza. */
     private fun altoHost(screen: String, top: Float, inset: Float, dens: Float): Float {
         val wv = stage; val todo = maxOf(wv.height, (wv.parent as? View)?.height ?: 0) / dens
         val lleno = maxOf(100f, todo - top - Bar.alto(screen) - inset)
         if (UiState.hostLleno != lleno) UiState.hostLleno = lleno
+        val ancho = wv.width / dens; val tumbado = !Dos.on && ancho > todo && ancho >= 560f; if (Canta.ancha != tumbado) Canta.ancha = tumbado
+        if (entera(screen)) return if (UiState.teclado) maxOf(100f, wv.height / dens) else todo
         return if (UiState.teclado) maxOf(100f, wv.height / dens - top - inset) else lleno
     }
 

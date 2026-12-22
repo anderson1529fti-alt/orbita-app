@@ -144,7 +144,7 @@ internal class Escena(private val d: Float) {
     }
     private fun late(p: Double): Float { val f = (p - floor(p)).toFloat(); return if (f < .1f) f * 10 else exp(-(f - .1f) * 5) }
     /** Otra canción al disco del escenario. */
-    fun pon(id: String, tono: Float, segundo: Float) { if (id != this.id) { antId = this.id; this.id = id; cambio = if (antId.isEmpty() || Mov.nivel() == 0) 1f else 0f }; aTono = tono; aSegundo = segundo }
+    fun pon(id: String, tono: Float, segundo: Float) { if (id != this.id) { antId = this.id; this.id = id; cambio = if (antId.isEmpty() || Mov.nivel() == 0) 1f else 0f }; aTono = tono; aSegundo = segundo; if (kh.isNaN()) { kh = tono; kd = segundo } }
     /** Si algo se mueve aunque no suene nada. */
     val viva: Boolean get() = Mov.nivel() > 0
 
@@ -336,13 +336,14 @@ internal class Escena(private val d: Float) {
 /**
  * El escenario con Nova, del tamaño de lo que ocupa ([w] × [h] dp, más lo de la barra de estado y lo de abajo del móvil).
  * [cadaCuadro]: lo que se hace en cada fotograma antes de dibujar (como mucho, 72 por segundo; si no se ve, ninguno);
- * [muro]: lo que se dibuja en la pared, detrás del micrófono.
+ * [novaViva]: si se la ve a ella (el escenario puede estar quieto y ella, dormida); [muro]: lo que se dibuja en la pared, detrás
+ * del micrófono.
  */
 @Composable
-internal fun Tablado(e: Escena, sk: Skin, w: Float, h: Float, arriba: Float, abajo: Float, modifier: Modifier = Modifier, visible: () -> Boolean = { true }, cadaCuadro: (Float) -> Unit, muro: (android.graphics.Canvas) -> Unit = {}) {
+internal fun Tablado(e: Escena, sk: Skin, w: Float, h: Float, arriba: Float, abajo: Float, modifier: Modifier = Modifier, visible: () -> Boolean = { true }, novaViva: () -> Boolean = visible, cadaCuadro: (Float) -> Unit, muro: (android.graphics.Canvas) -> Unit = {}) {
     val d = LocalDensity.current.density; val ctx = LocalContext.current; val conNova = Mascota.on()
     remember(e, w, h, arriba, abajo) { e.mide(w, h, arriba, abajo); 0 }
-    val ve by rememberUpdatedState(visible); val hace by rememberUpdatedState(cadaCuadro); val pared by rememberUpdatedState(muro)
+    val ve by rememberUpdatedState(visible); val veNova by rememberUpdatedState(novaViva); val hace by rememberUpdatedState(cadaCuadro); val pared by rememberUpdatedState(muro)
     val et = remember(d) { Etiquetas(d, try { ResourcesCompat.getFont(ctx, R.font.unbounded_900) } catch (t: Throwable) { null }, sk.pal.accent.toArgb(), sk.pal.accent2.toArgb()) }
     LaunchedEffect(e) {
         while (true) {
@@ -358,7 +359,7 @@ internal fun Tablado(e: Escena, sk: Skin, w: Float, h: Float, arriba: Float, aba
         val sitio = Modifier.offset((w / 2 - lado / 2).dp, (arriba + pl.y0 - lado * .6967f).dp).graphicsLayer {
             e.cuadro.longValue; e.nova(q); val k = pl.nn / lado; transformOrigin = TransformOrigin(.5f, .6967f); translationY = q[0] * d; scaleX = q[1] * k; scaleY = q[2] * k; alpha = q[3]
         }
-        if (conNova) NovaMascota(lado.dp, sitio.spot("escenario-nova"), claro = false, activa = { ve() })
+        if (conNova) NovaMascota(lado.dp, sitio.spot("escenario-nova"), claro = false, activa = { veNova() })
         else Box(sitio.requiredSize(lado.dp), contentAlignment = Alignment.Center) { BigAvatar(sk, lado * .44f) }
         Spacer(Modifier.fillMaxSize().pinta { pared(it); e.delante(it, true) })
     }
