@@ -237,7 +237,7 @@ internal fun baile(p: Paso, b: Float, i: Float, e: Float, o: FloatArray) {
         }
         Paso.CORAZON -> {   // un corazón con los brazos por encima de la cabeza; luego, dos besos al público
             val a = b < 4.5f; val k = if (a) ss(0f, .5f, b) else 1 - ss(4.5f, 5f, b); val v = dos; o[Q.LAD] = .16f * i * v; o[Q.X] = .10f * i * v; o[Q.Y] = .08f * i * arriba; o[Q.EST] = i * (.07f * arriba - .07f * g) + .05f * k; o[Q.CAB] = -.06f * k; o[Q.CAD] = -.10f * i * v
-            if (k > .01f) { manoI(o, .04f, .98f, .56f, k); manoD(o, .04f, .98f, .56f, k); codos(o, .95f, 1.45f) }; if (!a) { val h = gol(f, 3f); brazoI(o, 1.35f + .3f * h, .75f, .6f, 1.1f); brazoD(o, 1.35f + .3f * h, .75f, .6f, 1.1f) }
+            if (k > .01f) { manoI(o, .16f, 1.10f, .40f, k); manoD(o, .16f, 1.10f, .40f, k); codos(o, .72f, 1.02f) }; if (!a) { val h = gol(f, 3f); brazoI(o, 1.35f + .3f * h, .75f, .6f, 1.1f); brazoD(o, 1.35f + .3f * h, .75f, .6f, 1.1f) }
         }
         Paso.ZAPATEO -> {
             val u = abs(sin(TAU * b)); val n = b >= 6f; o[Q.Y] = .085f * i * u; o[Q.EST] = i * (.05f * u - .06f); o[Q.LAD] = .09f * i * dos; o[Q.CAD] = .13f * i * s(b); o[Q.GUI] = .24f * i * cuatro; o[Q.CAB] = if (n) .10f * ss(6f, 6.4f, b) else -.05f; o[Q.TOR] = .10f * dos

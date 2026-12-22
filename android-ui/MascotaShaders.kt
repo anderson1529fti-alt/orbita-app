@@ -12,7 +12,7 @@ internal object MascotaShaders {
 precision highp float;
 precision highp int;
 precision highp sampler2D;
-uniform vec4 P[48];
+uniform vec4 P[64];
 #define ESCX P[0].x
 #define ESCY P[0].y
 #define PIX P[0].z
@@ -32,11 +32,7 @@ uniform vec4 P[48];
 #define CURZ P[7].z
 #define TORCER P[7].w
 #define LAG P[8].xyz
-#define ONDA P[8].w
-#define MA P[9]
-#define MB P[10]
-#define TOC P[11]
-#define TOCF P[12]
+#define CAPAS P[9]
 #define MECE P[40].zw
 #define DORMIDA P[32].w
 #define CAM 7.5
@@ -47,25 +43,19 @@ vec3 tono(vec3 c){ return max(vec3(dot(P[47].yzw,c),dot(P[47].yzw,c.gbr),dot(P[4
 vec3 tinte(vec3 c){ float m=min(c.r,min(c.g,c.b)); c=mix(c,vec3(.10,.42,1.),smoothstep(.45,.85,m)); m=min(c.r,min(c.g,c.b)); c-=m*.85; c/=max(max(c.r,max(c.g,c.b)),.2); return c*(.42+.50*c); }
 """
 
-    /** El cuerpo en reposo (sus curvas, medidas en la imagen de Anderson), cómo tiembla y cómo se deforma. */
+    /**
+     * El cuerpo en reposo (sus curvas, medidas en la imagen de Anderson), cómo se deforma, cuánto sube la piel junto a los
+     * bracitos y lo que se ha movido el agua de dentro.
+     */
     const val FORMA = """
+uniform sampler2D uAgua;
 float bulto(vec3 d,vec2 c,float a,float k){ return a*exp(k*(dot(d.xy,c)-1.)); }
 float radio(vec3 d){
   // (cada bulto es una cresta que sigue un poco hacia atrás: así el perfil es el mismo aunque gire algo)
   vec3 e=normalize(vec3(d.xy,d.z*.72)),g=normalize(vec3(d.xy,d.z*.42)); float s=smoothstep(.0,.55,length(d.xy));
-  float r=.920+bulto(e,vec2(-.075,.997),.172,4.9)+s*bulto(g,vec2(-.394,.919),-.205,24.4)
+  return .920+bulto(e,vec2(-.075,.997),.172,4.9)+s*bulto(g,vec2(-.394,.919),-.205,24.4)
     +bulto(e,vec2(-.878,.478),.130,18.7)+bulto(e,vec2(-.988,-.156),.205,20.2)
     +bulto(e,vec2(.829,-.559),.035,38.8)+bulto(e,vec2(.931,-.364),.109,8.2)+bulto(e,vec2(-.148,-.989),.104,5.5);
-  float x=d.x,y=d.y,z=d.z;
-  // las vibraciones propias de una gota (l = 2 y 3): cada una es un muelle que mueve el núcleo
-  r+=MA.x*(1.5*y*y-.5)+MA.y*(x*x-z*z)*.87+MA.z*x*y*1.73+MA.w*y*z*1.73
-    +MB.x*x*z*1.73+MB.y*y*(2.5*y*y-1.5)+MB.z*x*(x*x-3.*z*z)*.79+MB.w*x*y*z*3.87;
-  // la onda que corre por la piel desde donde la tocan
-  float a=acos(clamp(dot(d,TOC.xyz),-1.,1.)),f=a-TOCF.x;
-  r+=TOC.w*exp(-f*f*TOCF.y)*cos(f*9.)/(1.+1.4*a);
-  // y el agua, que nunca está quieta del todo
-  r+=ONDA*(sin(3.1*x+2.2*y+T*1.3)*sin(2.7*z-1.9*y+T*.9)+.6*sin(4.3*y-2.1*x-T*1.7+1.));
-  return r;
 }
 vec3 deforma(vec3 p){
   float h=max(p.y+.2,0.),b=max(-p.y,0.);
@@ -76,6 +66,31 @@ vec3 deforma(vec3 p){
   return p;
 }
 vec3 mundo(vec3 p){ return vec3(dot(P[4].xyz,p),dot(P[5].xyz,p),dot(P[6].xyz,p))*TAM+POS; }
+vec3 gira(vec3 n){ return vec3(dot(P[4].xyz,n),dot(P[5].xyz,n),dot(P[6].xyz,n)); }
+// dos gotas que se juntan: cuánto sale una hacia la otra si las separa d y se miran con un coseno c (las dos llegan justo a la
+// misma curva, así que se unen sin escalón con cualquier ángulo; de ahí para dentro, la otra tapa)
+float puente(float d,float c,float k){ if(d>=k) return 0.; float m=max(1.-c,.04); if(d<=m*k*.25) return k*.25; float s=(sqrt(k)-sqrt(max(k-m*(k-d),0.)))/m; return s*s; }
+#define ACORTA 1.45
+// junto al hombro la piel sube hacia el brazo: así nace de ella, sin corte
+float alza(vec3 p){
+  float s=0.; vec3 d=normalize(p);
+  for(int i=0;i<2;i++){
+    int j=48+i*6; float w=smoothstep(.35,.75,dot(d,normalize(P[j+1].xyz))); if(w<=0.) continue;
+    for(int m=0;m<3;m++){ vec4 a=P[j+m],b=P[j+m+1]; vec3 q=p-a.xyz,l=b.xyz-a.xyz; float t=clamp(dot(q,l)/max(dot(l,l),1e-5),0.,1.),k=P[60+i].x*max(1.-ACORTA*(float(m)+t)*.2,0.);
+      if(k>0.){ vec3 z=q-l*t; float h=max(length(z),1e-4); s=max(s,w*puente(max(h-mix(a.w,b.w,t),0.),dot(z,d)/h,k)); } }
+  }
+  return s;
+}
+// lo que se curva la piel hacia el fondo (tres puntos seguidos en la dirección en que se mira): con eso se sabe a cuánto del borde está cada sitio
+float curva(vec3 a,vec3 p,vec3 b,vec3 n){ vec3 l=a-b; return clamp(-4.*dot(a+b-2.*p,n)/dot(l,l),.45,2.8); }
+// lo que se ha movido el agua en ese sitio del disco (una curva suave por sus 32 x 32 puntos)
+vec2 remolino(vec2 u){
+  vec2 q=(u/2.24+.5)*32.-.5,i=floor(q),f=q-i,f2=f*f,f3=f2*f,w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f2+3.*f3)/6.,w3=f3/6.,g0=w0+w1,g1=1.-g0;
+  vec2 a=(i-.5+w1/g0)/32.,b=(i+1.5+w3/g1)/32.;
+  return g0.y*(g0.x*textureLod(uAgua,a,0.).xy+g1.x*textureLod(uAgua,vec2(b.x,a.y),0.).xy)+g1.y*(g0.x*textureLod(uAgua,vec2(a.x,b.y),0.).xy+g1.x*textureLod(uAgua,b,0.).xy);
+}
+// dónde cae en el disco: en la pantalla (las luces no giran con ella) y en su cuerpo (los pliegues, sí; P[32].y es su ladeo)
+vec4 disco(vec3 d){ vec2 g=vec2(dot(P[4].xyz,d),dot(P[5].xyz,d)); float la=P[32].y,cl=cos(la),sl=sin(la); return vec4(g,cl*g.x+sl*g.y,cl*g.y-sl*g.x); }
 """
 
     /** Las luces del estudio: lo que se refleja en la gelatina (una ventana arriba a la derecha, violeta a la izquierda, el suelo). */
@@ -93,22 +108,76 @@ vec3 estudio(vec3 r){
 """
 
     // ------------------------------------------------------------------------------------------------ el cuerpo
-    /** El cuerpo. La misma malla se dibuja dos veces: la gelatina y, encima, la cara (uCapa.x = -1: un pelo más cerca). */
+    /** El color de su agua en cada sitio, y su filo: lo mismo para el cuerpo y para los bracitos. */
+    const val PIEL = """
+uniform sampler2D uSeda,uA,uB;
+// el fondo mira a la vez dónde está y hacia dónde mira la piel: así los bultos y las olas se notan
+vec3 fondo(vec2 u,vec3 n){ vec2 w=mix(u,n.xy,.30); w=vec2(.9613*w.x+.2756*w.y,.9613*w.y-.2756*w.x); return texture(uA,w*.4717+.5).rgb; }
+// a qué distancia del borde se ve ese punto (en radios): x es lo de lado que está la piel y h, lo que se curva
+float borde(float x,float h){ return TAM*(1.-x)/max(h,.45); }
+// el filo: una línea de luz casi blanca, del mismo grueso por todas partes, suave por los dos lados y nunca más fina que un punto de la pantalla
+float ancho(){ return max(.0105,1.25*PIX); }
+vec4 filo(vec3 n,float t){
+  vec2 m=normalize(n.xy+1e-4); float hot=max(smoothstep(.20,1.,dot(m,vec2(.55,.835))),smoothstep(.30,1.,dot(m,vec2(-.34,-.94)))),rosa=smoothstep(.75,1.,dot(m,vec2(-.94,-.34)));
+  float g=ancho(),z=max(t-.75*g,0.)/g; return vec4(mix(mix(vec3(.60,1.02,1.05),vec3(.95,.88,1.05),rosa),vec3(1.02,1.05,1.05),hot),exp(-z*z*1.5));
+}
+// los brillos de algo mojado: pequeños, y van con las olas
+float mojado(vec3 n){ return exp((dot(n,vec3(.503,.684,.528))-1.)*150.)+.7*exp((dot(n,vec3(-.349,-.797,.493))-1.)*110.); }
+"""
+
+    /** El cuerpo. La misma malla se dibuja dos veces: el agua y, encima, la cara (uCapa.x = -1: un pelo más cerca). */
     const val CUERPO_VS = """
 layout(location=0) in vec3 aD;
+layout(location=1) in vec4 aR;    // hasta dónde llega en reposo, y hacia dónde crece
+layout(location=2) in vec4 aW;    // la ola que pasa por ahí: su altura y su pendiente
+layout(location=3) in float aL;   // y su curva (una cresta junta la luz)
 uniform vec4 uCapa;
-out vec3 vN,vP,vD; out vec4 vU;
+centroid out vec3 vN; out vec3 vP,vD; out vec4 vU; centroid out vec4 vM; centroid out float vH; float AZ;   // (centroid: en el borde de un triángulo, sin pasarse de él)
+vec3 piel(vec3 q,float r){ q=normalize(q); vec3 p=q*r; AZ=alza(p); return deforma(p+q*AZ); }
 void main(){
-  vec3 d=aD,u=abs(d.y)<.95?vec3(0.,1.,0.):vec3(1.,0.,0.),t1=normalize(cross(u,d)),t2=cross(d,t1);
-  const float e=.03;
-  vec3 a=normalize(d+e*t1),b=normalize(d+e*t2),a2=normalize(d-e*t1),b2=normalize(d-e*t2);
-  vec3 p=deforma(d*radio(d)),pa=deforma(a*radio(a))-deforma(a2*radio(a2)),pb=deforma(b*radio(b))-deforma(b2*radio(b2));
-  vec3 n=normalize(cross(pa,pb));
-  vN=vec3(dot(P[4].xyz,n),dot(P[5].xyz,n),dot(P[6].xyz,n));
-  vP=mundo(p); vD=d;
-  // dónde cae en el disco: en la pantalla (las luces no giran con ella) y en su cuerpo (los pliegues, sí; P[32].y es su ladeo)
-  vec2 g=vec2(dot(P[4].xyz,d),dot(P[5].xyz,d)); float la=P[32].y,cl=cos(la),sl=sin(la); vU=vec4(g,cl*g.x+sl*g.y,cl*g.y-sl*g.x);
+  // (t1 va hacia quien mira: así se mide de paso lo que se curva la piel hacia el fondo)
+  vec3 d=aD,t1=P[6].xyz-d*dot(P[6].xyz,d); t1=dot(t1,t1)>1e-3?normalize(t1):normalize(cross(d,abs(d.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+  vec3 t2=cross(d,t1),g=aR.yzw+aW.yzw; float r=aR.x+aW.x; const float e=.03;
+  float g1=dot(g,t1)*e,g2=dot(g,t2)*e,c1=.5*(radio(normalize(d+e*t1))+radio(normalize(d-e*t1)))-aR.x+.25*e*e*aL;
+  vec3 p=piel(d,r); float az=AZ; vec3 a=piel(d+e*t1,r+g1+c1),b=piel(d-e*t1,r-g1+c1),n=normalize(cross(a-b,piel(d+e*t2,r+g2)-piel(d-e*t2,r-g2)));
+  vN=gira(n); vH=curva(a,p,b,n); vP=mundo(p); vD=d; vU=disco(d); vM=vec4(remolino(vU.zw),max(-aL,0.),az*20.);
   gl_Position=camara(vP); if(uCapa.x<-.5) gl_Position.z-=.0006*gl_Position.w;
+}
+"""
+
+    /**
+     * Las dos capas finas de agua de dentro: dos membranas cerradas, transparentes, que solo se ven donde se ponen de
+     * canto. Van con las olas, pero tarde y más, y las arrastra el agua de dentro.
+     */
+    const val CAPA_VS = """
+layout(location=0) in vec3 aD;
+layout(location=1) in vec4 aR;
+layout(location=2) in vec4 aW;
+layout(location=3) in vec4 aC;    // su color, y lo que se curva hacia delante
+layout(location=4) in float aH;
+uniform vec4 uCapa;
+centroid out vec3 vN,vC; out vec3 vP; centroid out float vH;
+vec3 capa(vec3 q,float r){ return deforma(normalize(q)*r); }
+void main(){
+  vec3 d=aD,t1=P[6].xyz-d*dot(P[6].xyz,d); t1=dot(t1,t1)>1e-3?normalize(t1):normalize(cross(d,abs(d.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))); vec3 t2=cross(d,t1); float k=uCapa.x<.5?CAPAS.y:CAPAS.z,j=uCapa.x*2.4+1.;
+  // (y nunca están quietas del todo)
+  float w=CAPAS.w*(sin(3.1*d.x+2.2*d.y+T*1.1*j)*sin(2.7*d.z-1.9*d.y+T*.8+j)+.6*sin(5.3*d.y-3.1*d.x-T*1.4+j));
+  float r=min(aR.x+aW.x*k+w,(aR.x/max(aR.x,.01))*(radio(d)+aH)*.988); vec3 g=aR.yzw+aW.yzw*k;
+  const float e=.03; float g1=dot(g,t1)*e,g2=dot(g,t2)*e;
+  vec2 m=-remolino(disco(d).zw)*(uCapa.x<.5?.35:.55); float la=P[32].y; vec3 z=vec3(m,0.);
+  vec3 p=capa(d,r),a=capa(d+e*t1,r+g1+aC.w),b=capa(d-e*t1,r-g1+aC.w),n=normalize(cross(a-b,capa(d+e*t2,r+g2)-capa(d-e*t2,r-g2)));
+  vN=gira(n); vH=curva(a,p,b,n); vP=mundo(p+z); vC=aC.rgb; gl_Position=camara(vP);
+}
+"""
+    const val CAPA_FS = """
+uniform vec4 uCapa;
+centroid in vec3 vN,vC; in vec3 vP; centroid in float vH;
+out vec4 o;
+void main(){
+  vec3 v=normalize(vec3(0.,0.,CAM)-vP); float nv=clamp(dot(normalize(vN),v),0.,1.),t=TAM*(1.-sqrt(max(1.-nv*nv,0.)))/max(vH,.45);
+  // el canto: una cinta de luz suave por fuera y por dentro, y un velo que se deshace hacia el centro
+  float g=max(.0113,1.1*PIX),z=(t-1.6*g)/g,l=z<0.?exp(-z*z):mix(exp(-z*z),exp(-(t-1.6*g)/.046),.55); l*=smoothstep(0.,.5*g,t);
+  vec3 c=min(vC*l*CAPAS.x*(1.+.45*PULSO),vec3(1.)); o=vec4(tono(c),0.);
 }
 """
 
@@ -137,10 +206,12 @@ float estrella(vec2 p,float r){ const vec2 k1=vec2(.80901699,-.58778525),k2=vec2
 // un ojo: p desde su centro, E = (abierto, risa, mira x, mira y), l = -1 el izquierdo, 1 el derecho
 void ojo(inout vec4 c,vec2 p,vec4 E,float l,vec3 nl,float fw){
   float ab=E.x,ri=E.y,tipo=OJOS.y,gl=OJOS.z,ge=1.-smoothstep(.10,.50,gl);
-  float hu=mix(mix(-.034,.208,ab),.190,ri),hl=mix(mix(.074,.196,ab),-.082,ri),yc=mix(-.020*(1.-ab),-.075,ri),w=mix(mix(.170,.186,ab),.190,ri);
+  float hu=mix(-.034,.208,ab),hl=mix(.074,.196,ab),yc=-.020*(1.-ab),w=mix(.170,.186,ab);
   float t=clamp(p.x/w,-1.,1.),q=sqrt(max(1.-t*t,1e-4)),g=t/(w*q);
   float su=(p.y-yc-hu*q)/sqrt(1.+min(hu*hu*g*g,12.)),sl=(yc-hl*q-p.y)/sqrt(1.+min(hl*hl*g*g,12.));
   float d=smax(smax(su,sl,.030),abs(p.x)-w,.02);
+  // contenta: un arco alto y fino, de puntas redondas
+  if(ri>.01){ vec2 z=vec2(abs(p.x),p.y+.104); float an=min(atan(z.x,z.y),1.40),ds=length(z-.181*vec2(sin(an),cos(an)))-.0185-.041*cos(an*1.122); d=mix(d,ds,ri); hu=mix(hu,.237,ri); hl=mix(hl,-.082,ri); yc=mix(yc,-.094,ri); w=mix(w,.198,ri); }
   // los párpados: el de arriba (con su inclinación: enfado o pena) y la mejilla que sube
   float par=LID.x*(1.-ri),inc=LID.y;
   float pa=p.y-(.235-.30*par)-inc*l*p.x-.35*par*(-p.x*p.x); if(par>.01||abs(inc)>.01) d=smax(d,pa*mix(1.,.95,abs(inc)),.022);
@@ -148,7 +219,7 @@ void ojo(inout vec4 c,vec2 p,vec4 E,float l,vec3 nl,float fw){
   float a=tinta(d,fw);
   float vivo=ab*(1.-ri);
   // resplandor alrededor
-  float hb=max(hl,0.),hm=.5*(max(hu,0.)+hb)+.01; float re=max(length((p-vec2(0.,yc+.5*(max(hu,0.)-hb)))/vec2(w,hm))-1.,0.)*min(w,hm);
+  float hb=max(hl,0.),hm=.5*(max(hu,0.)+hb)+.01; float re=max(length((p-vec2(0.,yc+.5*(max(hu,0.)-hb)))/vec2(w,hm))-1.,0.)*min(w,hm); re=mix(re,max(d,0.),min(ri*1.5,1.));
   c.rgb+=vec3(.10,.42,.95)*(.34*exp(-re*24.))*(1.-a)*ge;
   vec3 col=mix(vec3(.62,.985,1.),vec3(.50,.93,.99),smoothstep(-.04,.17,p.y-yc));
   if(vivo>.02){
@@ -233,7 +304,7 @@ vec4 cara(vec3 d,vec3 nl,vec4 c,float fwd){
   float a=-CARA.x,s=sin(a),k=cos(a); d=vec3(k*d.x+s*d.z,d.y,k*d.z-s*d.x); a=CARA.y; s=sin(a);k=cos(a); d=vec3(d.x,k*d.y-s*d.z,s*d.y+k*d.z);
   if(d.z<.12) return c;
   float th=acos(clamp(d.z,-1.,1.)); vec2 q=d.xy*(th/max(sin(th),1e-3))/CARA.w; s=sin(CARA.z);k=cos(CARA.z); q=vec2(k*q.x+s*q.y,k*q.y-s*q.x);
-  float fw=fwd/CARA.w*1.1;
+  float fw=fwd/CARA.w*1.15;
   if(dot(q,q)>1.4) return c;
   if(EXTRA.x>.01){ vec2 z=vec2(abs(q.x)-.50,q.y+.115)/vec2(.150,.085); float b=exp(-dot(z,z)*1.3); float ra=smoothstep(.45,.0,abs(fract((q.x*sign(q.x)+q.y*.5)*17.)-.5)-.12)*step(dot(z,z),.75); pinta(suyo,vec3(1.,.36,.80),(b*.55+ra*.16*b)*EXTRA.x); }
   ojo(c,q-vec2(-.370,.075),OI,-1.,nl,fw); ojo(c,q-vec2(.370,.075),OD,1.,nl,fw);
@@ -243,34 +314,30 @@ vec4 cara(vec3 d,vec3 nl,vec4 c,float fwd){
 }
 """
 
-    /** La gelatina: su color de fondo y sus pliegues de seda ([MascotaSeda]), el filo del borde y lo que brilla con la música. */
+    /** El agua: su color de fondo y sus pliegues de seda ([MascotaSeda]), el filo, y la luz que juntan las olas. */
     const val CUERPO_FS = """
-uniform sampler2D uSeda,uA,uB;
-in vec3 vN,vP,vD; in vec4 vU;
+centroid in vec3 vN; in vec3 vP,vD; in vec4 vU; centroid in vec4 vM; centroid in float vH;
 out vec4 o;
 void main(){
   vec3 v=normalize(vec3(0.,0.,CAM)-vP),n=normalize(vN);
-  float nv=clamp(dot(n,v),0.,1.),x=sqrt(max(1.-nv*nv,0.)),e=1.-nv;   // x: de 0 (centro) a 1 (borde)
-  // el fondo mira a la vez dónde está y hacia dónde mira la piel: así los bultos y las ondas se notan
-  vec2 w=mix(vU.xy,n.xy,.30); w=vec2(.9613*w.x+.2756*w.y,.9613*w.y-.2756*w.x);
-  vec3 k=texture(uA,w*.4717+.5).rgb;
-  // los pliegues ondean despacio y llegan tarde cuando se mueve (MECE); los hondos, más
+  float nv=clamp(dot(n,v),0.,1.),x=sqrt(max(1.-nv*nv,0.)),e=1.-nv,t=borde(x,vH);   // x: de 0 (centro) a 1 (borde)
+  vec3 k=fondo(vU.xy,n);
+  // los pliegues van con el agua de dentro (vM.xy); los hondos, más. Y ondean despacio, aunque esté quieta
   vec2 u=vU.zw; float q=max(1.-dot(u,u),0.);
-  vec2 on=vec2(sin(u.y*3.1+T*.55)+.5*sin(u.y*6.3-T*.83+u.x*2.),sin(u.x*2.7-T*.47)+.5*sin(u.x*5.9+T*.71-u.y*2.2))*(.006+.022*q);
-  vec4 s=texture(uSeda,u*.33+vec2(T*.011,-T*.007));
-  vec3 p1=texture(uB,(u+on+MECE*q)*.4717+.5).rgb; float p2=texture(uB,(u*(1.+.03*sin(T*.4))-on*1.5+MECE*2.2*q)*.4717+.5).a;
-  float br=.70+.44*s.r+.55*PULSO; k+=p1*br*P[33].z+vec3(.04,.60,.96)*p2*(.80+.5*s.a)*P[33].z;
+  vec2 on=vec2(sin(u.y*3.1+T*.55)+.5*sin(u.y*6.3-T*.83+u.x*2.),sin(u.x*2.7-T*.47)+.5*sin(u.x*5.9+T*.71-u.y*2.2))*(.005+.018*q);
+  vec4 s=texture(uSeda,(u+vM.xy)*.33+vec2(T*.011,-T*.007));
+  vec3 p1=texture(uB,(u+vM.xy+on)*.4717+.5,-.6).rgb; float p2=texture(uB,(u*(1.+.03*sin(T*.4))+vM.xy*1.7-on*1.5)*.4717+.5,-.6).a;
+  float br=.60+.40*s.r+.45*PULSO; k+=p1*br*P[33].z+vec3(.04,.60,.96)*p2*(.80+.5*s.a)*P[33].z;
   // vetas muy finas y motas, dentro
-  k+=vec3(.02,.15,.45)*pow(texture(uSeda,u*.62-MECE*3.*q+vec2(-T*.004,T*.009)).a,6.)*smoothstep(.25,.75,x)*.10;
+  k+=vec3(.02,.15,.45)*pow(texture(uSeda,u*.62+vM.xy*1.2+vec2(-T*.004,T*.009)).a,6.)*smoothstep(.25,.75,x)*.10;
   // el corazón de luz: late con el bombo
   float co=exp(-3.2*dot(vD.xy-vec2(.02,-.30),vD.xy-vec2(.02,-.30)));
   k+=mix(vec3(.05,.20,.85),ACENTO*.7,ACE*.6)*co*(.55*PULSO+.05*ENERGIA)*smoothstep(1.,.2,x);
   k=mix(k,k*(.55+ACENTO*.9),ACE*.35*smoothstep(.5,1.,x));
-  // el filo del borde: fino y casi blanco, más vivo donde le da la luz
-  vec2 m=normalize(n.xy+1e-4); float hot=max(smoothstep(.45,1.,dot(m,vec2(.55,.835))),smoothstep(.55,1.,dot(m,vec2(-.34,-.94)))),rosa=smoothstep(.70,1.,dot(m,vec2(-.94,-.34)));
-  float ln=exp(-pow((nv-.080)/.060,2.)); vec3 cl=mix(mix(vec3(.55,.92,1.),vec3(.82,.70,1.),rosa),vec3(.95,1.,1.),hot);
-  k=mix(k,cl,ln*(.34+.34*hot+.16*smoothstep(-.2,1.,m.y))*P[33].y); k+=estudio(reflect(-v,n))*pow(e,3.6)*.16*P[33].x;
-  float al=mix(.94,.99,smoothstep(.2,.9,x)),bor=smoothstep(.0,.070,nv); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA);
+  // la cresta de una ola junta la luz, como en el fondo de una piscina
+  float cr=vM.z*.22; k+=vec3(.05,.42,1.)*min(cr+cr*cr*1.6,1.2)*(.35+.65*x)*.55;
+  vec4 f=filo(n,t); float su=smoothstep(.04,.5,vM.w); f.a*=1.-.80*su; k=mix(k,f.rgb,f.a*P[33].y); k+=estudio(reflect(-v,n))*pow(e,3.6)*.16*P[33].x; k+=vec3(.80,.97,1.)*mojado(n)*.42*P[33].x;
+  float al=mix(.94,.985,smoothstep(.2,.9,x)),bor=max(smoothstep(0.,ancho(),t),su)*(1.-smoothstep(.40,.95,vM.w)*smoothstep(.45,.90,x)); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA);   // (donde sube al hombro no hay canto: se funde con el bracito, que ya está debajo)
   o=vec4(tono(k)*bor,al*bor);
 }
 """
@@ -294,13 +361,13 @@ void main(){
 
     /** La pasada de la cara: la misma piel, solo con lo pintado (y un poco del reflejo del estudio por encima). */
     const val ROSTRO_FS = """
-in vec3 vN,vP,vD;
+centroid in vec3 vN; in vec3 vP,vD;
 out vec4 o;
 void main(){
   vec3 v=normalize(vec3(0.,0.,CAM)-vP),n=normalize(vN);
   vec3 nl=vec3(dot(vec3(P[4].x,P[5].x,P[6].x),n),dot(vec3(P[4].y,P[5].y,P[6].y),n),dot(vec3(P[4].z,P[5].z,P[6].z),n));
   vec3 vl=vec3(dot(vec3(P[4].x,P[5].x,P[6].x),v),dot(vec3(P[4].y,P[5].y,P[6].y),v),dot(vec3(P[4].z,P[5].z,P[6].z),v));
-  float fwd=max(length(fwidth(vD.xy)),1e-4)*.72; suyo=vec4(0.); vec4 k=cara(vD,nl-vl*dot(nl,vl),vec4(0.),fwd);
+  float fwd=max(.5*(length(dFdx(vD.xy))+length(dFdy(vD.xy))),1e-4); suyo=vec4(0.); vec4 k=cara(vD,nl-vl*dot(nl,vl),vec4(0.),fwd);
   if(k.a<.002&&max(k.r,max(k.g,k.b))<.002) discard;
   float e=1.-clamp(dot(n,v),0.,1.); k.rgb+=tono(estudio(reflect(-v,n)))*(.02+.6*pow(e,3.5))*k.a*.5;
   o=k*smoothstep(.0,.16,1.-e);
@@ -308,49 +375,48 @@ void main(){
 """
 
     // ------------------------------------------------------------------------------------------------ los bracitos
-    /** Las aletas: un tubo de gelatina por cada curva (hombro, codo blando y punta), que nace dentro del cuerpo. */
+    /** Cada uno: un tubo de agua por sus seis puntos ([Brazo]), con la mano redonda. Donde nace se ensancha hasta unirse a la piel. */
     const val BRAZO_VS = """
-layout(location=0) in vec2 aU;   // a lo largo (0 a 1 el brazo, 1 a 2 la punta redonda) y alrededor
-out vec3 vN,vP,vB; out vec3 vU;
-vec3 A,B,C,Z; vec4 G;
-vec3 tubo(float s,float f){
-  float u=min(s,1.),c=max(s-1.,0.)*1.5708;
-  vec3 q=mix(mix(A,B,u),mix(B,C,u),u),t=normalize(mix(B-A,C-B,u)+1e-5),l=normalize(cross(Z,t)),k=cross(t,l);
-  float r=mix(mix(G.x,G.y,smoothstep(0.,.55,u)),G.z,smoothstep(.45,1.,u))+.10*exp(-u*9.);
-  q+=t*G.z*sin(c)*.95; r*=cos(c);
-  return q+l*cos(f)*r+k*sin(f)*r*G.w;
+layout(location=0) in vec2 aU;   // a lo largo (0 a 1 el brazo, 1 a 2 la mano redonda) y alrededor
+centroid out vec3 vN; out vec3 vP; out vec4 vU; centroid out vec4 vB; centroid out float vH;
+int J; vec3 Z; float K,ALTO,RA;
+vec4 nodo(int i){ return i<0?2.*P[J]-P[J+1]:i>5?2.*P[J+5]-P[J+4]:P[J+i]; }
+vec4 tubo(float s,float f){
+  float u=min(s,1.),c=max(s-1.,0.)*1.5708,x=u*5.; int i=int(min(x,4.999)); float g=x-float(i); vec4 a=nodo(i-1),b=nodo(i),d=nodo(i+1),e=nodo(i+2);
+  vec4 q=b+.5*g*(d-a+g*(2.*a-5.*b+4.*d-e+g*(3.*(b-d)+e-a))); vec3 t=normalize((d-a+g*(2.*(2.*a-5.*b+4.*d-e)+g*3.*(3.*(b-d)+e-a))).xyz+vec3(1e-5));
+  vec3 l=cross(Z,t); l=normalize(l+cross(vec3(.31,.17,.9),t)*.02); vec3 k=cross(t,l),o=l*cos(f)+k*sin(f)*mix(1.,.90,smoothstep(.1,.5,u)),p=q.xyz+t*q.w*sin(c)+o*q.w*cos(c);
+  RA=q.w; float al=.6,ki=K*max(1.-ACORTA*u,0.); if(u<.80){ float m=length(p); al=m-radio(p/m)-ALTO; if(ki>.001) p+=o*puente(max(al,0.),dot(o,p)/m,ki); al=mix(min(al,.6),.6,smoothstep(.55,.80,u)); }
+  return vec4(p,al);
 }
 void main(){
-  int i=gl_InstanceID; A=P[16+i*3].xyz; B=P[17+i*3].xyz; C=P[18+i*3].xyz; Z=P[22+i].xyz; G=vec4(P[16+i*3].w,P[17+i*3].w,P[18+i*3].w,.86);
-  float s=clamp(aU.x,.02,1.97),f=aU.y; const float e=.02;
-  vec3 q0=tubo(aU.x,f),p=deforma(q0),pa=deforma(tubo(s+e,f))-deforma(tubo(s-e,f)),pb=deforma(tubo(s,f+e*2.))-deforma(tubo(s,f-e*2.));
-  vec3 n=normalize(cross(pb,pa));
-  vN=vec3(dot(P[4].xyz,n),dot(P[5].xyz,n),dot(P[6].xyz,n)); vP=mundo(p); vB=q0; vec3 h=normalize(pa); vU=vec3(aU.x,float(i),abs(dot(vec3(dot(P[4].xyz,h),dot(P[5].xyz,h),dot(P[6].xyz,h)),normalize(vec3(0.,0.,CAM)-vP))));
+  int n=gl_InstanceID; J=48+n*6; Z=P[22+n].xyz; K=P[60+n].x; ALTO=P[60+n].y;
+  float s=clamp(aU.x,.015,1.97),f=aU.y; const float e=.02; float es=e+.06*exp(-49.*(s-1.)*(s-1.));   // (donde empieza la mano, el doblez se reparte)
+  vec4 q=tubo(aU.x,f); vH=1./RA; vec3 p=deforma(q.xyz),pa=deforma(tubo(s+es,f).xyz)-deforma(tubo(s-es,f).xyz),pb=deforma(tubo(s,f+e*2.).xyz)-deforma(tubo(s,f-e*2.).xyz);
+  vN=gira(normalize(cross(pb,pa))); vP=mundo(p); vU=disco(normalize(q.xyz)); vU.z=abs(gira(normalize(pa)).z); vB=vec4(aU.x,float(n),q.w,f);
   gl_Position=camara(vP);
 }
 """
     const val BRAZO_FS = """
-uniform sampler2D uSeda;
-in vec3 vN,vP,vB; in vec3 vU;
+uniform vec4 uCapa;     // x: 0 antes que el cuerpo (solo lo que falta donde nace, para que por fuera de ella no quede un hueco), 1 encima
+centroid in vec3 vN; in vec3 vP; in vec4 vU; centroid in vec4 vB; centroid in float vH;
 out vec4 o;
 void main(){
   vec3 v=normalize(vec3(0.,0.,CAM)-vP),n=normalize(vN);
-  float nv=clamp(dot(n,v),0.,1.),e=1.-nv,b=sqrt(max(1.-nv*nv,0.));
-  // donde nace, se funde con el cuerpo
-  float lb=length(vB),fu=smoothstep(.015,.17,lb-radio(vB/lb));
-  vec4 s=texture(uSeda,vB.xy*.55+vec2(T*.006,vU.y*.4));
-  float izq=vU.y<.5?1.:0.,ab=smoothstep(.3,-.9,n.y),ba=1.-smoothstep(.05,.80,vU.x);
-  vec3 c=mix(vec3(.050,.205,.720),vec3(.085,.400,1.),smoothstep(.20,.90,b+(s.g-.5)*.30));
-  c=mix(c,mix(vec3(.10,.13,.72),vec3(.40,.20,.92),izq),ba*.55*smoothstep(.1,.9,b)); c+=vec3(.04,.24,.70)*pow(s.r,3.)*.9+vec3(.05,.22,.62)*ab*.50;
-  c+=estudio(reflect(-v,n))*(.02+.80*pow(e,3.4))*P[33].x*.55;
-  // el filo: fino y casi blanco por fuera, con su halo azul por dentro
-  float ln=exp(-pow((nv-.13)/.095,2.)); vec3 cl=mix(vec3(.50,.93,1.),vec3(.84,.62,1.),izq*ba*.8);
-  c+=(cl*ln*1.25+vec3(.04,.36,.88)*exp(-nv*nv/.18)*.70)*(1.+.40*PULSO)*P[33].y;
-  c+=vec3(.75,.96,1.)*exp(-pow((dot(n,normalize(vec3(.42,.80,.42)))-.93)/.045,2.))*.30;
-  // y el contorno, que se vea igual de claro cuando ella es pequeña (nunca más fino que un punto de la pantalla)
-  float an=clamp(P[0].z*2.1/.17,.10,.42),li=smoothstep(1.-an*1.5,1.-an*.35,b); c=mix(c,cl*1.02,li*.80*(1.-.75*smoothstep(.55,.95,vU.z)));
-  float al=mix(.70,.97,smoothstep(.30,1.,b))*smoothstep(0.,.10,nv)*fu; c*=mix(1.,.80,DORMIDA);
-  o=vec4(tono(min(c,vec3(1.05))*al+cl*ln*.15*fu),al);
+  float nv=clamp(dot(n,v),0.,1.),e=1.-nv,x=sqrt(max(1.-nv*nv,0.)),t=borde(x,vH);
+  // de: si detrás se ve el cuerpo y es donde nace, va apareciendo más despacio; fu: 0 donde nace, 1 ya fuera del cuerpo
+  float de=(1.-smoothstep(.76,1.,length(vP.xy-POS.xy)/TAM))*(1.-smoothstep(.12,.48,vB.x)),fu=smoothstep(.03,.26+.36*de,vB.z);
+  // por dentro, azul hondo y transparente; hacia los lados se va encendiendo, y la luz le entra por arriba
+  vec4 s=texture(uSeda,vec2(vB.x*.42-T*.03+vB.y*.4,n.x*.16+n.y*.10+vB.x*.1)); float y=smoothstep(-.7,.9,n.y),iz=vB.y<.5?1.:0.;
+  vec3 c=mix(vec3(.018,.080,.42),mix(vec3(.045,.220,.80),vec3(.070,.42,1.),y),smoothstep(.12,.96,x)); float cu=x*max(dot(n.xy,vec2(.42,-.90)),0.); c+=vec3(.04,.42,.95)*cu*cu*cu*.55; c+=vec3(.03,.22,.66)*pow(s.r,3.)*(.30+.70*x)*.65;
+  c+=vec3(.16,.06,.40)*iz*smoothstep(.5,1.,x)*(1.-smoothstep(.1,.8,vB.x)); float ca=1.-.9*smoothstep(.50,.85,vU.z)*(1.-smoothstep(.90,1.12,vB.x)); c+=vec3(.05,.40,.90)*exp(-t/.030)*.55*ca;
+  vec3 k=mix(fondo(vU.xy,n),c,fu);
+  // (si el brazo mira hacia aquí, detrás de la mano se verían varios cantos, uno dentro de otro: solo se marca el de la mano)
+  vec4 f=filo(n,t); f.a*=ca; k=mix(k,f.rgb*mix(vec3(1.),mix(vec3(.55,.90,1.),vec3(.85,1.,1.),y),fu),f.a*P[33].y);
+  k+=estudio(reflect(-v,n))*(.01+.35*pow(e,3.4))*P[33].x*fu; k+=vec3(.80,.97,1.)*exp((dot(n,normalize(vec3(.36,.78,.51)))-1.)*60.)*.36*fu;
+  // (nace dentro de ella: ahí se ve el cuerpo, y el brazo va apareciendo; su filo, desde el principio)
+  float ha=mix(mix(.78,.94,CLARO),.95,smoothstep(.30,.97,x)),al=max(ha*smoothstep(.045,.20+.34*de,vB.z),f.a*smoothstep(.022,.085+.30*de,vB.z)),bor=smoothstep(0.,ancho(),t);
+  if(uCapa.x<.5) al=clamp((max(ha,f.a)-al)/max(1.-al,1e-3),0.,1.)*smoothstep(-.12,-.02,vB.z); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA)*(1.+.25*PULSO*fu);
+  o=vec4(tono(k)*bor*al,al*bor);
 }
 """
 
@@ -360,16 +426,15 @@ layout(location=0) in vec2 aA;   // vuelta y corte
 #define ARO P[13]
 #define ARO1 P[14]
 #define ARO2 P[15]
-out vec3 vN,vP; out vec4 vA;
+out vec3 vP; centroid out vec4 vA; centroid out vec2 vW;
 vec3 gira(vec3 p){ return vec3(dot(P[36].xyz,p),dot(P[37].xyz,p),dot(P[38].xyz,p)); }
-vec3 aro(float a,float f,out vec3 n){
-  float r=ARO.x*(1.+ARO1.w*.10*cos(2.*a-ARO1.z)),y=ARO1.x*sin(2.*a+ARO1.y)+ARO1.w*.6*sin(3.*a-ARO1.y*1.3);
-  float an=ARO.y*(.52+.48*cos(a)*cos(a))*(1.+.08*sin(a*2.+T*.4)),al=max(ARO.z,1.1*PIX); float cf=cos(f),sf=sin(f);
-  vec3 er=vec3(cos(a),0.,sin(a)); n=normalize(er*cf*al+vec3(0.,sf*an,0.));
-  return er*(r+cf*an)+vec3(0.,y+sf*al,0.);
-}
+vec3 via(float a){ float r=ARO.x*(1.+ARO1.w*.10*cos(2.*a-ARO1.z)); return gira(vec3(cos(a)*r,ARO1.x*sin(2.*a+ARO1.y)+ARO1.w*.6*sin(3.*a-ARO1.y*1.3),sin(a)*r)); }
 void main(){
-  vec3 n; vec3 p=aro(aA.x,aA.y,n); vP=gira(p)*TAM+vec3(P[36].w,P[37].w,P[38].w); vN=gira(n); vA=vec4(aA.x,cos(aA.y),sin(aA.y),0.);
+  // una cinta de agua, plana y redonda por los cantos; vW dice a qué altura de ella está cada punto (de -1, el canto de dentro, a 1, el de fuera) y lo ancha que se ve ahí
+  float a=aA.x,an=ARO.y*(.52+.48*cos(a)*cos(a))*(1.+.08*sin(a*2.+T*.4)),al=max(ARO.z*(1.+1.2*smoothstep(.1,.9,sin(a))),1.2*PIX);   // (por delante, más redonda: ahí se ve de canto)
+  vec3 c=via(a),t=via(a+.02)-via(a-.02),er=gira(vec3(cos(a),0.,sin(a)))*an,y=vec3(P[36].y,P[37].y,P[38].y)*al; vec2 l=normalize(vec2(t.y,-t.x)+1e-6); l*=sign(dot(l,c.xy)+1e-6);
+  vec2 m=vec2(dot(er.xy,l),dot(y.xy,l)),f=vec2(cos(aA.y),sin(aA.y)); float w=max(length(m),1e-4);
+  vP=(c+er*f.x+y*f.y)*TAM+vec3(P[36].w,P[37].w,P[38].w); vA=vec4(a,f,0.); vW=vec2(dot(m,f)/w,w*TAM);
   gl_Position=camara(vP);
 }
 """
@@ -377,29 +442,23 @@ void main(){
 uniform sampler2D uSeda;
 uniform vec4 uCapa;     // x: 0 el de atrás (se ve a través del cuerpo), 1 el de delante
 #define ARO2 P[15]
-in vec3 vN,vP; in vec4 vA;
+in vec3 vP; centroid in vec4 vA; centroid in vec2 vW;
 out vec4 o;
 void main(){
   if((uCapa.x<.5)!=(vP.z<POS.z)) discard;
-  vec3 v=normalize(vec3(0.,0.,CAM)-vP),n=normalize(vN); if(dot(n,v)<0.) n=-n;
-  float nv=dot(n,v),e=1.-nv,s=vA.y;
-  float lx=clamp((vP.x-POS.x)/(P[13].x*TAM)*.5+.5,0.,1.);
+  float s=vA.y,lx=clamp((vP.x-POS.x)/(P[13].x*TAM)*.5+.5,0.,1.),de=smoothstep(.25,.95,(vP.z-POS.z)/(P[13].x*TAM));
   // violeta a la izquierda, cian a la derecha, y casi blanco donde cruza por delante
-  vec3 c=mix(vec3(.62,.26,1.),vec3(.16,.62,1.),smoothstep(.02,.42,lx)); c=mix(c,vec3(.18,.90,1.),smoothstep(.45,.95,lx)); c=mix(c,ACENTO,ACE*.55);
-  float de=smoothstep(.25,.95,(vP.z-POS.z)/(P[13].x*TAM));
-  c=mix(c,vec3(.46,.92,1.),de*.55);
-  // cristal: los dos cantos encendidos, el medio casi transparente, con sus surcos y su polvo
-  float q=1.-abs(s),fs=min(fwidth(s),1.),an=.13+fs*.9,bo=exp(-pow((q-.10-fs*.35)/an,2.))*(.13+fs*.35)/an,ln=exp(-nv*nv/.10);
+  vec3 c=mix(vec3(.50,.22,1.),vec3(.14,.50,1.),smoothstep(.02,.40,lx)); c=mix(c,vec3(.13,.82,1.),smoothstep(.45,.95,lx)); c=mix(c,ACENTO,ACE*.55); c=mix(c,vec3(.34,.80,1.),de*.45);
+  // el canto de fuera, una línea casi blanca; el de dentro, más fina; en medio, agua clara que se enciende hacia fuera, con sus surcos y su polvo
+  float u=vW.x,e1=(1.-u)*vW.y,e2=(1.+u)*vW.y,g=max(.0068,1.10*PIX),h=max(.0048,.90*PIX),z1=(e1-1.15*g)/g,z2=(e2-h)/h;
+  float lo=exp(-z1*z1),li=exp(-z2*z2)*(1.-lo),bor=smoothstep(0.,g,min(e1,e2));
   float su=texture(uSeda,vec2(s*.23+.4,vA.x*.02+T*.004)).r,po=texture(uSeda,vec2(vA.x*.9549+T*.05*ARO2.x,s*.17+.2)).b;
-  float k=.20+.14*su+bo*1.05+ln*.16;
   // los destellos: el que da vueltas y el del golpe
-  float a1=cos(vA.x-ARO2.y),pu=exp(-(1.-a1)*30.)*1.1+exp(-(1.-cos(vA.x-ARO2.y-2.5))*70.)*.7;
-  k+=pu*(.6+.5*bo)+smoothstep(.72,.98,po)*.9*(.4+AGUDOS);
-  float gp=exp(-(1.-cos(vA.x-ARO2.z))*14.)+exp(-(1.-cos(vA.x+ARO2.z))*14.); k+=gp*ARO2.w*1.2;
-  k*=1.25+.60*PULSO*ARO2.x+.25*ENERGIA; k*=mix(.62,1.,smoothstep(-1.,.2,(vP.z-POS.z)/(P[13].x*TAM)));
-  float al=clamp(.26+bo*.35+ln*.2,0.,.85)*(uCapa.x<.5?.8:1.);
-  if(CLARO>.5){ al=clamp(.30+bo*.60+ln*.25+gp*ARO2.w+pu*.4,0.,.96)*(uCapa.x<.5?.75:1.); o=vec4(tono(tinte(c)*(1.+.35*su))*al,al); return; }
-  c=mix(c,vec3(.80,1.,1.),bo*.30)*k; c*=min(1.,1.12/max(c.r,max(c.g,c.b))); o=vec4(tono(c),al*.55);
+  float a1=cos(vA.x-ARO2.y),pu=exp(-(1.-a1)*30.)*1.1+exp(-(1.-cos(vA.x-ARO2.y-2.5))*70.)*.7,gp=(exp(-(1.-cos(vA.x-ARO2.z))*14.)+exp(-(1.-cos(vA.x+ARO2.z))*14.))*ARO2.w;
+  float me=.30+.34*smoothstep(-.8,1.,u)+.16*su+smoothstep(.72,.98,po)*.8*(.4+AGUDOS)+pu*.55+gp*.8,luz=(1.10+.40*PULSO*ARO2.x+.15*ENERGIA)*mix(.60,1.,smoothstep(-1.,.2,(vP.z-POS.z)/(P[13].x*TAM)));
+  if(CLARO>.5){ float al=clamp(.26+.70*lo+.45*li+gp+pu*.4,0.,.96)*(uCapa.x<.5?.75:1.)*bor; o=vec4(tono(tinte(c)*(1.+.35*su))*al,al); return; }
+  vec3 k=c*me+mix(c,vec3(.80,1.,1.),.32+.25*de)*lo*(.62+pu+gp)+mix(c,vec3(.80,1.,1.),.35)*li*(.42+.6*pu+.5*gp);
+  k=min(k*luz,vec3(1.05)); float al=clamp(.20+.55*lo+.30*li,0.,.80)*(uCapa.x<.5?.8:1.); o=vec4(tono(k)*bor,al*bor);
 }
 """
 
@@ -459,7 +518,7 @@ float corazon(vec2 p){ p.x=abs(p.x); p.y+=.6; if(p.y+p.x>1.) return sqrt(dot(p-v
   vec2 a=p-vec2(0.,1.),b=p-.5*max(p.x+p.y,0.); return sqrt(min(dot(a,a),dot(b,b)))*sign(p.x-p.y); }
 void main(){
   float s=sin(vT.y),k=cos(vT.y); vec2 p=vQ,q=vec2(k*p.x+s*p.y,k*p.y-s*p.x); float r=length(p),fw=fwidth(vQ.x)*1.2,L=vT.z; int t=int(vT.x+.5);
-  vec3 c=vC.rgb; bool cl=CLARO>.5; if(cl&&t!=2&&t!=3&&t!=5&&t!=8) c=tinte(c);
+  vec3 c=vC.rgb; bool cl=CLARO>.5; if(cl&&t!=2&&t!=3&&t!=5&&t<8) c=tinte(c);
   if(t==0){ // punto de luz: núcleo y resplandor (desenfocado si está lejos)
     float d=mix(3.2,1.3,vT.w); float g=exp(-r*r*d*1.6),n=smoothstep(.42+fw,.42-fw-vT.w*.35,r)*(1.-.55*vT.w);
     float a=(g*.55+n*.75)*smoothstep(1.7,1.0,r); o=vec4(mix(c,vec3(1.),cl?0.:n*.45*(1.-vT.w))*a*L,cl?min(a*L,1.):0.);
@@ -490,6 +549,10 @@ void main(){
     float u=exp(-max(d,0.)*6.)*.4*L*smoothstep(1.6,.8,r); o=cl?vec4(c,1.)*max(a*L,u*.35):vec4(c*a*L*1.1+c*u,a*.8*L);
   }else if(t==7){ // raya de velocidad
     float d=abs(q.y)*5.,a=exp(-d*d)*smoothstep(1.6,.0,abs(q.x)); o=cl?vec4(c,1.)*a*L:vec4(mix(c,vec3(1.),.4)*a*L,0.);
+  }else if(t==9){ // una gota de su agua: igual que ella, y se estira por donde va
+    float es=1.+vT.w; vec2 z=vec2(q.x/es,q.y*sqrt(es)); z.y*=1.+.35*vT.w*z.x; float R=.90,d=length(z)/R,h=fw/R; if(d>1.+h) discard; float a=smoothstep(1.+h,1.-h,d),nz=sqrt(max(1.-d*d,0.)),fi=max(.34,sqrt(5.*fw));
+    vec3 k=mix(vec3(.016,.080,.42),vec3(.045,.36,.98),smoothstep(.25,.97,d))+vec3(.02,.20,.50)*smoothstep(.2,-.9,p.y)*.5; k=mix(k,mix(vec3(.55,.92,1.),vec3(.95,1.,1.),smoothstep(-.2,1.,dot(p,vec2(.55,.83)))),exp(-nz*nz/(fi*fi)*1.2)*.92);
+    vec2 g=p-vec2(.26,.34); k+=vec3(.9,1.,1.)*exp(-dot(g,g)*34.)*.9; o=vec4(k*a,a*.94);
   }else{ // gotita (sudor o lágrima)
     vec2 z=q; z.y+=.12; float d=length(vec2(z.x,min(z.y,0.)))-.50; float e=mix(.50,.0,clamp(z.y/1.05,0.,1.)); d=z.y>0.?(abs(z.x)-e*sqrt(max(1.-z.y/1.05,0.)))*.8:d; float a=smoothstep(fw,-fw,d);
     o=vec4((mix(vec3(.25,.70,1.),vec3(.75,.97,1.),smoothstep(.3,-.5,q.y))+smoothstep(.16,.05,length(q-vec2(-.16,-.18)))*.8)*a*L,a*.9*L);
@@ -538,26 +601,35 @@ void main(){ float r=length(vQ*vec2(1.,1.04))*2.2; float g=exp(-max(r-.55,0.)*2.
 out vec2 vQ;
 void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vQ=p; gl_Position=vec4(p*2.-1.,0.,1.); }
 """
-    /** El resplandor (bloom): encoger y volver a crecer, suave. */
+    /**
+     * El resplandor (bloom): encoger y volver a crecer, suave. El color lleva solo lo que brilla; la transparencia, la
+     * silueta entera: difuminada, es la luz azul que tiene pegada alrededor (así va con sus olas, sus brazos y sus gotas).
+     */
     const val BAJA_FS = """
 uniform sampler2D uA; uniform vec4 uCapa;
 in vec2 vQ; out vec4 o;
 void main(){ vec2 h=uCapa.xy; vec4 c=texture(uA,vQ)*4.+texture(uA,vQ-h)+texture(uA,vQ+h)+texture(uA,vQ+vec2(h.x,-h.y))+texture(uA,vQ-vec2(h.x,-h.y)); c*=.125;
-  if(uCapa.z>.5){ float m=dot(c.rgb,vec3(.34,.56,.10)); c*=smoothstep(.50,1.05,m); } o=min(c,vec4(6.)); }
+  if(uCapa.z>.5){ float m=dot(c.rgb,vec3(.34,.56,.10)); c.rgb*=smoothstep(.50,1.05,m); } o=min(c,vec4(6.)); }
 """
     const val SUBE_FS = """
 uniform sampler2D uA; uniform vec4 uCapa;
 in vec2 vQ; out vec4 o;
 void main(){ vec2 h=uCapa.xy; vec4 c=texture(uA,vQ+vec2(-h.x*2.,0.))+texture(uA,vQ+vec2(h.x*2.,0.))+texture(uA,vQ+vec2(0.,-h.y*2.))+texture(uA,vQ+vec2(0.,h.y*2.))
-  +2.*(texture(uA,vQ+h*vec2(-1.,1.))+texture(uA,vQ+h)+texture(uA,vQ+h*vec2(1.,-1.))+texture(uA,vQ-h)); o=c/12.*uCapa.z; }
+  +2.*(texture(uA,vQ+h*vec2(-1.,1.))+texture(uA,vQ+h)+texture(uA,vQ+h*vec2(1.,-1.))+texture(uA,vQ-h)); o=c/12.*vec4(uCapa.zzz,uCapa.w); }
 """
     /** Al final: la escena más su resplandor y el grano justo para que no haya escalones. */
     const val FIN_FS = """
-uniform sampler2D uA,uB;
+uniform sampler2D uA,uB; uniform vec4 uCapa;
 in vec2 vQ; out vec4 o;
 void main(){
   vec4 c=texture(uA,vQ),b=texture(uB,vQ);
+  // un punto más de nitidez, sin pasarse de lo que hay alrededor (nada de halos)
+  { vec2 h=uCapa.xy; vec3 n=texture(uA,vQ+vec2(0.,h.y)).rgb,s=texture(uA,vQ-vec2(0.,h.y)).rgb,e=texture(uA,vQ+vec2(h.x,0.)).rgb,w=texture(uA,vQ-vec2(h.x,0.)).rgb,mi=min(min(n,s),min(e,w)),ma=max(max(n,s),max(e,w));
+    c.rgb=clamp(c.rgb+(c.rgb*4.-n-s-e-w)*uCapa.z,min(mi,c.rgb)-.02,max(ma,c.rgb)+.05); }
   vec3 r=c.rgb+b.rgb*P[47].x; float al=clamp(c.a,0.,1.);
+  // la luz pegada a su silueta: el color, según hacia dónde (medido en la imagen de Anderson); por dentro no se suma
+  vec2 q=(vQ*2.-1.)/vec2(ESCX,ESCY)-POS.xy,m=q/max(length(q),.4); vec3 au=max(vec3(.060,.270,.700)+m.x*vec3(-.035,.050,.110)+m.y*vec3(-.040,-.035,-.090)-(m.x*m.x-m.y*m.y)*vec3(.0,.0,.050)+m.x*m.y*vec3(.050,.110,.100),0.);
+  r+=tono(mix(au,ACENTO*.75,ACE*.40))*b.a*uCapa.w*2.*max(1.-c.a*1.07,0.)*(.80+.55*PULSO+.20*ENERGIA)*P[33].w;
   // hombro suave, color por color: lo muy brillante se va a blanco sin cortarse ni agrisarse
   { vec3 z=max(r-.86,0.); r=min(r,vec3(.86))+.14*(1.-exp(-z/.14)); }
   // un punto más de contraste y de color: azules hondos y luces limpias

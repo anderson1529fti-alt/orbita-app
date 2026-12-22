@@ -72,11 +72,15 @@ internal enum class Suceso { TOQUE, CARICIA, ME_GUSTA, YA_NO_GUSTA, SALTA, CANCI
  * Tres ideas:
  *  - La POSTURA que quiere ([Q]) sale de mezclar: estar tranquila, el paso de baile, el gesto y la cara.
  *  - El cuerpo no salta a esa postura: va con muelles, así que arranca, se pasa un poco y vuelve.
- *  - La gelatina tiembla sola: la cabeza llega tarde, los bracitos arrastran y la piel vibra como una gota
- *    (sus modos l = 2 y 3), por lo que se mueve el cuerpo. Nadie anima eso a mano.
+ *  - El agua va por su cuenta: olas en la piel, un remolino dentro y dos brazos con peso ([Agua], [Corriente] y [Brazo]).
+ *    Aquí solo se le dice qué la empuja: cómo se mueve el cuerpo, el bombo, la voz, un dedo o una gota que cae.
+ * [niveles]: con cuántos puntos se dibuja su piel (4, unos dos mil quinientos; 5, diez mil, para verla a toda pantalla).
  */
-internal class MascotaNucleo {
+internal class MascotaNucleo(niveles: Int = 5) {
     val P = FloatArray(Pn.N * 4); val parts = FloatArray(MascotaMotor.MAXP * 12); var nParts = 0; private set
+    val malla = Esfera(niveles); val agua = Agua(malla); val corriente = Corriente()
+    /** Cuántas veces ha cambiado el agua de dentro (para mandarla al dibujo solo cuando toca). */
+    var vueltasDentro = 1; private set
 
     // ---------------------------------------------------------------------------------------------- lo que recibe
     /** Qué está haciendo Nova: 0 tranquila, 1 baila, 2 habla, 3 piensa (o trabaja), 4 duerme, 5 escucha. */
@@ -119,11 +123,12 @@ internal class MascotaNucleo {
     // la mirada y el parpadeo
     private var mirX = 0f; private var mirY = 0f; private var mirHasta = 0f; private var mirSig = 0f; private var dedoHasta = -1f; private var dedoX = 0f; private var dedoY = 0f
     private var parp = 1f; private var parpT = -1f; private var parpSig = 1.5f; private var parpDob = false
-    // la gelatina
+    // el agua
     private var vx = 0f; private var vy = 0f; private var ax = 0f; private var ay = 0f; private var antX = 0f; private var antY = 0f; private var antV = 0f; private var antLad = 0f; private var vLad = 0f; private var aLad = 0f; private var antGui = 0f; private var vGui = 0f; private var aGui = 0f
-    private val gel = FloatArray(12); private val dgel = FloatArray(12)
-    private val mano = FloatArray(6); private val dmano = FloatArray(6); private var manoOk = false
-    private val ondaD = floatArrayOf(0f, 1f, 0f); private var ondaA = 0f; private var ondaF = 0f
+    private var antCab = 0f; private var vCab = 0f; private var aCab = 0f; private var antEst = 0f; private var vEst = 0f; private var aEst = 0f
+    // (los balanceos grandes: 0 cabeza a un lado, 1 cabeza adelante, 2 caderas, 3 torsión)
+    private val gel = FloatArray(4); private val dgel = FloatArray(4)
+    private val brazos = arrayOf(Brazo(), Brazo()); private val meta18 = arrayOf(FloatArray(18), FloatArray(18)); private val hombro = IntArray(2) { malla.let { m -> agua.cerca(if (it == 0) -.888f else .888f, -.309f, .335f) } }
     private var incX = 0f; private var incY = 0f; private var toques = 0; private var ultToque = -9f; private var mareo = 0f; private var dormida = 0f
     // el aro, la estela, el suelo y el color
     private var aroG = 0f; private var aroX = 0f; private var aroZ = 0f; private var daroX = 0f; private var daroZ = 0f; private var aroR = 1f; private var daroR = 0f; private var aroOnda = 0f; private var daroOnda = 0f; private var aroGolpe = 0f; private var aroGolpeA = 0f; private var aroVuelta = 0f; private var aroPx = 0f; private var aroPy = 0f
@@ -153,7 +158,7 @@ internal class MascotaNucleo {
             Suceso.DESPIERTA -> { haz(Gesto.ESTIRA); pon(Cara.FELIZ, 2.6f) }
             Suceso.MEZCLA -> { haz(Gesto.GIRA); pon(Cara.COOL, 4f); cometa(1.3f) }
             Suceso.GOLPE_FUERTE -> drop()
-            Suceso.AGITA -> { mareo = min(1f, mareo + .5f); if (mareo > .8f) { haz(Gesto.MAREA); pon(Cara.MAREO, 3f) } else pon(Cara.SORPRESA, .8f); for (i in 0 until 9) dgel[i] += (rnd.f() - .5f) * 1.4f }
+            Suceso.AGITA -> { mareo = min(1f, mareo + .5f); if (mareo > .8f) { haz(Gesto.MAREA); pon(Cara.MAREO, 3f) } else pon(Cara.SORPRESA, .8f); for (i in 0..3) dgel[i] += (rnd.f() - .5f) * 2.4f; remueve(1f); for (i in 0..2) gota(rnd.f() * 6.28f, 1.5f + rnd.f(), .05f + .04f * rnd.f()); for (b in brazos) b.empuja((rnd.f() - .5f) * 8f, 3f * rnd.f(), 0f) }
         }
     }
     /** Hace un gesto ahora (si está con otro, después). */
@@ -177,13 +182,20 @@ internal class MascotaNucleo {
     private fun golpeAro(f: Float) { daroR += .9f * f; daroOnda += 1.6f * f; aroGolpe = min(1.4f, aroGolpe + f); aroGolpeA = 0f }
 
     private fun empuja(x: Float, y: Float, f: Float) {
-        val r = min(sqrt(x * x + y * y), .98f); val z = sqrt(1f - r * r); val k = if (r > 1e-3f) r / sqrt(x * x + y * y) else 1f
-        ondaD[0] = x * k; ondaD[1] = y * k; ondaD[2] = z; ondaA = f; ondaF = 0f
-        dgel[0] += -y * f * 9f; dgel[1] += (x * x - z * z) * f * 6f; dgel[2] += x * y * f * 14f; dgel[3] += y * z * f * 8f; dgel[4] += x * z * f * 8f; dgel[7] += f * 7f * x; dgel[8] += f * 6f
+        // el dedo hunde la piel ahí, y de ahí sale una ola; por dentro, el agua se aparta
+        val r = min(sqrt(x * x + y * y), .98f); val z = sqrt(1f - r * r); val k = if (r > 1e-3f) r / sqrt(x * x + y * y) else 1f; val wx = x * k; val wy = y * k
+        agua.golpe(dentro(0, wx, wy, z), dentro(1, wx, wy, z), dentro(2, wx, wy, z), .30f, -f * 24f)
+        val la = v[Q.LAD]; val c = cos(la); val s = sin(la); val u = c * wx + s * wy; val w = c * wy - s * wx; corriente.chorro(u, w, .30f, -(u + .15f) * f * 16f, (.35f - w) * f * 16f); vueltasDentro++
+        dgel[0] += -x * f * 6f; dgel[1] -= f * 5f
         dv[Q.X] -= x * f * 7f; dv[Q.LAD] += x * f * 5f; dv[Q.EST] -= f * 7f; dv[Q.Y] += f * 6f
     }
+    /** Una dirección del mundo, vista desde su cuerpo (la coordenada [i]). */
+    private fun dentro(i: Int, x: Float, y: Float, z: Float): Float = R[i] * x + R[3 + i] * y + R[6 + i] * z
+    /** Le revuelve el agua de dentro. */
+    private fun remueve(f: Float) { for (i in 0..2) { val a = rnd.f() * 6.28f; corriente.chorro(cos(a) * .45f, sin(a) * .45f, .35f, -sin(a) * 2.2f * f, cos(a) * 2.2f * f) } }
     private fun toca(x: Float, y: Float) {
         toques = if (t - ultToque < 1.6f) toques + 1 else 1; ultToque = t
+        if (!suave) { val a = kotlin.math.atan2(y, x); gota(a + .35f, 1.7f, .075f); gota(a - .45f, 1.4f, .055f); if (rnd.f() < .5f) gota(a, 2.1f, .045f) }
         empuja(x, y, if (suave) .06f else .13f); mira(x, y, 1.6f); golpeAro(.8f); brota(1, 9, .55f, .92f, 1f); brota(2, 3, 1f, 1f, 1f)
         if (toques >= 6) { mareo = 1f; haz(Gesto.MAREA); pon(Cara.MAREO, 3.2f); toques = 0; return }
         if (toques >= 3) { haz(Gesto.COSQUILLAS); pon(Cara.APRIETA, 1.8f); return }
@@ -207,7 +219,7 @@ internal class MascotaNucleo {
 
     // ---------------------------------------------------------------------------------------------- un fotograma
     fun paso(dtR: Float) {
-        val dt = dtR.coerceIn(0f, .1f); t += dt
+        val dt = dtR.coerceIn(0f, .1f); t += dt; ultDt = dt; mojada = 0
         musica(dt)
         // 1 · la postura que quiere: tranquila…
         tranquila(base)
@@ -251,13 +263,18 @@ internal class MascotaNucleo {
         if (pulso >= 0) { val p = pulso * k; val salto = p - compas; if (abs(salto) > 1.2 || ultPulso < 0) { compas = p; desdeA = floor(p / 8) * 8; desdeB = desdeA; tramo = -1 } else compas += salto * .5 + 0.0; ultPulso = pulso; compas = max(compas, p - .5) }
         else { compas += dt * b / 60.0 * k; ultPulso = -1.0 }
         val fase = (compas - floor(compas)).toFloat()
-        if (modo == 1) { if (fase < antFase - .5f || golpeN) { golpe = 1f; golpeN = false; golpes++; if (golpes % 4 == 0) aroGolpe = min(1.2f, aroGolpe + .55f).also { aroGolpeA = 0f } } }
+        if (modo == 1) { if (fase < antFase - .5f || golpeN) { golpe = 1f; golpeN = false; golpes++; if (golpes % 4 == 0) aroGolpe = min(1.2f, aroGolpe + .55f).also { aroGolpeA = 0f }; bombazo() } }
         antFase = fase; golpe *= exp(-dt * 6.2f)
         if (modo == 1) cambiaPaso(false)
         if (genero != genAnt) { genAnt = genero; if (modo == 1) cambiaPaso(true) }
         cambio = min(1f, cambio + dt * (b / 60f * k.toFloat()) / .9f)
     }
     private var golpeN = false; private var ritmo = 104f; var golpes = 0; private set
+    /** Cada golpe de la canción: una ola que le sale del pecho y llega hasta el borde, y por dentro el agua sube. */
+    private fun bombazo() {
+        val f = fuerza * baila * (if (suave) .5f else 1f) * (.55f + .6f * bBombo); agua.golpe(0f, -.42f, .90f, .42f, -.62f * f); corriente.chorro(.02f, -.52f, .26f, 0f, .62f * f)
+        if (!suave && f > .62f && golpes % 4 == 0 && rnd.f() < .7f) gota(1.57f + (rnd.f() - .5f) * 2.6f, 1.2f + .7f * f, .045f + .035f * rnd.f())
+    }
 
     /** Cada ocho golpes, otro paso de los de su género (sin repetir los últimos). */
     private fun cambiaPaso(ya: Boolean) {
@@ -401,26 +418,63 @@ internal class MascotaNucleo {
         }
     }
 
-    /** La gelatina: lo de arriba llega tarde, la piel vibra como una gota y las manos arrastran. */
+    /** El agua: cómo se mueve el cuerpo la empuja, y ella sigue por su cuenta. */
     private fun gelatina(dt: Float) {
-        if (dt < 1e-5f) return; val k = 1 - exp(-dt / .022f)
+        if (dt < 1e-5f) return; val k = 1 - exp(-dt / .022f); val ax0 = vx; val ay0 = vy; val vl0 = vLad; val vg0 = vGui; val vc0 = vCab
         val nx = (v[Q.X] - antX) / dt; val ny = (v[Q.Y] - antY) / dt; antX = v[Q.X]; antY = v[Q.Y]
         val x2 = vx + (nx - vx) * k; val y2 = vy + (ny - vy) * k; ax += ((x2 - vx) / dt - ax) * k; ay += ((y2 - vy) / dt - ay) * k; vx = x2; vy = y2
         val nl = (v[Q.LAD] - antLad) / dt; antLad = v[Q.LAD]; val l2 = vLad + (nl - vLad) * k; aLad += ((l2 - vLad) / dt - aLad) * k; vLad = l2
         val ng = (v[Q.GUI] - antGui) / dt; antGui = v[Q.GUI]; val g2 = vGui + (ng - vGui) * k; aGui += ((g2 - vGui) / dt - aGui) * k; vGui = g2
-        val fx = (-ax).coerceIn(-30f, 30f); val fy = (-ay).coerceIn(-40f, 40f); val fl = (-aLad).coerceIn(-60f, 60f); val fg = (-aGui).coerceIn(-90f, 90f)
-        // 0 y², 1 x²-z², 2 xy, 3 yz, 4 xz · 5 y³, 6 x³, 7 xyz · 8 cabeza x, 9 cabeza z, 10 caderas, 11 (libre)
-        muelle(0, 2.7f, .16f, fy * .16f + golpe * 1.2f * fuerza, dt); muelle(1, 2.6f, .17f, fx * .05f + abs(vGui) * .12f, dt); muelle(2, 2.5f, .15f, fx * .30f + fl * .05f, dt)
-        muelle(3, 2.7f, .17f, -fy * .03f, dt); muelle(4, 2.4f, .16f, fg * .035f, dt); muelle(5, 4.7f, .13f, fy * .20f, dt); muelle(6, 4.9f, .13f, fx * .16f, dt); muelle(7, 4.6f, .13f, fg * .03f + fl * .03f, dt)
-        muelle(8, 2.05f, .20f, fx * 1.05f - fl * .32f + incX * 26f, dt); muelle(9, 2.0f, .22f, -v[Q.CAB] * 2f + incY * 10f, dt); muelle(10, 2.6f, .26f, fx * .35f, dt)
-        for (i in 0..7) gel[i] = gel[i].coerceIn(-.16f, .16f); gel[8] = gel[8].coerceIn(-.42f, .42f); gel[9] = gel[9].coerceIn(-.35f, .35f); gel[10] = gel[10].coerceIn(-.3f, .3f)
-        ondaF += dt * 3.4f; ondaA *= exp(-dt * 1.9f); if (ondaF > 4.2f) ondaA = 0f
-        mareo = max(0f, mareo - dt * .12f); dormida = (dormida + dt / (if (modo == 4) 1.6f else -.5f)).coerceIn(0f, 1f)
+        val nc = (v[Q.CAB] - antCab) / dt; antCab = v[Q.CAB]; val c2 = vCab + (nc - vCab) * k; aCab += ((c2 - vCab) / dt - aCab) * k; vCab = c2
+        val ne = (v[Q.EST] - antEst) / dt; antEst = v[Q.EST]; val e2 = vEst + (ne - vEst) * k; aEst += ((e2 - vEst) / dt - aEst) * k; vEst = e2
+        val fx = (-ax).coerceIn(-30f, 30f); val fy = (-ay).coerceIn(-40f, 40f); val fl = (-aLad).coerceIn(-60f, 60f); val fg = (-aGui).coerceIn(-90f, 90f); val fc = (-aCab).coerceIn(-60f, 60f)
+        // los balanceos grandes: la cabeza llega tarde, las caderas también
+        muelle(0, 1.75f, .20f, fx * .85f - fl * .30f + incX * 26f, dt); muelle(1, 1.75f, .22f, -v[Q.CAB] * 2f + fc * .16f + incY * 10f, dt); muelle(2, 2.2f, .24f, fx * .35f, dt); muelle(3, 2.0f, .16f, fg * .035f, dt)
+        gel[0] = gel[0].coerceIn(-.42f, .42f); gel[1] = gel[1].coerceIn(-.35f, .35f); gel[2] = gel[2].coerceIn(-.3f, .3f); gel[3] = gel[3].coerceIn(-.16f, .16f)
+        // las olas: el cuerpo que arranca y frena (también al estirarse), el aire que las riza un poco y la voz
+        val q = if (suave) .6f else 1f; val wy = -(fy - aEst.coerceIn(-40f, 40f) * .30f); val wx = -fx
+        agua.inercia(dentro(0, wx, wy, 0f) * q, dentro(1, wx, wy, 0f) * q, dentro(2, wx, wy, 0f) * q, -fc * q, -fg * q, -fl * q, vCab.coerceIn(-9f, 9f), vGui.coerceIn(-9f, 9f), vLad.coerceIn(-9f, 9f))
+        val s = (if (modo == 4) .55f else 1f) * q
+        for (i in 0..2) { val a = t * (.23f + .07f * i) + i * 2.1f; val b = .9f * sin(t * (.17f + .05f * i) + i * 1.7f); agua.aprieta(cos(a) * cos(b), sin(b), sin(a) * cos(b) * .8f + .35f, .62f, s * 2.3f * sin(t * (6.1f + 1.7f * i) + i * 2f) * (.65f + .35f * sin(t * .37f + i))) }
+        // (y una ola larga que le va dando la vuelta por el borde, ahora hacia un lado y ahora hacia el otro: así se ve líquida hasta quieta)
+        val vu = sin(t * .29f + 1.1f); val gi = 4.1f * t + .5f * sin(t * .6f); val fo = s * 2.6f * vu * vu * vu; for (i in 0..1) { val a = if (fo > 0f) gi + 3.1416f * i else -gi + 3.1416f * i; val x = cos(a); val y = sin(a); agua.aprieta(dentro(0, x, y, .25f), dentro(1, x, y, .25f), dentro(2, x, y, .25f), .60f, abs(fo) * (1f - .35f * i)) }
+        val vo = if (modo == 2) habla else if (modo == 1) bVoz * v[Q.BH] * 4f else 0f; if (vo > .03f) { val cx = v[Q.FX]; val cy = v[Q.FY] - .20f; agua.aprieta(cx, cy, 1f, .24f, vo * 9f * sin(t * 25f)) }
+        for (n in 0..1) tira(n)
+        agua.avanza(dt)
+        // por dentro: al girar o al arrancar, el agua se queda donde estaba; y despacio, siempre se mueve algo
+        corriente.frena((vLad - vl0) * 1.0f, (vx - ax0) * .80f + (vGui - vg0) * .42f, (vy - ay0) * .62f - (vCab - vc0) * .35f)
+        val a = t * .31f; corriente.chorro(.42f * cos(a), .42f * sin(a * 1.3f), .38f, -.20f * dt * sin(a) * s, .20f * dt * cos(a) * s)
+        if (corriente.avanza(dt)) vueltasDentro++
+        gotas(dt); mareo = max(0f, mareo - dt * .12f); dormida = (dormida + dt / (if (modo == 4) 1.6f else -.5f)).coerceIn(0f, 1f)
     }
+    /** Un brazo que se aleja tira de la piel de su hombro (y si empuja, la hunde). */
+    private fun tira(n: Int) { val b = brazos[n].x; val m = meta18[n]; val i = hombro[n] * 3; val w = malla.v; val x = w[i]; val y = w[i + 1]; val z = w[i + 2]; val dx = dentro(0, b[6] - m[6], b[7] - m[7], b[8] - m[8]); val dy = dentro(1, b[6] - m[6], b[7] - m[7], b[8] - m[8]); val dz = dentro(2, b[6] - m[6], b[7] - m[7], b[8] - m[8]); agua.aprieta(x, y, z, .34f, (dx * x + dy * y + dz * z).coerceIn(-.3f, .3f) * 26f) }
     private fun muelle(i: Int, f: Float, z: Float, empuje: Float, dt: Float) {
         val w = 6.2832f * f; val n = max(1, (dt / .010f + .5f).toInt()); val h = dt / n; var x = gel[i]; var y = dgel[i]
         for (j in 0 until n) { y += (-w * w * x - 2 * z * w * y + empuje) * h; x += y * h }
         if (y.isNaN()) { x = 0f; y = 0f }; gel[i] = x; dgel[i] = y
+    }
+
+    // ---------------------------------------------------------------------------------------------- las gotas
+    // (sitio, velocidad, tamaño, edad, y si ha salido ya del cuerpo)
+    private val go = FloatArray(NG * 9); private val goV = BooleanArray(NG)
+    /** Una gota que le salta hacia ese ángulo, con esa velocidad; luego vuelve y se funde con ella. */
+    private fun gota(an: Float, vel: Float, tam: Float) {
+        for (i in 0 until NG) if (!goV[i]) {
+            goV[i] = true; val c = cos(an); val s = sin(an); val z = .25f + .5f * rnd.f(); val l = 1f / sqrt(1f + z * z); val x = c * l; val y = s * l; val w = z * l; val k = i * 9
+            val dx = dentro(0, x, y, w); val dy = dentro(1, x, y, w); val dz = dentro(2, x, y, w); val r = Forma.radio(dx, dy, dz) * .92f
+            go[k] = v[Q.X] + x * r; go[k + 1] = v[Q.Y] + .06f + y * r; go[k + 2] = w * r; go[k + 3] = vx * .5f + x * vel; go[k + 4] = vy * .5f + y * vel + .5f; go[k + 5] = w * vel * .5f; go[k + 6] = tam; go[k + 7] = 0f; go[k + 8] = 0f
+            agua.golpe(dx, dy, dz, .20f, 14f * tam * min(vel, 2.2f)); return
+        }
+    }
+    private fun gotas(dt: Float) {
+        for (i in 0 until NG) if (goV[i]) {
+            val k = i * 9; go[k + 7] += dt; val e = go[k + 7]; val cx = go[k] - v[Q.X]; val cy = go[k + 1] - v[Q.Y] - .06f; val cz = go[k + 2]; val r = max(sqrt(cx * cx + cy * cy + cz * cz), .05f); val x = cx / r; val y = cy / r; val z = cz / r
+            // cae un poco, y ella tira de la gota cada vez más
+            val f = 2.2f + 11f * e; go[k + 3] += (-x * f - go[k + 3] * .5f) * dt; go[k + 4] += (-y * f - 1.6f - go[k + 4] * .5f) * dt; go[k + 5] += (-z * f - go[k + 5] * .5f) * dt; for (j in 0..2) go[k + j] += go[k + 3 + j] * dt
+            val dx = dentro(0, x, y, z); val dy = dentro(1, x, y, z); val dz = dentro(2, x, y, z); val h = r - Forma.radio(dx, dy, dz); if (h > go[k + 6] * 1.1f) go[k + 8] = 1f
+            if ((go[k + 8] > .5f && h < go[k + 6] * .1f) || e > 3.5f) { goV[i] = false; val w = -(go[k + 3] * x + go[k + 4] * y + go[k + 5] * z); agua.golpe(dx, dy, dz, .22f, -11f * go[k + 6] * w.coerceIn(.4f, 2.4f)) }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------- el aro, la estela y el suelo
@@ -528,7 +582,10 @@ internal class MascotaNucleo {
             pv[c] = rnd.f() * 6.28f; pv[c + 1] = (.05f + .10f * rnd.f()) * (if (rnd.f() < .8f) 1f else -1f); pv[c + 2] = 1.25f + .95f * rnd.f(); pv[c + 3] = .35f + 1.1f * rnd.f(); pv[c + 5] = (rnd.f() - .5f) * .7f; pv[c + 6] = rnd.f(); pv[c + 7] = rnd.f() * 6.28f
             pd[a + 4] = 0f; val m = r < .28f; pd[a + 8] = if (m) .60f else if (r < .5f) .08f else .12f; pd[a + 9] = if (m) .26f else if (r < .5f) .45f else .80f; pd[a + 10] = 1f; pd[a + 11] = rnd.f() }
     }
-    private fun copia() { var n = 0; for (i in 0 until M) if (i < FIJAS || viva[i]) { val a = i * 12; val b = n * 12; for (j in 0 until 12) parts[b + j] = pd[a + j]; n++ }; nParts = n }
+    private fun copia() { var n = 0; for (i in 0 until M) if (i < FIJAS || viva[i]) { val a = i * 12; val b = n * 12; for (j in 0 until 12) parts[b + j] = pd[a + j]; n++ }; 
+        for (i in 0 until NG) if (goV[i] && n < M) { val k = i * 9; val b = n * 12; val vx = go[k + 3]; val vy = go[k + 4]; val w = sqrt(vx * vx + vy * vy); val e = go[k + 7]
+            for (j in 0..2) parts[b + j] = go[k + j]; parts[b + 3] = go[k + 6] * (.55f + .45f * smooth(0f, .12f, e)); parts[b + 4] = 9f; parts[b + 5] = atan(vy, vx); parts[b + 6] = 1f; parts[b + 7] = (w * .13f).coerceIn(0f, .42f); parts[b + 8] = e; parts[b + 9] = 0f; parts[b + 10] = 0f; parts[b + 11] = i * .17f; n++ }
+        nParts = n }
     private val qe = FloatArray(3)
     /** Un punto de la estela (la misma curva que dibuja el shader, su hebra del centro). */
     private fun estela(a: Float): FloatArray {
@@ -554,11 +611,10 @@ internal class MascotaNucleo {
         val dor = suave5(dormida)
         pon4(Pn.SITIO, v[Q.X], v[Q.Y] + .06f, v[Q.Z], 1f)
         giro(v[Q.GUI], v[Q.CAB], v[Q.LAD], R); for (i in 0..2) pon4(Pn.GIRO + 4 * i, R[i * 3], R[i * 3 + 1], R[i * 3 + 2], 0f)
-        val sq = exp(v[Q.EST].coerceIn(-.62f, .55f)); pon4(Pn.CURVA, sq, v[Q.CX], v[Q.CZ], v[Q.TOR] + gel[4] * .8f)
-        pon4(Pn.LAG, gel[8], v[Q.CAD] + gel[10], gel[9], .010f + .008f * bBajo * baila)
-        pon4(Pn.MA, gel[0], gel[1], gel[2], gel[3]); pon4(Pn.MB, gel[4], gel[5], gel[6], gel[7])
-        pon4(Pn.TOQUE, ondaD[0], ondaD[1], ondaD[2], ondaA); pon4(Pn.TOQUE2, ondaF, 5.5f, 0f, 0f)
-        brazo(0, -1f, v[Q.IE], v[Q.IF], v[Q.IC], v[Q.IL]); brazo(1, 1f, v[Q.DE], v[Q.DF], v[Q.DC], v[Q.DL]); manoOk = true
+        val sq = exp(v[Q.EST].coerceIn(-.62f, .55f)); pon4(Pn.CURVA, sq, v[Q.CX], v[Q.CZ], v[Q.TOR] + gel[3] * .8f)
+        pon4(Pn.LAG, gel[0], v[Q.CAD] + gel[2], gel[1], 0f)
+        pon4(Pn.CAPAS, 1f - .25f * dor, 1.45f, 2.3f, .016f + .010f * bBajo * baila)
+        brazo(0, -1f, v[Q.IE], v[Q.IF], v[Q.IC], v[Q.IL]); brazo(1, 1f, v[Q.DE], v[Q.DF], v[Q.DC], v[Q.DL])
         pon4(Pn.CARA, v[Q.FX], v[Q.FY], v[Q.FR], v[Q.FS])
         val rie = smooth(.45f, .95f, min(v[Q.RI], v[Q.RD])); val cierra = parp + (1f - parp) * rie
         pon4(Pn.OJOI, (v[Q.OI] * cierra).coerceIn(0f, 1.15f), v[Q.RI].coerceIn(0f, 1f), v[Q.MX].coerceIn(-1.1f, 1.1f), v[Q.MY].coerceIn(-1.1f, 1.1f))
@@ -572,21 +628,21 @@ internal class MascotaNucleo {
         // el aro: girado con el cuerpo, pero a su aire
         giro(0f, aroX, aroZ, GA); val ay = aroPy + .04f
         pon4(Pn.GIROARO, GA[0], GA[1], GA[2], aroPx); pon4(Pn.GIROARO + 4, GA[3], GA[4], GA[5], ay); pon4(Pn.GIROARO + 8, GA[6], GA[7], GA[8], v[Q.Z])
-        pon4(Pn.ARO, 1.68f * aroR, .066f, .014f, 0f); pon4(Pn.ARO1, aroOnda * .7f, aroG * 1.3f, aroG * .9f, aroOnda * .5f)
+        pon4(Pn.ARO, 1.68f * aroR, .054f, .011f, 0f); pon4(Pn.ARO1, aroOnda * .7f, aroG * 1.3f, aroG * .9f, aroOnda * .5f)
         pon4(Pn.ARO2, (.35f + .75f * baila + v[Q.AB]).coerceIn(0f, 1.6f), aroG, 1.57f + aroGolpeA, min(1.2f, aroGolpe))
         giro(0f, estInc, estLad, GE); for (i in 0..2) pon4(Pn.GIROEST + 4 * i, GE[i * 3], GE[i * 3 + 1], GE[i * 3 + 2], 0f)
-        pon4(Pn.ESTELA, estA, 3.9f, estI, 2.02f); pon4(Pn.ESTELA2, 1f, estN, gel[8] * .22f - (v[Q.GUI] - round(v[Q.GUI] / TAU) * TAU).coerceIn(-1f, 1f) * .10f, gel[0] * .5f + v[Q.CAB] * .10f)
+        pon4(Pn.ESTELA, estA, 3.9f, estI, 2.02f); pon4(Pn.ESTELA2, 1f, estN, -(v[Q.GUI] - round(v[Q.GUI] / TAU) * TAU).coerceIn(-1f, 1f) * .10f, v[Q.CAB] * .10f)
         val alto = (v[Q.Y] + .1f).coerceIn(-.4f, 1f); pon4(Pn.SUELO, -1.60f, (1.02f - .55f * alto + .35f * golpe * baila) * br, 1.02f - .28f * alto, 0f); pon4(Pn.SUELO2, sueloR, sueloI, 0f, 0f)
         // el color de la portada: girar el tono alrededor del gris y quitar color (la misma cuenta para los tres colores)
         val ct = cos(tono); val st = sin(tono) * .57735f; val gr = (1f - ct) / 3f; val sg = (1f - satur) / 3f
-        pon4(Pn.FIN, .30f + .14f * golpe * baila, satur * (ct + gr) + sg, satur * (gr - st) + sg, satur * (gr + st) + sg)
+        pon4(Pn.FIN, .15f + .09f * golpe * baila, satur * (ct + gr) + sg, satur * (gr - st) + sg, satur * (gr + st) + sg)
     }
-    private val qa = FloatArray(12)
-    /** Un bracito: de sus ángulos a su curva; la mano va con muelle por el mundo (por eso arrastra y rebota). */
-    private fun brazo(n: Int, s: Float, e: Float, f: Float, c: Float, l: Float) {
-        val i = Pn.BRAZOS + n * 12; val largo = (.66f + .32f * smooth(1.5f, 2.7f, e)) * l   // al levantarlos se alargan (si no, no asoman por encima de la cabeza)
+    /** Un bracito: de sus ángulos a su curva; cada punto va con su peso por el mundo (por eso arrastra, se estira y rebota). */
+    private fun brazo(n: Int, s: Float, e: Float, f: Float, c0: Float, l: Float) {
+        // (al levantarlos se alargan, que asomen por encima de la cabeza, y se curvan hacia fuera: nunca un palo)
+        val sube = smooth(1.5f, 2.7f, e); val largo = (.67f + .20f * sube) * l; val c = c0 + .52f * sube
         val x0 = s * .69f; val y0 = -.24f; val z0 = .26f
-        val a1 = e - c * .35f; val a2 = e + c * .85f; val cf = cos(f); val sf = sin(f)
+        val a1 = e - c * .42f; val a2 = e + c * .80f; val cf = cos(f); val sf = sin(f)
         val bx = x0 + s * sin(a1) * cf * largo * .55f; val by = y0 - cos(a1) * largo * .55f; val bz = z0 + sf * largo * .55f
         var tx = bx + s * sin(a2) * cf * largo * .5f; var ty = by - cos(a2) * largo * .5f; var tz = bz + sf * largo * .45f
         val q0 = if (n == 0) Q.IHX else Q.DHX; val hw = v[q0 + 3].coerceIn(0f, 1f); var mx = bx; var my = by; var mz = bz
@@ -594,27 +650,39 @@ internal class MascotaNucleo {
             val hx = v[q0]; val hy = v[q0 + 1]; val hz = v[q0 + 2]; val cx = (x0 + hx) * .5f + s * (.10f + v[Q.CDX]); val cy = (y0 + hy) * .5f - .04f + v[Q.CDY]; val cz = (z0 + hz) * .5f; val r = sqrt(cx * cx + cy * cy + cz * cz); val u = max(r, 1.16f) / max(r, .05f)
             tx += (hx - tx) * hw; ty += (hy - ty) * hw; tz += (hz - tz) * hw; mx += (cx * u - mx) * hw; my += (cy * u - my) * hw; mz += (cz * u - mz) * hw
         }
-        // al mundo, con su muelle, y de vuelta
-        val wx = R[0] * tx + R[1] * ty + R[2] * tz + v[Q.X]; val wy = R[3] * tx + R[4] * ty + R[5] * tz + v[Q.Y]; val wz = R[6] * tx + R[7] * ty + R[8] * tz + v[Q.Z]
-        val j = n * 3; if (!manoOk || abs(mano[j] - wx) + abs(mano[j + 1] - wy) > 1.6f) { mano[j] = wx; mano[j + 1] = wy; mano[j + 2] = wz; dmano[j] = 0f; dmano[j + 1] = 0f; dmano[j + 2] = 0f }
-        val k = ultDt; val w = 6.2832f * 4.3f; val q = 2 * .36f * w; val m = max(1, (k / .010f + .5f).toInt()); val h = k / m
-        for (u in 0 until m) { dmano[j] += (w * w * (wx - mano[j]) - q * dmano[j]) * h; mano[j] += dmano[j] * h; dmano[j + 1] += (w * w * (wy - mano[j + 1]) - q * dmano[j + 1] - 1.5f) * h; mano[j + 1] += dmano[j + 1] * h; dmano[j + 2] += (w * w * (wz - mano[j + 2]) - q * dmano[j + 2]) * h; mano[j + 2] += dmano[j + 2] * h }
-        var dx = mano[j] - wx; var dy = mano[j + 1] - wy; var dz = mano[j + 2] - wz; val g = sqrt(dx * dx + dy * dy + dz * dz); if (g > .34f) { val r = .34f / g; dx *= r; dy *= r; dz *= r }
-        val ox = R[0] * dx + R[3] * dy + R[6] * dz; val oy = R[1] * dx + R[4] * dy + R[7] * dz; val oz = R[2] * dx + R[5] * dy + R[8] * dz
-        pon4(i, x0, y0, z0, .235f); pon4(i + 4, mx + ox * .38f, my + oy * .38f, mz + oz * .38f, .188f); pon4(i + 8, tx + ox, ty + oy, tz + oz, .148f)
+        // los seis puntos de su curva, en el mundo
+        val m = meta18[n]; val px = v[Q.X]; val py = v[Q.Y] + .06f; val pz = v[Q.Z]
+        for (i in 0..5) { val u = i / 5f; val w = 1 - u; val a = w * w; val b = 2 * u * w; val d = u * u; val x = a * x0 + b * mx + d * tx; val y = a * y0 + b * my + d * ty; val z = a * z0 + b * mz + d * tz
+            m[i * 3] = R[0] * x + R[1] * y + R[2] * z + px; m[i * 3 + 1] = R[3] * x + R[4] * y + R[5] * z + py; m[i * 3 + 2] = R[6] * x + R[7] * y + R[8] * z + pz }
+        val b = brazos[n]; b.avanza(ultDt, m)
+        // y de vuelta a su cuerpo, sin meterse en él (donde toca, la piel se hunde)
+        val largoDe = (largo / .67f).coerceIn(.7f, 1.8f); val fino = sqrt(1f / largoDe)
+        for (i in 0..5) {
+            val j = i * 3; val k = Pn.BRAZOS + n * 24 + i * 4; val gr = GRUESO[i] * (1f + (fino - 1f) * AFINA[i]) * b.grueso[i]; var wx = b.x[j] - px; var wy = b.x[j + 1] - py; var wz = b.x[j + 2] - pz
+            var x = dentro(0, wx, wy, wz); var y = dentro(1, wx, wy, wz); var z = dentro(2, wx, wy, wz)
+            if (i > 1) { val r = max(sqrt(x * x + y * y + z * z), .05f); val h = Forma.radio(x / r, y / r, z / r) + gr * (if (i == 2) .10f else .45f) - r
+                if (h > 0f) { val w = 1f / max(sqrt(wx * wx + wy * wy + wz * wz), .05f); b.saca(i, wx * w, wy * w, wz * w, h); agua.aprieta(x, y, z, .26f, -min(h, .06f) * 60f); val g = 1f + h / r; x *= g; y *= g; z *= g } }
+            pon4(k, x, y, z, gr)
+        }
+        pon4(Pn.HOMBROS + n * 4, .205f, agua.altura(hombro[n]), 0f, 0f)
         // el «hacia delante» del brazo, siempre de lado a él (si no, se retuerce)
-        val am = e + c * .25f; val px = -s * sin(am) * sf; val py = cos(am) * sf
+        val am = e + c * .25f; val ux = -s * sin(am) * sf; val uy = cos(am) * sf
         // (con la mano delante, el plano mira hacia fuera del cuerpo)
-        val fx = mx * hw * .9f; val fy = my * hw * .9f; val fz = mz * hw * .9f; val zx = px * (1 - hw) + fx; val zy = py * (1 - hw) + fy; val zz = cf * (1 - hw) + fz; val zl = max(sqrt(zx * zx + zy * zy + zz * zz), 1e-3f); pon4(Pn.PLANO + n * 4, zx / zl, zy / zl, zz / zl, 0f)
+        val fx = mx * hw * .9f; val fy = my * hw * .9f; val fz = mz * hw * .9f; val zx = ux * (1 - hw) + fx; val zy = uy * (1 - hw) + fy; val zz = cf * (1 - hw) + fz; val zl = max(sqrt(zx * zx + zy * zy + zz * zz), 1e-3f); pon4(Pn.PLANO + n * 4, zx / zl, zy / zl, zz / zl, 0f)
     }
     private var ultDt = .016f
+    private var mojada = 0
+    /** Le da al motor el agua de este fotograma, con los puntos que hacen falta en ese sitio (una vez, aunque se dibuje en varios). */
+    fun moja(m: MascotaMotor, z: Lienzo) { val k = m.puntos(z); if (mojada >= k) return; mojada = k; agua.prepara(k); m.moja(agua.sale, k, corriente.D, vueltasDentro) }
     /** Avanza y deja listos los números para un dibujo de ese tamaño. */
-    fun fotograma(dt: Float, w: Int, h: Int) { ultDt = dt.coerceIn(0f, .1f); vista(w, h); paso(dt) }
+    fun fotograma(dt: Float, w: Int, h: Int) { vista(w, h); paso(dt) }
 
     companion object {
         /** Los muelles tardan esto en llegar (segundos): se baila con ese adelanto para caer justo en el golpe. */
         private const val ADELANTO = .055f
-        private const val BURB = 4; private const val FIJAS = 34
+        private const val BURB = 4; private const val FIJAS = 34; private const val NG = 8
+        /** Lo grueso que es el brazo del hombro a la mano, y cuánto adelgaza cada parte al alargarse (la mano, casi nada). */
+        private val GRUESO = floatArrayOf(.205f, .190f, .178f, .176f, .184f, .172f); private val AFINA = floatArrayOf(.1f, .55f, .9f, .9f, .5f, .05f)
         private val CONFETI = floatArrayOf(.25f, .9f, 1f, 1f, .35f, .65f, 1f, .82f, .25f, .55f, .4f, 1f, .35f, 1f, .6f, 1f, .55f, .25f)
         fun smooth(a: Float, b: Float, x: Float): Float { val u = ((x - a) / (b - a)).coerceIn(0f, 1f); return u * u * (3 - 2 * u) }
         private const val TAU = 6.2831855f

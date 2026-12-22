@@ -37,7 +37,7 @@ private class GlAndroid : Gl {
     private val i1 = IntArray(1)
     /** Lo que lleva cada lienzo fino (color y fondo), para soltarlo con él. */
     private val finos = HashMap<Int, IntArray>()
-    private var fb: FloatBuffer = directo(MascotaMotor.MAXP * 12)
+    private var fb: FloatBuffer = directo(Agua.N4 * Agua.PASO)
     private val cortaFino = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_DEPTH_ATTACHMENT); private val cortaLienzo = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0); private val cortaVentana = intArrayOf(GLES30.GL_COLOR)
     override val flota: Boolean = pruebaFlota()
     /** Hasta cuántas muestras por punto deja el móvil con ese tipo de lienzo. */
@@ -117,11 +117,17 @@ private class GlAndroid : Gl {
     override fun limpia() { GLES30.glDepthMask(true); GLES30.glClearColor(0f, 0f, 0f, 0f); GLES30.glClearDepthf(1f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT) }
     override fun modo(mezcla: Int, prueba: Boolean, escribe: Boolean, caras: Boolean) {
         if (caras) { GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK) } else GLES30.glDisable(GLES30.GL_CULL_FACE)
-        if (mezcla > 0) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, if (mezcla == 1) GLES30.GL_ONE_MINUS_SRC_ALPHA else GLES30.GL_ONE_MINUS_SRC_COLOR) } else GLES30.glDisable(GLES30.GL_BLEND)
-        if (prueba) { GLES30.glEnable(GLES30.GL_DEPTH_TEST); GLES30.glDepthFunc(GLES30.GL_LEQUAL) } else GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDepthMask(escribe)
+        if (mezcla > 0) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_ONE, if (mezcla == 1) GLES30.GL_ONE_MINUS_SRC_ALPHA else if (mezcla == 2) GLES30.GL_ONE_MINUS_SRC_COLOR else GLES30.GL_ONE) } else GLES30.glDisable(GLES30.GL_BLEND)
+        if (prueba) { GLES30.glEnable(GLES30.GL_DEPTH_TEST); GLES30.glDepthFunc(if (mezcla == 2) GLES30.GL_GREATER else GLES30.GL_LEQUAL) } else GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDepthMask(escribe)
     }
     override fun usaTextura(u: Int, t: Int) { GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + u); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t) }
     override fun miniaturas(t: Int) { usaTextura(0, t); GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D) }
+    override fun numeros(w: Int, h: Int): Int {
+        GLES30.glGenTextures(1, i1, 0); val t = i1[0]; val g = GLES30.GL_TEXTURE_2D; usaTextura(0, t); GLES30.glTexStorage2D(g, 1, GLES30.GL_RG16F, w, h)
+        GLES30.glTexParameteri(g, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR); GLES30.glTexParameteri(g, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR); GLES30.glTexParameteri(g, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE); GLES30.glTexParameteri(g, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        return t
+    }
+    override fun ponNumeros(t: Int, w: Int, h: Int, d: FloatArray) { val n = w * h * 2; fb.clear(); fb.put(d, 0, n); fb.flip(); usaTextura(0, t); GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES30.GL_RG, GLES30.GL_FLOAT, fb) }
     override fun borraTextura(t: Int) { i1[0] = t; GLES30.glDeleteTextures(1, i1, 0) }
     override fun borraLienzo(l: Int) { finos.remove(l)?.let { GLES30.glDeleteRenderbuffers(2, it, 0) }; i1[0] = l; GLES30.glDeleteFramebuffers(1, i1, 0) }
 }
@@ -185,13 +191,13 @@ internal object MascotaGL {
     fun despierta() { hilo().post { pide() } }
     /** El hilo del dibujo (para lo que se escucha solo mientras se la ve). */
     fun mano(): Handler = hilo()
-    /** Una que ya no se ve: si dentro de un rato no se ve ninguna, se suelta todo (con la pantalla apagada no ocupa memoria). */
+    /** Una que ya no se ve: al rato se sueltan sus lienzos y, si no se ve ninguna, todo (con la pantalla apagada no ocupa memoria). */
     fun escondida() { val k = hilo(); k.removeCallbacks(aligera); k.post { if (vistas.none { it.lista }) Mascota.descansa() }; k.postDelayed(aligera, 20_000) }
-    private val aligera = Runnable { if (vistas.none { it.seVe }) try { sueltaTodo() } catch (ignored: Throwable) { } }
+    private val aligera = Runnable { try { if (vistas.none { it.seVe }) sueltaTodo() else if (motor != null) for (v in vistas) if (!v.seVe) v.lienzo?.suelta() } catch (ignored: Throwable) { } }
 
     // ---------------------------------------------------------------- (desde aquí, solo el hilo del dibujo)
     private val vistas = ArrayList<MascotaVista>()
-    private val nucleo = MascotaNucleo()
+    private val nucleo by lazy(LazyThreadSafetyMode.NONE) { MascotaNucleo(4) }   // (se hace en el hilo del dibujo: la pantalla no espera)
     private var dpy: EGLDisplay? = null; private var ctx: EGLContext? = null; private var cfg: EGLConfig? = null; private var nada: EGLSurface? = null
     private var gl: GlAndroid? = null; private var motor: MascotaMotor? = null
     private var pedido = false; private var ult = 0L; private var ultDib = 0L; private var valla = 0L; private var vallaT = 0L; private var intentos = 0
@@ -214,7 +220,7 @@ internal object MascotaGL {
         val p = EGL14.eglCreatePbufferSurface(d, cs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0); check(p != null && p != EGL14.EGL_NO_SURFACE) { "eglCreatePbufferSurface ${EGL14.eglGetError()}" }
         nada = p; check(EGL14.eglMakeCurrent(d, p, p, c)) { "eglMakeCurrent ${EGL14.eglGetError()}" }
         tarjeta = (GLES30.glGetString(GLES30.GL_RENDERER) ?: "").take(60)
-        val g = GlAndroid(); val m = MascotaMotor(g); m.inicia(); val e = GLES30.glGetError(); check(e == 0) { "GL $e" }
+        val g = GlAndroid(); val m = MascotaMotor(g, nucleo.malla, 512); m.inicia(); val e = GLES30.glGetError(); check(e == 0) { "GL $e" }
         gl = g; motor = m; hechos = 0; prepMs = SystemClock.uptimeMillis() - t0
     }
 
@@ -286,8 +292,8 @@ internal object MascotaGL {
         }
         if (!EGL14.eglMakeCurrent(d, s, s, ctx)) { val e = EGL14.eglGetError(); if (e == EGL14.EGL_CONTEXT_LOST) throw IllegalStateException("contexto perdido"); suelta(v); v.fallos++; return false }
         val z = v.lienzo ?: Lienzo(g).also { v.lienzo = it }
-        z.tamano(w, al, ESCALA[nivel], MUESTRAS[nivel])
-        nucleo.claro = v.claro; nucleo.vista(w, al); m.dibuja(z, nucleo.P, nucleo.parts, nucleo.nParts)
+        z.tamano(w, al, fina(max(w, al)) * ESCALA[nivel], MUESTRAS[nivel])
+        nucleo.claro = v.claro; nucleo.vista(w, al); nucleo.moja(m, z); m.dibuja(z, nucleo.P, nucleo.parts, nucleo.nParts)
         if (hechos < 3) { hechos++; val e = GLES30.glGetError(); check(e == 0) { "GL $e al dibujar" } }
         if (!EGL14.eglSwapBuffers(d, s)) { val e = EGL14.eglGetError(); if (e == EGL14.EGL_CONTEXT_LOST) throw IllegalStateException("contexto perdido"); suelta(v); v.fallos++; return false }
         intentos = 0; return true
@@ -308,6 +314,8 @@ internal object MascotaGL {
         else if (media < meta * 1.05f && nivel > 0) { if (++buenas >= 12 && now > noSubir) { nivel--; buenas = 0; noSubir = now + 20_000 } } else buenas = 0
     }
 
+    /** Cuántos puntos se dibujan por cada uno de la pantalla: en pequeño (Inicio, el reproductor), uno y medio, y así se ven nítidos hasta los pliegues y las pestañas. */
+    private fun fina(lado: Int): Float = (700f / lado).coerceIn(1f, 1.5f)
     private const val NIVELES = 4
-    private val ESCALA = floatArrayOf(1f, .86f, .75f, .7f, .6f); private val MUESTRAS = intArrayOf(4, 4, 2, 2, 0)
+    private val ESCALA = floatArrayOf(1f, .82f, .68f, .6f, .5f); private val MUESTRAS = intArrayOf(4, 4, 2, 2, 0)
 }
