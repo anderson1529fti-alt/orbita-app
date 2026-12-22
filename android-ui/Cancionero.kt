@@ -56,6 +56,45 @@ internal object Renglones {
         repeat(16) { val m = (lo + hi) / 2; if (cabe(m)) lo = m else hi = m }
         return lo
     }
+    /** La letra más grande (hasta [tope]) con la que cabe en [ancho] por [alto], en los renglones que mejor le vengan. */
+    fun mejor(an: FloatArray, hueco: Float, ancho: Float, tope: Float, alto: Float, minimo: Float): Float {
+        if (an.isEmpty()) return tope
+        var t = minimo
+        for (r in 1..7) { val q = min(tope, alto / (LH * r)); if (q <= t) break; t = max(t, talla(an, hueco, ancho, q, r, minimo)) }
+        return t
+    }
+    /** Cuándo acaba de llenarse cada palabra: al empezar la siguiente o, si tarda, al paso de sus [silabas]; la última, en [fin]. */
+    fun fines(ini: DoubleArray, silabas: IntArray, fin: Double): DoubleArray = DoubleArray(ini.size) { val a = ini[it]; if (it + 1 < ini.size) min(max(ini[it + 1], a + .05), a + .30 * silabas[it] + .25) else max(a + .2, fin) }
+    /** Lo que mide un renglón (con letra de 1). */
+    const val LH = 1.16f
+}
+
+/** La bola que bota de palabra en palabra. */
+internal object Bola {
+    private fun tr(t: Double, a: Double, b: Double): Float = ((t - a) / (b - a)).toFloat().coerceIn(0f, 1f)
+    /**
+     * Dónde va en [t]: con el sitio de cada palabra ([xs], [ys]: el centro de su borde de arriba), cuándo empieza cada una ([ini])
+     * y cuándo acaba la última ([fin]). En [o]: x, y, cuánto se aplasta (a lo ancho y a lo alto) y cuánto se ve.
+     */
+    fun en(t: Double, xs: FloatArray, ys: FloatArray, ini: DoubleArray, fin: Double, o: FloatArray) {
+        val n = xs.size; if (n == 0 || ini.size != n) { o[4] = 0f; return }
+        var w = -1; for (k in 0 until n) if (t >= ini[k]) w = k
+        val x0 = if (w < 0) xs[0] - 40 else xs[w]; val y0 = if (w < 0) ys[0] - 16 else ys[w]; val x1 = if (w + 1 < n) xs[w + 1] else xs[w] + 34; val y1 = if (w + 1 < n) ys[w + 1] else ys[w] - 22
+        val a = if (w < 0) ini[0] - ANTES else ini[w]; val b = if (w + 1 < n) ini[w + 1] else fin + .3; val d = max(.01, b - a)
+        // el salto a la siguiente: todo el rato si es corta; si es larga (o al bajar de renglón), justo antes, y mientras bota en su sitio
+        val baja = w >= 0 && y1 - y0 > 8; val s = if (baja) min(.42 * d, .45) else if (d <= .6) d else .45
+        val c = tr(t, b - s, b); val espera = d - s; val alto = 6 + 9 * min(1f, (d / .5).toFloat())
+        if (c <= 0f && espera > .02) {
+            val botes = max(1, Math.round(espera / .5).toInt()); val u = (tr(t, a, b - s) * botes) % 1f
+            o[0] = x0; o[1] = y0 - alto * (if (y0 > ys[0] + 8) .55f else 1f) * 4 * u * (1 - u)
+        } else {
+            val m = c * c * (3 - 2 * c) * .5f + c * .5f; val sube = alto * (if (y0 > ys[0] + 8 && !baja) .55f else 1f) * (if (baja) 1.5f else 1f)
+            o[0] = x0 + (x1 - x0) * m; o[1] = y0 + (y1 - y0) * c * c - sube * 4 * c * (1 - c)
+        }
+        val k = kotlin.math.exp(-14 * (t - a)).toFloat().coerceIn(0f, 1f); o[2] = 1 + .35f * k; o[3] = 1 - .35f * k
+        o[4] = tr(t, ini[0] - ANTES, ini[0] - ANTES / 2) * (1 - tr(t, fin, fin + .25)) * (if (baja && c > 0f) 1 - .75f * kotlin.math.sin(Math.PI * c).toFloat() else 1f)
+    }
+    private const val ANTES = .4
 }
 
 /** De qué nota a qué nota se canta cómodo (en semitonos MIDI: 57 es el La de en medio de una voz grave). */

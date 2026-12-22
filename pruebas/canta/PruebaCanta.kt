@@ -40,6 +40,33 @@ fun renglones() {
     mira("una palabra larguísima encoge hasta caber", Renglones.talla(an("supercalifragilístico"), .3f, 353f, 41f, 3, 10f).let { it * 21 * .9f <= 353.5f && it > 18f }, Renglones.talla(an("supercalifragilístico"), .3f, 353f, 41f, 3, 10f))
 }
 
+fun letraGigante() {
+    fun an(s: String) = s.split(' ').map { it.length * .9f }.toFloatArray()
+    fun ren(a: FloatArray, t: Float, w: Float) = Renglones.reparte(a, .3f, w / t).last() + 1
+    val v = an("se nos hizo tarde otra vez")
+    // (con poco alto, menos renglones y más pequeña; con mucho, tres renglones a lo grande)
+    val g = Renglones.mejor(v, .3f, 353f, 41.6f, 200f, 15f); mira("con sitio de sobra, a lo grande", g == 41.6f, g)
+    val p = Renglones.mejor(v, .3f, 353f, 35f, 80f, 15f); mira("con poco alto, cabe en él", ren(v, p, 353f) * p * 1.16f <= 80.1f && p > 26f, "$p en ${ren(v, p, 353f)}")
+    val l = an(List(16) { "palabras" }.joinToString(" ")); val q = Renglones.mejor(l, .3f, 353f, 46f, 200f, 15f)
+    mira("un verso larguísimo también cabe", ren(l, q, 353f) * q * 1.16f <= 200.1f && q > 15f, "$q en ${ren(l, q, 353f)}")
+    mira("nunca más pequeña que el mínimo", Renglones.mejor(l, .3f, 353f, 46f, 20f, 15f) == 15f); mira("sin palabras, el tope", Renglones.mejor(floatArrayOf(), .3f, 353f, 46f, 20f, 15f) == 46f)
+    // cuándo acaba de llenarse cada palabra
+    val f = Renglones.fines(doubleArrayOf(1.0, 1.4, 5.0), intArrayOf(2, 3, 1), 5.9)
+    mira("una palabra se llena hasta la siguiente", f[0] == 1.4); mira("si la siguiente tarda, al paso de sus sílabas", abs(f[1] - 2.55) < 1e-9, f[1]); mira("la última, hasta que acaba de cantar", f[2] == 5.9)
+    mira("y nunca de golpe", Renglones.fines(doubleArrayOf(2.0), intArrayOf(1), 1.0)[0] == 2.2)
+    // la bola
+    val xs = floatArrayOf(0f, 60f, 140f, 20f); val ys = floatArrayOf(10f, 10f, 10f, 50f); val ini = doubleArrayOf(1.0, 1.4, 4.4, 4.9); val o = FloatArray(5)
+    fun en(t: Double): FloatArray { Bola.en(t, xs, ys, ini, 5.4, o); return o }
+    for (k in 0..3) mira("al empezar la palabra $k, la bola cae en ella", en(ini[k]).let { abs(it[0] - xs[k]) < .01f && abs(it[1] - ys[k]) < .01f && it[2] > 1.3f && it[3] < .7f }, o.toList())
+    mira("entre dos palabras va por el aire", en(1.2).let { it[0] > 10f && it[0] < 50f && it[1] < 4f }, o.toList())
+    mira("si la palabra es larga, bota en su sitio", (17..38).all { en(it / 10.0)[0] == 60f } && (17..38).any { en(it / 10.0)[1] < 5f })
+    mira("y salta justo antes de la siguiente", en(4.25).let { it[0] > 70f && it[0] < 135f }, o.toList())
+    mira("al bajar de renglón espera en su palabra", en(4.55)[0] == 140f, o.toList())
+    mira("no se ve hasta un poco antes de cantar", en(.6)[4] == 0f && en(.8)[4] == 1f); mira("ni después de acabar", en(5.65)[4] == 0f)
+    var ant = en(.6).copyOf(); var salto = 0f; var t = .6; while (t < 5.6) { t += .002; val b = en(t); salto = maxOf(salto, abs(b[0] - ant[0]), abs(b[1] - ant[1])); ant = b.copyOf() }
+    mira("nunca da un tirón", salto < 5f, salto)
+}
+
 fun voz() {
     val nan = Float.NaN
     val m = FloatArray(1000) { if (it % 3 == 0) nan else 50f + (it % 21) * .5f }
@@ -138,6 +165,6 @@ fun pared() {
 }
 
 fun main() {
-    planta(); renglones(); voz(); canciones(); fiestas(); pared()
+    planta(); renglones(); letraGigante(); voz(); canciones(); fiestas(); pared()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }
