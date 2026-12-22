@@ -71,11 +71,14 @@ object Store {
     // ---------------------------------------------------------------- registros
     fun rec(s: String, k: String): String? = db.rawQuery("SELECT v FROM rec WHERE s = ? AND k = ?", arrayOf(s, k)).use { if (it.moveToFirst()) it.getString(0) else null }
 
+    /** (9.0) Cuántas veces ha cambiado alguna letra guardada: quien ya las leyó todas sabe así si tiene que volver a mirarlas. */
+    @Volatile var letras = 0; private set
     fun putRec(s: String, k: String, v: String) {
+        if (s == "lyrics") letras++
         db.insertWithOnConflict("rec", null, ContentValues().apply { put("s", s); put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun delRec(s: String, k: String) { db.delete("rec", "s = ? AND k = ?", arrayOf(s, k)) }
+    fun delRec(s: String, k: String) { if (s == "lyrics") letras++; db.delete("rec", "s = ? AND k = ?", arrayOf(s, k)) }
 
     /** Los de un almacén, por orden de clave: de [limit] en [limit] a partir de la clave [after] (sin incluirla). */
     fun recs(s: String, after: String? = null, limit: Int = 100000): List<Pair<String, String>> {

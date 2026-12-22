@@ -251,6 +251,9 @@ internal object Karaoke {
     private val ats = android.media.AudioTimestamp()
     @Volatile private var tsAt = 0L; @Volatile private var tsOk = false; @Volatile private var tsF = 0L; @Volatile private var tsN = 0L
     @Volatile var conHora = false; private set
+    // ---------------------------------------------------------------- 9.0 · el apartado de Karaoke
+    /** Lo que lleva de lo que hace falta para empezar a cantar mientras le quita la voz (0…1; no vuelve atrás). */
+    var paraEmpezar by mutableFloatStateOf(0f); private set
     // (para las pruebas y el diagnóstico)
     @Volatile var sepMs = 0L; @Volatile var sepSecs = 0.0; @Volatile var deCache = false; @Volatile var maxPos = 0.0
 
@@ -263,6 +266,11 @@ internal object Karaoke {
     }
 
     // ---------------------------------------------------------------- abrir y cerrar
+    /** (9.0) Lo que tienes puesto (voz guía, nota, nivel y grabarte), para los botones del apartado antes de abrir una canción. */
+    fun prefs() {
+        guia = Prefs.str("karaokeGuia", "no").ifEmpty { "no" }; nota = Prefs.bool("karaokeNota", false); grabar = Prefs.bool("karaokeGrabar", false)
+        nivel = Prefs.num("karaokeNivel", NovaNota.NORMAL.toDouble()).toInt().coerceIn(NovaNota.FACIL, NovaNota.DIFICIL)
+    }
     fun open(t: Track) {
         if (!usable(t)) { Nativo.toast("Esta canción no se puede cantar en karaoke"); return }
         val src = Lib.src(t) ?: run { Nativo.toast("No encuentro el archivo de «${t.title}»"); return }
@@ -270,11 +278,10 @@ internal object Karaoke {
         val my = ++gen
         id = t.id; estado = ""; err = ""; prog = 0f; sonando = false; esperando = false; acabado = false; empezado = false; quiere = true
         dur = max(1.0, t.duration); hechas = 0; deCache = false; maxPos = 0.0
-        guia = Prefs.str("karaokeGuia", "no").ifEmpty { "no" }; tono = 0
+        prefs(); tono = Canta.enTuTono(t.id); paraEmpezar = 0f
         letra = "buscando"; lines = emptyList(); plain = ""; fuenteLetra = ""; carpeta = null
-        nota = Prefs.bool("karaokeNota", false); grabar = Prefs.bool("karaokeGrabar", false); resultado = null; calificando = false; vivo = -1f; record = false; micErr = ""; conGuia = false
+        resultado = null; calificando = false; vivo = -1f; record = false; micErr = ""; conGuia = false
         juez = NovaNota.Juez(); micFrames = 0
-        nivel = Prefs.num("karaokeNivel", NovaNota.NORMAL.toDouble()).toInt().coerceIn(NovaNota.FACIL, NovaNota.DIFICIL)
         mejor = Prefs.num(claveNota(t.id, nivel), -1.0).toInt(); hist = leeHist(t.id)
         micNivel = 0f; teOye = false; noTeOye = false; vez = 0; ultima = -1; racha = 0; vivas = IntArray(4); micModo = "voz"; ganancia = 1f
         lines0 = emptyList(); letraAjuste = 0.0; letraMano = Prefs.num("karLetra:" + t.id, 0.0); vozDb = null; vozCanta = null; cuadrada = 0; palCache.clear()
@@ -284,7 +291,10 @@ internal object Karaoke {
         ver++
         if (Player.playing) Player.fadePause()
         Ventanas.gone("more")
+        // (9.0 · desde su apartado, en el propio escenario; desde cualquier otro sitio, en su ventana)
+        Canta.enTab = Canta.cabe()
         Ventanas.open("karaoke")
+        if (tono != 0) Nativo.toast("${Nova.name()} la ${if (tono < 0) "baja" else "sube"} ${kotlin.math.abs(tono)} ${if (kotlin.math.abs(tono) == 1) "semitono" else "semitonos"} para tu voz")
         cargaLetra(t, my)
         Voces.ensure()
         if (!Voces.ready()) { estado = "modelo"; ver++; return }
@@ -303,7 +313,7 @@ internal object Karaoke {
     /** Al cerrar la ventana: para de sonar y de separar (lo separado a medias se tira). */
     fun parar() {
         gen++; pgen++
-        quiere = false; sonando = false; esperando = false
+        quiere = false; sonando = false; esperando = false; empezado = false
         val a = at; at = null
         if (a != null) Thread { try { a.pause(); a.flush() } catch (ignored: Throwable) { }; try { a.release() } catch (ignored: Throwable) { } }.start()
         val f = fuente; fuente = null
@@ -406,7 +416,9 @@ internal object Karaoke {
                         if (my != gen) return@post
                         prog = (s / max(1.0, total)).toFloat().coerceIn(0f, 1f); ver++
                         // en cuanto va lo bastante por delante (con lo que tarda de verdad), empieza a sonar
-                        if (!empezado && quiere && wall > 1.0 && s >= NovaKaraoke.puedeEmpezar(total, s, s / wall)) empieza(0.0)
+                        val falta = NovaKaraoke.puedeEmpezar(total, s, s / max(.1, wall))
+                        paraEmpezar = max(paraEmpezar, min(s / max(1.0, falta), if (wall > 1.0) 1.0 else wall).toFloat().coerceIn(0f, 1f))
+                        if (!empezado && quiere && wall > 1.0 && s >= falta) empieza(0.0)
                     }
                     my == gen
                 }
@@ -939,11 +951,22 @@ internal object Karaoke {
     // ---------------------------------------------------------------- 8.4 beta 9 · la letra cuadrada y palabra a palabra
     /** Cuándo canta él, de su voz separada (hasta frames), y con eso, la letra cuadrada (en su hilo). */
     private fun cuadraLetra(fv: File, frames: Long, my: Int, fase: Int) {
+        val tid = id
         Thread({
             val db = try { NovaLetra.fuerza(fv, SR, frames) } catch (e: Throwable) { null } ?: return@Thread
             val c = NovaLetra.canta(db)
             main.post { if (my == gen && fase >= cuadrada) { cuadrada = fase; vozDb = db; vozCanta = c; palCache.clear(); if (!micMusica) ref?.setCanta(c); alinea(); ver++ } }
+            if (fase == 2) aprende(tid, fv, frames, c)
         }, "nova-karaoke-letra").start()
+    }
+    /** (9.0) De qué nota a qué nota canta el cantante, la primera vez que está separada entera: para «Tu voz» y para ponerla en tu tono. */
+    private fun aprende(tid: String, fv: File, frames: Long, c: BooleanArray) {
+        if (micMusica || Canta.rango(tid) != null) return
+        try {
+            Thread.currentThread().priority = Thread.MIN_PRIORITY
+            val t = NovaNota.Referencia(fv).use { it.setCanta(c); it.avanza(frames / SR.toDouble() + 1, frames); Tesitura.de(it.todas()) } ?: return
+            main.post { Prefs.set("karRango:$tid", listOf(Math.round(t.lo * 10) / 10.0, Math.round(t.hi * 10) / 10.0)); Canta.refresca() }
+        } catch (ignored: Throwable) { }
     }
     /** Mueve la letra entera para que sus versos caigan donde canta (de lo que ya se sabe de su voz). */
     private fun alinea() {
@@ -989,13 +1012,20 @@ internal object Karaoke {
         }
         return w to st
     }
+    /** (9.0) Cuándo empieza cada palabra del verso i (la misma lista mientras no cambie nada), sin partirlo otra vez: se pide en cada fotograma. */
+    fun cuando(i: Int): DoubleArray? = palCache[i] ?: palabras(i)?.second
 
     /** 8.4 beta 14 · Cuándo acaba de cantar el verso i (para iluminar su última palabra entera a tiempo). */
     fun finVerso(i: Int): Double {
         val l = lines.getOrNull(i) ?: return 0.0
         val sig = lines.getOrNull(i + 1)?.t ?: (l.t + 6)
-        val tu = palabras(i)?.second?.lastOrNull() ?: (l.t + 0.3)
+        val tu = cuando(i)?.lastOrNull() ?: (l.t + 0.3)
         return NovaLetra.finVerso(tu, min(sig, l.t + 12.0), vozCanta)
+    }
+    /** (9.0) La nota del verso i, de lo que acabas de cantar en él (0…100; -1 si no canta nada o aún no se sabe). */
+    fun notaVerso(i: Int): Int {
+        val rf = ref ?: return -1; val l = lines.getOrNull(i) ?: return -1
+        return try { juez.tramo(rf.todas(), (l.t / NovaNota.PASO).toInt(), (finVerso(i) / NovaNota.PASO).toInt(), tono, nivel, retraso, 2) } catch (e: Throwable) { -1 }
     }
 
     /** Al acabar la canción: tu nota (en su hilo), y si es tu mejor nota en esta canción. */
@@ -1006,12 +1036,16 @@ internal object Karaoke {
         ogen++; oyendo = false
         calificando = true; ver++
         Thread({
-            var mm: Pair<Pair<Int, Int>?, Pair<Int, Int>?> = null to null
+            var mm: Pair<Pair<Int, Int>?, Pair<Int, Int>?> = null to null; var voz: MiVoz? = null
             val r = try {
                 rf.avanza(dur + 1, hechas); val all = rf.todas()
                 val res = j.puntua(all, 0, all.size, tn, nv)
                 // 8.4 beta 14 · cada verso con su nota: tu mejor momento y el que más te costó
-                if (res.nota >= 0) mm = momentos(ls, all, j, tn, nv, (res.retrasoMs / 20).coerceIn(0, 25))
+                if (res.nota >= 0) {
+                    val L = (res.retrasoMs / 20).coerceIn(0, 25); mm = momentos(ls, all, j, tn, nv, L)
+                    // (9.0 · y hasta dónde llega tu voz, con lo que has cantado de verdad: con la voz guía entera, el micrófono la oye a ella)
+                    if (!guiaEntera && !micMusica) voz = Canta.miVoz().con(FloatArray(all.size) { j.tu(it + L) }, all, tn)
+                }
                 res
             } catch (e: Throwable) { Nativo.note("karaoke: nota: $e"); null }
             main.post {
@@ -1023,6 +1057,9 @@ internal object Karaoke {
                     record = r.nota >= 0 && !guiaEntera && r.nota > mejor && nv == nivel
                     if (record) { mejor = r.nota; Prefs.set(claveNota(tid, nv), r.nota) }
                     if (r.nota >= 0 && !guiaEntera) guardaHist(tid, r.nota, nv)
+                    voz?.let { Prefs.set("karVoz", it.guarda()) }
+                    if (Canta.enTab) Canta.apunta(r.nota)
+                    Canta.refresca()
                     Nativo.note("karaoke: nota ${r.json()} · guía entera $guiaEntera · récord $record · mejor verso ${mm.first} · peor ${mm.second}")
                     // (Nova te la dice, con su voz si la tiene puesta; si no, mueve la boca mientras sale lo que dice)
                     if (r.nota >= 0 && Nova.voiceOn() && !micPrueba) Voz.speak((if (record) "¡Récord! " else "") + "Un ${r.nota}. " + dice(r), "chat")
