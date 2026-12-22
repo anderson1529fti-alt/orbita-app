@@ -435,9 +435,9 @@ internal class MascotaNucleo(niveles: Int = 5) {
         val q = if (suave) .6f else 1f; val wy = -(fy - aEst.coerceIn(-40f, 40f) * .30f); val wx = -fx
         agua.inercia(dentro(0, wx, wy, 0f) * q, dentro(1, wx, wy, 0f) * q, dentro(2, wx, wy, 0f) * q, -fc * q, -fg * q, -fl * q, vCab.coerceIn(-9f, 9f), vGui.coerceIn(-9f, 9f), vLad.coerceIn(-9f, 9f))
         val s = (if (modo == 4) .55f else 1f) * q
-        for (i in 0..2) { val a = t * (.23f + .07f * i) + i * 2.1f; val b = .9f * sin(t * (.17f + .05f * i) + i * 1.7f); agua.aprieta(cos(a) * cos(b), sin(b), sin(a) * cos(b) * .8f + .35f, .62f, s * 2.3f * sin(t * (6.1f + 1.7f * i) + i * 2f) * (.65f + .35f * sin(t * .37f + i))) }
+        for (i in 0..2) { val a = t * (.23f + .07f * i) + i * 2.1f; val b = .9f * sin(t * (.17f + .05f * i) + i * 1.7f); agua.aprieta(cos(a) * cos(b), sin(b), sin(a) * cos(b) * .8f + .35f, .62f, s * 3.7f * sin(t * (6.1f + 1.7f * i) + i * 2f) * (.65f + .35f * sin(t * .37f + i))) }
         // (y una ola larga que le va dando la vuelta por el borde, ahora hacia un lado y ahora hacia el otro: así se ve líquida hasta quieta)
-        val vu = sin(t * .29f + 1.1f); val gi = 4.1f * t + .5f * sin(t * .6f); val fo = s * 2.6f * vu * vu * vu; for (i in 0..1) { val a = if (fo > 0f) gi + 3.1416f * i else -gi + 3.1416f * i; val x = cos(a); val y = sin(a); agua.aprieta(dentro(0, x, y, .25f), dentro(1, x, y, .25f), dentro(2, x, y, .25f), .60f, abs(fo) * (1f - .35f * i)) }
+        val vu = sin(t * .29f + 1.1f); val gi = 4.1f * t + .5f * sin(t * .6f); val fo = s * 4.2f * vu * vu * vu; for (i in 0..1) { val a = if (fo > 0f) gi + 3.1416f * i else -gi + 3.1416f * i; val x = cos(a); val y = sin(a); agua.aprieta(dentro(0, x, y, .25f), dentro(1, x, y, .25f), dentro(2, x, y, .25f), .60f, abs(fo) * (1f - .35f * i)) }
         val vo = if (modo == 2) habla else if (modo == 1) bVoz * v[Q.BH] * 4f else 0f; if (vo > .03f) { val cx = v[Q.FX]; val cy = v[Q.FY] - .20f; agua.aprieta(cx, cy, 1f, .24f, vo * 9f * sin(t * 25f)) }
         for (n in 0..1) tira(n)
         agua.avanza(dt)

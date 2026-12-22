@@ -11,6 +11,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
@@ -163,6 +164,8 @@ internal object Mascota {
     @Volatile private var actividad = SystemClock.uptimeMillis()
     /** Con movimientos suaves (los ajustes de Órbita o los del móvil). */
     @Volatile var calma = false; private set
+    /** Con el ahorro de batería del móvil puesto (se mira cada minuto): se mueve igual, con menos fotogramas. */
+    @Volatile var ahorro = false; private set
     val dormida: Boolean get() = ultModo == "duerme"
     @Volatile private var noche = 0f; private var horaAt = 0L; @Volatile private var giro = 0
     private var antId: String? = null; private var antSuena = false; private var paroAt = 0L; @Volatile private var saltoAt = 0L; private var antRemix = false; private var antLetra = ""; private var antToma = ""
@@ -192,6 +195,7 @@ internal object Mascota {
         if (now - horaAt > 60_000 || horaAt == 0L) {
             horaAt = now; val c = Calendar.getInstance(); val h = c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f
             noche = if (h >= 23f || h < 6f) 1f else if (h >= 21.5f) (h - 21.5f) / 1.5f else if (h < 8f) (8f - h) / 2f else 0f
+            ahorro = try { (Nativo.act?.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true } catch (t: Throwable) { false }
         }
         giro = try { val w = Nativo.act; @Suppress("DEPRECATION") (if (Build.VERSION.SDK_INT >= 30) w?.display else w?.windowManager?.defaultDisplay)?.rotation ?: 0 } catch (t: Throwable) { 0 }
         // lo que suena
@@ -399,7 +403,7 @@ internal object Mascota {
     }
     private fun r3(x: Float) = Math.round(x * 1000) / 1000.0
     fun natInfo(): JSONObject = JSONObject().put("v", 9).put("on", on()).put("gl", MascotaGL.vale).put("err", MascotaGL.err).put("fotogramas", MascotaGL.fotogramas).put("fps", MascotaGL.fps).put("carga", Math.round(MascotaGL.carga)).put("nivel", MascotaGL.nivel)
-        .put("prepMs", MascotaGL.prepMs).put("tarjeta", MascotaGL.tarjeta).put("modo", ultModo).put("calma", calma).put("noche", r3(noche)).put("golpes", golpes).put("paso", paso).put("cara", cara).put("gesto", gesto).put("suceso", ultSuceso).put("ultimos", ultimos).put("sucesos", sucesos).put("toques", toques)
+        .put("prepMs", MascotaGL.prepMs).put("tarjeta", MascotaGL.tarjeta).put("modo", ultModo).put("calma", calma).put("ahorro", ahorro).put("noche", r3(noche)).put("golpes", golpes).put("paso", paso).put("cara", cara).put("gesto", gesto).put("suceso", ultSuceso).put("ultimos", ultimos).put("sucesos", sucesos).put("toques", toques)
         .put("genero", cancion?.gen?.nombre ?: "").put("bpm", Math.round((cancion?.bpm ?: 0.0) * 10) / 10.0).put("ritmo", cancion?.uno?.isNaN() == false).put("vistas", vistas.size).put("seVen", vistas.count { it.lista })
         .put("color", colorOn()).put("tono", r3(tono)).put("satur", r3(satur)).put("paleta", paleta).put("tonoObj", r3(tonoObj)).put("saturObj", saturObj.toDouble())
         .put("conPortada", JSONArray(try { synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net && Lib.coverFile(it) != null }.take(4).map { it.id } } } catch (t: Throwable) { emptyList<String>() }))
