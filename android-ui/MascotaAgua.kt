@@ -227,8 +227,24 @@ internal class Brazo {
     /** Pone el brazo en su sitio de golpe (al empezar). */
     private fun coloca(o: FloatArray) { for (i in 0 until 18) { t[i] = o[i]; re[i] = o[i] - o[i % 3]; x[i] = t[i]; v[i] = 0f; ta[i] = t[i] }; for (i in 0 until L) { lleno[i] = 0f; corre[i] = 0f }; corre[L] = 0f; hecho = true }
 
+    /** Un brazo no encoge ni se pliega sobre sí mismo: cada trozo de [p] mide al menos lo suyo, y gira lo que da de sí lo gordo que es (si no, el tubo se corta a sí mismo). [q]: hacia dónde iría, y lo que mediría, cada uno. */
+    private fun doma(p: FloatArray, q: FloatArray?) {
+        var ex = 0f; var ey = 0f; var ez = 0f; var ma = 0f
+        for (i in 1..5) {
+            val j = i * 3; val a = j - 3; var lx = p[j] - p[a]; var ly = p[j + 1] - p[a + 1]; var lz = p[j + 2] - p[a + 2]; val l = sqrt(lx * lx + ly * ly + lz * lz); var n = 0f
+            if (q != null) { val qx = q[j] - q[a]; val qy = q[j + 1] - q[a + 1]; val qz = q[j + 2] - q[a + 2]; n = max(sqrt(qx * qx + qy * qy + qz * qz), .02f); if (l <= 1e-4f) { lx = qx / n; ly = qy / n; lz = qz / n } }
+            if (l > 1e-4f) { lx /= l; ly /= l; lz /= l } else if (q == null) { lx = ex; ly = ey; lz = ez }
+            val m = max(l, if (q == null) TROZO else max(.66f * n, TROZO * .85f)); var pl = m > l
+            if (i > 1) { val c = lx * ex + ly * ey + lz * ez; val g = min(.90f, (ma + m) * .5f / (DOBLA * (if (q == null) 1f else grueso[i - 1]))); val cg = cos(g)
+                if (c < cg) { val ox = lx - ex * c; val oy = ly - ey * c; val oz = lz - ez * c; val o1 = sin(g) / max(sqrt(ox * ox + oy * oy + oz * oz), 1e-3f); lx = ex * cg + ox * o1; ly = ey * cg + oy * o1; lz = ez * cg + oz * o1; pl = true } }
+            if (pl) { p[j] = p[a] + lx * m; p[j + 1] = p[a + 1] + ly * m; p[j + 2] = p[a + 2] + lz * m; if (q != null) for (k in 0..2) v[j + k] *= .85f }
+            ex = lx; ey = ly; ez = lz; ma = m
+        }
+    }
+
     /** [o]: dónde le toca estar a cada punto. */
     fun avanza(dt: Float, o: FloatArray) {
+        doma(o, null)
         if (!hecho || abs(x[0] - o[0]) + abs(x[1] - o[1]) > 1.6f) coloca(o)
         if (dt < 1e-5f) return
         // (la postura puede cambiar de golpe; un brazo que pesa, no: la mano hace como mucho doce radios por segundo)
@@ -250,15 +266,7 @@ internal class Brazo {
         // (el agua se estira, pero no es un hilo: a partir de un cuarto más de largo, cada trozo tira de vuelta)
         for (i in 1..5) { val j = i * 3; val a = j - 3; val lx = x[j] - x[a]; val ly = x[j + 1] - x[a + 1]; val lz = x[j + 2] - x[a + 2]; val l = sqrt(lx * lx + ly * ly + lz * lz); val qx = t[j] - t[a]; val qy = t[j + 1] - t[a + 1]; val qz = t[j + 2] - t[a + 2]; val m1 = 1.22f * sqrt(qx * qx + qy * qy + qz * qz)
             if (l > m1 && l > .02f) { val q = (l - m1) * .7f / l; x[j] -= lx * q; x[j + 1] -= ly * q; x[j + 2] -= lz * q; val e = (v[j] * lx + v[j + 1] * ly + v[j + 2] * lz) / (l * l); if (e > 0f) { v[j] -= lx * e * .5f; v[j + 1] -= ly * e * .5f; v[j + 2] -= lz * e * .5f } } }
-        // (ni se pliega sobre sí mismo: cada trozo mide al menos dos tercios de lo suyo y sigue más o menos hacia donde iba el de antes)
-        var ex = 0f; var ey = 0f; var ez = 0f
-        for (i in 1..5) {
-            val j = i * 3; val a = j - 3; val qx = t[j] - t[a]; val qy = t[j + 1] - t[a + 1]; val qz = t[j + 2] - t[a + 2]; val n = max(sqrt(qx * qx + qy * qy + qz * qz), .02f)
-            var lx = x[j] - x[a]; var ly = x[j + 1] - x[a + 1]; var lz = x[j + 2] - x[a + 2]; val l = sqrt(lx * lx + ly * ly + lz * lz); if (l > 1e-4f) { lx /= l; ly /= l; lz /= l } else { lx = qx / n; ly = qy / n; lz = qz / n }
-            var pl = false; if (i > 1) { val c = lx * ex + ly * ey + lz * ez; if (c < .62f) { val ox = lx - ex * c; val oy = ly - ey * c; val oz = lz - ez * c; val o1 = .785f / max(sqrt(ox * ox + oy * oy + oz * oz), 1e-3f); lx = ex * .62f + ox * o1; ly = ey * .62f + oy * o1; lz = ez * .62f + oz * o1; pl = true } }
-            if (pl || l < .66f * n) { val m1 = max(l, .66f * n); x[j] = x[a] + lx * m1; x[j + 1] = x[a + 1] + ly * m1; x[j + 2] = x[a + 2] + lz * m1; for (q in 0..2) v[j + q] *= .85f }
-            ex = lx; ey = ly; ez = lz
-        }
+        doma(x, t)
         for (i in 0 until 18) ta[i] = t[i]
         // el agua de dentro: corre a lo largo del brazo y se junta donde la empujan
         for (i in 1..5) { val j = i * 3; val a = -((v[j] - px[i]) * ax[i] + (v[j + 1] - py[i] + CAE * dt) * ay[i] + (v[j + 2] - pz[i]) * az[i]) * id; val b = a.coerceIn(-70f, 70f); an[i] += (b - an[i]) * qa }
@@ -283,7 +291,8 @@ internal class Brazo {
 
     private val ax = FloatArray(6); private val ay = FloatArray(6); private val az = FloatArray(6); private val px = FloatArray(6); private val py = FloatArray(6); private val pz = FloatArray(6); private val an = FloatArray(6)
     companion object {
-        private const val L = 8
+        /** Lo que mide, como poco, cada trozo del brazo; y lo cerrada que puede ser su curva (su radio, algo más que lo gordo que es). */
+        private const val TROZO = .108f; private const val DOBLA = .23f; private const val L = 8
         private fun w2(f: Float): Float { val w = 2f * PI.toFloat() * f; return w * w }
         /** Con qué fuerza va cada punto a su sitio, con cuál tira de él el de antes, y su freno: firme en el hombro, suelto en la mano. */
         private val FA = floatArrayOf(0f, w2(6.6f), w2(4.6f), w2(3.6f), w2(2.9f), w2(2.5f)); private val FR = floatArrayOf(0f, w2(5f), w2(5f), w2(4.6f), w2(4.1f), w2(3.6f)); private val ZE = floatArrayOf(0f, .62f, .48f, .40f, .35f, .32f)

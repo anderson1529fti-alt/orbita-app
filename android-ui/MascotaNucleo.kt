@@ -535,6 +535,16 @@ internal class MascotaNucleo(niveles: Int = 5) {
         val x = v[Q.FX]; val y = -.25f + v[Q.FY]; val z = 1.0f + s * .9f
         pd[a] = R[0] * x + R[1] * y + R[2] * z + v[Q.X]; pd[a + 1] = R[3] * x + R[4] * y + R[5] * z + v[Q.Y] + .06f; pd[a + 2] = R[6] * x + R[7] * y + R[8] * z
     }
+    /** Los bracitos apartan lo que flota. ¿Se cruza con alguno algo de tamaño [r] que está ahí? Entonces, hacia dónde y cuánto hay que moverlo ([apx], [apy]). */
+    private fun aparta(x: Float, y: Float, z: Float, r: Float): Boolean {
+        var mas = 0f; apx = 0f; apy = 0f
+        for (b in brazos) for (k in 3..10) { val i = k / 2; val j = i * 3; val h = if (k % 2 == 0) 0f else .5f; val n = if (i < 5) 3 else 0   // (de medio punto en medio punto, desde que sale del cuerpo)
+            val dz = z - b.x[j + 2] - (b.x[j + 2 + n] - b.x[j + 2]) * h; val cabe = r + GRUESO[i] * b.grueso[i] + .05f; if (abs(dz) > cabe + .22f) continue
+            val dx = x - b.x[j] - (b.x[j + n] - b.x[j]) * h; val dy = y - b.x[j + 1] - (b.x[j + 1 + n] - b.x[j + 1]) * h; val d = sqrt(dx * dx + dy * dy); val e = cabe - d
+            if (e > mas) { mas = e; val fx = x - v[Q.X]; val fy = y - v[Q.Y]; val f = .5f / max(sqrt(fx * fx + fy * fy), .05f); val g = 1f / max(d, .02f); val ux = dx * g + fx * f; val uy = dy * g + fy * f; val u = e / max(sqrt(ux * ux + uy * uy), .05f); apx = ux * u; apy = uy * u } }   // (mejor hacia fuera de ella)
+        return mas > 0f
+    }
+    private var apx = 0f; private var apy = 0f; private val bo = FloatArray(BURB * 4)
     private fun chispea(dt: Float) {
         if (!hechas) { hechas = true; ambiente() }
         val g = golpe * fuerza * baila; val px = v[Q.X]; val py = v[Q.Y]
@@ -546,7 +556,11 @@ internal class MascotaNucleo(niveles: Int = 5) {
             val z = pd[a + 2]; val tw = .5f + .5f * sin(t * (1.2f + pv[c + 6]) + ff * 3f)
             if (i < BURB) { // (x, y: su sitio alrededor; z: unas delante y otras detrás)
                 pd[a] = ca * r + px * .45f; pd[a + 1] = sa * r * .93f + py * .30f + .07f * sin(t * .8f + ff * 2f) - incY * .05f; pd[a + 2] = pv[c + 5] + .12f * sin(t * .4f + ff) }
-            if (i < BURB) { pd[a + 3] = pv[c + 6] * (1f + .05f * sin(t * 1.3f + ff) + .12f * g); pd[a + 6] = 1f - .45f * smooth(-.3f, -1.6f, z); pd[a + 7] = 0f }
+            if (i < BURB) { pd[a + 3] = pv[c + 6] * (1f + .05f * sin(t * 1.3f + ff) + .12f * g)
+                // (si un bracito le da, se va flotando y tiembla; luego vuelve despacio a su sitio)
+                val q = i * 4; aparta(pd[a] + bo[q], pd[a + 1] + bo[q + 1], pd[a + 2], pd[a + 3]); bo[q + 2] += (apx * 170f - bo[q] * 2.2f - bo[q + 2] * 7f) * dt; bo[q + 3] += (apy * 170f - bo[q + 1] * 2.2f - bo[q + 3] * 7f) * dt; bo[q] += bo[q + 2] * dt; bo[q + 1] += bo[q + 3] * dt
+                pd[a] += bo[q]; pd[a + 1] += bo[q + 1]; pd[a + 3] *= 1f + min(.10f, .09f * (abs(bo[q + 2]) + abs(bo[q + 3]))) * sin(t * 24f + ff)
+                pd[a + 6] = 1f - .45f * smooth(-.3f, -1.6f, z); pd[a + 7] = 0f }
             else { val lejos = smooth(.1f, 1.7f, abs(z)); pd[a + 3] = (.019f + .043f * pv[c + 6] * pv[c + 6] * pv[c + 6]) * (1f + .9f * lejos + .35f * g); pd[a + 6] = (.45f + .65f * tw) * (1f - .35f * lejos) * (1f + .6f * g + .5f * bAgudo * baila); pd[a + 7] = lejos }
         }
         // las que nacen y se van
@@ -568,6 +582,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
                 else -> { val f = exp(-dt * 3f); x *= f; y *= f }
             }
             pv[c] = x; pv[c + 1] = y; pd[a] += x * dt; pd[a + 1] += y * dt; pd[a + 2] += pv[c + 2] * dt; pd[a + 5] += pv[c + 6] * dt * (if (tipo == 5) 1f else sin(t * 3f + pv[c + 7]))
+            if (tipo in 2..6 && aparta(pd[a], pd[a + 1], pd[a + 2], pd[a + 3])) { val k = min(1f, dt * 8f); pv[c] += apx * 60f * dt; pv[c + 1] += apy * 60f * dt; pd[a] += apx * k; pd[a + 1] += apy * k }
             if (tipo == 7) { pd[a + 5] = atan(y, x) }
             val sale = smooth(0f, .12f, u); val va = 1f - smooth(.62f, 1f, u); pd[a + 6] = sale * va * (if (tipo == 1) .6f + .4f * sin(t * 17f + pv[c + 7]) else 1f)
             pd[a + 3] = pv[c + 5] * (if (tipo == 2 || tipo == 3 || tipo == 4) .5f + .5f * rebote(min(1f, u * 5f)) else if (tipo == 1) 1f - .4f * u else 1f)
@@ -657,6 +672,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
         val ct = cos(tono); val st = sin(tono) * .57735f; val gr = (1f - ct) / 3f; val sg = (1f - satur) / 3f
         pon4(Pn.FIN, .15f + .09f * golpe * baila, satur * (ct + gr) + sg, satur * (gr - st) + sg, satur * (gr + st) + sg)
     }
+    private val largos = FloatArray(11)
     /** Un bracito: de sus ángulos a su curva; cada punto va con su peso por el mundo (por eso arrastra, se estira y rebota). */
     private fun brazo(n: Int, s: Float, e: Float, f: Float, c0: Float, l: Float) {
         // (al levantarlos se alargan, que asomen por encima de la cabeza, y se curvan hacia fuera: nunca un palo)
@@ -668,11 +684,19 @@ internal class MascotaNucleo(niveles: Int = 5) {
         val q0 = if (n == 0) Q.IHX else Q.DHX; val hw = v[q0 + 3].coerceIn(0f, 1f); var mx = bx; var my = by; var mz = bz
         if (hw > .002f) { // el codo pasa por fuera del cuerpo
             val hx = v[q0]; val hy = v[q0 + 1]; val hz = v[q0 + 2]; val cx = (x0 + hx) * .5f + s * (.10f + v[Q.CDX]); val cy = (y0 + hy) * .5f - .04f + v[Q.CDY]; val cz = (z0 + hz) * .5f; val r = sqrt(cx * cx + cy * cy + cz * cz); val u = max(r, 1.16f) / max(r, .05f)
-            tx += (hx - tx) * hw; ty += (hy - ty) * hw; tz += (hz - tz) * hw; mx += (cx * u - mx) * hw; my += (cy * u - my) * hw; mz += (cz * u - mz) * hw
+            // (con la mano cerca del hombro, el brazo no encoge: saca el codo hacia fuera, de lado a la línea que los une)
+            val dx = hx - x0; val dy = hy - y0; val dz = hz - z0; val d2 = max(dx * dx + dy * dy + dz * dz, 1e-3f); val fl = sqrt(max(largo * largo - d2, 0f)); val pr = (cx * dx + cy * dy + cz * dz) / d2; val wx = cx - dx * pr; val wy = cy - dy * pr; val wz = cz - dz * pr; val w1 = fl * CODO / max(sqrt(wx * wx + wy * wy + wz * wz), .05f)
+            tx += (hx - tx) * hw; ty += (hy - ty) * hw; tz += (hz - tz) * hw; mx += (cx * u + wx * w1 - mx) * hw; my += (cy * u + wy * w1 - my) * hw; mz += (cz * u + wz * w1 - mz) * hw
         }
         // los seis puntos de su curva, en el mundo
         val m = meta18[n]; val px = v[Q.X]; val py = v[Q.Y] + .06f; val pz = v[Q.Z]
-        for (i in 0..5) { val u = i / 5f; val w = 1 - u; val a = w * w; val b = 2 * u * w; val d = u * u; val x = a * x0 + b * mx + d * tx; val y = a * y0 + b * my + d * ty; val z = a * z0 + b * mz + d * tz
+        // (repartidos por lo que mide la curva: si no, en el codo se juntan y la mano se queda sin sitio)
+        var ax = x0; var ay = y0; var az = z0; largos[0] = 0f
+        for (i in 1..10) { val u = i * .1f; val w = 1 - u; val a = w * w; val b = 2 * u * w; val d = u * u; val x = a * x0 + b * mx + d * tx; val y = a * y0 + b * my + d * ty; val z = a * z0 + b * mz + d * tz
+            largos[i] = largos[i - 1] + sqrt((x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az)); ax = x; ay = y; az = z }
+        var q = 1
+        for (i in 0..5) { val me = largos[10] * i * .2f; while (q < 10 && largos[q] < me) q++; val u = if (i == 5) 1f else (q - 1 + (me - largos[q - 1]) / max(largos[q] - largos[q - 1], 1e-5f)) * .1f
+            val w = 1 - u; val a = w * w; val b = 2 * u * w; val d = u * u; val x = a * x0 + b * mx + d * tx; val y = a * y0 + b * my + d * ty; val z = a * z0 + b * mz + d * tz
             m[i * 3] = R[0] * x + R[1] * y + R[2] * z + px; m[i * 3 + 1] = R[3] * x + R[4] * y + R[5] * z + py; m[i * 3 + 2] = R[6] * x + R[7] * y + R[8] * z + pz }
         val b = brazos[n]; b.avanza(ultDt, m)
         // y de vuelta a su cuerpo, sin meterse en él (donde toca, la piel se hunde)
@@ -703,6 +727,8 @@ internal class MascotaNucleo(niveles: Int = 5) {
     companion object {
         /** Los muelles tardan esto en llegar (segundos): se baila con ese adelanto para caer justo en el golpe. */
         private const val ADELANTO = .055f
+        /** Cuánto se abre el codo cuando la mano queda cerca del hombro. */
+        private const val CODO = .9f
         private const val BURB = 4; private const val FIJAS = 34; private const val NG = 8
         /** Lo grueso que es el brazo del hombro a la mano, y cuánto adelgaza cada parte al alargarse (la mano, casi nada). */
         private val GRUESO = floatArrayOf(.205f, .190f, .178f, .176f, .184f, .172f); private val AFINA = floatArrayOf(.1f, .55f, .9f, .9f, .5f, .05f)

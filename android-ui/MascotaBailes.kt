@@ -83,6 +83,10 @@ private inline fun pose(t: Float, rapidez: Float, v: (Int) -> Float): Float { va
 private fun codos(o: FloatArray, x: Float, y: Float) { o[Q.CDX] = x; o[Q.CDY] = y }
 private fun manoI(o: FloatArray, x: Float, y: Float, z: Float, w: Float = 1f) { o[Q.IHX] = -x; o[Q.IHY] = y; o[Q.IHZ] = z; o[Q.IHW] = w }
 private fun manoD(o: FloatArray, x: Float, y: Float, z: Float, w: Float = 1f) { o[Q.DHX] = x; o[Q.DHY] = y; o[Q.DHZ] = z; o[Q.DHW] = w }
+/** Una mano en la cintura, con el codo fuera. */
+private const val JX = .80f; private const val JY = -.66f; private const val JZ = .62f
+private fun jarraI(o: FloatArray) = manoI(o, JX, JY, JZ)
+private fun jarraD(o: FloatArray) = manoD(o, JX, JY, JZ)
 private fun brazoI(o: FloatArray, e: Float, f: Float, c: Float, l: Float = 1f) { o[Q.IE] = e; o[Q.IF] = f; o[Q.IC] = c; o[Q.IL] = l }
 private fun brazoD(o: FloatArray, e: Float, f: Float, c: Float, l: Float = 1f) { o[Q.DE] = e; o[Q.DF] = f; o[Q.DC] = c; o[Q.DL] = l }
 
@@ -116,7 +120,7 @@ internal fun baile(p: Paso, b: Float, i: Float, e: Float, o: FloatArray) {
         Paso.PUNO -> {   // el puño al aire a cada golpe; a la mitad, el otro
             val m = b >= 4f; val h = gol(f, 3.2f); val sube = 2.15f + .85f * i * h
             o[Q.Y] = .10f * i * arriba; o[Q.EST] = i * (.16f * h - .05f); o[Q.LAD] = (if (m) 1f else -1f) * .13f * i * (.5f + h); o[Q.CAB] = -.06f + .12f * i * (1 - h); o[Q.TOR] = (if (m) .22f else -.22f) * i * h; o[Q.CAD] = (if (m) -.10f else .10f) * i
-            if (m) { brazoI(o, sube, .22f, .35f - .4f * h, 1f + .22f * h); manoD(o, .96f, -.42f, .30f, .85f) } else { brazoD(o, sube, .22f, .35f - .4f * h, 1f + .22f * h); manoI(o, .96f, -.42f, .30f, .85f) }
+            if (m) { brazoI(o, sube, .22f, .35f - .4f * h, 1f + .22f * h); jarraD(o) } else { brazoD(o, sube, .22f, .35f - .4f * h, 1f + .22f * h); jarraI(o) }
         }
         Paso.PERREO -> {   // el dembow: cadera en 0, ¾, 1½ · 2, 2¾, 3½
             val h = b * .5f; val t = fr(h) * 2f; val k = if (t < .75f) 0 else if (t < 1.5f) 1 else 2; val n = floor(h).toInt() * 3 + k; val u = t - (if (k == 0) 0f else if (k == 1) .75f else 1.5f)
@@ -163,7 +167,7 @@ internal fun baile(p: Paso, b: Float, i: Float, e: Float, o: FloatArray) {
         Paso.DISCO -> {   // el dedo al cielo y a la cadera
             val m = b >= 4f; val se = if (m) -1f else 1f; val u = floor(b).toInt() % 2 == 0; val k = ss(0f, .30f, f); val al = if (u) k else 1 - k
             o[Q.CAD] = -.22f * i * se * (2 * al - 1); o[Q.LAD] = .14f * i * se * (2 * al - 1); o[Q.X] = .08f * i * se * (2 * al - 1); o[Q.Y] = .07f * i * arriba; o[Q.EST] = .08f * al * i - .06f * g; o[Q.GUI] = se * mez(-.25f, .22f, al); o[Q.CAB] = mez(.08f, -.10f, al)
-            if (m) { manoI(o, mez(-.35f, 1.12f, al), mez(-.62f, 1.05f, al), mez(1.12f, .55f, al)); manoD(o, .96f, -.42f, .30f, .85f) } else { manoD(o, mez(-.35f, 1.12f, al), mez(-.62f, 1.05f, al), mez(1.12f, .55f, al)); manoI(o, .96f, -.42f, .30f, .85f) }
+            if (m) { manoI(o, mez(-.35f, 1.12f, al), mez(-.62f, 1.05f, al), mez(1.12f, .55f, al)); jarraD(o) } else { manoD(o, mez(-.35f, 1.12f, al), mez(-.62f, 1.05f, al), mez(1.12f, .55f, al)); jarraI(o) }
         }
         Paso.TWIST -> {
             val a = s(b); val ba = .5f - .5f * cos(PI.toFloat() * b / 4f); o[Q.TOR] = .50f * i * a; o[Q.GUI] = -.24f * i * a; o[Q.CAD] = .14f * i * a; o[Q.Y] = -.16f * i * ba + .03f * abs(a); o[Q.EST] = -.10f * i * ba; o[Q.LAD] = .10f * i * dos
@@ -193,7 +197,7 @@ internal fun baile(p: Paso, b: Float, i: Float, e: Float, o: FloatArray) {
         }
         Paso.CUMBIA -> {   // la rueda: media vuelta para cada lado, y la mano que ondea
             val v = s(b / 4); val a = s(b / 2 + .12f); o[Q.X] = .22f * i * s(b / 4); o[Q.Z] = .16f * i * c(b / 4); o[Q.GUI] = .50f * i * c(b / 4); o[Q.CAD] = .20f * i * a; o[Q.LAD] = -.13f * i * v + .05f * a; o[Q.Y] = .08f * i * arriba; o[Q.EST] = i * (.05f * arriba - .07f * g)
-            brazoD(o, 2.35f + .20f * s(b), .25f, .35f + .45f * s(b + .15f), 1.1f); manoI(o, .94f, -.44f, .34f, .85f)
+            brazoD(o, 2.35f + .20f * s(b), .25f, .35f + .45f * s(b + .15f), 1.1f); jarraI(o)
         }
         Paso.CABECEO -> {
             val h = gol(f, 3.6f); val cu = floor(b).toInt() % 4 == 3; o[Q.CAB] = -.07f + .26f * i * h; o[Q.Y] = .03f - .07f * i * h; o[Q.EST] = .02f - .06f * i * h; o[Q.TOR] = .12f * i * dos; o[Q.LAD] = .09f * i * cuatro; o[Q.GUI] = .18f * i * cuatro; o[Q.CAD] = .06f * dos
@@ -241,7 +245,7 @@ internal fun baile(p: Paso, b: Float, i: Float, e: Float, o: FloatArray) {
         }
         Paso.ZAPATEO -> {
             val u = abs(sin(TAU * b)); val n = b >= 6f; o[Q.Y] = .085f * i * u; o[Q.EST] = i * (.05f * u - .06f); o[Q.LAD] = .09f * i * dos; o[Q.CAD] = .13f * i * s(b); o[Q.GUI] = .24f * i * cuatro; o[Q.CAB] = if (n) .10f * ss(6f, 6.4f, b) else -.05f; o[Q.TOR] = .10f * dos
-            manoI(o, .96f, -.44f, .32f); if (n) { val k = ss(6f, 6.4f, b) * (1 - ss(7.6f, 8f, b)); manoD(o, mez(.96f, .52f, k), mez(-.44f, .66f, k), mez(.32f, .88f, k)) } else manoD(o, .96f, -.44f, .32f)
+            jarraI(o); if (n) { val k = ss(6f, 6.4f, b) * (1 - ss(7.6f, 8f, b)); manoD(o, mez(JX, .52f, k), mez(JY, .66f, k), mez(JZ, .88f, k)) } else jarraD(o)
         }
         Paso.CHASQUIDO -> {   // en el dos y en el cuatro, un chasquido, cada vez con una mano
             val n = floor(b).toInt(); val da = n % 2 == 1; val h = if (da) gol(f, 4.5f) else 0f; val de = (n / 2) % 2 == 0; val v = s(b / 4 - .1f); o[Q.LAD] = .15f * i * v; o[Q.X] = .10f * i * v; o[Q.CAB] = .04f + .09f * i * h; o[Q.Y] = .04f * arriba - .03f * h; o[Q.EST] = -.04f * h; o[Q.TOR] = .14f * v; o[Q.GUI] = .16f * v; o[Q.CAD] = -.08f * v
