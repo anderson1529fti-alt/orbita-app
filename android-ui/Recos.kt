@@ -257,7 +257,7 @@ object Recos {
     /** «recomiéndame algo». */
     fun ask() {
         if (!Online.on()) { Ordenes.say("Para recomendarte canciones nuevas necesito internet."); return }
-        if (!on()) { Ordenes.say("Tienes las recomendaciones apagadas. Puedes encenderlas en Ajustes › Personaliza Órbita › «Descubre»."); return }
+        if (!on()) { Ordenes.say("Tienes las recomendaciones apagadas. Puedes encenderlas en Ajustes › Inicio › «Descubre canciones»."); return }
         val go = {
             val l = list(); val r = l.firstOrNull { !Json.b(it["liked"]) && !Json.b(it["heard"]) } ?: l.firstOrNull()
             if (r == null) Ordenes.say(err.ifEmpty { "Ahora mismo no encuentro nada nuevo que encaje contigo." })

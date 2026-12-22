@@ -1255,7 +1255,7 @@ internal object Remix {
     }
 
     /**
-     * 8.2 · El estilo de la voz de Nova para lo que dice en el remix: el que hayas elegido en Ajustes › Tu DJ; en
+     * 8.2 · El estilo de la voz de Nova para lo que dice en el remix: el que hayas elegido en Ajustes › Nova; en
      * «Automático», DJ para lo que grita y Radio para los nombres de las canciones y la despedida.
      */
     fun estiloRemix(papel: String): NovaVozStudio.Estilo {

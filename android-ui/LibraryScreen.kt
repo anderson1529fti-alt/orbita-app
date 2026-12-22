@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -118,7 +119,7 @@ internal fun hsl(h: Float, s: Float, l: Float, a: Float = 1f): Color = Color.hsl
  * color se aparta [d2] grados del principal (−45, el de siempre); con [nh] (de 0 a 360), los fondos y los textos grises se
  * tiñen de ese tono con fuerza [ns] (0: grises sin color); con −1, los violetas de siempre. [glass]: recuadros de cristal.
  */
-internal class Pal(val h: Float, s: Float, glowK: Float, black0: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false,
+internal class Pal(val h: Float, val s: Float, glowK: Float, black0: Boolean, val d2: Float = -45f, nh: Float = -1f, ns: Float = 1f, val glass: Boolean = false,
                    /** 6.2 beta 8 · el modo claro: el fondo y los recuadros claros, las letras oscuras. */
                    val light: Boolean = false) {
     private val black = black0 && !light
@@ -261,8 +262,10 @@ private const val I_SEARCH = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4"
 private const val I_DOWN = "M6 9l6 6 6-6"
 
 /** El brillo de color de debajo de los botones principales (la sombra de CSS: desplazada, difuminada y encogida). */
-internal fun Modifier.glow(color: Color, radius: Dp, blur: Dp, dy: Dp, spread: Dp): Modifier = drawBehind {
-    if (color.alpha <= 0.01f) return@drawBehind
+internal fun Modifier.glow(color: Color, radius: Dp, blur: Dp, dy: Dp, spread: Dp): Modifier = drawBehind { brilla(color, radius, blur, dy, spread) }
+/** (lo mismo, al dibujar: para el brillo de lo que se enciende poco a poco) */
+internal fun DrawScope.brilla(color: Color, radius: Dp, blur: Dp, dy: Dp = 0.dp, spread: Dp = 0.dp) {
+    if (color.alpha <= 0.01f) return
     // como una sombra de CSS: solo se ve por fuera de la caja (aunque la caja sea medio transparente)
     val own = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(radius.toPx()))) }
     clipPath(own, ClipOp.Difference) {

@@ -334,13 +334,13 @@ private fun reparte(tm: TextMeasurer, texto: String, st: TextStyle, ancho: Float
 }
 
 private const val RENGLONES = 5
-/** Lo que dice Nova: cada palabra aparece subiendo un poco cuando le toca ([hasta]: por qué letra va). Si es muy largo, como los subtítulos: se ven los últimos renglones. */
+/** Lo que dice Nova: cada palabra aparece subiendo un poco cuando le toca ([hasta]: por qué letra va). Si es muy largo, como los subtítulos: se ven los últimos renglones. [entra]: también la primera, palabra a palabra. */
 @Composable
-private fun Palabras(texto: String, hasta: () -> Int, sk: Skin, ancho: Float) {
+internal fun Palabras(texto: String, hasta: () -> Int, sk: Skin, ancho: Float, entra: Boolean = false) {
     val d = LocalDensity.current.density; val p = sk.pal; val tm = rememberTextMeasurer(0); val tam = 17f * sk.tk; val renglon = tam * 1.35f * d
     val st = style(tam, p.fg, weight = FontWeight.SemiBold, lh = 1.35f)
     val f = remember(texto, st, ancho) { reparte(tm, texto, st, ancho * d, renglon) }
-    val nace = remember(f) { LongArray(f.palabras.size) }; val ahora = remember(f) { mutableLongStateOf(0L) }; val primera = remember { booleanArrayOf(true) }
+    val nace = remember(f) { LongArray(f.palabras.size) }; val ahora = remember(f) { mutableLongStateOf(0L) }; val primera = remember { booleanArrayOf(!entra) }
     val sube = remember(f) { Animatable(0f) }; val va by rememberUpdatedState(hasta)
     LaunchedEffect(f) {
         val n = nace.size; var i = 0; val quieta = Mov.nivel() == 0

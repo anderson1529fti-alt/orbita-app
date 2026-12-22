@@ -17,25 +17,20 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -52,8 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,7 +67,6 @@ import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Fase 4, parte 2 · Las piezas de las pantallas que antes eran de la web y ahora hace Android a mano («Ajustes», «Buscar»,
@@ -321,30 +313,11 @@ internal fun InfoBox(bold: String, rest: String, sk: Skin) {
     }
 }
 
-/** La barra de lo ocupado («meter»). */
-@Composable
-internal fun Meter(frac: Float, sk: Skin) {
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(ink(0.1f))) {
-        Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(8.dp).background(sk.pal.grad))
-    }
-}
-
 /** La etiqueta pequeña con el degradado («nuevo», «beta»). */
 @Composable
 internal fun BetaTag(t: String, sk: Skin) {
     Box(Modifier.clip(RoundedCornerShape(99.dp)).background(sk.pal.grad).padding(horizontal = 7.dp, vertical = 0.dp)) {
         T(t.uppercase(), 9.92f * Nativo.sysFont, Color.White, weight = FontWeight.Bold, lh = 1.5f, ls = 0.06f, maxLines = 1)
-    }
-}
-
-/** Una pastilla de estado («Permitido», «Bloqueado»…), con su color. */
-@Composable
-internal fun StateTag(t: String, kind: String, sk: Skin) {
-    val p = sk.pal
-    val c = when (kind) { "ok" -> p.good; "no" -> p.bad; else -> p.muted }
-    val bc = when (kind) { "ok" -> p.good; "no" -> p.bad; else -> p.line2 }
-    Box(Modifier.clip(RoundedCornerShape(999.dp)).border(sk.b, bc, RoundedCornerShape(999.dp)).padding(horizontal = 8.dp + sk.b, vertical = 3.dp + sk.b)) {
-        T(t.uppercase(), 11.2f * sk.tk, c, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
     }
 }
 
@@ -367,26 +340,6 @@ internal fun DText(b: String, s: String, sk: Skin, modifier: Modifier = Modifier
         }
         if (s.isNotEmpty()) T(s, 13.12f * sk.tk, sk.pal.muted)
     }
-}
-
-/** El recuadro de los permisos («perm»): qué es, en qué estado está y su botón. */
-@Composable
-internal fun PermRow(t: String, d: String, sk: Skin, state: Pair<String, String>? = null, btn: String? = null, onBtn: () -> Unit = {}) {
-    val p = sk.pal
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.28f)).border(sk.b, p.line, sk.r(14f)).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = 0, basis = 240.dp) {
-        DText(t, d, sk)
-        if (state != null) StateTag(state.second, state.first, sk)
-        if (btn != null) HBtn(btn, sk, primary = true, kind = 1, onClick = onBtn)
-    }
-}
-
-/** Una tarjeta de «nv-card» (la voz propia, el cerebro): borde del color de la app y un poco de su luz. */
-@Composable
-internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(16f)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(p.wash, hole(0.3f)))).border(sk.b, p.accent, shape)
-        .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
 /**

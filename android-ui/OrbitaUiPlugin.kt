@@ -249,14 +249,14 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val y = call.getDouble("y", 0.0) ?: 0.0
         activity.runOnUiThread {
             try {
-                val st = UiState.pageScroll(name)
+                val st = if (name == "ajustes" && Aj.sec.isNotEmpty()) Aj.dentro ?: Aj.casa else UiState.pageScroll(name)
                 val px = (y * activity.resources.displayMetrics.density).toFloat()
                 st.dispatchRawDelta(px - st.value)
                 val r = JSObject(); r.put("y", st.value / activity.resources.displayMetrics.density); r.put("max", st.maxValue / activity.resources.displayMetrics.density)
                 if (name == "ajustes") {
                     val dm = activity.resources.displayMetrics
                     val vy = st.value / dm.density.toDouble(); val vh = dm.heightPixels / dm.density.toDouble()
-                    r.put("vis", JSArray(AjDbg.visible(vy, vh)))
+                    r.put("vis", JSArray(Aj.alturas(dm.density).filter { it.value >= vy && it.value < vy + vh }.entries.sortedBy { it.value }.map { it.key + "@" + Math.round(it.value) }))
                 }
                 call.resolve(r)
             } catch (t: Throwable) { call.reject(t.message ?: "error") }
@@ -310,7 +310,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             r.put("chat", JSArray(chat))
             // (8.4 beta 13) los mensajes que enseña la pantalla de la conversación
             r.put("chatUi", UiState.chatMsgs.size)
-            val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)
+            val ap = JSObject(); for ((k, v) in Aj.alturas(activity.resources.displayMetrics.density)) ap.put(k, v); r.put("ajPos", ap); r.put("ajSec", Aj.sec).put("ajListo", Aj.lleno)
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }

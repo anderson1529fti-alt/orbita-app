@@ -41,7 +41,7 @@ object Ajustes {
         return out
     }
     fun version(): String = Json.s(cfg()["version"])
-    fun versionLine(): String { val v = version(); return (if (v.isNotEmpty()) "Órbita $v" + (if (Json.b(cfg()["beta"])) " (beta)" else "") else "Órbita") + " · cerebro grande: " + (if (CerebroGrande.included()) "incluido" else "no incluido") }
+    fun versionLine(): String { val v = version(); return (if (v.isNotEmpty()) "Órbita $v" + (if (Json.b(cfg()["beta"])) " (beta)" else "") else "Órbita") + (if (CerebroGrande.included()) ", con el cerebro grande" else ", sin el cerebro grande") }
 
     // ---------------------------------------------------------------- las actualizaciones («checkUpdate»)
     class Update(val version: String, val url: String, val notes: String)
@@ -164,16 +164,12 @@ object Ajustes {
             } catch (t: Throwable) { Nativo.toast("No he podido buscar la ciudad. ¿Tienes internet?") }
         }
     }
-    fun setDjName(v0: String) {
+    /** Cómo se llama desde ahora (devuelve el nombre que se queda: si no hay ninguno, Nova). */
+    fun setDjName(v0: String): String {
         val v = v0.replace(Regex("[<>]"), "").trim().take(20).ifEmpty { "Nova" }
-        Prefs.set("djName", v); Ver.bump(); Inicio.mark(); Paginas.mark()
-        Voz.speak("A partir de ahora me llamo $v.")
+        Prefs.set("djName", v); Ver.bump(); Inicio.mark(); Paginas.mark(); return v
     }
-    fun setPersona(id: String) {
-        Prefs.set("djPersona", id); Ver.bump()
-        val t = Player.current() ?: Biblio.visible().firstOrNull()
-        Voz.speak(if (t != null) Nova.introFor(t) else "Así hablo en modo ${Nova.PERSONAS[id]?.name?.lowercase() ?: id}.")
-    }
+    fun setPersona(id: String) { Prefs.set("djPersona", id); Ver.bump(); Inicio.mark() }
 
     // ---------------------------------------------------------------- el diagnóstico («diagCopy»)
     fun copyDiag() {

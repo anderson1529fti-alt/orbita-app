@@ -1,29 +1,10 @@
 package __PACKAGE__
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.sin
 
 /**
  * 6.2 beta 6 · «Tu forma de usarla» (la tanda C de la fase 6): el orden de las pestañas y cuáles se ven, qué hacen los
@@ -129,104 +110,3 @@ internal object Uso {
     }
 }
 
-private const val U_UP = "M12 19V5M5 12l7-7 7 7"
-private const val U_DOWN = "M12 5v14M5 12l7 7 7-7"
-
-// ================================================================ en Ajustes
-@Composable
-internal fun UsoPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n
-    val p = sk.pal
-    Panel(sk) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { H2("Tu forma de usarla", sk); BetaTag("Nuevo", sk) }
-        Note("Las pestañas, los gestos, el tamaño de los botones, lo que se ve y cuánto se mueve todo. Lo que viene puesto es lo de siempre.", sk)
-
-        // las pestañas: en su orden, con flechas para moverlas y si se ven
-        Eyebrow("Pestañas", sk, Modifier.ajMark("uso-pestanas"))
-        val order = Uso.tabOrder(); val hidden = Uso.tabHidden()
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            order.forEachIndexed { i, id ->
-                val tab = TABS.find { it.id == id } ?: return@forEachIndexed
-                val shape = sk.r(12f)
-                val seen = id !in hidden
-                Row(Modifier.fillMaxWidth().clip(shape).background(hole(0.28f)).border(sk.b, p.line, shape).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Dibuja(tab.dib, 20f, if (seen) p.accent else p.faint)
-                    T(tab.nombre, 15f * sk.tk, if (seen) p.fg else p.muted, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.Bold, maxLines = 1)
-                    if (id == "inicio") T("Siempre", 12.5f * sk.tk, p.muted, Modifier.padding(end = 8.dp), maxLines = 1)
-                    else Toggle(if (seen) "Se ve" else "Oculta", seen, sk) { Uso.showTab(id, !seen) }
-                    val upOk = i > 0; val dnOk = i < order.size - 1
-                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = upOk) { Uso.moveTab(id, -1) }.semantics { contentDescription = "Subir ${tab.nombre}" }, contentAlignment = Alignment.Center) {
-                        Ico(U_UP, 18f, if (upOk) p.fg else p.faint, sw = 2.2f)
-                    }
-                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = dnOk) { Uso.moveTab(id, 1) }.semantics { contentDescription = "Bajar ${tab.nombre}" }, contentAlignment = Alignment.Center) {
-                        Ico(U_DOWN, 18f, if (dnOk) p.fg else p.faint, sw = 2.2f)
-                    }
-                }
-            }
-        }
-        Note("Arriba es la de la izquierda. Ajustes sigue en la rueda de «Ahora», que se ve siempre.", sk)
-
-        // los gestos
-        Eyebrow("Gestos", sk, Modifier.ajMark("uso-gestos"))
-        for ((k, label) in listOf("gLados" to "Deslizar la canción a un lado (en la barra y en la portada grande)", "gDoble" to "Dos toques en la portada grande",
-            "gArriba" to "Subir la barra con el dedo", "gAbajo" to "Bajar el reproductor con el dedo")) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Lbl(label, sk)
-                val cur = when (k) { "gLados" -> Uso.lados; "gDoble" -> Uso.doble; "gArriba" -> Uso.arriba; else -> Uso.abajo }
-                Seg(Uso.GESTOS.getValue(k), cur, sk) { Uso.setGesto(k, it) }
-            }
-        }
-
-        // el tamaño de los botones
-        Column(Modifier.ajMark("uso-tamano"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Eyebrow("Tamaño de los controles", sk)
-            Seg(listOf("normal" to "Normal", "grande" to "Grande"), if (Uso.big) "grande" else "normal", sk) { Uso.setBig(it == "grande") }
-        }
-        Note("«Grande»: los botones de la barra, de las pestañas, del reproductor y de «Ahora», más grandes y fáciles de tocar.", sk)
-
-        // 6.2 beta 7 · en horizontal y en tablet
-        Column(Modifier.ajMark("uso-columnas"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Eyebrow("En horizontal y en tablet", sk)
-            Seg(listOf("dos" to "Dos columnas", "una" to "Una columna"), if (Uso.dosCol) "dos" else "una", sk) { Uso.setDosCol(it == "dos") }
-        }
-        Note(if (Uso.dosCol) "Con la tablet tumbada o el móvil en horizontal, la pantalla a la izquierda y el reproductor a la derecha, siempre a la vista." else "En horizontal, igual que en vertical: el reproductor se abre desde la barra.", sk)
-
-        // lo que se ve
-        Eyebrow("Información que se ve", sk, Modifier.ajMark("uso-info"))
-        RowWrap { for ((k, label) in Uso.INFO) Toggle(label, Uso.info(k), sk) { Uso.setInfo(k, !Uso.info(k)) } }
-        Note("El tiempo: lo que lleva y lo que dura, en la barra y en el reproductor. La calidad y de dónde viene, en el reproductor. La siguiente canción, debajo del artista en la barra y en el reproductor.", sk)
-
-        // cuánto se mueve
-        Column(Modifier.ajMark("uso-anim"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Eyebrow("Animaciones", sk)
-            Seg(Uso.ANIM, Uso.anim(), sk) { Uso.setAnim(it) }
-        }
-        Note(when (Uso.anim()) {
-            "lite" -> "«Ninguna»: todo quieto (los botones no rebotan, las canciones cambian sin moverse, sin luces). Va más suave en móviles lentos y gasta menos batería."
-            "soft" -> "«Suaves»: se mueve lo que tocas y la canción al cambiar; las pantallas, las ventanas y las listas aparecen sin desplazarse, nada late con la música y el fondo está quieto."
-            "intense" -> "«Intensas»: lo de siempre, con algo más de recorrido y rebote al entrar en las pantallas, abrir ventanas y tocar botones, y además partículas que flotan y ondas suaves en el fondo, que se mueven con la música. Gasta algo más de batería."
-            else -> "«Normales»: las de siempre: las pantallas entran del lado de su pestaña, las ventanas suben un poco y las listas llegan en cascada."
-        }, sk)
-        AnimSistema(sk)
-    }
-}
-
-/**
- * 8.1 · Solo si el móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con el ahorro de
- * batería): Órbita las respeta y no se mueve nada; con esto, se anima igualmente ([Escala]).
- */
-@Composable
-internal fun AnimSistema(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (que se rehaga al cambiarlo: si no, Compose se la salta)
-    if (Escala.sistema() != 0f) return
-    RowWrap(Modifier.ajMark("uso-animsys")) {
-        Toggle("Animar Órbita aunque el móvil no anime", Escala.siempre, sk) {
-            val on = !Escala.siempre
-            Ajustes.set("animSys", on)
-            Nativo.toast(if (on) "Órbita se anima aunque el móvil no anime" else "Órbita no se mueve, como el resto del móvil")
-        }
-    }
-    Note(if (Escala.siempre) "Tu móvil tiene quitadas sus animaciones, pero Órbita se anima igualmente: la entrada, los botones al tocarlos, las pantallas y la cinta de titulares."
-        else "Tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con el ahorro de batería) y Órbita las respeta: no se mueve la entrada, ni los botones al tocarlos, ni las pantallas. Enciende esto para que Órbita se anime igualmente.", sk)
-}

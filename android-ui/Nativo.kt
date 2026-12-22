@@ -62,6 +62,7 @@ object Nativo {
     fun goBack(): Boolean {
         if (Alarma.active) return true
         if (Ventanas.back()) return true
+        if (UiState.screen == "ajustes" && Aj.atras()) return true
         if (UiState.screen == "chat") { val v = hist.removeLastOrNull() ?: "inicio"; show(v); return true }
         val v = hist.removeLastOrNull() ?: return false
         show(v)
@@ -353,7 +354,7 @@ object Nativo {
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Aj.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 
@@ -369,6 +370,7 @@ object Nativo {
         val cur = UiState.screen
         if (cur == v) { Canta.otraVez++; show(v); return }
         if (cur.isNotEmpty() && cur != "chat") { hist.add(cur); if (hist.size > 40) hist.removeAt(0) }
+        if (v == "ajustes") Aj.cierra()   // (por sus tarjetas; al volver con «atrás» desde otra pantalla, por donde se quedó)
         show(v)
     }
 

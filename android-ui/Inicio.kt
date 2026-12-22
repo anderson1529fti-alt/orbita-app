@@ -226,7 +226,7 @@ object Inicio {
         val kv = o.opt("k")
         if (kv is Number) { acts[kv.toInt()]?.invoke(); mark(); return }
         when (o.optString("k")) {
-            "#alarmPill" -> Nativo.go("ajustes")
+            "#alarmPill" -> { Nativo.go("ajustes"); Aj.entra("des") }
             ".hero-top .gear" -> Nativo.go("ajustes")
             "#vinylWrap" -> Ventanas.open("np")
             "#openChat" -> Nativo.go("chat")

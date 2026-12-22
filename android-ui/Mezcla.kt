@@ -341,13 +341,13 @@ object Mezcla {
 
     val MIX_ORDER = listOf("auto", "dj", "golpes", "subida", "filtro", "suave", "eco", "corte")
     val MIX_STYLES = mapOf(
-        "auto" to ("Automática" to "Nova elige en cada cambio, como un DJ: mezcla de DJ si el ritmo encaja (y a veces a golpes o una subida), filtro o eco si las dos tienen golpe y un fundido si no. Cuánto dura, lo eliges tú abajo."),
-        "dj" to ("DJ" to "Iguala el tempo, cuadra los golpes y pasa los graves de una canción a la otra, como en una cabina."),
-        "suave" to ("Fundido" to "Una canción baja mientras la otra sube, sin silencios."),
+        "auto" to ("Automática" to "Nova elige en cada cambio."),
+        "dj" to ("DJ" to "Iguala el ritmo y pasa los graves de una canción a la otra, como en una cabina."),
+        "suave" to ("Fundido" to "Una baja mientras la otra sube, sin silencios."),
         "eco" to ("Eco" to "La canción se despide con un eco al ritmo y entra la siguiente."),
-        "golpes" to ("A golpes" to "Con el ritmo cuadrado, las dos canciones se turnan en cada golpe durante dos compases y se queda la nueva. Si el ritmo no encaja, un filtro."),
-        "subida" to ("Subida" to "La canción se va quedando sin graves, como antes de un estallido, y la siguiente entra de golpe en el primer tiempo del compás."),
-        "filtro" to ("Filtro" to "La canción se va apagando hacia los graves mientras la siguiente entra desde los agudos, cuadrado al compás."),
-        "corte" to ("Corte seco" to "Sin mezcla, pero quitando el silencio del final y del principio.")
+        "golpes" to ("A golpes" to "Las dos se turnan en cada golpe y se queda la nueva."),
+        "subida" to ("Subida" to "La canción se queda sin graves, y la siguiente entra de golpe."),
+        "filtro" to ("Filtro" to "Una se va apagando y la otra entra desde los agudos."),
+        "corte" to ("Corte seco" to "Sin mezcla, pero sin el silencio del final y del principio.")
     )
 }

@@ -1128,9 +1128,9 @@ private fun EditWindow(sk: Skin) {
 @Composable
 private fun NewsWindow(sk: Skin) {
     val p = sk.pal
-    Modal(sk, "Órbita se ha actualizado", { Ventanas.gone("news") }) {
+    Modal(sk, Novedades.titulo, { Ventanas.gone("news") }) {
         Eyebrow(Novedades.ver, sk)
-        H2(sk, "Órbita se ha actualizado")
+        H2(sk, Novedades.titulo)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (x in Novedades.items) Row {
                 T("•", 15f * sk.tk, p.muted, Modifier.width((15f * 1.1f * sk.tk).dp))

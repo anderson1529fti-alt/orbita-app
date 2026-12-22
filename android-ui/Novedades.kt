@@ -132,6 +132,7 @@ object Novedades {
     )
     var ver = ""; private set
     var items: List<String> = emptyList(); private set
+    var titulo = ""; private set
     /** Al abrir: si esta versión trae novedades y aún no se han visto. */
     fun show() {
         val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
@@ -156,7 +157,12 @@ object Novedades {
         // (y quien llega a la 8.4 sin la 8.3 ve también lo de la 8.3)
         if (mm == "8.4" && seen != "8.3") list = list + NEWS.getValue("8.3")
         Prefs.set("newsSeen", mm)
-        ver = "Versión $v instalada"; items = list
+        ver = "Versión $v instalada"; items = list; titulo = "Órbita se ha actualizado"
         Ventanas.open("news")
+    }
+    /** 9.0 · En Ajustes › Permisos: lo nuevo de esta versión, otra vez. */
+    fun otraVez() {
+        val v = Ajustes.version(); val list = NEWS[v.split('.').take(2).joinToString(".")] ?: NEWS.values.first()
+        ver = "Versión $v"; items = list; titulo = "Qué hay de nuevo"; Ventanas.open("news")
     }
 }

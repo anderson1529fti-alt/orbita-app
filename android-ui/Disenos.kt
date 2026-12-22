@@ -5,21 +5,10 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,9 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -50,12 +37,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -152,108 +137,6 @@ internal fun rememberSongIn(id: String?): () -> Float {
     return if (pending) { { Bar.dir.toFloat() } } else { { k.value } }
 }
 
-// ================================================================ «Tu Órbita» › Diseño (en Ajustes)
-@Composable
-internal fun DisenoSection(sk: Skin) {
-    val h = Diseno.home; val n = Diseno.np
-    Eyebrow("Diseño de Inicio", sk, Modifier.ajMark("diseno-inicio"))
-    CardGrid(Diseno.HOME, "diseno-inicio-fila") { o, m -> DisenoCard("inicio", o, h == o.id, sk, m) { Diseno.setHome(o.id) } }
-    Eyebrow("Diseño del reproductor", sk, Modifier.ajMark("diseno-np"))
-    CardGrid(Diseno.NP, "diseno-np-fila") { o, m -> DisenoCard("np", o, n == o.id, sk, m) { Diseno.setNp(o.id) } }
-    Column(Modifier.ajMark("diseno-paso"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Lbl("Al cambiar de canción", sk)
-        Seg(Diseno.PASO, Diseno.paso, sk) { Diseno.setPaso(it) }
-    }
-    Note("Cómo entra la canción nueva en el reproductor y en la barra de abajo: deslizándose desde un lado, fundiéndose con la de antes o con un pequeño zoom.", sk)
-}
-
-@Composable
-private fun DisenoCard(where: String, o: Diseno.Op, on: Boolean, sk: Skin, modifier: Modifier, onClick: () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(16f)
-    Column(modifier.then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press(feel = true) { onClick() }
-        .clip(shape).background(hole(0.3f)).border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape)
-        .semantics { contentDescription = "Diseño ${o.name}" }.padding(10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        DisenoMuestra(where, o.id, sk, Modifier.fillMaxWidth().height(138.dp))
-        T(o.name, 14.4f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-        T(o.desc, 11.84f * sk.tk, p.muted, lh = 1.3f, maxLines = 2)
-    }
-}
-
-/** Una pantalla de mentira con el diseño (un móvil pequeñito con los colores de ahora). */
-@Composable
-private fun DisenoMuestra(where: String, id: String, sk: Skin, modifier: Modifier) {
-    val p = sk.pal
-    val rd = sk.round
-    Canvas(modifier) {
-        val ph = size.height; val pw = min(size.width, ph * 0.56f)
-        val x0 = (size.width - pw) / 2f
-        val u = pw / 100f
-        fun R(x: Float, y: Float, w: Float, h: Float, c: Color, r: Float = 2f) = drawRoundRect(c, Offset(x0 + x * u, y * u), Size(w * u, h * u), CornerRadius(r * u * rd))
-        fun RB(x: Float, y: Float, w: Float, h: Float, b: Brush, r: Float = 2f) = drawRoundRect(b, Offset(x0 + x * u, y * u), Size(w * u, h * u), CornerRadius(r * u * rd))
-        fun C(x: Float, y: Float, r: Float, c: Color) = drawCircle(c, r * u, Offset(x0 + x * u, y * u))
-        fun CB(x: Float, y: Float, r: Float, b: Brush) = drawCircle(b, r * u, Offset(x0 + x * u, y * u))
-        fun grad(x: Float, y: Float, w: Float, h: Float) = Brush.linearGradient(listOf(p.accent, p.accent2), Offset(x0 + x * u, y * u), Offset(x0 + (x + w) * u, (y + h) * u))
-        val H = ph / u
-        // el móvil: su fondo con su luz
-        val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(x0, 0f, x0 + pw, ph), CornerRadius(9f * u))) }
-        clipPath(shape) {
-            drawRect(p.bg, Offset(x0, 0f), Size(pw, ph))
-            drawRect(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.32f), Color.Transparent), Offset(x0 + 15f * u, 12f * u), 70f * u), Offset(x0, 0f), Size(pw, ph))
-            drawRect(Brush.radialGradient(listOf(p.accent2.copy(alpha = 0.24f), Color.Transparent), Offset(x0 + 95f * u, 40f * u), 60f * u), Offset(x0, 0f), Size(pw, ph))
-            val panel = p.panelBg; val line = ink(0.14f)
-            fun title(y: Float) { R(8f, y, 58f, 7f, p.fg); R(8f, y + 10f, 34f, 4f, p.muted) }
-            fun seek(y: Float) { R(8f, y, 84f, 2f, line, 1f); RB(8f, y, 44f, 2f, grad(8f, y, 44f, 2f), 1f) }
-            fun play(y: Float) { C(30f, y, 3f, p.muted); CB(50f, y, 9f, grad(41f, y - 9f, 18f, 18f)); C(70f, y, 3f, p.muted) }
-            when ("$where-$id") {
-                "inicio-limpia" -> {
-                    RB(6f, 11f, 62f, 11f, Brush.horizontalGradient(listOf(p.fg, p.accent, p.accent2), x0 + 6f * u, x0 + 68f * u), 1f); C(91f, 12f, 3f, p.fg)
-                    drawOval(Color(0xFF15111E), Offset(x0 + 2f * u, 74f * u), Size(96f * u, 34f * u)); drawOval(p.accent, Offset(x0 + 36f * u, 85f * u), Size(28f * u, 10f * u))
-                    C(50f, 62f, 21f, Color(0xFF48CBE8)); C(43f, 60f, 3f, Color(0xFF10264F)); C(57f, 60f, 3f, Color(0xFF10264F))
-                    CB(50f, 108f, 7f, grad(43f, 101f, 14f, 14f)); R(24f, 122f, 52f, 5f, p.fg); R(34f, 130f, 32f, 3f, p.muted)
-                    R(6f, 140f, 88f, 12f, ink(0.12f), 6f)
-                }
-                "inicio-nueva" -> {
-                    RB(6f, 11f, 54f, 9f, Brush.horizontalGradient(listOf(p.fg, p.accent, p.accent2), x0 + 6f * u, x0 + 60f * u), 1f); R(6f, 24f, 38f, 3f, p.accent2.copy(alpha = 0.7f)); C(91f, 12f, 3f, p.fg)
-                    drawOval(Color(0xFF15111E), Offset(x0 + 12f * u, 62f * u), Size(76f * u, 27f * u)); drawOval(p.accent, Offset(x0 + 39f * u, 71f * u), Size(22f * u, 8f * u))
-                    C(50f, 53f, 16f, Color(0xFF48CBE8)); C(44.5f, 51.5f, 2.3f, Color(0xFF10264F)); C(55.5f, 51.5f, 2.3f, Color(0xFF10264F))
-                    R(18f, 94f, 64f, 3f, p.fg); R(6f, 102f, 88f, 10f, ink(0.12f), 5f)
-                    for (k in 0..3) if (k == 0) RB(6f, 116f, 20f, 14f, grad(6f, 116f, 20f, 14f), 4f) else R(6f + k * 22.7f, 116f, 20f, 14f, ink(0.1f), 4f)
-                    for (k in 0..2) { RB(6f + k * 35f, 137f, 27f, 24f, grad(6f + k * 35f, 137f, 27f, 24f), 1f); C(33f + k * 35f, 149f, 5f, Color(0xFF1B1726)) }
-                }
-                "np-sangre" -> {
-                    drawRect(grad(0f, 0f, 100f, 100f), Offset(x0, 0f), Size(pw, 100f * u))
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, p.bg), 62f * u, 100f * u), Offset(x0, 62f * u), Size(pw, 38f * u))
-                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
-                    title(104f); seek(128f); play(146f)
-                }
-                "np-vinilo" -> {
-                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
-                    drawCircle(Brush.radialGradient(listOf(Color(0xFF1D1828), Color(0xFF050409)), Offset(x0 + 48f * u, 58f * u), 40f * u), 40f * u, Offset(x0 + 48f * u, 58f * u))
-                    for (k in 0 until 6) drawCircle(Color.White.copy(alpha = 0.06f), (18f + k * 3.6f) * u, Offset(x0 + 48f * u, 58f * u), style = Stroke(0.6f * u))
-                    CB(48f, 58f, 14f, grad(34f, 44f, 28f, 28f)); C(48f, 58f, 1.6f, Color(0xFF06050B))
-                    drawLine(Color(0xFFC9C6D3), Offset(x0 + 92f * u, 18f * u), Offset(x0 + 74f * u, 52f * u), 2.4f * u, StrokeCap.Round)
-                    C(92f, 18f, 4f, Color(0xFF8E8A99))
-                    title(104f); seek(128f); play(146f)
-                }
-                "np-compacto" -> {
-                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
-                    RB(8f, 20f, 34f, 34f, grad(8f, 20f, 34f, 34f), 4f)
-                    R(47f, 26f, 44f, 7f, p.fg); R(47f, 37f, 28f, 4f, p.muted)
-                    seek(62f); play(78f)
-                    for (k in 0 until 4) { R(8f, 94f + k * 17f, 84f, 13f, hole(0.3f), 3f); RB(10f, 96f + k * 17f, 9f, 9f, grad(10f, 96f, 9f, 9f), 2f); R(23f, 98f + k * 17f, 36f, 3f, p.fg.copy(alpha = 0.8f)) }
-                }
-                else -> {   // el reproductor de siempre
-                    R(6f, 7f, 22f, 6f, hole(0.4f), 3f); C(91f, 10f, 4f, hole(0.4f))
-                    RB(8f, 18f, 84f, 82f, grad(8f, 18f, 84f, 82f), 6f)
-                    title(104f); seek(128f); play(146f)
-                }
-            }
-            if (H > 168f) R(8f, 162f, 84f, 4f, ink(0.08f), 2f)
-        }
-        drawPath(shape, ink(0.16f), style = Stroke(max(1f, 0.8f * u)))
-    }
-}
 
 /** La portada grande de lo que suena (o, sin ella, su degradado), lista para dibujar. */
 @Composable

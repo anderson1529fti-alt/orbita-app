@@ -104,7 +104,7 @@ object TuVoz {
         val a = Nativo.act as? ComponentActivity ?: return
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Actos.launch(a, ActivityResultContracts.RequestPermission(), Manifest.permission.RECORD_AUDIO) { ok ->
-                if (ok) start(target) else { Nativo.toast("Sin permiso de micrófono. Actívalo en Ajustes › App y permisos.", 4200); Ver.bump() }
+                if (ok) start(target) else { Nativo.toast("Sin permiso de micrófono. Actívalo en Ajustes › Permisos.", 4200); Ver.bump() }
             }
             return
         }

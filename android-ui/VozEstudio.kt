@@ -21,7 +21,7 @@ import java.util.concurrent.TimeoutException
  * adelantado, así que casi siempre empieza al momento.
  */
 object VozEstudio {
-    /** Lo que se puede elegir en Ajustes › Tu DJ › Estilo de voz. */
+    /** Lo que se puede elegir en Ajustes › Nova › Su voz. */
     val IDS = listOf("auto", "radio", "dj", "cine", "studio", "firma", "natural")
     fun nombre(id: String): String = when (id) { "auto" -> "Automático"; "natural" -> "Sin efectos"; else -> NovaVozStudio.estilo(id).nombre }
     fun explica(id: String): String = when (id) {
@@ -233,7 +233,7 @@ object VozEstudio {
     }
 
     // ---------------------------------------------------------------- fase B · la firma de sonido
-    /** «Sintonía de Nova» (Ajustes › Tu DJ): en los remix y en el modo radio. Viene puesta. */
+    /** «Sintonía de Nova» (Ajustes › Nova): en los remix y en el modo radio. Viene puesta. */
     fun firmaOn(): Boolean = Prefs.bool("novaFirma", true)
     fun pon(on: Boolean) = Ajustes.set("novaFirma", on)
 

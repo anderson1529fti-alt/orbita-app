@@ -189,7 +189,7 @@ object Ordenes {
     }
 
     fun tellWeather() {
-        if (Prefs.get("city") == null) { say("Dime tu ciudad en Ajustes, en el apartado de tu DJ, y te digo qué tiempo hace."); return }
+        if (Prefs.get("city") == null) { say("Dime tu ciudad en Ajustes, en mi apartado, y te digo qué tiempo hace."); return }
         Online.loadWeather(false) { w -> say(if (w != null) Online.weatherLine().trim() else "No he podido mirar el tiempo. ¿Tienes internet?") }
     }
 

@@ -174,6 +174,8 @@ internal object Karaoke {
     fun usable(t: Track?): Boolean = t != null && !t.net && t.kind != "yt"
 
     fun dir(): File = File(Store.root.parentFile, "nova-karaoke").also { it.mkdirs() }
+    /** (9.0 · Ajustes › Copia) Fuera las canciones ya separadas: se vuelven a hacer al cantarlas. La que está puesta y las que se están haciendo no se tocan. */
+    fun vacia() { val una = System.currentTimeMillis() - 3_600_000L; for (d in dir().listFiles() ?: return) if (d != carpeta && (File(d, "ok.json").isFile || d.lastModified() < una)) d.deleteRecursively() }
     private fun key(src: String, t: Track): String {
         val md = MessageDigest.getInstance("SHA-1").digest("$src|${t.size}|${Voces.FILE}|1".toByteArray())
         return md.take(10).joinToString("") { "%02x".format(it) }
