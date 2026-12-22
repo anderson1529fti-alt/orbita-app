@@ -3522,6 +3522,71 @@ try {
     } catch (e) { check('la prueba de reposo terminó', false, e && e.stack || e); }
   };
 
+  // (8.4 beta 16 · abrir Órbita, cerrarla con «atrás» y volver a abrirla desde su icono, compilada como la que se publica y
+  //  sin la página de las pruebas: con la mascota y sin ella. Lo que tarda y, si se atasca, dónde está parado cada hilo)
+  const cierre = async () => {
+    const REL = 'pruebas-antes/nueva-release.apk', hay = fs.existsSync(REL);
+    log(`\n== Abrir, cerrar con «atrás» y volver a abrir (${hay ? 'compilada como la que se publica' : 'la de las pruebas'})`);
+    try {
+      if (hay) { adb(`uninstall ${PKG}`); const i = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants(); check('abrir y cerrar: se instala', /Success/.test(i), i.trim().split('\n').pop()); }
+      const quien = () => sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
+      const entrada = () => { const l = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')); const t = l.length ? l[l.length - 1] : ''; try { return JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { return null; } };
+      const vista = lc => { const m = lc.match(/Displayed \S*MainActivity\S*[^+\n]*\+(?:(\d+)s)?(\d+)ms/); return m ? (+(m[1] || 0)) * 1000 + +m[2] : -1; };
+      log('  (con permiso para mirar los hilos: ' + sh('su 0 id').trim().slice(0, 60) + ')');
+      // dónde está parado cada hilo, una vez y otra (con la pila de Java y la de Android), hasta que se le dice basta
+      const mira = (p, f) => { const fd = fs.openSync(f, 'w'); return spawn('adb', ['shell', `for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "=== $(date +%T.%N | cut -c1-12) j"; su 0 debuggerd -j ${p}; echo "=== $(date +%T.%N | cut -c1-12) b"; su 0 debuggerd -b ${p}; done`], { stdio: ['ignore', fd, fd] }); };
+      const resume = f => {   // (en corto: solo la pantalla, el que dibuja y la mascota, y el nombre de cada función)
+        let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { return; }
+        try { fs.writeFileSync(f + '.gz', zlib.gzipSync(t)); fs.unlinkSync(f); } catch {}
+        const out = [];
+        for (const parte of t.split(/^=== /m).slice(1)) {
+          out.push('=== ' + parte.slice(0, 14).trim());
+          for (const b of parte.split(/\n(?=")/).slice(1)) {
+            const n = (b.match(/^"([^"]*)"/) || [])[1] || '', tid = +(b.match(/sysTid=(\d+)/) || [])[1];
+            const es = /^"main"/.test(b) || tid === +(parte.match(/----- pid (\d+)/) || [])[1];
+            if (!es && !/RenderThread|nova-mascota|hwuiTask|GPU completion|HWC release/.test(n)) continue;
+            const ls = b.split('\n').slice(1).map(l => l.trim()).filter(l => /^(#\d+|native: #\d+|at |- )/.test(l)).slice(0, es ? 46 : 22)
+              .map(l => { const m = l.match(/^(?:native: )?#(\d+) pc \w+\s+(\S+)(?: \((.*?)\+\d+\))?/); return m ? `#${m[1]} ${m[2].split('/').pop()} ${m[3] || ''}` : l; });
+            out.push(`  "${n}"` + (es ? ' (la pantalla)' : ''), ...ls.map(l => '    ' + l.slice(0, 200)));
+          }
+        }
+        try { fs.writeFileSync(f.replace(/\.txt$/, '-corto.txt'), out.join('\n')); } catch {}
+      };
+      const vez = async (nombre, conHilos) => {
+        sh(`am force-stop ${PKG}`); await sleep(1500); adb('logcat -c');
+        sh(`am start -n ${PKG}/.MainActivity --ez orbita_sin_pruebas true`);
+        const p = quien(); let h = null; const fa = `${OUT}/cierre-${nombre}-abrir.txt`, fc = `${OUT}/cierre-${nombre}-cerrar.txt`;
+        if (conHilos) { h = mira(p, fa); await sleep(14000); try { h.kill(); } catch {} resume(fa); await sleep(16000); } else await sleep(30000);
+        const e1 = entrada(), v1 = vista(adb('logcat -d -v brief -s ActivityTaskManager:I'));
+        if (conHilos) h = mira(p, fc);
+        for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
+        await sleep(1000);
+        const l0 = adb('logcat -d -v threadtime'); adb('logcat -c');
+        const t0 = Date.now(); sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`);
+        let e2 = null, seg = -1; while (Date.now() - t0 < 32000) { await sleep(700); e2 = entrada(); if (e2) { seg = +((Date.now() - t0) / 1000).toFixed(1); break; } }
+        if (h) { try { h.kill(); } catch {} resume(fc); }
+        const l1 = adb('logcat -d -v threadtime'), v2 = vista(l1), l = (l0 + '\n' + l1).split('\n');
+        try { fs.writeFileSync(`${OUT}/cierre-${nombre}.log`, l.filter(x => new RegExp(`^\\S+ \\S+\\s+${p}\\s`).test(x) || /ActivityTaskManager|WindowManager|Choreographer|ActivityManager/.test(x)).join('\n')); } catch {}
+        const corto = e => e && { listo: e.ready, dibujado: e.drawn, calma: e.calm, ido: e.gone, fotogramas: e.frames, hueco: e.gap };
+        const r = { mismo: quien() === p, abrir: { vista: v1, ...corto(e1) }, reabrir: { seg, vista: v2, ...corto(e2) }, sinResponder: l.filter(x => /Activity (destroy|stop|pause) timeout/.test(x)).length };
+        log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
+      };
+      const pon = async on => {
+        sh(`am force-stop ${PKG}`); await sleep(1500); startW(); await sleep(3000); await cdpConnect();
+        await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
+        await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await U('tab', { view: 'inicio' }); await U('mascota', { on }); await sleep(3000);
+        const s = await js(NI).catch(() => null), m = (s && s.mascota) || {}; log('  mascota ' + (on ? 'puesta' : 'quitada') + ': ' + JSON.stringify({ on: m.on, prep: m.prepMs, nivel: m.nivel, carga: m.carga }));
+      };
+      const t = { con: [], sin: [] };
+      await pon(true); t.con.push(await vez('con-1'), await vez('con-2'));
+      await pon(false); t.sin.push(await vez('sin-1'), await vez('sin-2'), await vez('sin-hilos', true));
+      await pon(true); t.con.push(await vez('con-hilos-1', true), await vez('con-hilos-2', true));
+      const peor = g => Math.max(...g.map(x => x.reabrir.seg < 0 ? 99 : x.reabrir.seg));
+      check('8.4 beta 16: cerrada con «atrás» y abierta otra vez desde su icono, responde enseguida también con la mascota', t.con.every(x => x.reabrir.seg > 0 && x.sinResponder === 0) && peor(t.con) < Math.max(12, peor(t.sin) * 1.6), JSON.stringify({ con: t.con.map(x => [x.reabrir.seg, x.sinResponder]), sin: t.sin.map(x => [x.reabrir.seg, x.sinResponder]) }));
+      check('sin cierres por error al abrir y cerrar', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('la prueba de abrir y cerrar terminó', false, e && e.stack || e); }
+  };
+
   // ================= en orden =================
   // (8.4 beta 15 · antes de las pruebas por partes: algunas, como «uso», miran lo que había antes de instalarla)
   let before = null;
@@ -3531,7 +3596,7 @@ try {
     log('\n(solo estas partes: ' + SECCIONES.join(', ') + ')');
     await U('winClose', { id: 'onb' }); await sleep(800);
     await sinAvisoAnr('antes de las partes');
-    const partes = { fluidez, reposo, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
+    const partes = { fluidez, reposo, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD };
     for (const x of SECCIONES) {
       if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
       if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));
