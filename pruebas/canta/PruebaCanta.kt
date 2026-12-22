@@ -164,7 +164,75 @@ fun pared() {
     mira("palabras por segundo", abs(Cancionero.porSegundo(listOf(10.0 to "a b c d", 12.0 to "e f", 14.0 to "g h", 40.0 to "i j")) - 8f / 6f) < .35f, Cancionero.porSegundo(listOf(10.0 to "a b c d", 12.0 to "e f", 14.0 to "g h", 40.0 to "i j")))
 }
 
+fun miVoz() {
+    val nan = Float.NaN
+    fun sube(de: Int, a: Int, n: Int = 1000) = FloatArray(n) { val k = it % (2 * (a - de)); de + (if (k <= a - de) k else 2 * (a - de) - k).toFloat() }
+    fun FloatArray.mas(x: Float) = FloatArray(size) { this[it] + x }
+    val yo = sube(45, 60)
+    fun es(v: MiVoz, lo: Int, hi: Int) = v.tes?.let { it.lo == lo.toFloat() && it.hi == hi.toFloat() } == true
+    mira("sin haber cantado, no se sabe tu voz", MiVoz().tes == null)
+    val una = MiVoz().con(yo, yo, 0)
+    mira("con una canción, de la más grave a la más aguda que has dado", es(una, 45, 60), una.tes)
+    mira("aunque la canción vaya una octava por encima", es(MiVoz().con(yo, yo.mas(12f), 0), 45, 60), MiVoz().con(yo, yo.mas(12f), 0).tes)
+    mira("y aunque la hayas bajado de tono", es(MiVoz().con(yo, yo.mas(2f), -2), 45, 60), MiVoz().con(yo, yo.mas(2f), -2).tes)
+    mira("lo que desafinas no cuenta", MiVoz().con(yo, yo.mas(3f), 0).tes == null)
+    mira("ni lo que suena cuando nadie canta", MiVoz().con(yo, FloatArray(1000) { nan }, 0).tes == null)
+    mira("un gallo no cuenta", es(MiVoz().con(FloatArray(1000) { if (it < 12) 80f else yo[it] }, FloatArray(1000) { if (it < 12) 80f else yo[it] }, 0), 45, 60))
+    // (el micrófono, a veces, oye la nota una octava por debajo: no es tuya)
+    val o = MiVoz().con(FloatArray(1000) { if (it in 300..420) yo[it] - 12 else yo[it] }, yo, 0)
+    mira("una octava mal oída no cuenta", es(o, 45, 60), o.tes)
+    mira("con dos segundos no basta", MiVoz().con(sube(45, 48, 100), sube(45, 48, 100), 0).tes == null)
+    val dos = una.con(sube(50, 65), sube(50, 65), 0)
+    mira("otra más aguda te la ensancha por arriba", es(dos, 45, 65), dos.tes)
+    var v = dos; repeat(80) { v = v.con(sube(50, 60), sube(50, 60), 0) }
+    mira("lo que ya no cantas se va olvidando", es(v, 50, 60), v.tes)
+    mira("se guarda y vuelve igual", es(MiVoz.de(dos.guarda()), 45, 65) && MiVoz.de("?").tes == null && MiVoz.de(null).tes == null && MiVoz.de(listOf("a", null)).tes == null)
+}
+
+fun loQueSeDice() {
+    mira("lo que dice de cada verso", listOf(100, 94, 93, 81, 80, 66, 65, 36, 35, 0, -1).map { Cancionero.elogio(it) } ==
+        listOf("¡Clavada!", "¡Clavada!", "¡Muy bien!", "¡Muy bien!", "¡Vamos!", "¡Vamos!", "Casi", "Casi", "", "", ""), listOf(100, 94, 93, 81, 80, 66, 65, 36, 35, 0, -1).map { Cancionero.elogio(it) })
+    val l = listOf("a", "b", "c")
+    mira("la siguiente y la anterior, dando la vuelta", Cancionero.vecina(l, "c", 1) == "a" && Cancionero.vecina(l, "a", -1) == "c" && Cancionero.vecina(l, "a", 1) == "b")
+    mira("si la que hay no está en la lista, la primera", Cancionero.vecina(l, "x", 1) == "a" && Cancionero.vecina(emptyList(), "x", 1) == "x")
+    fun c(r: String, primera: Boolean, nota: Int, f: Fiesta = Fiesta()) = Cancionero.cartel(r, primera, nota, f)
+    mira("debajo del nombre, por qué sale", c("La escuchas mucho", false, -1) == "La escuchas mucho")
+    mira("con tu récord, si lo tiene", c("Nueva en tu música", false, 82) == "Nueva en tu música · tu récord, 82")
+    mira("sin repetirlo", c("Tu récord: 82", false, 82) == "Tu récord: 82" && c("Suena ahora", true, 82) == "Suena ahora")
+    val f = Fiesta().suma("Lucía").empieza()
+    mira("en la fiesta, a quién le toca", c("Suena ahora", true, 82, f) == "Te toca a ti" && c("Suena ahora", true, 82, f.sigue()) == "Le toca a Lucía")
+    // cuándo fue
+    val z = java.util.Calendar.getInstance().apply { clear(); set(2026, 11, 22, 15, 30) }.timeInMillis; val h = 3_600_000L
+    fun q(ms: Long) = Cancionero.cuando(ms, z)
+    mira("cuándo fue: hoy, ayer, el día y la fecha", listOf(z - h, z - 15 * h, z - 16 * h, z - 40 * h, z - 6 * 24 * h, z - 8 * 24 * h, z - 400 * 24 * h).map { q(it) } ==
+        listOf("hoy", "hoy", "ayer", "el domingo", "el miércoles", "el 14 de diciembre", "el 17 de noviembre de 2025"), listOf(z - h, z - 15 * h, z - 16 * h, z - 40 * h, z - 6 * 24 * h, z - 8 * 24 * h, z - 400 * 24 * h).map { q(it) })
+    // tu voz y la canción
+    val yo = Tesitura(45f, 65f)
+    fun v(c: Tesitura?, tono: Boolean, voz: Tesitura? = yo) = Cancionero.deTuVoz(voz, c, "Vuelo 9", tono)
+    mira("tu voz: hasta dónde llegas", v(null, true) == ("Tú llegas de La2 a Fa4." to ""), v(null, true))
+    mira("si te queda bien, se dice", v(Tesitura(47f, 62f), true).second == "«Vuelo 9» te queda perfecta tal cual.", v(Tesitura(47f, 62f), true))
+    mira("si es alta, y Nova la baja", v(Tesitura(50f, 67f), true).second == "«Vuelo 9» sube hasta Sol4: Nova la baja 2 semitonos para que no fuerces.", v(Tesitura(50f, 67f), true))
+    mira("si es alta, y no la toca", v(Tesitura(50f, 67f), false).second == "«Vuelo 9» sube hasta Sol4, un poco alta para ti.", v(Tesitura(50f, 67f), false))
+    mira("si es grave, al revés", v(Tesitura(44f, 60f), true).second == "«Vuelo 9» baja hasta Sol♯2: Nova la sube 1 semitono para que llegues." && v(Tesitura(44f, 60f), false).second == "«Vuelo 9» baja hasta Sol♯2, un poco grave para ti.", v(Tesitura(44f, 60f), true))
+    mira("si pide más de lo que tienes por los dos lados, un reto", v(Tesitura(40f, 70f), true).second == "«Vuelo 9» va de Mi2 a La♯4: un reto para tu voz.", v(Tesitura(40f, 70f), true))
+    mira("sin saber tu voz, cómo se aprende", v(Tesitura(44f, 60f), true, null).first.isEmpty() && v(Tesitura(44f, 60f), true, null).second.contains("Con nota"), v(null, true, null))
+}
+
+fun pizarra() {
+    // (empieza a los 6 s; tras el segundo verso, 9 s de música; el cuarto está vacío: solo marca un rato sin voz)
+    val t = doubleArrayOf(6.0, 9.0, 20.0, 23.0, 25.0); val con = booleanArrayOf(true, true, true, false, true); val z = Pizarra()
+    fun en(p: Double, hueco: Double = -1.0): String { z.mira(t, con, p, hueco, 27.0); return "${z.va} ${z.des} ${z.cuenta} ${if (z.llena < 0) "-" else "%.1f".format(java.util.Locale.ROOT, z.llena)}" }
+    mira("al principio, el primero espera debajo", en(0.0) == "-1 0 0 -", en(0.0))
+    val a = listOf(en(.5, 5.4), en(1.7, 4.2), en(2.8, 3.1)); mira("en la entrada, los puntos se llenan", a == listOf("-1 0 0 0.0", "-1 0 0 0.5", "-1 0 0 1.0"), a)
+    val b = listOf(en(3.0, 2.9), en(4.2, 1.7), en(5.3, .6)); mira("y en los tres últimos segundos, la cuenta", b == listOf("-1 0 3 -", "-1 0 2 -", "-1 0 1 -"), b)
+    mira("entra el verso un poco antes de cantarse, y el otro espera", en(5.8) == "0 1 0 -", en(5.8)); mira("y luego el siguiente", en(8.8) == "1 2 0 -", en(8.8))
+    mira("en el rato de música se va, y vuelve a contar desde cero", en(12.0, 7.8) == "-1 2 0 0.0" && en(14.4, 5.4) == "-1 2 0 0.5", en(14.4, 5.4))
+    mira("un verso vacío no se ve: sigue el de antes", en(23.5) == "2 4 0 -", en(23.5))
+    mira("el último se queda hasta que acaba, y se va", en(26.0) == "4 -1 0 -" && en(28.0) == "4 -1 0 -" && en(28.6) == "-1 -1 0 -", en(28.6))
+    mira("sin letra, nada", Pizarra().let { it.mira(DoubleArray(0), BooleanArray(0), 3.0, -1.0, 0.0); it.va == -1 && it.des == -1 })
+}
+
 fun main() {
-    planta(); renglones(); letraGigante(); voz(); canciones(); fiestas(); pared()
+    planta(); renglones(); letraGigante(); voz(); miVoz(); canciones(); fiestas(); pared(); loQueSeDice(); pizarra()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

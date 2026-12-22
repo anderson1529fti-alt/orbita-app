@@ -1,6 +1,7 @@
 package __PACKAGE__
 
 import java.text.Normalizer
+import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -117,6 +118,36 @@ internal data class Tesitura(val lo: Float, val hi: Float) {
     }
 }
 
+/** Tu voz: cuántos segundos has dado bien cada nota (en semitonos MIDI). Lo de otras veces pesa cada vez un poco menos. */
+internal class MiVoz private constructor(private val seg: FloatArray) {
+    constructor() : this(FloatArray(N))
+    /**
+     * Con lo que acabas de cantar: tus notas y las de la canción (cada 20 ms; NaN, si calla), que iba movida [tono] semitonos.
+     * Solo cuenta lo que vas a su nota y en tu octava (la que más usas: el micrófono, a veces, oye una por otra).
+     */
+    fun con(tuyas: FloatArray, suyas: FloatArray, tono: Int): MiVoz {
+        val n = min(tuyas.size, suyas.size); val oct = IntArray(21)
+        fun lejos(i: Int): Float = tuyas[i] - suyas[i] - tono
+        fun vale(i: Int): Boolean { val x = lejos(i); return !x.isNaN() && abs(x - 12 * Math.round(x / 12)) <= 1.2f && Math.round(x / 12) in -10..10 }
+        for (i in 0 until n) if (vale(i)) oct[Math.round(lejos(i) / 12) + 10]++
+        val mia = oct.indices.maxBy { oct[it] } - 10
+        val s = FloatArray(N) { seg[it] * .92f }
+        for (i in 0 until n) if (vale(i) && Math.round(lejos(i) / 12) == mia) { val k = Math.round(tuyas[i]) - BAJA; if (k in s.indices) s[k] += .02f }
+        return MiVoz(s)
+    }
+    /** De la más grave a la más aguda que has dado de verdad (medio segundo o más); null, si aún se sabe poco. */
+    val tes: Tesitura? get() {
+        if (seg.sum() < 8f) return null
+        val a = seg.indexOfFirst { it >= .5f }; val b = seg.indexOfLast { it >= .5f }
+        return if (a < 0) null else Tesitura((a + BAJA).toFloat(), (b + BAJA).toFloat())
+    }
+    fun guarda(): List<Double> = seg.map { Math.round(it * 100) / 100.0 }
+    companion object {
+        private const val N = 60; private const val BAJA = 30
+        fun de(x: Any?): MiVoz { val l = x as? List<*>; return MiVoz(FloatArray(N) { ((l?.getOrNull(it) as? Number)?.toFloat() ?: 0f).coerceIn(0f, 9999f) }) }
+    }
+}
+
 /** Una canción que se puede cantar: lo que se sabe de ella. [nota]: tu mejor nota (-1: sin cantar); [porSegundo]: palabras (-1: no se sabe). */
 internal data class Ficha(val id: String, val titulo: String, val artista: String, val veces: Int, val nueva: Boolean, val nota: Int, val letra: Boolean, val porSegundo: Float, val tes: Tesitura?, val gusta: Boolean) {
     val busca: String by lazy(LazyThreadSafetyMode.NONE) { Cancionero.llana("$titulo $artista") }
@@ -176,6 +207,40 @@ internal object Cancionero {
         var p = 0; var s = 0.0
         for (i in 0 until l.size - 1) { val n = l[i].second.split(' ').count { it.isNotBlank() }; if (n > 0) { p += n; s += min(max(.2, l[i + 1].first - l[i].first), .8 * n + .6) } }
         return if (p < 6) -1f else (p / s).toFloat()
+    }
+
+    /** Lo que se dice al acabar un verso, con su nota (de 0 a 100; -1, si no lo has cantado). */
+    fun elogio(n: Int): String = when { n > 93 -> "¡Clavada!"; n > 80 -> "¡Muy bien!"; n > 65 -> "¡Vamos!"; n > 35 -> "Casi"; else -> "" }
+    /** La que va [d] sitios después de [id], dando la vuelta. */
+    fun vecina(orden: List<String>, id: String, d: Int): String { if (orden.isEmpty()) return id; val i = orden.indexOf(id); return if (i < 0) orden[0] else orden[Math.floorMod(i + d, orden.size)] }
+    /** Lo que se lee debajo del nombre de la canción que está en el escenario. */
+    fun cartel(razon: String, primera: Boolean, nota: Int, f: Fiesta): String {
+        f.quien?.let { return if (f.turno == 0) "Te toca a ti" else "Le toca a ${it.n}" }
+        return if (nota >= 0 && !primera && razon.none { it.isDigit() }) "$razon · tu récord, $nota" else razon
+    }
+    private val DIAS = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+    private val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+    private fun medioDia(ms: Long): Calendar = Calendar.getInstance().apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+    /** Cuándo fue: «hoy», «ayer», «el domingo», «el 14 de diciembre». */
+    fun cuando(ms: Long, ahora: Long): String {
+        val a = medioDia(ms); val h = medioDia(ahora); val hace = Math.round((h.timeInMillis - a.timeInMillis) / 86_400_000.0)
+        return when {
+            hace <= 0 -> "hoy"; hace == 1L -> "ayer"; hace < 7 -> "el ${DIAS[a.get(Calendar.DAY_OF_WEEK) - 1]}"
+            else -> "el ${a.get(Calendar.DAY_OF_MONTH)} de ${MESES[a.get(Calendar.MONTH)]}" + (if (a.get(Calendar.YEAR) == h.get(Calendar.YEAR)) "" else " de ${a.get(Calendar.YEAR)}")
+        }
+    }
+    /** Hasta dónde llega tu voz y cómo te queda la canción (y qué hace Nova, si [enMiTono]). */
+    fun deTuVoz(voz: Tesitura?, can: Tesitura?, titulo: String, enMiTono: Boolean): Pair<String, String> {
+        fun n(x: Float) = Tesitura.nombre(Math.round(x))
+        if (voz == null) return "" to "Canta una «Con nota» y Nova aprende hasta dónde llega tu voz."
+        val yo = "Tú llegas de ${n(voz.lo)} a ${n(voz.hi)}."; if (can == null) return yo to ""
+        val c = can.en(voz, 0); val s = Tesitura.cambio(can, voz, 3); val q = "${abs(s)} semitono" + (if (abs(s) == 1) "" else "s")
+        return yo to "«$titulo» " + when {
+            s < 0 -> "sube hasta ${n(c.hi)}" + (if (enMiTono) ": Nova la baja $q para que no fuerces." else ", un poco alta para ti.")
+            s > 0 -> "baja hasta ${n(c.lo)}" + (if (enMiTono) ": Nova la sube $q para que llegues." else ", un poco grave para ti.")
+            c.lo < voz.lo - .5f || c.hi > voz.hi + .5f -> "va de ${n(c.lo)} a ${n(c.hi)}: un reto para tu voz."
+            else -> "te queda perfecta tal cual."
+        }
     }
 }
 
@@ -241,5 +306,26 @@ internal class Pared(val versos: List<Verso>, val dura: Double) {
             val p = trocea(t).ifEmpty { arrayOf("♪") }; val c = DoubleArray(p.size) { .7 + it * .34 }; val fin = c.last() + .6
             return Pared(listOf(Verso(p.joinToString(" "), p, c, .5, fin)), fin + 2.8)
         }
+    }
+}
+
+/**
+ * Lo que hay en la pared al cantar, en cada momento: el verso de ahora ([va]) y el que espera debajo ([des]); -1, si no hay. En
+ * un rato sin voz, los puntos que se van llenando ([llena], de 0 a 1; -1, sin ellos) y, en los tres últimos segundos, la [cuenta].
+ */
+internal class Pizarra {
+    var va = -1; private set
+    var des = -1; private set
+    var cuenta = 0; private set
+    var llena = -1f; private set
+    private var largo = 0.0
+    /** [t]: cuándo empieza cada verso; [con]: si tiene letra; [p]: por dónde va; [hueco]: lo que falta para que entre la voz (-1: se canta); [fin]: cuándo acaba el último. */
+    fun mira(t: DoubleArray, con: BooleanArray, p: Double, hueco: Double, fin: Double) {
+        var i = -1; for (k in t.indices) { if (t[k] > p + .25) break; if (con[k]) i = k }
+        var s = i + 1; while (s < t.size && !con[s]) s++
+        des = if (s < t.size) s else -1; cuenta = 0; llena = -1f
+        if (hueco < 0 || des < 0) { largo = 0.0; va = if (des < 0 && p > fin + 1.2) -1 else i; return }
+        va = -1; if (hueco > largo) largo = hueco
+        if (hueco <= 3) cuenta = max(1, kotlin.math.ceil(hueco).toInt()) else if (largo > 3.2) llena = (1 - (hueco - 3) / (largo - 3)).toFloat().coerceIn(0f, 1f)
     }
 }
