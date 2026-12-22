@@ -149,7 +149,7 @@ private object PlatoFijo {
 }
 
 /** Las etiquetas (las portadas hechas círculo): cada una se prepara una vez, al tamaño al que se va a ver. */
-private class Etiquetas(private val d: Float, private val tf: Typeface?, private val c1: Int, private val c2: Int) {
+internal class Etiquetas(private val d: Float, private val tf: Typeface?, private val c1: Int, private val c2: Int) {
     private class Una(val sh: BitmapShader, val px: Int, val bien: Boolean)
     private val m = LinkedHashMap<String, Una>()
     private val mt = Matrix()

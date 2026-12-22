@@ -1,0 +1,206 @@
+package __PACKAGE__
+
+import java.text.Normalizer
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 9.0 · Lo que se calcula en el apartado de Karaoke, sin nada de Android (se prueba en el ordenador: pruebas/canta/canta.sh):
+ * dónde va cada cosa en el escenario ([Planta]), cómo se reparte la letra gigante ([Renglones]), hasta dónde llega tu voz
+ * ([Tesitura]), qué canciones salen y por qué ([Cancionero]), la fiesta por turnos ([Fiesta]) y la letra que se ve en la pared
+ * mientras eliges ([Pared]).
+ */
+
+/**
+ * El escenario, en números (dp), para una pantalla de [W] por [H] (sin la barra de estado ni la de gestos): con un 0, eligiendo
+ * canción; con un 1, cantándola. Las alturas se cuentan desde arriba; las de la letra, desde debajo de la cabecera (52).
+ */
+internal class Planta(val W: Float, val H: Float) {
+    /** Lo que mide de alto el escenario al elegir. */
+    val S = (H - 428f).coerceIn(226f, 480f)
+    /** El radio de la tarima (el escalón de abajo sobresale un 17 %). */
+    val ra0 = min(W * .375f, S * .42f); val ra1 = min(W * .42f, H * .24f)
+    val k = ra1 / ra0
+    /** El lado del dibujo de Nova y el radio de su cuerpo. */
+    val nn = min(S * .84f, W * .98f); val r = nn / 4.7f; val n1 = nn * k; val r1 = r * k
+    /** El centro de la tarima. */
+    val y0 = 52f + S - ra0 * 1.17f * COS - 31f; val y1 = H - 98f - ra1 * COS - 12f
+    /** Hasta dónde puede bajar la letra: la coronilla de Nova. */
+    val cabeza0 = y0 - 52f - nn * .1967f - r * 1.22f; val cabeza1 = y1 - 52f - n1 * .1967f - r1 * 1.22f
+    /** Dónde empieza la letra al cantar: con nota, debajo de la cinta de la afinación. */
+    fun alto1(nota: Boolean): Float = if (nota) 84f else 26f
+    companion object { const val COS = .3907f }
+}
+
+/** Un verso repartido en renglones parecidos de largos. */
+internal object Renglones {
+    private fun cuantos(an: FloatArray, hueco: Float, ancho: Float, a: IntArray? = null): Int {
+        var r = 0; var x = 0f
+        for (i in an.indices) { val y = if (x == 0f) an[i] else x + hueco + an[i]; if (x > 0f && y > ancho) { r++; x = an[i] } else x = y; a?.set(i, r) }
+        return if (an.isEmpty()) 0 else r + 1
+    }
+    /** En qué renglón va cada palabra ([an]: lo que mide cada una): los justos para que quepa, y que ninguno se quede corto. */
+    fun reparte(an: FloatArray, hueco: Float, ancho: Float): IntArray {
+        val a = IntArray(an.size); if (an.isEmpty()) return a
+        val n = cuantos(an, hueco, ancho); var lo = an.max(); var hi = max(ancho, lo)
+        repeat(18) { val m = (lo + hi) / 2; if (cuantos(an, hueco, m) <= n) hi = m else lo = m }
+        cuantos(an, hueco, hi, a); return a
+    }
+    /** La letra más grande (hasta [tope]) con la que cabe en [ancho] y en [renglones] como mucho ([an], [hueco]: con letra de 1). */
+    fun talla(an: FloatArray, hueco: Float, ancho: Float, tope: Float, renglones: Int, minimo: Float): Float {
+        fun cabe(t: Float) = an.all { it * t <= ancho } && cuantos(an, hueco, ancho / t) <= renglones
+        if (an.isEmpty() || cabe(tope)) return tope
+        if (!cabe(minimo)) return minimo
+        var lo = minimo; var hi = tope
+        repeat(16) { val m = (lo + hi) / 2; if (cabe(m)) lo = m else hi = m }
+        return lo
+    }
+}
+
+/** De qué nota a qué nota se canta cómodo (en semitonos MIDI: 57 es el La de en medio de una voz grave). */
+internal data class Tesitura(val lo: Float, val hi: Float) {
+    /** Movida [s] semitonos y puesta en la octava de [voz]. */
+    fun en(voz: Tesitura, s: Int): Tesitura { val k = octava(this, voz, s); return Tesitura(lo + s + 12 * k, hi + s + 12 * k) }
+    companion object {
+        /** De las notas cantadas (una medida cada 20 ms; NaN, si calla). Hacen falta al menos tres segundos de voz. */
+        fun de(notas: FloatArray): Tesitura? {
+            val v = notas.filter { !it.isNaN() }.sorted(); if (v.size < 150) return null
+            return Tesitura(v[(v.size * .1).toInt()], v[min(v.size - 1, (v.size * .9).toInt())])
+        }
+        private fun falta(c: Tesitura, voz: Tesitura, m: Int): Pair<Float, Float> { val a = max(0f, voz.lo - (c.lo + m)); val b = max(0f, c.hi + m - voz.hi); return a + b to max(a, b) }
+        private fun octava(c: Tesitura, voz: Tesitura, s: Int): Int = (-3..3).minWith(compareBy({ falta(c, voz, s + 12 * it).first }, { falta(c, voz, s + 12 * it).second }, { abs(it) }))
+        /** Cuántos semitonos mover la canción para que te quede cómoda (0, si ya lo está en tu octava), hasta [tope]. */
+        fun cambio(cancion: Tesitura, voz: Tesitura, tope: Int): Int = (-tope..tope).minWith(compareBy(
+            { Math.round(falta(cancion, voz, it + 12 * octava(cancion, voz, it)).first * 20) }, { Math.round(falta(cancion, voz, it + 12 * octava(cancion, voz, it)).second * 20) }, { abs(it) }))
+        private val NOM = listOf("Do", "Do♯", "Re", "Re♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si")
+        fun nombre(n: Int): String = NOM[((n % 12) + 12) % 12] + (Math.floorDiv(n, 12) - 1)
+    }
+}
+
+/** Una canción que se puede cantar: lo que se sabe de ella. [nota]: tu mejor nota (-1: sin cantar); [porSegundo]: palabras (-1: no se sabe). */
+internal data class Ficha(val id: String, val titulo: String, val artista: String, val veces: Int, val nueva: Boolean, val nota: Int, val letra: Boolean, val porSegundo: Float, val tes: Tesitura?, val gusta: Boolean) {
+    val busca: String by lazy(LazyThreadSafetyMode.NONE) { Cancionero.llana("$titulo $artista") }
+}
+
+internal object Cancionero {
+    private val MARCAS = Regex("\\p{Mn}+")
+    fun llana(s: String): String = MARCAS.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), "")
+    private fun leVa(f: Ficha, voz: Tesitura?): Boolean = voz != null && f.tes != null && Tesitura.cambio(f.tes, voz, 3) == 0
+    private fun facil(f: Ficha): Boolean = f.porSegundo in .01f..1.9f
+
+    /** En qué orden salen al escenario y qué se dice de cada una (solo cosas ciertas; si no hay nada que decir, su artista). */
+    fun orden(l: List<Ficha>, suena: String, voz: Tesitura?, dia: Int): List<Pair<String, String>> {
+        val o = ArrayList<Pair<String, String>>(l.size); val ya = HashSet<String>()
+        fun pon(f: Ficha, por: String) { if (ya.add(f.id)) o.add(f.id to por) }
+        l.firstOrNull { it.id == suena }?.let { pon(it, "Suena ahora") }
+        val retos = l.filter { it.nota in 1..96 && it.id !in ya }.sortedBy { it.id }
+        if (retos.isNotEmpty()) { val f = retos[Math.floorMod(dia, retos.size)]; pon(f, "Reto de hoy: supera tu ${f.nota}") }
+        val sin = l.filter { it.nota < 0 }
+        val grupos = listOf<Pair<List<Ficha>, (Ficha) -> String>>(
+            sin.filter { leVa(it, voz) }.sortedByDescending { it.veces } to { _ -> "Va muy bien con tu voz" },
+            sin.filter { it.veces >= 8 }.sortedByDescending { it.veces } to { _ -> "La escuchas mucho" },
+            l.filter { it.nota >= 0 }.sortedByDescending { it.nota } to { f -> "Tu récord: ${f.nota}" },
+            sin.filter { it.gusta }.sortedByDescending { it.veces } to { _ -> "Te gusta y no la has cantado" },
+            sin.filter { facil(it) }.sortedBy { it.porSegundo } to { _ -> "Para calentar la voz" },
+            sin.filter { it.nueva } to { _ -> "Nueva en tu música" })
+        // (una de cada grupo, por turnos)
+        val por = IntArray(grupos.size)
+        while (true) {
+            var alguna = false
+            for (g in grupos.indices) { val (q, dice) = grupos[g]; while (por[g] < q.size && q[por[g]].id in ya) por[g]++; if (por[g] < q.size) { val f = q[por[g]++]; pon(f, dice(f)); alguna = true } }
+            if (!alguna) break
+        }
+        for (f in l.sortedWith(compareByDescending<Ficha> { it.letra }.thenByDescending { it.veces })) pon(f, f.artista)
+        return o
+    }
+
+    /** Los filtros que tienen algo que enseñar. */
+    fun filtros(l: List<Ficha>, voz: Tesitura?): List<String> = buildList {
+        if (l.any { leVa(it, voz) }) add("voz")
+        if (l.any { facil(it) }) add("facil")
+        if (l.any { it.nota >= 0 } && l.any { it.nota < 0 }) add("nuevas")
+        add("todas")
+    }
+    /** Las del cancionero: con [busca], las que tengan todas sus palabras (título o artista); si no, las del [filtro]. */
+    fun filtra(l: List<Ficha>, filtro: String, busca: String, voz: Tesitura?): List<Ficha> {
+        val b = llana(busca).split(' ').filter { it.isNotEmpty() }
+        val q = if (b.isNotEmpty()) l.filter { f -> b.all { it in f.busca } } else when (filtro) {
+            "voz" -> l.filter { leVa(it, voz) }; "facil" -> l.filter { facil(it) }; "nuevas" -> l.filter { it.nota < 0 }; else -> l }
+        return q.sortedBy { it.busca }
+    }
+    /** Tus tres mejores notas, de más a menos. */
+    fun podio(l: List<Ficha>): List<Ficha> = l.filter { it.nota >= 0 }.sortedByDescending { it.nota }.take(3)
+
+    /** Cuántas palabras por segundo se cantan (cuándo empieza cada verso y qué dice). -1 si no se puede saber. */
+    fun porSegundo(l: List<Pair<Double, String>>): Float {
+        var p = 0; var s = 0.0
+        for (i in 0 until l.size - 1) { val n = l[i].second.split(' ').count { it.isNotBlank() }; if (n > 0) { p += n; s += min(max(.2, l[i + 1].first - l[i].first), .8 * n + .6) } }
+        return if (p < 6) -1f else (p / s).toFloat()
+    }
+}
+
+/** La fiesta: cada uno canta una, por turnos, y los puntos se van sumando. [turno]: a quién le toca (-1: no ha empezado). */
+internal class Fiesta(val gente: List<Persona> = listOf(Persona("Tú", COLORES[0])), val turno: Int = -1) {
+    /** [c]: su color (el tono); [p]: sus puntos; [veces]: las que ha cantado. */
+    data class Persona(val n: String, val c: Int, val p: Int = 0, val veces: Int = 0)
+    val en: Boolean get() = turno in gente.indices
+    val quien: Persona? get() = gente.getOrNull(turno)
+    fun empieza(): Fiesta = Fiesta(gente.map { Persona(it.n, it.c) }, 0)
+    fun termina(): Fiesta = Fiesta(gente, -1)
+    fun canta(nota: Int): Fiesta = if (!en || nota < 0) this else Fiesta(gente.mapIndexed { i, x -> if (i == turno) x.copy(p = x.p + nota, veces = x.veces + 1) else x }, turno)
+    fun sigue(): Fiesta = if (!en) this else Fiesta(gente, (turno + 1) % gente.size)
+    fun suma(nombre: String): Fiesta {
+        val n = nombre.trim().take(14); if (n.isEmpty() || gente.size >= COLORES.size) return this
+        return Fiesta(gente + Persona(n, COLORES.first { c -> gente.none { it.c == c } }), turno)
+    }
+    fun quita(i: Int): Fiesta {
+        if (gente.size < 2 || i !in gente.indices) return this
+        val g = gente.filterIndexed { k, _ -> k != i }; return Fiesta(g, if (!en) -1 else (if (i < turno) turno - 1 else turno) % g.size)
+    }
+    /** Quién va delante. */
+    fun marcador(): List<Int> = gente.indices.sortedByDescending { gente[it].p }
+    fun guarda(): Map<String, Any?> = mapOf("t" to turno, "g" to gente.map { mapOf("n" to it.n, "c" to it.c, "p" to it.p, "v" to it.veces) })
+    companion object {
+        private val COLORES = intArrayOf(205, 335, 38, 150, 268, 12, 95, 180, 300, 60, 235, 350).toList()
+        fun de(x: Any?): Fiesta {
+            val m = x as? Map<*, *> ?: return Fiesta(); fun e(v: Any?) = (v as? Number)?.toInt() ?: 0
+            val g = (m["g"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.filter { !(it["n"] as? String).isNullOrBlank() }?.map { Persona(it["n"] as String, e(it["c"]), e(it["p"]), e(it["v"])) }?.take(COLORES.size)
+            if (g.isNullOrEmpty()) return Fiesta()
+            return Fiesta(g, e(m["t"]).let { if (m["t"] is Number && it in g.indices) it else -1 })
+        }
+    }
+}
+
+/**
+ * Lo que se ve en la pared mientras eliges: un trozo de la canción con sus tiempos de verdad (el estribillo, si se sabe cuál es:
+ * lo que más se repite), que empieza enseguida, sin los ratos en los que no se canta, y vuelve a empezar.
+ */
+internal class Pared(val versos: List<Verso>, val dura: Double) {
+    class Verso(val texto: String, val palabras: Array<String>, val cuando: DoubleArray, val t0: Double, val fin: Double)
+    /** El verso que toca en [t] (sale un poco antes de cantarse); -1, si aún ninguno. */
+    fun toca(t: Double): Int { var i = -1; for (k in versos.indices) if (t >= versos[k].t0 - ANTES) i = k; return i }
+    companion object {
+        const val ANTES = .4
+        private const val LARGO = 6
+        private fun trocea(s: String) = s.split(' ', '\t').filter { it.isNotEmpty() }.toTypedArray()
+        /** [l]: cuándo empieza cada verso y qué dice; [pal]: cuándo empieza cada palabra de un verso que va de un momento a otro. */
+        fun de(l: List<Pair<Double, String>>, pal: (Array<String>, Double, Double) -> DoubleArray): Pared? {
+            val con = l.indices.filter { l[it].second.isNotBlank() }; if (con.isEmpty()) return null
+            val ll = con.map { Cancionero.llana(l[it].second) }; val veces = ll.groupingBy { it }.eachCount()
+            var de = 0; var mejor = 0
+            for (i in con.indices) { var s = 0; for (j in i until min(con.size, i + LARGO)) s += min(3, veces.getValue(ll[j]) - 1); if (s > mejor && veces.getValue(ll[i]) > 1) { mejor = s; de = i } }
+            var c = .5; val vs = ArrayList<Verso>()
+            for (j in de until min(con.size, de + LARGO)) {
+                val i = con[j]; val p = trocea(l[i].second); val sig = l.getOrNull(i + 1)?.first ?: (l[i].first + 4)
+                val d = min(max(.9, sig - l[i].first), max(2.2, .8 * p.size + 1.2)); vs.add(Verso(p.joinToString(" "), p, pal(p, c, c + d), c, c + d)); c += d + .35
+            }
+            return Pared(vs, c + .7)
+        }
+        /** Sin letra: el título, palabra a palabra. */
+        fun titulo(t: String): Pared {
+            val p = trocea(t).ifEmpty { arrayOf("♪") }; val c = DoubleArray(p.size) { .7 + it * .34 }; val fin = c.last() + .6
+            return Pared(listOf(Verso(p.joinToString(" "), p, c, .5, fin)), fin + 2.8)
+        }
+    }
+}
