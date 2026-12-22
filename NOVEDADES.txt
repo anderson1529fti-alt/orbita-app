@@ -13,6 +13,7 @@
 - Si tu móvil no puede con ella, sale una más sencilla. Y en Ajustes › Tu DJ › «Cómo se ve» puedes volver al círculo de siempre.
 - La app se descarga en la mitad: de unos 39 a unos 18 MB (instalada ocupa lo mismo que antes).
 - Con la música en pausa gasta menos, y guardar un ajuste o un «me gusta» ya no espera al disco.
+- Arreglado: en la bienvenida, «Saltar» quedaba debajo de la hora y la batería; y en la bienvenida, el despertador y tu año, el fondo enseñaba a ratos una franja oscura arriba y a la derecha.
 
 Órbita 8.4 beta 15: más fluida y más ligera. Va encima de la 8.4 beta 14. Por fuera se ve igual.
 
