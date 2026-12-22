@@ -96,7 +96,7 @@ fun ChatScreen() {
             // quién es y qué suena · borrar la conversación · cerrar
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // (8.4 beta 16) Nova en persona: te mira mientras le escribes y contesta también con el cuerpo
-                if (Mascota.on()) { Box(Modifier.size(58.dp).spot("chat-mascota"), contentAlignment = Alignment.Center) { NovaMascota(104.dp, Modifier.requiredSize(104.dp), toque = true) { Ventanas.stack.isEmpty() } }; Spacer(Modifier.width(12.dp)) }
+                if (Mascota.on()) { Box(Modifier.size(58.dp).spot("chat-mascota"), contentAlignment = Alignment.Center) { NovaMascota(104.dp, Modifier.requiredSize(104.dp), toque = true) { Ventanas.stack.isEmpty() } }; Spacer(Modifier.width(18.dp)) }
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     T(UiState.chatName, 20.8f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f, maxLines = 1)
                     T(UiState.chatNow, 13.44f * sk.tk, p.muted, maxLines = 1)

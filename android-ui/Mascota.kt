@@ -170,7 +170,7 @@ internal object Mascota {
     @Volatile private var noche = 0f; private var horaAt = 0L; @Volatile private var giro = 0
     private var antId: String? = null; private var antSuena = false; private var paroAt = 0L; @Volatile private var saltoAt = 0L; private var antRemix = false; private var antLetra = ""; private var antToma = ""
     private var saludada = false; private var ultRacha = 0; private var ultVez = 0; private var fallos = 0; private var antBusca = false; private var mezclaDe = 0L
-    @Volatile private var pinchando = false
+    @Volatile private var pinchando = false; private var platosAt = 0L
 
     /** Qué hace ahora: "habla" · "escucha" · "mezcla" (pincha un remix) · "piensa" · "baila" · "duerme" · "feliz". */
     fun modo(now: Long): String {
@@ -272,7 +272,8 @@ internal object Mascota {
         n.modo = when (m) { "baila", "mezcla" -> 1; "habla" -> 2; "piensa" -> 3; "duerme" -> 4; "escucha" -> 5; else -> 0 }
         n.suave = calma; n.noche = noche; n.genero = c?.gen ?: Genero.POP
         // (haciendo un remix o pasando de una canción a otra, a los platos; si tarda, de vez en cuando descansa bailando)
-        n.pasoFijo = pasoPrueba ?: if (pinchando || (m == "mezcla" && (now / 1000) % 20 < 14)) Paso.DJ else null; n.caraFija = caraPrueba
+        if (m != "mezcla") platosAt = 0L else if (platosAt == 0L) platosAt = now
+        n.pasoFijo = pasoPrueba ?: if (pinchando || (m == "mezcla" && (now - platosAt) % 24_000 < 18_000)) Paso.DJ else null; n.caraFija = caraPrueba
         while (true) { val q = cosas.poll() ?: break; if (now <= q.hasta) try { q.f(n) } catch (t: Throwable) { Nativo.note("mascota: ${t.message}") } }
         ritmo(n, c, dt, adelanto); sonido(n, c, m, dt)
         n.habla = if (m == "habla") Boca.ahora(now, dt, adelanto) else 0f

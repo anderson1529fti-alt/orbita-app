@@ -174,8 +174,8 @@ internal object MascotaGL {
     // (para las pruebas y el diagnóstico)
     @Volatile var err = ""; private set
     @Volatile var fps = 0; private set
-    @Volatile var carga = 0f; private set
-    @Volatile var nivel = 0; private set
+    val carga: Float get() = escalera.carga
+    val nivel: Int get() = escalera.nivel
     @Volatile var fotogramas = 0L; private set
     @Volatile var prepMs = 0L; private set
     @Volatile var tarjeta = ""; private set
@@ -188,7 +188,7 @@ internal object MascotaGL {
     fun prepara() { val k = hilo(); k.post { if (vale) try { arranca() } catch (e: Throwable) { falla(e) } }; k.removeCallbacks(aligera); k.postDelayed(aligera, 30_000) }
     fun entra(v: MascotaVista) { hilo().post { if (v !in vistas) vistas.add(v); v.fallos = 0; pide() } }
     fun sale(v: MascotaVista, s: SurfaceTexture) { hilo().post { try { suelta(v) } catch (ignored: Throwable) { }; if (v.st == null) vistas.remove(v); try { s.release() } catch (ignored: Throwable) { } } }
-    fun despierta() { hilo().post { pide() } }
+    fun despierta() { hilo().post { for (v in vistas) v.fallos = 0; pide() } }
     /** El hilo del dibujo (para lo que se escucha solo mientras se la ve). */
     fun mano(): Handler = hilo()
     /** Una que ya no se ve: al rato se sueltan sus lienzos y, si no se ve ninguna, todo (con la pantalla apagada no ocupa memoria). */
@@ -201,7 +201,8 @@ internal object MascotaGL {
     private var dpy: EGLDisplay? = null; private var ctx: EGLContext? = null; private var cfg: EGLConfig? = null; private var nada: EGLSurface? = null
     private var gl: GlAndroid? = null; private var motor: MascotaMotor? = null
     private var pedido = false; private var ult = 0L; private var ultDib = 0L; private var valla = 0L; private var vallaT = 0L; private var intentos = 0
-    private var cuenta = 0; private var periodo = 16.7f; private var antNs = 0L; private var hechos = 0; private var nuevos = 0; private var ventana = 0; private var suma = 0f; private var buenas = 0; private var noSubir = 0L; private var malas = 0; private var fpsT = 0L; private var fpsN = 0
+    private val escalera = Escalera(NIVELES)
+    private var hechos = 0; private var nuevos = 0; private var fpsT = 0L; private var fpsN = 0
 
     private fun arranca() {
         if (motor != null) return
@@ -219,7 +220,7 @@ internal object MascotaGL {
         dpy = d; ctx = c; cfg = cs[0]
         val p = EGL14.eglCreatePbufferSurface(d, cs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0); check(p != null && p != EGL14.EGL_NO_SURFACE) { "eglCreatePbufferSurface ${EGL14.eglGetError()}" }
         nada = p; check(EGL14.eglMakeCurrent(d, p, p, c)) { "eglMakeCurrent ${EGL14.eglGetError()}" }
-        tarjeta = (GLES30.glGetString(GLES30.GL_RENDERER) ?: "").take(60)
+        val t = GLES30.glGetString(GLES30.GL_RENDERER) ?: ""; tarjeta = t.take(60); escalera.blanda = t.contains("SwiftShader", true) || t.contains("llvmpipe", true)
         val g = GlAndroid(); val m = MascotaMotor(g, nucleo.malla, 512); m.inicia(); val e = GLES30.glGetError(); check(e == 0) { "GL $e" }
         gl = g; motor = m; hechos = 0; prepMs = SystemClock.uptimeMillis() - t0
     }
@@ -252,32 +253,30 @@ internal object MascotaGL {
 
     private fun cuadro(ns: Long) {
         val v0 = vistas.firstOrNull { it.lista }
-        if (v0 == null) { ult = 0L; antNs = 0L; Mascota.descansa(); return }
-        arranca()
-        // cada cuánto dibuja la pantalla (se mide: hay móviles que cambian solos de 60 a 144)
-        if (antNs != 0L) { val p = (ns - antNs) / 1e6f; if (p in 3f..40f) periodo += (p - periodo) * (if (p < periodo) .30f else .02f) }; antNs = ns
+        if (v0 == null) { ult = 0L; escalera.para(); Mascota.descansa(); return }
+        arranca(); val sigue = escalera.pulso(ns)
         // lo de antes, ¿ya está dibujado? Si no, este fotograma se deja pasar (nunca se acumulan)
         val ahora = SystemClock.elapsedRealtimeNanos()
         if (valla != 0L) {
             val r = GLES30.glClientWaitSync(valla, 0, 0); val ms = (ahora - vallaT) / 1e6f
             if (r == GLES30.GL_TIMEOUT_EXPIRED && ms < 4000f) { pide(); return }
-            GLES30.glDeleteSync(valla); valla = 0L; mide(ms)
+            GLES30.glDeleteSync(valla); valla = 0L; if (sigue) mide(ms)
         }
         // a 60–90 fotogramas por segundo; flotando sin hacer nada, con algo menos se ve igual (y con el ahorro de batería del
         // móvil, con menos); con movimientos suaves, dormida o si el móvil no llega, a 30 (y en uno sin tarjeta gráfica, casi quieta)
         val mueve = nucleo.modo == 1 || nucleo.modo == 2 || nucleo.haciendo != Gesto.NADA || Mascota.conDedo
         val quiere = if (nivel >= 3 || Mascota.calma || Mascota.dormida) 30f else if (Mascota.ahorro) (if (mueve) 45f else 30f) else if (mueve) 72f else 48f
-        val cada = max(1, (1000f / periodo / quiere).roundToInt())
-        if (++cuenta % cada != 0) { pide(); return }
+        if (!escalera.toca(quiere)) { pide(); return }
         val real = if (ult == 0L) 1f / 60 else ((ns - ult) / 1e9f).coerceIn(0f, 3.2f); ult = ns
         // lo que se verá, se verá dentro de un poco: baila con ese adelanto
-        Mascota.cuenta(nucleo, real, 3.2f * periodo / 1000f)
+        Mascota.cuenta(nucleo, real, 3.2f * escalera.periodo / 1000f)
         var q = real; do { nucleo.fotograma(min(q, .05f), max(v0.an, 8), max(v0.al, 8)); q -= .05f } while (q > .002f)
         var hay = false; for (i in vistas.size - 1 downTo 0) { val v = vistas[i]; if (v.lista && pinta(v)) hay = true }
         if (hay) { valla = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0); GLES30.glFlush(); vallaT = ahora; fotogramas++; fpsN++ }
         if (ns - fpsT > 2_000_000_000L) { if (fpsT != 0L) fps = (fpsN * 1e9f / (ns - fpsT)).roundToInt(); fpsT = ns; fpsN = 0 }
-        val espera = if (nivel < NIVELES) 0L else when { carga > 300f -> 3000L; carga > 120f -> 400L; carga > 60f -> 60L; else -> 0L }
-        if (espera > 0) { val k = hilo(); k.removeCallbacks(luego); k.postDelayed(luego, espera) } else pide()
+        // (si ni así llega, se espera a que acabe: se mide lo que ha tardado, y no lo que descansa después)
+        if (hay && escalera.apurada) { GLES30.glClientWaitSync(valla, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 2_500_000_000L); GLES30.glDeleteSync(valla); valla = 0L; mide((SystemClock.elapsedRealtimeNanos() - ahora) / 1e6f) }
+        val espera = escalera.descanso(); if (espera > 0) { val k = hilo(); k.removeCallbacks(luego); k.postDelayed(luego, espera) } else pide()
     }
 
     private fun pinta(v: MascotaVista): Boolean {
@@ -297,23 +296,11 @@ internal object MascotaGL {
         nucleo.claro = v.claro; nucleo.vista(w, al); nucleo.moja(m, z); m.dibuja(z, nucleo.P, nucleo.parts, nucleo.nParts)
         if (hechos < 3) { hechos++; val e = GLES30.glGetError(); check(e == 0) { "GL $e al dibujar" } }
         if (!EGL14.eglSwapBuffers(d, s)) { val e = EGL14.eglGetError(); if (e == EGL14.EGL_CONTEXT_LOST) throw IllegalStateException("contexto perdido"); suelta(v); v.fallos++; return false }
-        intentos = 0; return true
+        intentos = 0; v.fallos = 0; return true
     }
 
-    /**
-     * Lo que ha tardado el último ([ms], desde que se empezó hasta que la tarjeta gráfica acabó). Si de media no llega a
-     * tiempo, un nivel menos de detalle; si va muy sobrado un buen rato, uno más.
-     */
-    private fun mide(ms: Float) {
-        if (nuevos > 0) { nuevos--; return }   // (el primero de cada sitio tarda más: prepara sus lienzos)
-        carga += (ms - carga) * (if (carga == 0f) 1f else .15f)
-        // muy lento (un móvil sin tarjeta gráfica que ayude, como el emulador de las pruebas): directo al último nivel
-        if (ms > 130f) { if (++malas >= 3 && nivel < NIVELES) { nivel = NIVELES; ventana = 0; suma = 0f } } else malas = 0
-        ventana++; suma += ms; if (ventana < 40) return
-        val media = suma / ventana; ventana = 0; suma = 0f; val meta = max(periodo, 12f); val now = SystemClock.uptimeMillis()
-        if (media > meta * 1.55f && nivel < NIVELES) { nivel++; buenas = 0; noSubir = now + 60_000 }
-        else if (media < meta * 1.05f && nivel > 0) { if (++buenas >= 12 && now > noSubir) { nivel--; buenas = 0; noSubir = now + 20_000 } } else buenas = 0
-    }
+    /** Lo que ha tardado el último ([ms], desde que se empezó hasta que la tarjeta gráfica acabó). */
+    private fun mide(ms: Float) { if (nuevos > 0) nuevos-- else escalera.mide(ms, SystemClock.uptimeMillis()) }   // (los primeros de cada sitio tardan más: preparan sus lienzos)
 
     /** Cuántos puntos se dibujan por cada uno de la pantalla: en pequeño (Inicio, el reproductor), uno y medio, y así se ven nítidos hasta los pliegues y las pestañas. */
     private fun fina(lado: Int): Float = (700f / lado).coerceIn(1f, 1.5f)

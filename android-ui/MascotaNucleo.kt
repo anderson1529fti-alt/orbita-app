@@ -110,7 +110,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
 
     // el baile
     private var compas = 0.0; private var ultPulso = -1.0; private var pasoA = Paso.REBOTE; private var pasoB = Paso.REBOTE; private var cambio = 1f; private var tramo = -1L; private var desdeA = 0.0; private var desdeB = 0.0
-    private val vistos = IntArray(4) { -1 }; private var baila = 0f; private var fuerza = .5f; private var golpe = 0f; private var antFase = 0f
+    private val vistos = IntArray(4) { -1 }; private var baila = 0f; private var fuerza = .5f; private var golpe = 0f; private var ultGolpe = -1.0
     private var lento = 0f; private var rapido = 0f; private var ultDrop = -20f; private var espejoA = 1f; private var espejoB = 1f; private var genAnt = Genero.POP
     /** El paso que está bailando y cuántos lleva distintos (para las pruebas y la vista previa). */
     val paso: Paso get() = pasoB
@@ -262,14 +262,15 @@ internal class MascotaNucleo(niveles: Int = 5) {
         val b = if (bpm > 20f) bpm else 104f; val k = if (b > 152f) .5 else if (b < 62f) 2.0 else 1.0; ritmo = b * k.toFloat()
         if (pulso >= 0) { val p = pulso * k; val salto = p - compas; if (abs(salto) > 1.2 || ultPulso < 0) { compas = p; desdeA = floor(p / 8) * 8; desdeB = desdeA; tramo = -1 } else compas += salto * .5 + 0.0; ultPulso = pulso; compas = max(compas, p - .5) }
         else { compas += dt * b / 60.0 * k; ultPulso = -1.0 }
-        val fase = (compas - floor(compas)).toFloat()
-        if (modo == 1) { if (fase < antFase - .5f || golpeN) { golpe = 1f; golpeN = false; golpes++; if (golpes % 4 == 0) aroGolpe = min(1.2f, aroGolpe + .55f).also { aroGolpeA = 0f }; bombazo() } }
-        antFase = fase; golpe *= exp(-dt * 6.2f)
+        // (cada golpe cuenta una vez, aunque el reloj dé un pasito atrás o entre dos dibujos hayan pasado varios; si se vuelve atrás en la canción, desde ahí)
+        val g = floor(compas)
+        if (g > ultGolpe || g < ultGolpe - 2) { if (modo == 1 && g > ultGolpe) { golpe = 1f; golpes++; if (golpes % 4 == 0) aroGolpe = min(1.2f, aroGolpe + .55f).also { aroGolpeA = 0f }; bombazo() }; ultGolpe = g }
+        golpe *= exp(-dt * 6.2f)
         if (modo == 1) cambiaPaso(false)
         if (genero != genAnt) { genAnt = genero; if (modo == 1) cambiaPaso(true) }
         cambio = min(1f, cambio + dt * (b / 60f * k.toFloat()) / .9f)
     }
-    private var golpeN = false; private var ritmo = 104f; var golpes = 0; private set
+    private var ritmo = 104f; var golpes = 0; private set
     /** Cada golpe de la canción: una ola que le sale del pecho y llega hasta el borde, y por dentro el agua sube. */
     private fun bombazo() {
         val f = fuerza * baila * (if (suave) .5f else 1f) * (.55f + .6f * bBombo); agua.golpe(0f, -.42f, .90f, .42f, -.62f * f); corriente.chorro(.02f, -.52f, .26f, 0f, .62f * f)

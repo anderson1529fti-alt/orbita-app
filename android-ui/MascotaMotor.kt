@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Lo justo de OpenGL ES 3.0 para dibujar la mascota. En la app lo hace [GlAndroid] (GLES30) y en la vista previa,
@@ -58,6 +59,52 @@ internal object Pn {
     const val BOCA = 120; const val BOCA2 = 124; const val EXTRA = 128; const val LUZ = 132; const val ACENTO = 136; const val PARPADO = 140
     const val GIROARO = 144; const val ESTELA = 156; const val ESTELA2 = 160; const val GIROEST = 164; const val PANT = 176
     const val SUELO = 180; const val SUELO2 = 184; const val FIN = 188; const val BRAZOS = 192; const val HOMBROS = 240
+}
+
+/**
+ * A qué paso y con cuánto detalle se dibuja, para que vaya siempre fluida: si la tarjeta gráfica no llega a tiempo un rato
+ * seguido, un nivel menos de detalle; si vuelve a llegar bien, a los pocos segundos otra vez uno más. Si al subir no aguanta,
+ * cada vez tarda el doble en volver a probar.
+ */
+internal class Escalera(private val niveles: Int) {
+    /** 0: con todo el detalle. */
+    var nivel = 0; private set
+    /** Lo que tarda un dibujo, de media, y cada cuánto dibuja la pantalla (en milésimas). */
+    var carga = 0f; private set
+    var periodo = 16.7f; private set
+    /** Si no hay tarjeta gráfica que ayude (el emulador de las pruebas): entonces, casi quieta. */
+    var blanda = false
+    private var ant = 0L; private var van = 0; private var n = 0; private var suma = 0f; private var desde = 0L; private var buenas = 0; private var flojas = 0; private var malas = 0
+    private var bajo = -1_000_000L; private var subio = -1_000_000L; private var castigo = 5_000L
+
+    /** La pantalla va a dibujar otra vez ([ns]). Falso si venía de estar parada: entonces, lo que diga el reloj del último dibujo no es lo que tardó. */
+    fun pulso(ns: Long): Boolean {
+        val p = if (ant == 0L) 1e6f else (ns - ant) / 1e6f; ant = ns; van++
+        if (p in 3f..40f) periodo += (p - periodo) * (if (p < periodo) .30f else .02f)   // (se mide: hay móviles que cambian solos de 60 a 144)
+        return p < 250f
+    }
+    fun para() { ant = 0L }
+    /** Si ya toca otro dibujo, para ir a unos [quiere] por segundo: siempre uno de cada tantos de la pantalla, contando desde el anterior. */
+    fun toca(quiere: Float): Boolean { if (van < max(1, (1000f / periodo / quiere).roundToInt())) return false; van = 0; return true }
+    /** Ni con el mínimo detalle llega: se espera a que acabe cada dibujo (y así se sabe lo que tarda de verdad) y luego se descansa. */
+    val apurada: Boolean get() = nivel == niveles && (blanda || carga > 60f)
+    fun descanso(): Long = if (!apurada) 0L else if (blanda) 3000L else if (carga > 300f) 1000L else if (carga > 120f) 250L else 60L
+
+    /** Un dibujo ha tardado [ms] (desde que se empezó hasta que la tarjeta gráfica acabó). */
+    fun mide(ms: Float, ahora: Long) {
+        carga += (ms - carga) * (if (carga == 0f) 1f else .15f)
+        if (ms > 130f) { if (++malas >= 3 && nivel < niveles) { baja(niveles, ahora); return } } else malas = 0   // (muy lento: directo al último)
+        if (n == 0) desde = ahora
+        n++; suma += ms; if (n < 24 && (n < 6 || ahora - desde < 2_000)) return
+        val media = suma / n; n = 0; suma = 0f; val meta = max(periodo, 12f)
+        if (media > meta * 1.55f) { buenas = 0; if (++flojas >= 2 && nivel < niveles) baja(min(niveles, nivel + (if (media > meta * 3.2f) 2 else 1)), ahora) }
+        else { flojas = 0; if (media > meta * 1.05f) buenas = 0 else if (nivel > 0 && ++buenas >= 6 && ahora - bajo > castigo) { nivel--; buenas = 0; subio = ahora } }
+    }
+    private fun baja(a: Int, ahora: Long) {
+        // (recién subido y ya no llega: ese detalle es demasiado para este móvil; si llevaba un rato bien, es solo un bache)
+        castigo = if (ahora - subio < 6_000) min(castigo * 2, 240_000L) else if (ahora - bajo > 6_000) 5_000L else castigo
+        nivel = a; bajo = ahora; buenas = 0; flojas = 0; n = 0; suma = 0f
+    }
 }
 
 /** Un sitio donde se la ve (Inicio, el reproductor…): sus lienzos, a su medida. El motor es uno para todos. */

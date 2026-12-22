@@ -983,7 +983,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
     Column(Modifier.fillMaxWidth().glowPanel(sk, corta = !Mascota.on()).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // quién es
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (Mascota.on()) 20.dp else 14.dp)) {
                 // (8.4 beta 11) la mascota Nova en su sitio (más grande que el círculo, se sale un poco)
                 // (8.4 beta 13) también con «Mi voz» y «Por turnos»: el círculo de siempre, solo si se elige en Ajustes › Tu DJ › «Cómo se ve»
                 // (8.4 beta 12) más grande, para que se vea bien en 3D: su anillo, sus burbujas y su reflejo se salen del hueco; si la tocas, reacciona
