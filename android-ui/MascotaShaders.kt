@@ -413,7 +413,7 @@ void main(){
   float dn=smoothstep(-.01,.10,vU.w),me=smoothstep(.02,.26,vU.w)*(1.-smoothstep(.25,.80,vB.x)),cr=mix(1.,.34,smoothstep(.45,.95,vB.x)),fu=smoothstep(.03*cr,.26*cr,vB.z)*(1.-.85*me);
   // por dentro, azul hondo y transparente; hacia los lados se va encendiendo, y la luz le entra por arriba
   vec4 s=texture(uSeda,vec2(vB.x*.42-T*.03+vB.y*.4,nc.x*.16+nc.y*.10+vB.x*.1)); float y=smoothstep(-.7,.9,nc.y),iz=vB.y<.5?1.:0.;
-  vec3 c=mix(mix(vec3(.016,.075,.44),vec3(.035,.20,.88),smoothstep(.10,.66,xc)),mix(vec3(.06,.40,1.),vec3(.12,.66,1.),y),smoothstep(.56,1.,xc)); float cu=xc*max(dot(nc.xy,vec2(.42,-.90)),0.); c+=vec3(.04,.42,.95)*cu*cu*cu*.55; c+=vec3(.03,.22,.66)*pow(s.r,3.)*(.30+.70*xc)*.65;
+  vec3 c=mix(mix(vec3(.016,.075,.44),vec3(.035,.20,.88),smoothstep(.10,.66,xc)),mix(vec3(.06,.40,1.),vec3(.12,.66,1.),y),smoothstep(.56,1.,xc)); float cu=xc*max(dot(nc.xy,vec2(.42,-.90)),0.); c+=vec3(.04,.42,.95)*cu*cu*cu*.55; c+=vec3(.03,.22,.66)*pow(s.r,3.)*(.30+.70*xc)*.65*(1.-smoothstep(.40,.85,vB.x));   // (en la mano no: se apretarían en rayitas)
   c+=vec3(.16,.06,.40)*iz*smoothstep(.5,1.,xc)*(1.-smoothstep(.1,.8,vB.x)); float ca=1.-.9*smoothstep(.50,.85,vU.z)*(1.-smoothstep(.90,1.12,vB.x)); c+=vec3(.05,.40,.90)*exp(-t/.030)*.55*ca;
   // dos velos de agua a lo largo, como los pliegues del cuerpo (canto vivo por fuera; hacia dentro se deshacen), que ondulan despacio; y la luz que se junta en la mano
   float w=iz>.5?3.1416-vB.w:vB.w,d1=w-.78-.34*sin(vB.x*2.6-T*.55+vB.y*2.),d2=2.52+.22*sin(vB.x*3.1+T*.42+vB.y)-w,al1=smoothstep(.02,.40,vB.x)*(1.-smoothstep(.72,1.12,vB.x));
