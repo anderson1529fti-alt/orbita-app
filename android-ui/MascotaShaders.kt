@@ -337,8 +337,8 @@ void main(){
   k=mix(k,k*(.55+ACENTO*.9),ACE*.35*smoothstep(.5,1.,x));
   // la cresta de una ola junta la luz, como en el fondo de una piscina
   float cr=vM.z*.22; k+=vec3(.05,.42,1.)*min(cr+cr*cr*1.6,1.2)*(.35+.65*x)*.55;
-  vec4 f=filo(n,t); float su=smoothstep(.04,.5,vM.w); f.a*=1.-.80*su; k=mix(k,f.rgb,f.a*P[33].y); k+=estudio(reflect(-v,n))*pow(e,3.6)*.16*P[33].x; k+=vec3(.80,.97,1.)*mojado(n)*.42*P[33].x;
-  float al=mix(.94,.985,smoothstep(.2,.9,x)),bor=max(smoothstep(0.,ancho(),t),su)*(1.-smoothstep(.24,.78,vM.w)*smoothstep(.45,.90,x)); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA);   // (donde sube al hombro no hay canto: se funde con el bracito, que ya está debajo)
+  vec4 f=filo(n,t); float su=smoothstep(.04,.5,vM.w); f.a*=1.-smoothstep(.02,.30,vM.w); k=mix(k,f.rgb,f.a*P[33].y); k+=estudio(reflect(-v,n))*pow(e,3.6)*.16*P[33].x; k+=vec3(.80,.97,1.)*mojado(n)*.42*P[33].x;
+  float al=mix(.94,.985,smoothstep(.2,.9,x)),bor=max(smoothstep(0.,ancho(),t),su)*(1.-smoothstep(.24,.78,vM.w)*smoothstep(.80,.99,x)); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA);   // (donde sube al hombro no hay canto: se funde con el bracito, que ya está debajo)
   o=vec4(tono(k)*bor,al*bor);
 }
 """
@@ -383,18 +383,21 @@ centroid out vec3 vN,vC; out vec3 vP; out vec4 vU; centroid out vec4 vB; centroi
 int J; vec3 Z,SU; float K,ALTO,RA;
 vec4 nodo(int i){ return i<0?2.*P[J]-P[J+1]:i>5?2.*P[J+5]-P[J+4]:P[J+i]; }
 vec4 tubo(float s,float f){
-  float u=min(s,1.),c=max(s-1.,0.)*1.5708,x=u*5.; int i=int(min(x,4.999)); float g=x-float(i); vec4 a=nodo(i-1),b=nodo(i),d=nodo(i+1),e=nodo(i+2);
+  float u=clamp(s,0.,1.),c=max(s-1.,0.)*1.5708,x=u*5.; int i=int(min(x,4.999)); float g=x-float(i); vec4 a=nodo(i-1),b=nodo(i),d=nodo(i+1),e=nodo(i+2);
   vec4 q=b+.5*g*(d-a+g*(2.*a-5.*b+4.*d-e+g*(3.*(b-d)+e-a))); vec3 t=normalize((d-a+g*(2.*(2.*a-5.*b+4.*d-e)+g*3.*(3.*(b-d)+e-a))).xyz+vec3(1e-5));
+  if(s<0.){ q=vec4(P[J].xyz*(1.+s*1.6),P[J].w); t=normalize(P[J+1].xyz-P[J].xyz); }   // (la raíz sigue hacia el centro del cuerpo: su boca abierta no se ve nunca)
   vec3 l=cross(Z,t); l=normalize(l+cross(vec3(.31,.17,.9),t)*.02); vec3 k=cross(t,l),o=l*cos(f)+k*sin(f)*mix(1.,.90,smoothstep(.1,.5,u)),p=q.xyz+t*q.w*sin(c)+o*q.w*cos(c);
   float hr=1.5708*pow(clamp((s-.30)/1.70,0.,1.),1.7); SU=o*cos(hr)+t*sin(hr);   // (para los colores: como si se fuera redondeando desde el codo; si no, de punta parece un tubo cortado)
-  RA=q.w; float al=.6,ki=K*max(1.-ACORTA*u,0.); if(u<.80){ float m=length(p); al=m-radio(p/m)-ALTO; if(ki>.001) p+=o*puente(max(al,0.),dot(o,p)/m,ki); al=mix(min(al,.6),.6,smoothstep(.55,.80,u)); }
+  RA=q.w; float m=length(p),al=min(m-radio(p/m)-ALTO,.6),ki=K*max(1.-ACORTA*u,0.); if(ki>.001) p+=o*puente(max(al,0.),dot(o,p)/m,ki);   // (al: lo alto que queda sobre la piel)
   return vec4(p,al);
 }
 void main(){
   int n=gl_InstanceID; J=48+n*6; Z=P[22+n].xyz; K=P[60+n].x; ALTO=P[60+n].y;
-  float s=clamp(aU.x,.015,1.97),f=aU.y; const float e=.02; float es=e+.06*exp(-49.*(s-1.)*(s-1.));   // (donde empieza la mano, el doblez se reparte)
-  vec4 q=tubo(aU.x,f); vH=1./RA; vC=gira(SU); vec3 p=deforma(q.xyz),pa=deforma(tubo(s+es,f).xyz)-deforma(tubo(s-es,f).xyz),pb=deforma(tubo(s,f+e*2.).xyz)-deforma(tubo(s,f-e*2.).xyz);
-  vN=gira(normalize(cross(pb,pa))); vP=mundo(p); vU=disco(normalize(q.xyz)); vU.z=abs(gira(normalize(pa)).z); vB=vec4(aU.x,float(n),q.w,f);
+  float s0=aU.x<.08?mix(-.36,.08,aU.x/.08):aU.x,s=clamp(s0,.015,1.97),f=aU.y; const float e=.02; float es=e+.06*exp(-49.*(s-1.)*(s-1.));   // (donde empieza la mano, el doblez se reparte)
+  vec4 q=tubo(s0,f); vH=1./RA; vC=gira(SU); vec3 p=deforma(q.xyz),pa=deforma(tubo(s+es,f).xyz)-deforma(tubo(s-es,f).xyz),pb=deforma(tubo(s,f+e*2.).xyz)-deforma(tubo(s,f-e*2.).xyz);
+  vN=gira(normalize(cross(pb,pa))); vP=mundo(p); vU=disco(normalize(q.xyz)); vU.z=abs(gira(normalize(pa)).z); vB=vec4(s0,float(n),q.w,f);
+  // vU.w: lo que se mete por delante del cuerpo (0 en su borde; crece hacia su centro), medido contra el borde de verdad en esa dirección
+  vec3 bo=q.xyz-P[6].xyz*dot(q.xyz,P[6].xyz); bo/=max(length(bo),1e-4); vU.w=1.-length(gira(p).xy)/max(length(gira(deforma(bo*radio(bo))).xy),.2);
   gl_Position=camara(vP);
 }
 """
@@ -405,8 +408,9 @@ out vec4 o;
 void main(){
   vec3 v=normalize(vec3(0.,0.,CAM)-vP),n=normalize(vN),nc=normalize(vC); float xc=clamp(dot(nc,v),0.,1.); xc=sqrt(1.-xc*xc);
   float nv=clamp(dot(n,v),0.,1.),e=1.-nv,x=sqrt(max(1.-nv*nv,0.)),t=borde(x,vH);
-  // de: si detrás se ve el cuerpo y es donde nace, va apareciendo más despacio; fu: 0 donde nace, 1 ya fuera del cuerpo
-  float de=(1.-smoothstep(.76,1.,length(vP.xy-POS.xy)/TAM))*(1.-smoothstep(.12,.48,vB.x)),fu=smoothstep(.03,.26+.36*de,vB.z);
+  // dn: por delante del cuerpo (0 en su borde y fuera, que ahí se ve entero); me: ahí, y cerca de donde nace, va saliendo del agua poco a poco, sin raya; fu: 0 donde nace (del color del cuerpo), 1 ya fuera
+  // (y si toca la piel, se hunde en ella: cr es lo que tarda en salir, más cerca de donde nace)
+  float dn=smoothstep(-.01,.10,vU.w),me=smoothstep(.02,.26,vU.w)*(1.-smoothstep(.25,.80,vB.x)),cr=mix(1.,.34,smoothstep(.45,.95,vB.x)),fu=smoothstep(.03*cr,.26*cr,vB.z)*(1.-.85*me);
   // por dentro, azul hondo y transparente; hacia los lados se va encendiendo, y la luz le entra por arriba
   vec4 s=texture(uSeda,vec2(vB.x*.42-T*.03+vB.y*.4,nc.x*.16+nc.y*.10+vB.x*.1)); float y=smoothstep(-.7,.9,nc.y),iz=vB.y<.5?1.:0.;
   vec3 c=mix(mix(vec3(.016,.075,.44),vec3(.035,.20,.88),smoothstep(.10,.66,xc)),mix(vec3(.06,.40,1.),vec3(.12,.66,1.),y),smoothstep(.56,1.,xc)); float cu=xc*max(dot(nc.xy,vec2(.42,-.90)),0.); c+=vec3(.04,.42,.95)*cu*cu*cu*.55; c+=vec3(.03,.22,.66)*pow(s.r,3.)*(.30+.70*xc)*.65;
@@ -418,10 +422,10 @@ void main(){
   c+=vec3(.02,.30,.62)*smoothstep(.70,1.60,vB.x)*(.25+.75*smoothstep(.3,-.9,n.y))*.8;
   vec3 k=mix(fondo(vU.xy,n),c,fu);
   // (si el brazo mira hacia aquí, detrás de la mano se verían varios cantos, uno dentro de otro: solo se marca el de la mano)
-  vec4 f=filo(n,t); f.a*=ca; k=mix(k,f.rgb*mix(vec3(1.),mix(vec3(.55,.90,1.),vec3(.85,1.,1.),y),fu),f.a*P[33].y);
+  vec4 f=filo(n,t); f.a*=ca*(1.-me*dn); k=mix(k,f.rgb*mix(vec3(1.),mix(vec3(.55,.90,1.),vec3(.85,1.,1.),y),fu),f.a*P[33].y);
   k+=estudio(reflect(-v,n))*(.01+.35*pow(e,3.4))*P[33].x*fu; k+=vec3(.80,.97,1.)*exp((dot(n,normalize(vec3(.36,.78,.51)))-1.)*60.)*.36*fu;
   // (nace dentro de ella: ahí se ve el cuerpo, y el brazo va apareciendo; su filo, desde el principio)
-  float ha=mix(mix(.78,.94,CLARO),.95,smoothstep(.30,.97,x)),al=max(ha*smoothstep(.045,.20+.34*de,vB.z),f.a*smoothstep(.022,.085+.30*de,vB.z)),bor=smoothstep(0.,ancho(),t);
+  float ha=mix(mix(.78,.94,CLARO),.95,smoothstep(.30,.97,x)),al=max(ha*mix(1.,smoothstep(.07*cr,.24*cr,vB.z)*(1.-.92*me),dn),f.a*mix(1.,smoothstep(.03*cr,.12*cr,vB.z),dn)),bor=smoothstep(0.,ancho(),t);
   if(uCapa.x<.5) al=clamp((max(ha,f.a)-al)/max(1.-al,1e-3),0.,1.)*smoothstep(-.12,-.02,vB.z); k=min(k,vec3(1.05))*mix(1.,.80,DORMIDA)*(1.+.25*PULSO*fu);
   o=vec4(tono(k)*bor*al,al*bor);
 }
@@ -509,10 +513,10 @@ void main(){
   float k=vK.x,y=abs(vK.y),f=1.-y*y; f*=f; bool un=vK.z<.5;
   // la primera es una cinta de agua (sus dos cantos encendidos); las demás, hilos de luz que salen de ella y se abren
   float n=un?exp(-pow((y-.70)/.17,2.))*(1.-exp(-k*30.))+f*f*f*exp(-k*30.):f*f*f,br=un?(exp(-k*8.)*.95+pow(max(1.-vK.w,0.),1.7)*.50)*smoothstep(0.,.025,vK.w):(exp(-k*6.)*.75+pow(max(1.-vK.w,0.),1.6)*.42)*smoothstep(.03,.20,k);
-  // la punta, blanca y un poco dorada; detrás, cian que se va a azul (a violeta en alguna hebra) y se deshace
-  vec3 c=mix(vec3(1.,.92,.70),mix(vec3(.10,.76,1.),ACENTO,ACE*.6),smoothstep(.0,.06,k)); c=mix(c,fract(vK.z*.31)>.6?vec3(.46,.24,1.):vec3(.08,.34,1.),smoothstep(.14,.80,k));
-  if(CLARO>.5){ float a=clamp((f*.55+n*.6)*br*EST.z*1.6,0.,.95); o=vec4(tono(tinte(c))*a,a); return; }
-  c=c*f*(un?.55:.5)+mix(c,vec3(.86,1.,1.),.30+.70*exp(-k*16.))*n*(un?.85:.70); o=vec4(tono(c)*br*EST.z,0.);
+  // la punta, blanca y un poco dorada; detrás, cian que se va a azul (a violeta en alguna hebra) y se deshace. Al apagarse no se queda gris: pierde primero el blanco
+  float vi=smoothstep(.15,.85,EST.z),ac=ACE*.6+.38*smoothstep(.5,.95,ACE); vec3 c=mix(vec3(1.,.92,.70),mix(mix(vec3(.08,.36,1.),vec3(.10,.76,1.),vi),ACENTO,ac),max(smoothstep(.0,.06,k),1.-vi)); c=mix(c,fract(vK.z*.31)>.6?vec3(.46,.24,1.):vec3(.08,.34,1.),smoothstep(.14,.80,k));
+  if(CLARO>.5){ float a=clamp((f*.55+n*.6)*br*EST.z*1.6,0.,.95)*.86; o=vec4(tono(mix(tinte(c),mix(mix(vec3(.06,.62,1.),ACENTO,ac),vec3(.30,.24,1.),smoothstep(.1,.7,k)),.62+.3*ac))*a,a); return; }
+  c=c*f*(un?.55:.5)+mix(c,vec3(.86,1.,1.),(.30+.70*exp(-k*16.))*vi)*n*(un?.85:.70); o=vec4(tono(c)*br*EST.z,0.);
 }
 """
 

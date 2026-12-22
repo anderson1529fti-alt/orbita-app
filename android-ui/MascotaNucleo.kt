@@ -347,7 +347,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
     private fun gestos(dt: Float) {
         if (gesto == Gesto.NADA) { if (cola.isNotEmpty()) { gesto = cola.removeFirst(); gestoT = 0f }; if (gesto == Gesto.NADA) { pes = max(0f, pes - dt * 6f); ocio(); return } }
         val antes = gestoT / gesto.dura; gestoT += dt; val d = gesto.dura; val p = (gestoT / d).coerceIn(0f, 1f)
-        if (gesto == Gesto.BURBUJA && antes < .5f && p >= .5f) pompa()
+        if (gesto == Gesto.BURBUJA && antes < .38f && p >= .38f) pompa()
         for (i in 0 until Q.N) ges[i] = meta[i]
         val w = suave5((gestoT / .16f).coerceIn(0f, 1f)) * suave5(((d - gestoT) / .26f).coerceIn(0f, 1f))
         haceGesto(gesto, p, gestoT, gestoE, ges)
@@ -362,7 +362,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
         if (modo == 3) { haz(if (rnd.f() < .5f) Gesto.RASCA else Gesto.ASIENTE); return }
         when (rnd.n(if (noche > .5f) 11 else 9)) {
             0 -> { haz(Gesto.SALUDA); pon(Cara.FELIZ, 2.4f) }; 1 -> { haz(Gesto.SALTA); pon(Cara.RISA, 1.5f) }; 2 -> haz(Gesto.LADOS); 3 -> { haz(Gesto.GIRA); pon(Cara.FELIZ, 1.8f) }
-            4 -> { haz(Gesto.ESTIRA); pon(Cara.ORGULLO, 1.8f) }; 5 -> { haz(Gesto.PASITO); pon(Cara.GATUNA, 2.4f) }; 6 -> { haz(Gesto.BURBUJA); pon(Cara.CONCENTRADA, 1.4f) }; 7 -> cometa(1f); 8 -> { haz(Gesto.PERSIGUE); pon(Cara.CURIOSA, 2.4f) }
+            4 -> { haz(Gesto.ESTIRA); pon(Cara.ORGULLO, 1.8f) }; 5 -> { haz(Gesto.PASITO); pon(Cara.GATUNA, 2.4f) }; 6 -> haz(Gesto.BURBUJA); 7 -> cometa(1f); 8 -> { haz(Gesto.PERSIGUE); pon(Cara.CURIOSA, 2.4f) }
             else -> { haz(Gesto.BOSTEZA); pon(Cara.SUENO, 2.6f) }
         }
     }
@@ -501,14 +501,15 @@ internal class MascotaNucleo(niveles: Int = 5) {
     // ---------------------------------------------------------------------------------------------- las partículas
     // cada una: x y z tamaño · qué giro luz desenfoque · r g b suyo | y su velocidad, giro, vida y edad aparte
     private val M = MascotaMotor.MAXP; private val pv = FloatArray(M * 8); private var viva = BooleanArray(M); private val pd = FloatArray(M * 12); private var hechas = false; private var emite = 0f; private var emN = 0f
-    private fun nace(tipo: Int, x: Float, y: Float, z: Float, s: Float, vx: Float, vy: Float, vz: Float, vida: Float, r: Float, g: Float, b: Float, u: Float = rnd.f()) {
+    private fun nace(tipo: Int, x: Float, y: Float, z: Float, s: Float, vx: Float, vy: Float, vz: Float, vida: Float, r: Float, g: Float, b: Float, u: Float = rnd.f()): Int {
         for (i in FIJAS until M) if (!viva[i]) {
             viva[i] = true; val a = i * 12; val c = i * 8
             pd[a] = x; pd[a + 1] = y; pd[a + 2] = z; pd[a + 3] = s; pd[a + 4] = tipo.toFloat(); pd[a + 5] = if (tipo == 3 || tipo == 4 || tipo == 6) (rnd.f() - .5f) * .5f else if (tipo == 5) rnd.f() * 6.28f else 0f; pd[a + 6] = 0f; pd[a + 7] = 0f
             pd[a + 8] = r; pd[a + 9] = g; pd[a + 10] = b; pd[a + 11] = u
             pv[c] = vx; pv[c + 1] = vy; pv[c + 2] = vz; pv[c + 3] = vida; pv[c + 4] = 0f; pv[c + 5] = s; pv[c + 6] = if (tipo == 5) (rnd.f() - .5f) * 6f else (rnd.f() - .5f) * .8f; pv[c + 7] = rnd.f() * 6.28f
-            return
+            return i
         }
+        return -1
     }
     /** Le salen [n] de esas (1 destellos, 2 burbujas, 3 corazones, 4 notas, 5 confeti, 6 zzz, 7 rayas) desde el cuerpo. */
     fun brota(tipo: Int, n: Int, r: Float, g: Float, b: Float) {
@@ -525,10 +526,13 @@ internal class MascotaNucleo(niveles: Int = 5) {
             }
         }
     }
-    /** Una pompa que sale de su boca y sube. */
-    private fun pompa() {
-        val z = 1.08f; val y = -.26f + v[Q.FY]; val x = v[Q.FX]
-        nace(2, R[0] * x + R[1] * y + R[2] * z + v[Q.X], R[3] * x + R[4] * y + R[5] * z + v[Q.Y], .9f, .17f, (rnd.f() - .3f) * .35f, .42f, .25f, 3.6f, 1f, 1f, 1f)
+    /** La pompa de jabón que sopla: le crece en la boca, se suelta, se va flotando hacia un lado (la sigue con la mirada) y se rompe. */
+    private var pom = -1; private var pomL = 1f
+    private fun pompa() { pomL = if (rnd.f() < .5f) -1f else 1f; pom = nace(2, 0f, 0f, 1f, .17f, pomL * 1.0f, -.10f, .16f, 4.4f, 1f, 1f, 1f); if (pom >= 0) enBoca(pom * 12, 0f) }
+    /** Deja la partícula de [a] pegada a su boca, con ese tamaño. */
+    private fun enBoca(a: Int, s: Float) {
+        val x = v[Q.FX]; val y = -.25f + v[Q.FY]; val z = 1.0f + s * .9f
+        pd[a] = R[0] * x + R[1] * y + R[2] * z + v[Q.X]; pd[a + 1] = R[3] * x + R[4] * y + R[5] * z + v[Q.Y] + .06f; pd[a + 2] = R[6] * x + R[7] * y + R[8] * z
     }
     private fun chispea(dt: Float) {
         if (!hechas) { hechas = true; ambiente() }
@@ -546,7 +550,14 @@ internal class MascotaNucleo(niveles: Int = 5) {
         }
         // las que nacen y se van
         for (i in FIJAS until M) if (viva[i]) {
-            val a = i * 12; val c = i * 8; pv[c + 4] += dt; val u = pv[c + 4] / pv[c + 3]; if (u >= 1f) { viva[i] = false; continue }
+            val a = i * 12; val c = i * 8; pv[c + 4] += dt; val u = pv[c + 4] / pv[c + 3]
+            if (u >= 1f) { viva[i] = false
+                if (i == pom) { pom = -1; for (j in 0..7) { val w = j * .785f + .5f * rnd.f(); nace(1, pd[a] + .15f * cos(w), pd[a + 1] + .15f * sin(w), pd[a + 2], .035f + .03f * rnd.f(), 1.1f * cos(w), 1.1f * sin(w), 0f, .5f + .3f * rnd.f(), .55f, .92f, 1f) }; if (modo == 0 && gesto == Gesto.NADA) pon(Cara.SORPRESA, .5f) }
+                continue }
+            if (i == pom) { // (crece pegada a su boca; luego el aire la frena de lado y la sube)
+                val s = .17f * smooth(0f, .15f, u); pd[a + 3] = s * (1f + .07f * sin(t * 13f) * smooth(.13f, .17f, u) * exp(-(u - .15f) * 9f)); pd[a + 6] = 1f; if (u < .8f) mira(pd[a] - px, pd[a + 1] - py, .12f)
+                if (u < .15f) enBoca(a, s) else { val f = exp(-dt * .9f); pv[c] *= f; pv[c + 1] += .22f * dt; pv[c + 2] *= f; pd[a] += (pv[c] + .10f * sin(t * 2.1f)) * dt; pd[a + 1] += pv[c + 1] * dt; pd[a + 2] += pv[c + 2] * dt }
+                continue }
             val tipo = pd[a + 4].toInt(); var x = pv[c]; var y = pv[c + 1]
             when (tipo) {
                 5 -> { y -= 3.4f * dt; val f = exp(-dt * 1.1f); x *= f; y = max(y * f, -.75f); x += sin(t * 5f + pv[c + 7]) * dt * 1.6f }
@@ -672,7 +683,10 @@ internal class MascotaNucleo(niveles: Int = 5) {
                 if (h > 0f) { val w = 1f / max(sqrt(wx * wx + wy * wy + wz * wz), .05f); b.saca(i, wx * w, wy * w, wz * w, h); agua.aprieta(x, y, z, .26f, -min(h, .06f) * 60f); val g = 1f + h / r; x *= g; y *= g; z *= g } }
             pon4(k, x, y, z, gr)
         }
-        pon4(Pn.HOMBROS + n * 4, .205f, agua.altura(hombro[n]), 0f, 0f)
+        // cuánto se une la piel con él: del todo si sale hacia fuera; nada si sube pegado al cuerpo (ahí solo la arrugaría)
+        val k0 = Pn.BRAZOS + n * 24; val dx = P[k0 + 8] - P[k0]; val dy = P[k0 + 9] - P[k0 + 1]; val dz = P[k0 + 10] - P[k0 + 2]
+        val sale = (dx * P[k0] + dy * P[k0 + 1] + dz * P[k0 + 2]) / max(sqrt((dx * dx + dy * dy + dz * dz) * (P[k0] * P[k0] + P[k0 + 1] * P[k0 + 1] + P[k0 + 2] * P[k0 + 2])), 1e-3f)
+        pon4(Pn.HOMBROS + n * 4, .205f * smooth(.22f, .72f, sale), agua.altura(hombro[n]), sale, 0f)
         // el «hacia delante» del brazo, siempre de lado a él (si no, se retuerce)
         val am = e + c * .25f; val ux = -s * sin(am) * sf; val uy = cos(am) * sf
         // (con la mano delante, el plano mira hacia fuera del cuerpo)

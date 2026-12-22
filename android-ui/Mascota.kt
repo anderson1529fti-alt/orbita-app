@@ -93,14 +93,16 @@ internal object Mascota {
     /** Que haga algo en su próximo fotograma (si en [vale] milisegundos no se la ha visto, ya no). Desde cualquier hilo. */
     fun pide(vale: Long = 1300L, f: (MascotaNucleo) -> Unit) { while (cosas.size > 10) cosas.poll(); cosas.add(Cosa(SystemClock.uptimeMillis() + vale, f)) }
     /** Le ha pasado algo en la app: reacciona. */
-    fun pasa(s: Suceso, x: Float = 0f, y: Float = 0f, vale: Long = 1300L) { ultSuceso = s.name; sucesos++; actividad = SystemClock.uptimeMillis(); pide(vale) { it.suceso(s, x, y) } }
+    fun pasa(s: Suceso, x: Float = 0f, y: Float = 0f, vale: Long = 1300L) { apunta(s.name); actividad = SystemClock.uptimeMillis(); pide(vale) { it.suceso(s, x, y) } }
+    /** Para el diagnóstico: lo último que le ha pasado (y lo de justo antes: al despertarte, enseguida empieza la canción). */
+    private fun apunta(q: String) { ultSuceso = q; sucesos++; ultimos = ("$ultimos $q").takeLast(90) }
 
     /**
      * Que haga algo ahora (el karaoke: saluda al contar 3-2-1, salta con un «¡Perfecto!», da una vuelta con tu récord):
      * 1 saluda · 2 mira arriba · 3 salta · 4 se ríe · 5 mira a los lados · 6 lo celebra a lo grande.
      */
     fun haz(a: Int) {
-        actividad = SystemClock.uptimeMillis(); ultSuceso = "haz$a"
+        actividad = SystemClock.uptimeMillis(); apunta("haz$a")
         pide { n ->
             when (a) {
                 1 -> { n.haz(Gesto.SALUDA); n.pon(Cara.FELIZ, 2.4f) }
@@ -136,7 +138,7 @@ internal object Mascota {
             "c_si" -> Triple(Gesto.ASIENTE, Cara.FELIZ, 1.8f)
             else -> return
         }
-        ultSuceso = c; sucesos++
+        apunta(c)
         // (la respuesta tarda un poco en sonar: vale un rato)
         pide(4000L) { n -> n.haz(q.first); n.pon(q.second, q.third); if (c == "c_piropo" || c == "c_gracias") n.brota(3, if (c == "c_piropo") 9 else 3, 1f, .36f, .62f) }
     }
@@ -144,7 +146,7 @@ internal object Mascota {
     /** Has saltado de canción con el dedo (no porque se acabara la otra). */
     fun saltada() { saltoAt = SystemClock.uptimeMillis() }
     /** La ruleta: la sigue con la mirada mientras gira y alucina con lo que sale. */
-    fun ruleta(fin: Boolean) { if (fin) pide(2500L) { it.haz(Gesto.CELEBRA); it.pon(Cara.ESTRELLAS, 2.6f); it.brota(5, 26, 0f, 0f, 0f); it.cometa(1.2f) } else pide { it.haz(Gesto.PERSIGUE); it.pon(Cara.ASOMBRO, 2.2f) }; ultSuceso = if (fin) "ruletaFin" else "ruleta"; sucesos++ }
+    fun ruleta(fin: Boolean) { if (fin) pide(2500L) { it.haz(Gesto.CELEBRA); it.pon(Cara.ESTRELLAS, 2.6f); it.brota(5, 26, 0f, 0f, 0f); it.cometa(1.2f) } else pide { it.haz(Gesto.PERSIGUE); it.pon(Cara.ASOMBRO, 2.2f) }; apunta(if (fin) "ruletaFin" else "ruleta") }
     /** Te está leyendo mientras le escribes (en Inicio o en la conversación). */
     @Volatile var leyendo = false; set(x) { if (x && !field) pide { it.pon(Cara.CURIOSA, 2.2f) }; field = x }
     /** Cada letra que le escribes: un saltito de los ojos por el renglón. */
@@ -370,7 +372,7 @@ internal object Mascota {
     @Volatile var ultModo = "feliz"; private set
     @Volatile var forzado = ""   // (pruebas: un modo fijo)
     @Volatile private var generoPrueba: Genero? = null; @Volatile private var pasoPrueba: Paso? = null; @Volatile private var caraPrueba: Cara? = null
-    @Volatile private var golpes = 0; @Volatile private var paso = ""; @Volatile private var cara = ""; @Volatile private var gesto = ""; @Volatile private var ultSuceso = ""; @Volatile private var sucesos = 0; @Volatile private var toques = 0
+    @Volatile private var golpes = 0; @Volatile private var paso = ""; @Volatile private var cara = ""; @Volatile private var gesto = ""; @Volatile private var ultSuceso = ""; @Volatile private var ultimos = ""; @Volatile private var sucesos = 0; @Volatile private var toques = 0
     @Volatile var tono = 0f; private set
     @Volatile var satur = 1f; private set
     @Volatile private var paleta = false; @Volatile private var tonoObj = 0f; @Volatile private var saturObj = 1f
@@ -397,7 +399,7 @@ internal object Mascota {
     }
     private fun r3(x: Float) = Math.round(x * 1000) / 1000.0
     fun natInfo(): JSONObject = JSONObject().put("v", 9).put("on", on()).put("gl", MascotaGL.vale).put("err", MascotaGL.err).put("fotogramas", MascotaGL.fotogramas).put("fps", MascotaGL.fps).put("carga", Math.round(MascotaGL.carga)).put("nivel", MascotaGL.nivel)
-        .put("prepMs", MascotaGL.prepMs).put("tarjeta", MascotaGL.tarjeta).put("modo", ultModo).put("calma", calma).put("noche", r3(noche)).put("golpes", golpes).put("paso", paso).put("cara", cara).put("gesto", gesto).put("suceso", ultSuceso).put("sucesos", sucesos).put("toques", toques)
+        .put("prepMs", MascotaGL.prepMs).put("tarjeta", MascotaGL.tarjeta).put("modo", ultModo).put("calma", calma).put("noche", r3(noche)).put("golpes", golpes).put("paso", paso).put("cara", cara).put("gesto", gesto).put("suceso", ultSuceso).put("ultimos", ultimos).put("sucesos", sucesos).put("toques", toques)
         .put("genero", cancion?.gen?.nombre ?: "").put("bpm", Math.round((cancion?.bpm ?: 0.0) * 10) / 10.0).put("ritmo", cancion?.uno?.isNaN() == false).put("vistas", vistas.size).put("seVen", vistas.count { it.lista })
         .put("color", colorOn()).put("tono", r3(tono)).put("satur", r3(satur)).put("paleta", paleta).put("tonoObj", r3(tonoObj)).put("saturObj", saturObj.toDouble())
         .put("conPortada", JSONArray(try { synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net && Lib.coverFile(it) != null }.take(4).map { it.id } } } catch (t: Throwable) { emptyList<String>() }))
