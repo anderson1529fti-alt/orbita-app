@@ -16,21 +16,27 @@ import kotlin.math.min
 /**
  * El escenario, en números (dp), para una pantalla de [W] por [H] (sin la barra de estado ni la de gestos): con un 0, eligiendo
  * canción; con un 1, cantándola. Las alturas se cuentan desde arriba; las de la letra, desde debajo de la cabecera (52).
+ *
+ * Con el móvil tumbado ([ancha]) el escenario va a la izquierda y la letra, a la derecha; ahí solo se canta, así que no cambia
+ * de sitio al empezar.
  */
-internal class Planta(val W: Float, val H: Float) {
+internal class Planta(val W: Float, val H: Float, val ancha: Boolean = W > H && W >= 560f) {
+    /** Lo ancho del escenario, su centro, y dónde empieza la letra (con lo que tiene a lo ancho). */
+    val esc = if (ancha) W * .38f else W; val cx = esc / 2; val x0 = if (ancha) esc else 0f; val an = W - x0
     /** Lo que mide de alto el escenario al elegir. */
-    val S = (H - 428f).coerceIn(226f, 480f)
+    val S = if (ancha) H - 52f else (H - 428f).coerceIn(226f, 480f)
     /** El radio de la tarima (el escalón de abajo sobresale un 17 %). */
-    val ra0 = min(W * .375f, S * .42f); val ra1 = min(W * .42f, H * .24f)
+    val ra1 = if (ancha) min(esc * .405f, H * .36f) else min(W * .42f, H * .24f); val ra0 = if (ancha) ra1 else min(W * .375f, S * .42f)
     val k = ra1 / ra0
-    /** El lado del dibujo de Nova y el radio de su cuerpo. */
-    val nn = min(S * .84f, W * .98f); val r = nn / 4.7f; val n1 = nn * k; val r1 = r * k
     /** El centro de la tarima. */
-    val y0 = 52f + S - ra0 * 1.17f * COS - 31f; val y1 = H - 98f - ra1 * COS - 12f
-    /** Hasta dónde puede bajar la letra: la coronilla de Nova. */
-    val cabeza0 = y0 - 52f - nn * .1967f - r * 1.22f; val cabeza1 = y1 - 52f - n1 * .1967f - r1 * 1.22f
+    val y1 = if (ancha) H - 71f - ra1 * 1.17f * COS else H - 98f - ra1 * COS - 12f; val y0 = if (ancha) y1 else 52f + S - ra0 * 1.17f * COS - 31f
+    /** El lado del dibujo de Nova y el radio de su cuerpo. */
+    val nn = if (ancha) min((y1 - 52f) * 2.08f, ra1 * 2.55f) else min(S * .84f, W * .98f); val r = nn / 4.7f; val n1 = nn * k; val r1 = r * k
+    /** Hasta dónde puede bajar la letra: la coronilla de Nova o, tumbado, los mandos (y los de practicar, si están). */
+    val cabeza0 = y0 - 52f - nn * .1967f - r * 1.22f; val cabeza1 = if (ancha) H - 138f else y1 - 52f - n1 * .1967f - r1 * 1.22f
+    fun suelo(practica: Boolean): Float = if (ancha && practica) cabeza1 - 66f else cabeza1
     /** Dónde empieza la letra al cantar: con nota, debajo de la cinta de la afinación. */
-    fun alto1(nota: Boolean): Float = if (nota) 84f else 26f
+    fun alto1(nota: Boolean): Float = if (ancha) (if (nota) 60f else 14f) else if (nota) 84f else 26f
     companion object { const val COS = .3907f }
 }
 
@@ -211,6 +217,13 @@ internal object Cancionero {
 
     /** Lo que se dice al acabar un verso, con su nota (de 0 a 100; -1, si no lo has cantado). */
     fun elogio(n: Int): String = when { n > 93 -> "¡Clavada!"; n > 80 -> "¡Muy bien!"; n > 65 -> "¡Vamos!"; n > 35 -> "Casi"; else -> "" }
+    /** Lo que se lee al acabar de cantar, debajo de la [nota] ([antes]: tu mejor nota hasta ahora; -1, ninguna). */
+    fun alAcabar(nota: Int, record: Boolean, antes: Int, f: Fiesta): String {
+        if (nota < 0) return "No te he oído cantar"
+        f.quien?.let { return "${it.n}, $nota punto" + (if (nota == 1) "" else "s") }
+        return when { record && antes >= 0 -> "¡Tu récord! Antes, $antes"; nota >= 85 -> "¡Vaya voz!"; nota >= 40 -> "¡Buen trabajo!"; else -> "¡A por otra!" }
+    }
+    fun estrellas(nota: Int): Int = if (nota < 0) 0 else ((nota + 10) / 20).coerceIn(0, 5)
     /** La que va [d] sitios después de [id], dando la vuelta. */
     fun vecina(orden: List<String>, id: String, d: Int): String { if (orden.isEmpty()) return id; val i = orden.indexOf(id); return if (i < 0) orden[0] else orden[Math.floorMod(i + d, orden.size)] }
     /** Lo que se lee debajo del nombre de la canción que está en el escenario. */
@@ -328,4 +341,80 @@ internal class Pizarra {
         va = -1; if (hueco > largo) largo = hueco
         if (hueco <= 3) cuenta = max(1, kotlin.math.ceil(hueco).toInt()) else if (largo > 3.2) llena = (1 - (hueco - 3) / (largo - 3)).toFloat().coerceIn(0f, 1f)
     }
+}
+
+/**
+ * La franja de notas al cantar: las del cantante, de una en una. Se leen según se van sabiendo (en medidas de 20 ms), cada
+ * medida una sola vez: así no hay que mirar su voz entera en cada fotograma, y una nota que ya se ve no cambia de sitio.
+ */
+internal class CintaNotas {
+    /** De la medida [a] a la [b], en el tono [m] (en semitonos MIDI). [luz] y [mal]: lo encendida o lo fallada que se dibuja. */
+    class Nota(var a: Int, var b: Int, var m: Float) { var luz = 0f; var mal = 0f }
+    val notas = ArrayList<Nota>(); var leidas = 0; private set
+    // la que se está leyendo (aún puede alargarse), cuántas medidas suyas van, cuántas hace que calla y si ya cuenta como nota
+    private var va: Nota? = null; private var suma = 0f; private var son = 0; private var calla = 0; private var vale = false
+    // un trocito demasiado corto, por si es el principio de la siguiente
+    private var suelta: Nota? = null
+
+    fun vacia() { notas.clear(); leidas = 0; va = null; suelta = null }
+    /** Lee hasta la medida [hasta] (sin ella): [suya] dice en qué nota canta (NaN, si calla). */
+    fun lee(hasta: Int, suya: (Int) -> Float) { while (leidas < hasta) { una(leidas, suya(leidas)); leidas++ } }
+    private fun una(i: Int, v: Float) {
+        val n = va
+        if (v.isNaN()) { if (n != null && ++calla > CONSONANTE) cierra(); return }
+        if (n != null && abs(v - n.m) <= MISMA) { n.b = i; suma += v; son++; n.m = suma / son }
+        else { cierra(); va = Nota(i, i, v); suma = v; son = 1; vale = false }
+        calla = 0
+        val x = va!!; if (!vale && x.b - x.a + 1 >= MINIMA) { vale = true; suelta?.let { if (pega(it, x)) x.a = it.a }; suelta = null; notas.add(x) }
+    }
+    /** Se acaba la que se leía. Si no llega a nota, es el paso de la de antes a la siguiente (o un ruido, y se olvida). */
+    private fun cierra() {
+        val n = va ?: return; va = null; if (vale) return
+        val ant = notas.lastOrNull(); if (ant != null && pega(ant, n)) { ant.b = n.b; suelta = null } else suelta = n
+    }
+    private fun pega(x: Nota, y: Nota): Boolean = y.a - x.b <= CONSONANTE + 1 && abs(y.m - x.m) <= PASO
+
+    /** La primera que en la medida [i] aún no ha acabado. */
+    fun desde(i: Int): Int { var lo = 0; var hi = notas.size; while (lo < hi) { val k = (lo + hi) / 2; if (notas[k].b < i) lo = k + 1 else hi = k }; return lo }
+    /** Lo que abarcan las que suenan entre [i0] y [i1]: en [o], el tono de en medio y de la más grave a la más aguda. Sin ninguna, no lo toca. */
+    fun campo(i0: Int, i1: Int, o: FloatArray): Boolean {
+        for (corta in intArrayOf(8, 0)) { // (las muy cortas, que a veces salen en otra octava, solo si no hay más)
+            var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE; var k = desde(i0)
+            while (k < notas.size && notas[k].a <= i1) { val n = notas[k++]; if (n.b - n.a >= corta) { lo = min(lo, n.m); hi = max(hi, n.m) } }
+            if (lo <= hi) { o[0] = (lo + hi) / 2; o[1] = hi - lo; return true }
+        }
+        return false
+    }
+    companion object {
+        private const val MISMA = .7f; private const val PASO = 1.5f; private const val MINIMA = 5; private const val CONSONANTE = 2
+        /**
+         * Si das la nota [n] (con la canción movida [tono] semitonos), con lo oído hasta la medida [ahora] y en la octava que sea:
+         * 1, sí; 0, no (o ya ha pasado y no has cantado); -1, aún no se sabe. [tol]: lo que te puedes apartar.
+         */
+        fun va(n: Nota, ahora: Int, tol: Float, tono: Int, tuya: (Int) -> Float): Int {
+            val m = n.m + tono; var oidas = 0; var dadas = 0
+            for (i in n.a..min(n.b, ahora)) { val u = tuya(i); if (u.isNaN()) continue; oidas++; if (abs(enSuOctava(u, m) - m) <= tol) dadas++ }
+            return if (oidas >= 3) (if (dadas >= .55f * oidas) 1 else 0) else if (ahora - n.b > 18) 0 else -1
+        }
+        /** Tu nota, en la octava más cercana a [m]. */
+        fun enSuOctava(u: Float, m: Float): Float = u + 12 * Math.round((m - u) / 12)
+    }
+}
+
+/** El dibujo de una grabación: lo fuerte que suena en cada uno de sus 24 trozos, de 0 a 100 (100, el más fuerte). */
+internal class Silueta(private val total: Long) {
+    private val suma = DoubleArray(TROZOS); private val son = LongArray(TROZOS); private var van = 0L
+    /** Lo siguiente que suena: [tramas], en estéreo (izquierda y derecha, una tras otra). */
+    fun mas(x: FloatArray, tramas: Int) {
+        for (i in 0 until tramas) {
+            val k = ((van + i) * TROZOS / max(1L, total)).coerceAtMost(TROZOS - 1L).toInt()
+            suma[k] += (x[2 * i] * x[2 * i] + x[2 * i + 1] * x[2 * i + 1]).toDouble(); son[k]++
+        }
+        van += tramas
+    }
+    fun valores(): List<Int> {
+        val v = DoubleArray(TROZOS) { if (son[it] == 0L) 0.0 else Math.sqrt(suma[it] / (2 * son[it])) }; val top = v.max()
+        return v.map { if (top <= 1e-6) 0 else Math.round(it / top * 100).toInt() }
+    }
+    companion object { const val TROZOS = 24 }
 }

@@ -19,7 +19,20 @@ fun planta() {
         mira("$q, sin nota hay más sitio que con nota", p.cabeza1 - p.alto1(false) > p.cabeza1 - p.alto1(true))
         mira("$q, Nova crece al ponerse a cantar (o se queda igual), nunca encoge mucho", p.k in .85f..1.9f, p.k)
         mira("$q, Nova pisa el centro de la tarima", abs((p.y0 - 52 - p.nn * .6967f) + p.nn * .5f + p.nn * .1967f - (p.y0 - 52)) < .01f)
+        mira("$q, todo va centrado y a lo ancho", !p.ancha && p.cx == w / 2 && p.x0 == 0f && p.an == w)
     }
+    // (con el móvil tumbado: el escenario a la izquierda y la letra a la derecha)
+    for ((w, h) in listOf(600f to 320f, 640f to 336f, 780f to 345f, 851f to 362f, 915f to 380f, 1280f to 752f)) {
+        val p = Planta(w, h); val q = "tumbado a ${w.toInt()}×${h.toInt()}"
+        mira("$q, el escenario cabe en su lado y la letra empieza después", p.ancha && p.cx - p.ra1 * 1.17f * 1.05f >= 0f && p.x0 >= p.cx + p.ra1 * 1.17f && p.x0 + p.an == w, "${p.cx} ${p.ra1} ${p.x0} ${p.an}")
+        mira("$q, la letra tiene más sitio que de pie", p.an >= 340f && p.an > w * .55f, p.an)
+        mira("$q, Nova cabe entera debajo del título", p.y1 - p.n1 * .1967f - p.r1 * 1.22f >= 52f, p.y1 - p.n1 * .1967f - p.r1 * 1.22f)
+        mira("$q, la tarima se ve entera", p.y1 + p.ra1 * 1.17f * .3907f + 27 <= h - 20, p.y1)
+        mira("$q, con nota hay sitio para dos renglones grandes y el verso siguiente", (p.cabeza1 - p.alto1(true) - 24) * .645f >= 2 * 1.16f * 26f, p.cabeza1 - p.alto1(true))
+        mira("$q, la letra acaba antes de los mandos", 52 + p.cabeza1 <= h - 86, p.cabeza1); mira("$q, practicando deja sitio a sus botones", p.suelo(false) == p.cabeza1 && p.suelo(true) <= p.cabeza1 - 64, p.suelo(true))
+        mira("$q, el escenario no se mueve al empezar", p.y0 == p.y1 && p.k == 1f && p.nn == p.n1)
+    }
+    mira("un hueco ancho pero pequeño (dos columnas) sigue de pie", !Planta(420f, 340f).ancha); mira("de pie, practicar no quita sitio a la letra", Planta(393f, 790f).let { it.suelo(true) == it.cabeza1 })
 }
 
 fun renglones() {
@@ -232,7 +245,52 @@ fun pizarra() {
     mira("sin letra, nada", Pizarra().let { it.mira(DoubleArray(0), BooleanArray(0), 3.0, -1.0, 0.0); it.va == -1 && it.des == -1 })
 }
 
+fun cinta() {
+    // (cada nota: su tono y cuántas medidas de 20 ms dura; NaN, silencio)
+    fun canta(vararg q: Pair<Float, Int>) = q.flatMap { (m, n) -> List(n) { m } }.toFloatArray()
+    val C = Float.NaN; fun lee(v: FloatArray, de: Int = v.size): CintaNotas { val c = CintaNotas(); var i = 0; while (i < v.size) { i = minOf(v.size, i + de); c.lee(i) { v[it] } }; c.lee(v.size + 12) { Float.NaN }; return c }
+    fun ve(c: CintaNotas) = c.notas.map { Triple(it.a, it.b, Math.round(it.m * 10) / 10f) }
+    val vib = FloatArray(60) { 60 + .5f * kotlin.math.sin(it * .8).toFloat() }
+    mira("una nota mantenida, aunque vibre, es una sola", ve(lee(vib)).let { it.size == 1 && it[0].first == 0 && it[0].second == 59 && abs(it[0].third - 60) < .2f }, ve(lee(vib)))
+    val dos = lee(canta(60f to 20, 62f to 20)); mira("dos notas seguidas, dos pastillas", ve(dos) == listOf(Triple(0, 19, 60f), Triple(20, 39, 62f)), ve(dos))
+    val sube = lee(canta(60f to 20, 61.2f to 3, 62.4f to 20)); mira("el paso de una a otra no es una nota", sube.notas.size == 2 && sube.notas[0].a == 0 && sube.notas[1].b == 42, ve(sube))
+    val entra = lee(canta(C to 5, 58.8f to 3, 60f to 20)); mira("si llega a la nota desde abajo, empieza donde empezó a cantar", ve(entra) == listOf(Triple(5, 27, 60f)), ve(entra))
+    mira("un ruido suelto no es una nota", lee(canta(C to 5, 70f to 3, C to 9)).notas.isEmpty()); mira("una sílaba corta sí", lee(canta(C to 5, 70f to 6, C to 9)).notas.size == 1)
+    val hilo = lee(canta(60f to 12, C to 2, 60.2f to 12)); mira("una consonante no parte la nota", hilo.notas.size == 1 && hilo.notas[0].b == 25, ve(hilo))
+    mira("pero si respira, son dos", lee(canta(60f to 12, C to 8, 60f to 12)).notas.size == 2)
+    val r = java.util.Random(7); val v = ArrayList<Float>(); repeat(60) { val m = 55f + r.nextInt(12); repeat(3 + r.nextInt(30)) { v += m + r.nextFloat() * .6f - .3f }; if (r.nextBoolean()) repeat(1 + r.nextInt(12)) { v += C } }
+    val todo = v.toFloatArray(); mira("leída a trozos sale lo mismo que de una vez", listOf(1, 7, 50).all { ve(lee(todo, it)) == ve(lee(todo)) })
+    var veces = 0; val c = CintaNotas(); for (i in 1..200) c.lee(i * 5) { veces++; todo[it] }; mira("cada medida se lee una sola vez", veces == 1000, veces)
+    mira("van en orden y no se pisan", lee(todo).notas.zipWithNext().all { (a, b) -> a.b < b.a } && lee(todo).notas.all { it.b >= it.a })
+    // cuál es la primera que se ve
+    mira("la primera que se ve es la que aún no ha acabado", dos.desde(0) == 0 && dos.desde(19) == 0 && dos.desde(20) == 1 && dos.desde(40) == 2, listOf(dos.desde(0), dos.desde(19), dos.desde(20), dos.desde(40)))
+    // si la das
+    val n = lee(canta(60f to 50)).notas[0]; fun va(ahora: Int, tol: Float = .65f, tono: Int = 0, tu: (Int) -> Float) = CintaNotas.va(n, ahora, tol, tono, tu)
+    mira("al empezar aún no se sabe", va(1) { 60f } == -1 && va(30) { C } == -1); mira("si vas a su nota, la das", va(20) { 60.3f } == 1); mira("en cualquier octava", va(20) { 48.2f } == 1 && va(20) { 72f } == 1)
+    mira("un semitono arriba, no", va(20) { 61f } == 0); mira("en fácil, casi", va(20, .9f) { 60.8f } == 1); mira("con la canción dos semitonos más baja, la suya baja contigo", va(20, tono = -2) { 58f } == 1 && va(20, tono = -2) { 60f } == 0)
+    mira("con la mitad y un poco basta", va(40) { if (it % 5 < 3) 60f else 63f } == 1 && va(40) { if (it % 5 < 2) 60f else 63f } == 0); mira("si ya ha pasado y no has cantado, no la has dado", va(75) { C } == 0 && va(55) { C } == -1)
+    // la altura a la que se dibujan
+    val o = FloatArray(2); val e = lee(canta(55f to 20, 60f to 20, 65f to 20, C to 200, 80f to 20)); mira("lo que abarcan las que se ven", e.campo(0, 100, o) && o[0] == 60f && o[1] == 10f, o.toList()); mira("sin notas cerca, no cambia", !e.campo(100, 200, o) && o[0] == 60f)
+    mira("vacía, empieza de cero", c.let { it.vacia(); it.notas.isEmpty() && it.leidas == 0 })
+}
+
+fun alAcabar() {
+    fun d(n: Int, record: Boolean = false, antes: Int = -1, f: Fiesta = Fiesta()) = Cancionero.alAcabar(n, record, antes, f)
+    mira("con récord, el de antes", d(82, true, 76) == "¡Tu récord! Antes, 76", d(82, true, 76)); mira("la primera vez no hay récord que batir", d(82, true, -1) == "¡Buen trabajo!" && d(91, true, -1) == "¡Vaya voz!")
+    mira("sin récord, según la nota", d(85) == "¡Vaya voz!" && d(60) == "¡Buen trabajo!" && d(20) == "¡A por otra!"); mira("si no te ha oído, lo dice", d(-1) == "No te he oído cantar", d(-1))
+    val f = Fiesta().suma("Ana").empieza(); mira("en la fiesta, quién y cuántos puntos", d(82, true, 76, f) == "Tú, 82 puntos" && d(1, f = f.sigue()) == "Ana, 1 punto", d(1, f = f.sigue()))
+    mira("las estrellas", (0..100 step 10).map { Cancionero.estrellas(it) } == listOf(0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5) && Cancionero.estrellas(-1) == 0, (0..100 step 10).map { Cancionero.estrellas(it) })
+}
+
+fun onda() {
+    // (en estéreo, a trozos de 1000: la segunda mitad suena el doble de fuerte)
+    fun o(tramas: Int, total: Long, trozo: Int = 1000, v: (Int) -> Float): List<Int> { val q = Silueta(total); var i = 0; while (i < tramas) { val k = minOf(trozo, tramas - i); q.mas(FloatArray(k * 2 + 6) { if (it < k * 2) v(i + it / 2) else 9f }, k); i += k }; return q.valores() }
+    val a = o(24000, 24000) { (if (it < 12000) .2f else .4f) * (if (it % 2 == 0) 1 else -1) }; mira("24 trozos, del más flojo al más fuerte (100)", a.size == 24 && a.take(12).all { it in 48..52 } && a.drop(12).all { it == 100 }, a)
+    mira("da igual a qué trozos llegue", o(24000, 24000, 777) { (if (it < 12000) .2f else .4f) * (if (it % 2 == 0) 1 else -1) } == a); mira("si dura un poco más o un poco menos de lo dicho, no falla", o(25000, 24000) { .3f }.size == 24 && o(20000, 24000) { .3f }.let { it.size == 24 && it.last() == 0 })
+    mira("en silencio, todo a cero", o(24000, 24000) { 0f }.all { it == 0 }); mira("sin nada, tampoco falla", Silueta(0).valores().size == 24)
+}
+
 fun main() {
-    planta(); renglones(); letraGigante(); voz(); miVoz(); canciones(); fiestas(); pared(); loQueSeDice(); pizarra()
+    planta(); renglones(); letraGigante(); voz(); miVoz(); canciones(); fiestas(); pared(); loQueSeDice(); pizarra(); cinta(); alAcabar(); onda()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

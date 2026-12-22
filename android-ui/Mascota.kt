@@ -178,7 +178,7 @@ internal object Mascota {
         val oye = Ear.on && (Ear.step == "ready" || Ear.step == "speech")
         val habla = Voz.speaking || now < hablaHasta
         val escucha = oye || LetraNova.estado == "escuchando"
-        val mezcla = Remix.busy || Actuacion.estado == "mezclando"
+        val mezcla = Remix.busy
         // (en el karaoke, mientras le quita la voz antes de que suene y mientras calcula tu nota)
         val piensa = (Ear.on && Ear.step == "think") || Mezclas.busy || Karaoke.calificando ||
             (Karaoke.estado == "separando" && !Karaoke.sonando && !Karaoke.acabado && Karaoke.maxPos <= 0.0 && "karaoke" in Ventanas.stack)
@@ -219,7 +219,7 @@ internal object Mascota {
         if (!suena && antSuena) paroAt = now; antSuena = suena; antId = id
         if (antRemix && !Remix.busy) { if (Remix.err.isNotEmpty()) pasa(Suceso.ERROR, vale = 8000L) else if (Remix.result.isNotEmpty()) pasa(Suceso.LISTO, vale = 10_000L) }; antRemix = Remix.busy
         val le = LetraNova.estado; if (le != antLetra) { if (antLetra == "escuchando") { if (le == "hecha") pasa(Suceso.LISTO, vale = 6000L) else if (le == "error" || le == "nada") pasa(Suceso.ERROR, vale = 6000L) }; antLetra = le }
-        val to = Actuacion.estado; if (to != antToma) { if (to == "lista") pasa(Suceso.LISTO, vale = 6000L); antToma = to }
+        val to = Actuacion.estado; if (to != antToma) { if (to == "guardada") pasa(Suceso.LISTO, vale = 6000L); antToma = to }
         if (Mezclas.busy != antBusca) { antBusca = Mezclas.busy; if (antBusca) pasa(Suceso.BUSCA) }
         if (antes == "duerme" && m == "feliz") pasa(Suceso.DESPIERTA)
         // al abrir Órbita (y al volver después de un buen rato), saluda

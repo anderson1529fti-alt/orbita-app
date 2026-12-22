@@ -97,14 +97,14 @@ internal val TELON = CubicBezierEasing(.3f, 0f, .1f, 1f)
 
 /** La piel del Karaoke: siempre de noche (también con el modo claro) y con los colores de la canción del escenario. */
 @Composable
-internal fun pielCanta(sk: Skin): Skin {
-    val h by animateFloatAsState(Canta.tono, tween(500), label = "kh"); val d2 by animateFloatAsState(Canta.segundo, tween(500), label = "kd")
+internal fun pielCanta(sk: Skin, tono: Float = Canta.tono, segundo: Float = Canta.segundo): Skin {
+    val h by animateFloatAsState(tono, tween(500), label = "kh"); val d2 by animateFloatAsState(segundo, tween(500), label = "kd")
     return remember(h, d2, sk.round, sk.tk, sk.titles, sk.b) { pielDe(sk, h, d2) }
 }
 internal fun pielDe(sk: Skin, h: Float, d2: Float): Skin = Skin(Pal(((h % 360f) + 360f) % 360f, 1f, 1f, false, d2), sk.round, sk.tk, sk.titles, sk.b)
 
-/** La letra gigante, con la misma que los títulos. */
-internal fun letraDe(ctx: Context, titulos: String): Typeface? = try { ResourcesCompat.getFont(ctx, when (titulos) { "limpia" -> R.font.figtree_800; "retro" -> R.font.plexmono_600; else -> R.font.unbounded_900 }) } catch (t: Throwable) { null }
+/** La letra de lo que se dibuja en el escenario: la gigante, con la misma que los títulos; «texto», la de leer. */
+internal fun letraDe(ctx: Context, titulos: String): Typeface? = try { ResourcesCompat.getFont(ctx, when (titulos) { "limpia" -> R.font.figtree_800; "retro" -> R.font.plexmono_600; "texto" -> R.font.figtree_600; else -> R.font.unbounded_900 }) } catch (t: Throwable) { null }
 
 /** Los colores de una canción: los de su portada (si aún no se saben, su tono y, en cuanto llegan, los de verdad). */
 @Composable
@@ -132,16 +132,18 @@ fun CantaScreen() {
 private fun Apartado(base: Skin, w: Float, h: Float, arriba: Float, abajo: Float, panel: Boolean) {
     val d = LocalDensity.current.density; val ctx = LocalContext.current; val cs = rememberCoroutineScope(); val fm = LocalFocusManager.current; val lv = remember { Mov.nivel() }
     val sk = pielCanta(base); val fija = remember(Canta.tono, Canta.segundo, base.round, base.tk, base.titles, base.b) { pielDe(base, Canta.tono, Canta.segundo) }
-    val f = remember(d, base.titles) { Funcion(d, letraDe(ctx, base.titles)) }; f.tk = min(1.25f, base.tk)
-    val pl = remember(w, h) { Planta(w, h) }; val lista = rememberLazyListState()
+    val f = remember(d, base.titles) { Funcion(d, letraDe(ctx, base.titles), letraDe(ctx, "texto")) }; f.tk = min(1.25f, base.tk)
+    val pl = remember(w, h) { Planta(w, h, false) }; val lista = rememberLazyListState()
     // la canción del escenario, con sus colores
     val id = Canta.id; val t = remember(id) { Lib.byId(id) }; val col = coloresDe(t)
     remember(f, id, col) { f.cancion(t, col.first, col.second, Canta.lado); Canta.pinta(col.first, col.second); 0 }
     LaunchedEffect(id) { Canta.soloTitulo(id); delay(260); Canta.buscaLetra(id) }
     LaunchedEffect(Bar.track?.id) { Canta.suena(Bar.track?.id ?: "") }
-    // cantando aquí mismo: primero Nova le quita la voz (se sigue eligiendo, con el botón llenándose) y en cuanto puede empieza
-    val k = Karaoke; val abierta = !panel && Canta.aqui()
-    val prepara = abierta && (k.estado.isEmpty() || k.estado == "separando") && !k.sonando && !k.acabado && k.maxPos <= 0.0; val actua = abierta && !prepara
+    // cantando aquí mismo: primero Nova le quita la voz (se sigue eligiendo, con el botón llenándose) y en cuanto puede empieza;
+    // una vez en escena (sonando, o porque falta algo por bajar) ya no se vuelve atrás
+    val k = Karaoke; val abierta = !panel && Canta.aqui(); val enEscena = remember(abierta) { booleanArrayOf(false) }
+    val prepara = abierta && !enEscena[0] && (k.estado.isEmpty() || k.estado == "separando") && !k.sonando && !k.acabado && k.maxPos <= 0.0; val actua = abierta && !prepara; if (actua) enEscena[0] = true
+    if (abierta) EnEscena()
     val canta by rememberUpdatedState(actua)
     LaunchedEffect(prepara) { if (prepara) Mascota.pide { it.pon(Cara.CONCENTRADA, 2.4f); it.haz(Gesto.ESCUCHA) } }
     LaunchedEffect(actua) {
@@ -150,6 +152,8 @@ private fun Apartado(base: Skin, w: Float, h: Float, arriba: Float, abajo: Float
     }
     val otra = remember { intArrayOf(Canta.otraVez) }
     LaunchedEffect(Canta.otraVez) { if (Canta.otraVez != otra[0]) { otra[0] = Canta.otraVez; if (!abierta) lista.animateScrollToItem(0) } }
+    val marca = remember { intArrayOf(Canta.alMarcador) }
+    LaunchedEffect(Canta.alMarcador) { if (Canta.alMarcador != marca[0]) { marca[0] = Canta.alMarcador; delay(420); val n = lista.layoutInfo.totalItemsCount - 2 - (Canta.libro?.tomas?.size ?: 0); if (n > 0) lista.animateScrollToItem(n, -((arriba + 60) * d).roundToInt()) } }
     // lo que se ha subido la lista (el escenario sube con ella)
     val alto1 = (52 + pl.S) * d
     fun subida(): Float = if (lista.firstVisibleItemIndex > 0) 1e6f else lista.firstVisibleItemScrollOffset.toFloat()
@@ -157,12 +161,12 @@ private fun Apartado(base: Skin, w: Float, h: Float, arriba: Float, abajo: Float
     // de una en una, por los lados
     fun cambia(de: Int, i: String = "") { fm.clearFocus(); f.tocado = SystemClock.uptimeMillis(); if (abierta) Ventanas.close("karaoke"); if (i.isEmpty()) Canta.mueve(de) else Canta.pon(i, de) }
     fun pulsa() { if (abierta) return; fm.clearFocus(); f.tocado = SystemClock.uptimeMillis(); Canta.canta() }
-    val vuelo = remember { mutableStateOf<Vuelo?>(null) }
+    val vuelo = remember { mutableStateOf<VueloPortada?>(null) }
     fun trae(i: String, r: FloatArray?) { // (la portada tocada vuela hasta el disco del escenario)
         fm.clearFocus(); f.tocado = SystemClock.uptimeMillis(); cs.launch { lista.animateScrollToItem(0) }
         if (i == Canta.id) return
         if (lv == 0 || r == null) { cambia(1, i); return }
-        vuelo.value = Vuelo(i, r[0] + r[2] / 2, r[1] + r[2] / 2, r[2], w / 2 * d, (arriba + pl.y0) * d)
+        vuelo.value = VueloPortada(i, r[0] + r[2] / 2, r[1] + r[2] / 2, r[2], w / 2 * d, (arriba + pl.y0) * d)
     }
     val llega = remember { Animatable(if (lv == 0) 9f else 0f) }; LaunchedEffect(Unit) { if (lv > 0) llega.animateTo(1.5f, tween(1500, easing = LinearEasing)) }
     fun Modifier.llega(at: Float) = graphicsLayer { val u = CURVA.transform(((llega.value - at) / .6f).coerceIn(0f, 1f)); alpha = u; translationY = (1 - u) * 26 * density }
@@ -172,7 +176,7 @@ private fun Apartado(base: Skin, w: Float, h: Float, arriba: Float, abajo: Float
     Box(Modifier.fillMaxSize().drawWithContent { val y = if (panel || teclado) size.height else min(size.height, (arriba + h - barra + Canta.baja * 1.1f * (barra + abajo)) * density); clipRect(bottom = y) { this@drawWithContent.drawContent() } }) {
         Spacer(Modifier.fillMaxSize().background(NOCHE))
         Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).graphicsLayer { translationY = -min(subida(), size.height) }) {
-            Tablado(f.e, sk, w, h, arriba, abajo, visible = { !Tapa.on && seVe() && f.viva() }, novaViva = { !Tapa.on && seVe() }, cadaCuadro = { dt -> f.cuadro(dt, canta) }) { f.pinta(it) }
+            Tablado(f.e, sk, pl, arriba, abajo, visible = { !Tapa.on && seVe() && f.viva() }, novaViva = { !Tapa.on && seVe() }, cadaCuadro = { dt -> f.cuadro(dt, canta) }) { f.pinta(it) }
         }
         val l = Canta.libro
         if (l != null && l.fichas.isEmpty()) Vacio(sk, (arriba + 52 + pl.S).dp)
@@ -196,12 +200,9 @@ private fun Apartado(base: Skin, w: Float, h: Float, arriba: Float, abajo: Float
             if (!actua) {
                 Canta.fiesta.quien?.let { Turno(sk, it) }
                 Redondo(Dib.BUSCAR, "Buscar una canción para cantar", Color(0xFFF7F2FF), "canta-buscar") { cs.launch { lista.animateScrollToItem(1, -((arriba + 60) * d).roundToInt()); try { foco.requestFocus() } catch (ignored: Throwable) { } } }
-            } else {
-                if (!f.e.fin && k.estado != "modelo" && k.estado != "error") Redondo(Dib.AJUSTES, "Cómo se canta", Color(0xFFF7F2FF), "kar-opciones") { Karaoke.opciones = true }
-                Redondo(Dib.QUITA, "Dejar de cantar", Color(0xFFF7F2FF), "kar-cerrar") { Canta.cierra() }
-            }
+            } else DeCantar(f)
         }
-        if (!panel) Actuando(f, sk, w, h, arriba, abajo, actua)
+        if (!panel) { Actuando(f, sk, pl, arriba, abajo, actua); HojaOpciones(sk); HojaDetalles(sk) }
         vuelo.value?.let { v -> PortadaVolando(v, sk, { cambia(1, v.id) }) { if (vuelo.value === v) vuelo.value = null } }
         if (Ventanas.stack.all { it == "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (barra + abajo + 12).dp))
     }
@@ -221,6 +222,13 @@ internal fun Cabeza(sk: Skin, titulo: String, arriba: Float, s: () -> Float, der
             derecha()
         }
     }
+}
+/** Cantando, a la derecha del título: cómo se canta (menos al acabar, o si aún falta algo) y dejarlo. */
+@Composable
+internal fun DeCantar(f: Funcion) {
+    val k = Karaoke
+    if ((!k.acabado || k.practica) && k.estado != "modelo" && k.estado != "error") Redondo(Dib.AJUSTES, "Cómo se canta", Color(0xFFF7F2FF), "kar-opciones") { k.opciones = true }
+    Redondo(Dib.QUITA, "Dejar de cantar", Color(0xFFF7F2FF), "kar-cerrar") { Canta.cierra() }
 }
 @Composable
 internal fun Redondo(dib: Dibujo, dice: String, color: Color, sitio: String, tam: Float = 22f, toca: () -> Unit) =
@@ -272,7 +280,7 @@ private fun Como(sk: Skin, h: Float, modifier: Modifier) {
 }
 private val BARRAS = arrayOf("M6 18v-4", "M12 18V10", "M18 18V5")
 @Composable
-private fun RowScope.Opcion(sk: Skin, sitio: String, nombre: String, dib: Dibujo, alto: Float, puesta: Boolean?, nivel: Int = -1, toca: () -> Unit) {
+internal fun RowScope.Opcion(sk: Skin, sitio: String, nombre: String, dib: Dibujo, alto: Float, puesta: Boolean?, nivel: Int = -1, toca: () -> Unit) {
     val p = sk.pal; val on = puesta == true; val cs = rememberCoroutineScope(); val g = remember { Animatable(1f) }
     val x = animateFloatAsState(if (on) 1f else 0f, tween(if (Mov.nivel() == 0) 0 else 250), label = "puesta"); val color = if (on) p.accent else p.fg
     Column(Modifier.weight(1f).height(alto.dp).spot(sitio).semantics { contentDescription = nombre + (if (puesta == null) "" else if (on) ", encendido" else ", apagado"); role = Role.Button; if (puesta != null) selected = on }
@@ -318,10 +326,10 @@ private fun Vacio(sk: Skin, arriba: androidx.compose.ui.unit.Dp) = Column(Modifi
 
 // ================================================================ la portada que vuela al escenario
 /** Una portada tocada en la lista: de dónde sale (el centro, en píxeles de la ventana), lo que mide y a dónde va (en los del apartado). */
-internal class Vuelo(val id: String, val x0: Float, val y0: Float, val lado: Float, val x1: Float, val y1: Float)
+internal class VueloPortada(val id: String, val x0: Float, val y0: Float, val lado: Float, val x1: Float, val y1: Float)
 
 @Composable
-private fun PortadaVolando(v: Vuelo, sk: Skin, llega: () -> Unit, fin: () -> Unit) {
+private fun PortadaVolando(v: VueloPortada, sk: Skin, llega: () -> Unit, fin: () -> Unit) {
     val d = LocalDensity.current.density; val aire = remember(v) { Animatable(0f) }; val curva = remember { CubicBezierEasing(.4f, 0f, .3f, 1f) }
     LaunchedEffect(v) { var ya = false; aire.animateTo(1f, tween(760, easing = LinearEasing)) { if (!ya && value > .737f) { ya = true; llega() } }; if (!ya) llega(); fin() }
     val t = remember(v) { Lib.byId(v.id) }; val foto = (UiState.covers["${v.id}|L"] ?: UiState.covers[v.id])?.asAndroidBitmap(); val h = t?.let { Momento.phHue(it).toFloat() } ?: 285f

@@ -33,7 +33,7 @@ internal class Muro(tf: Typeface?) {
         val sx = FloatArray(w.size); val sy = FloatArray(w.size)
         var t = 0f; var alto = 0f; var medida = -1; var ancho = 0f
         // dónde está y hacia dónde va (alto, escala y cuánto se ve)
-        var cl = LEJOS; var edad = 9f; var y0 = 46f; var s0 = .8f; var a0 = 0f; var y1 = 46f; var s1 = .8f; var a1 = 0f; var yy = 46f; var ss = .8f; var aa = 0f
+        var cl = LEJOS; var edad = 9f; var y0 = 46f; var s0 = .8f; var a0 = 0f; var y1 = 46f; var s1 = .8f; var a1 = 0f; var yy = 46f; var ss = .8f; var aa = 0f; var tapa = 0f
         val gr = arrayOfNulls<LinearGradient>(w.size); var grDe = -1; var de: Tiempos? = null; var fines = DoubleArray(0)
     }
     private var versos: Array<Verso> = emptyArray(); private var textos: List<String> = emptyList()
@@ -78,11 +78,11 @@ internal class Muro(tf: Typeface?) {
         var k = 0
         while (k < vivos.size) {
             val v = versos[vivos[k]]; v.edad += dt; val u = if (lv == 0) 1f else CURVA.transform((v.edad / .55f).coerceIn(0f, 1f)); val q = if (lv == 0) 1f else FastOutSlowInEasing.transform((v.edad / .4f).coerceIn(0f, 1f))
-            v.yy = v.y0 + (v.y1 - v.y0) * u; v.ss = v.s0 + (v.s1 - v.s0) * u; v.aa = v.a0 + (v.a1 - v.a0) * q
+            v.yy = v.y0 + (v.y1 - v.y0) * u; v.ss = v.s0 + (v.s1 - v.s0) * u; v.aa = v.a0 + (v.a1 - v.a0) * q; v.tapa += ((if (v.cl == LUEGO) min(1f, bravoA * 2) else 0f) - v.tapa) * min(1f, dt * 14)
             if (v.cl != VA && v.cl != LUEGO && v.edad > .55f) { v.cl = LEJOS; vivos.removeAt(k) } else k++
         }
         for (j in chT.indices) if (chT[j] < .8f) chT[j] += dt
-        if (bravoT < 1.05f) bravoT += dt; cuentaT += dt
+        if (bravoT < BRAVO) { bravoT += dt; bravoU = CURVA.transform(min(1f, bravoT / BRAVO)); bravoA = if (bravoT >= BRAVO) 0f else if (bravoU < .3f) bravoU / .3f else if (bravoU < .75f) 1f else 1 - (bravoU - .75f) / .25f }; cuentaT += dt
     }
     private fun sitio(v: Verso, cl: Int, h: Float) {
         when (cl) {
@@ -142,7 +142,7 @@ internal class Muro(tf: Typeface?) {
         c.restore()
     }
     private fun verso(c: android.graphics.Canvas, v: Verso, t: Double, al: Float, q: Tiempos?) {
-        val a = v.aa * al; if (a <= .004f || v.w.isEmpty()) return
+        val a = v.aa * al * (1 - v.tapa); if (a <= .004f || v.w.isEmpty()) return
         val capa = a < .995f; c.save(); c.translate(0f, v.yy); c.scale(v.ss, v.ss); pt.textSize = v.t
         if (capa) c.saveLayerAlpha(-v.ancho / 2 - 8, -10f, v.ancho / 2 + 8, v.alto + 10, (a * 255).roundToInt())
         for (k in v.w.indices) {
@@ -183,8 +183,8 @@ internal class Muro(tf: Typeface?) {
     private var cuenta = 0; private var cuentaT = 9f; private var numero: LinearGradient? = null; private var numeroT = 0f
     /** El 3, el 2 y el 1 antes de entrar (0: nada). */
     fun cuenta(n: Int) { if (n != cuenta) { cuenta = n; cuentaT = 0f } }
-    private var bravo = ""; private var bravoT = 9f
-    /** Lo que se dice debajo del verso (con [nota], cuando se acaba). */
+    private var bravo = ""; private var bravoT = 9f; private var bravoU = 1f; private var bravoA = 0f
+    /** Lo que se dice al acabar un verso, con nota: sale un momento donde espera el siguiente. */
     fun di(x: String) { bravo = x; bravoT = 0f }
 
     fun pintaCuenta(c: android.graphics.Canvas, x: Float, y: Float, tam: Float, al: Float) {
@@ -203,10 +203,10 @@ internal class Muro(tf: Typeface?) {
         }
     }
     fun pintaBravo(c: android.graphics.Canvas, x: Float, y: Float, al: Float) {
-        if (bravoT >= 1.05f || bravo.isEmpty() || al <= 0f) return; val u = CURVA.transform(bravoT / 1.05f); val ty: Float; val s: Float; val g: Float; val a: Float
-        if (u < .3f) { val q = u / .3f; ty = 16 * (1 - q); s = .6f + .46f * q; g = -5 + 2 * q; a = q } else if (u < .75f) { val q = (u - .3f) / .45f; ty = -3 * q; s = 1.06f - .06f * q; g = -3f; a = 1f } else { val q = (u - .75f) / .25f; ty = -3 - 19 * q; s = 1 - .05f * q; g = -3f; a = 1 - q }
+        val a = bravoA; val u = bravoU; if (a <= 0f || bravo.isEmpty() || al <= 0f) return; val ty: Float; val s: Float; val g: Float
+        if (u < .3f) { val q = u / .3f; ty = 16 * (1 - q); s = .6f + .46f * q; g = -5 + 2 * q } else if (u < .75f) { val q = (u - .3f) / .45f; ty = -3 * q; s = 1.06f - .06f * q; g = -3f } else { val q = (u - .75f) / .25f; ty = -3 - 19 * q; s = 1 - .05f * q; g = -3f }
         pt.textSize = 27f; val w = pt.measureText(bravo); c.save(); c.translate(x, y + 16 + ty); c.rotate(g); c.scale(s, s); pt.color = ORO; pt.alpha = (a * al * 255).roundToInt(); pt.setShadowLayer(9f, 0f, 2f, (((150 * a * al).roundToInt()) shl 24)); c.drawText(bravo, -w / 2, 10f, pt); pt.clearShadowLayer(); pt.alpha = 255; c.restore()
     }
 
-    private companion object { const val LEJOS = 0; const val LUEGO = 1; const val VA = 2; const val ANTES = 3; const val CLARO = 0xFFF7F2FF.toInt(); const val ORO = 0xFFFFE08A.toInt() }
+    private companion object { const val LEJOS = 0; const val LUEGO = 1; const val VA = 2; const val ANTES = 3; const val BRAVO = 1.25f; const val CLARO = 0xFFF7F2FF.toInt(); const val ORO = 0xFFFFE08A.toInt() }
 }

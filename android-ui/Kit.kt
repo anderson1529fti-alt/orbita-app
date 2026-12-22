@@ -149,10 +149,10 @@ internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifie
 }
 @Composable internal fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) = HFlow(9.dp, 9.dp, modifier.fillMaxWidth(), content = content)
 
-/** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. */
+/** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. [fondo]: el del recuadro (en lo que va siempre a oscuras, el suyo). */
 @Composable
-internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, onPick: (String) -> Unit) =
-    SegPill(opts.size, opts.indexOfFirst { it.first == cur }, sk, modifier, stretch, padH, { opts[it].second }) { onPick(opts[it].first) }
+internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, fondo: Color = hole(0.3f), onPick: (String) -> Unit) =
+    SegPill(opts.size, opts.indexOfFirst { it.first == cur }, sk, modifier, stretch, padH, fondo, { opts[it].second }) { onPick(opts[it].first) }
 
 /**
  * 8.1 · Las opciones pegadas de toda la app (las de Ajustes, las duraciones de la mezcla, los filtros de «Mi música»…):
@@ -161,7 +161,7 @@ internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifi
  * botones. Con las esquinas «suaves» o «rectas» de «Tu Órbita», menos redondeadas, como lo demás.
  */
 @Composable
-internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, label: (Int) -> String, onPick: (Int) -> Unit) {
+internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, fondo: Color = hole(0.3f), label: (Int) -> String, onPick: (Int) -> Unit) {
     val p = sk.pal
     val gap = 3.dp
     val outer = RoundedCornerShape((21f * sk.round).dp)
@@ -185,7 +185,7 @@ internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, 
         }
         shown = true; was = sel
     }
-    val box = Modifier.clip(outer).background(hole(0.3f)).border(sk.b, p.line2, outer).padding(sk.b + gap).drawBehind {
+    val box = Modifier.clip(outer).background(fondo).border(sk.b, p.line2, outer).padding(sk.b + gap).drawBehind {
         if (shown) { val rr = min(rIn.toPx(), ph.value / 2f); drawRoundRect(p.fg, Offset(px.value, py.value), Size(pw.value, ph.value), CornerRadius(rr, rr)) }
     }
     @Composable fun item(i: Int, m: Modifier) {

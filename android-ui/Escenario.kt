@@ -98,12 +98,16 @@ internal class Escena(private val d: Float) {
     var pl = Planta(393f, 790f); private set
     /** Lo que hay por encima (la barra de estado) y por debajo (los gestos o los botones del móvil) de lo que se usa. */
     private var arriba = 0f; private var abajo = 0f
+    /** Lo que se sale el dibujo por los lados (con el móvil tumbado, lo que tapan la cámara y los botones). */
+    private var lados = 0f
     /** 0, eligiendo canción; 1, cantándola. */
     var m = 0f
     /** Segundos desde que se entra (los focos, Nova que cae, el micro) y desde que se acaba de cantar. */
     var tE = 0f; var tF = 0f; var fin = false
     /** Los golpes de la música que van, lo que ha girado el disco, el golpe (de 0 a 1), la emoción del público y cuánto se le ve. */
     var paso = 0.0; var giro = 0f; var golpe = 0f; var emo = 0f; var pub = 0f
+    /** Lo que se te oye por el micrófono (de 0 a 1): el del escenario se enciende contigo. */
+    var voz = 0f; private var onda = 0f
     /** El color de la canción (el tono, que va hasta [aTono] por el camino corto) y lo que se aparta el segundo. */
     var kh = Float.NaN; var kd = -45f; var aTono = 28f; var aSegundo = -45f
     var id = ""; private var antId = ""; private var cambio = 1f
@@ -111,7 +115,7 @@ internal class Escena(private val d: Float) {
     val cuadro = mutableLongStateOf(0L); var ant = 0L
     private var t = 0.0; private var luz = 0f; private var l1 = 0f; private var l2 = 0f
 
-    fun mide(w: Float, h: Float, arr: Float, aba: Float) { arriba = arr; abajo = aba; if (w == pl.W && h == pl.H && tapas != null) return; pl = Planta(w, h); prepara() }
+    fun mide(p: Planta, arr: Float, aba: Float, lad: Float) { arriba = arr; abajo = aba; lados = lad; if (p.W == pl.W && p.H == pl.H && p.ancha == pl.ancha && tapas != null) return; pl = p; prepara() }
     val cy: Float get() = mez(pl.y0, pl.y1, m)
     val radio: Float get() = mez(pl.ra0, pl.ra1, m)
     /** Lo grande que está la tarima, si pequeña es 1. */
@@ -125,7 +129,7 @@ internal class Escena(private val d: Float) {
      * de 0 a 1 (-1: no se sabe); [porMinuto]: su ritmo (0: no se sabe); [oscura]: lo que se atenúan los focos.
      */
     fun avanza(dt: Float, actua: Boolean, corre: Boolean, real: Float, porMinuto: Float, oscura: Float = 1f, emocion: Float = 0f) {
-        val lv = Mov.nivel(); t += dt; tE += dt; if (fin) tF += dt else tF = 0f; if (lv == 0) tE = max(tE, 9f)
+        val lv = Mov.nivel(); t += dt; tE += dt; onda = (onda + dt * .85f) % 1f; if (fin) tF += dt else tF = 0f; if (lv == 0) tE = max(tE, 9f)
         val am = if (actua) 1f else 0f; m += (am - m) * min(1f, dt * 6.5f); if (abs(am - m) < .002f || lv == 0) m = am
         if (kh.isNaN() || lv == 0) { kh = aTono; kd = aSegundo } else { kh += (((aTono - kh + 540f) % 360f + 360f) % 360f - 180f) * min(1f, dt * 5); kd += (aSegundo - kd) * min(1f, dt * 5) }
         if (cambio < 1f) cambio = min(1f, cambio + dt / .42f)
@@ -217,6 +221,8 @@ internal class Escena(private val d: Float) {
         pf.shader = null; pf.colorFilter = null; pf.alpha = 255
     }
     private fun mota(c: android.graphics.Canvas, x: Float, y: Float, r: Float, f: PorterDuffColorFilter, al: Float) { if (al <= .004f) return; pi.colorFilter = f; pi.alpha = (al * 255).roundToInt().coerceIn(0, 255); rf.set(x - r, y - r, x + r, y + r); c.drawBitmap(Luz.mota, null, rf, pi) }
+    /** Un brillo del color de la canción (para lo que se dibuja en la pared). */
+    fun destello(c: android.graphics.Canvas, x: Float, y: Float, r: Float, al: Float) { mota(c, x, y, r, fa76, al); pi.colorFilter = null; pi.alpha = 255 }
     private fun cono(c: android.graphics.Canvas, x0: Float, y0: Float, x1: Float, y1: Float, an: Float, f: PorterDuffColorFilter, al: Float) {
         if (al <= .005f) return
         val l = hypot(x1 - x0, y1 - y0); c.save(); c.translate(x0, y0); c.rotate((kotlin.math.atan2(y1 - y0, x1 - x0) * 57.29578f) - 90f)
@@ -225,20 +231,20 @@ internal class Escena(private val d: Float) {
 
     /** La sala, los focos y la tarima. */
     fun fondo(c: android.graphics.Canvas, etiquetas: Etiquetas) {
-        et = etiquetas; tine(); val W = pl.W; val H = pl.H; val cx = W / 2; val y = cy; val R = radio
+        et = etiquetas; tine(); val W = pl.W; val H = pl.H; val cx = pl.cx; val es = pl.esc; val y = cy; val R = radio
         // la luz de la sala, del color de la canción, en las esquinas de arriba; al cantar se apaga casi del todo
-        val mov = if (viva) sin(t * .121).toFloat() else 0f; val sala = 1 - .62f * m
-        brillo(c, W * (.10f + .05f * mov), H * (-.01f + .03f * mov), W * .885f, H * .4f, fa, .36f * sala, true); brillo(c, W * (1.055f - .05f * mov), H * (.217f + .02f * mov), W * .708f, H * .472f, fb, .24f * sala, true)
-        if (m > 0f) { pf.color = ((.45f * m * 255).roundToInt() shl 24) or 0x040209; c.drawRect(0f, -arriba, W, H + abajo, pf); pf.color = -1 }
+        val mov = if (viva) sin(t * .121).toFloat() else 0f; val sala = 1 - .62f * m; val al = if (pl.ancha) 1.7f else 1f
+        brillo(c, W * (.10f + .05f * mov), H * (-.01f + .03f * mov), W * .885f, H * .4f * al, fa, .36f * sala, true); brillo(c, W * (1.055f - .05f * mov), H * (.217f + .02f * mov), W * .708f, H * .472f * al, fb, .24f * sala, true)
+        if (m > 0f) { pf.color = ((.45f * m * 255).roundToInt() shl 24) or 0x040209; c.drawRect(-lados, -arriba, W + lados, H + abajo, pf); pf.color = -1 }
         // los focos: se balancean despacio y dan un latido; si cantas muy bien, salen otros dos del suelo
         pi.xfermode = SUMA
-        val bal = sin(t / 1.7).toFloat() * W * .05f; val f = .6f + .22f * golpe
-        cono(c, W * .02f, -30f, cx + bal, y + 14, R * 1.02f, fa76, f * l1); cono(c, W * .98f, -30f, cx - bal, y + 14, R * 1.02f, fb76, f * l2)
+        val bal = sin(t / 1.7).toFloat() * es * .05f; val f = .6f + .22f * golpe
+        cono(c, cx - es * .48f, -30f, cx + bal, y + 14, R * 1.02f, fa76, f * l1); cono(c, cx + es * .48f, -30f, cx - bal, y + 14, R * 1.02f, fb76, f * l2)
         val fi = sua(if (fin) (tF * 2).coerceIn(0f, 1f) else ((emo - .5f) * 2).coerceIn(0f, 1f))
-        if (fi > 0f) for (q in -1..1 step 2) { val an = sin(t / .62 + q).toFloat() * .5f; val x = cx + q * W * .3f; cono(c, x, mez(y, H * .98f, m), x + sin(an) * H * .8f, -40f, 60f, if (q < 0) fb76 else fa76, .45f * fi) }
+        if (fi > 0f) for (q in -1..1 step 2) { val an = sin(t / .62 + q).toFloat() * .5f; val x = cx + q * es * .3f; cono(c, x, mez(y, H * .98f, m), x + sin(an) * H * .8f, -40f, 60f, if (q < 0) fb76 else fa76, .45f * fi) }
         // el polvo que se ve en la luz
         if (luz > .01f) for (i in 0 until 26) {
-            val u = ((AZ[i] + t / 9 * (.4 + AZ[i + 4])) % 1.0).toFloat(); val x = cx + (AZ[i + 9] - .5f) * W * .8f + sin(t / 1.4 + i).toFloat() * 9; val q = 3 + AZ[i + 2] * 4
+            val u = ((AZ[i] + t / 9 * (.4 + AZ[i + 4])) % 1.0).toFloat(); val x = cx + (AZ[i + 9] - .5f) * es * .8f + sin(t / 1.4 + i).toFloat() * 9; val q = 3 + AZ[i + 2] * 4
             mota(c, x, mez(y + 10, y - pl.S * .78f, u), q, if (i % 2 == 0) fa else fb, .75f * sin(PI * u).toFloat() * luz * (.5f + .5f * sin(t / .42 + i * 2).toFloat()))
         }
         pi.xfermode = null
@@ -287,22 +293,24 @@ internal class Escena(private val d: Float) {
     val pared: Float get() = tr(tE, .95f, 1.25f)
     /** El micrófono, el público y el confeti. */
     fun delante(c: android.graphics.Canvas, conMicro: Boolean) {
-        tine(); val W = pl.W; val cx = W / 2
+        tine(); val cx = pl.cx
         val b = micro; val mi = tr(tE, .8f, .95f)
         if (b != null && conMicro && mi > 0f) {
             val aM = pl.r * 1.02f; val al = aM * 130 / 70; c.save()
             c.translate(cx - pl.r * 1.18f * s, cy + (pl.ra0 * .1f - aM * 1.686f + al * .95f) * s + (1 - sale(tr(tE, .8f, 1.15f))) * 90)
-            c.rotate(7 + 1.6f * sin(paso * PI).toFloat()); c.scale(s, s); pi.colorFilter = null; pi.alpha = (mi * 255).roundToInt(); rf.set(-aM / 2, -al * .95f, aM / 2, al * .05f); c.drawBitmap(b, null, rf, pi); c.restore(); pi.alpha = 255
+            c.rotate(7 + 1.6f * sin(paso * PI).toFloat()); c.scale(s, s)
+            if (voz > .01f) { val yc = -al * .665f; mota(c, 0f, yc, al * (.38f + .22f * voz), fa76, .9f * voz); for (i in 0 until 2) { val u = (onda + i * .5f) % 1f; pl2.color = pa; pl2.alpha = (min(1f, u * 5) * (1 - u) * (1 - u) * .55f * voz * 255).roundToInt(); pl2.strokeWidth = 2.6f - 1.6f * u; c.drawCircle(0f, yc, al * (.2f + .2f * u), pl2) }; pl2.alpha = 255 }
+            pi.colorFilter = null; pi.alpha = (mi * 255).roundToInt(); rf.set(-aM / 2, -al * .95f, aM / 2, al * .05f); c.drawBitmap(b, null, rf, pi); c.restore(); pi.alpha = 255
         }
-        if (pub > 0f) publico(c, W, pl.H + abajo - max(0f, abajo - 24f))
+        if (pub > 0f) publico(c, pl.W + 2 * lados, pl.H + abajo - max(0f, abajo - 24f) + (if (pl.ancha) 16 else 0))
         for (q in confeti) q.pinta(c, pf); pf.color = -1
     }
     /** El público: gotas de espaldas que botan y mueven sus luces; cuanto mejor cantas, más saltan. */
     private fun publico(c: android.graphics.Canvas, W: Float, base: Float) {
         for (fila in 1 downTo 0) {
-            val n = if (fila == 1) 8 else 7; val r = if (fila == 1) 25f else 32f; val y0 = if (fila == 1) 74f else 42f
+            val n = ((if (fila == 1) 8 else 7) * max(1f, W / 430)).roundToInt().coerceAtMost(20); val r = if (fila == 1) 25f else 32f; val y0 = if (fila == 1) 74f else 42f
             for (i in 0 until n) {
-                val k = i + fila * 20; val x = (i + .5f + (if (fila == 1) 0f else .02f)) / n * (W + 30) - 15 + (AZ[k] - .5f) * 10; val v = sin((paso + AZ[k + 3] * .5) * PI).toFloat(); val on = v * v
+                val k = i + fila * 20; val x = (i + .5f + (if (fila == 1) 0f else .02f)) / n * (W + 30) - 15 - lados + (AZ[k] - .5f) * 10; val v = sin((paso + AZ[k + 3] * .5) * PI).toFloat(); val on = v * v
                 val y = base - y0 + 34 + (1 - sale(pub)) * 150 - (3 + 17 * emo) * on; val q = r * (.9f + .2f * AZ[k + 6]); val sq = 1 + .1f * on * (1 + emo) - .06f
                 if (AZ[k + 11] > .42f) { // (con una luz en la mano)
                     val la = sin(paso * PI + k).toFloat() * .34f; val bx = x + (if (AZ[k] > .5f) 1 else -1) * q * .7f; val by = y - q * .5f; val ex = bx + sin(la) * 34; val ey = by - cos(la) * (26 + 20 * emo); val fx = ex + sin(la) * 17; val fy = ey - cos(la) * 17
@@ -334,15 +342,15 @@ internal class Escena(private val d: Float) {
 
 // ================================================================ en la pantalla
 /**
- * El escenario con Nova, del tamaño de lo que ocupa ([w] × [h] dp, más lo de la barra de estado y lo de abajo del móvil).
+ * El escenario con Nova, del tamaño de lo que ocupa ([pl], más lo de la barra de estado, lo de abajo del móvil y los [lados]).
  * [cadaCuadro]: lo que se hace en cada fotograma antes de dibujar (como mucho, 72 por segundo; si no se ve, ninguno);
  * [novaViva]: si se la ve a ella (el escenario puede estar quieto y ella, dormida); [muro]: lo que se dibuja en la pared, detrás
  * del micrófono.
  */
 @Composable
-internal fun Tablado(e: Escena, sk: Skin, w: Float, h: Float, arriba: Float, abajo: Float, modifier: Modifier = Modifier, visible: () -> Boolean = { true }, novaViva: () -> Boolean = visible, cadaCuadro: (Float) -> Unit, muro: (android.graphics.Canvas) -> Unit = {}) {
+internal fun Tablado(e: Escena, sk: Skin, pl: Planta, arriba: Float, abajo: Float, modifier: Modifier = Modifier, lados: Float = 0f, visible: () -> Boolean = { true }, novaViva: () -> Boolean = visible, cadaCuadro: (Float) -> Unit, muro: (android.graphics.Canvas) -> Unit = {}) {
     val d = LocalDensity.current.density; val ctx = LocalContext.current; val conNova = Mascota.on()
-    remember(e, w, h, arriba, abajo) { e.mide(w, h, arriba, abajo); 0 }
+    remember(e, pl, arriba, abajo, lados) { e.mide(pl, arriba, abajo, lados); 0 }
     val ve by rememberUpdatedState(visible); val veNova by rememberUpdatedState(novaViva); val hace by rememberUpdatedState(cadaCuadro); val pared by rememberUpdatedState(muro)
     val et = remember(d) { Etiquetas(d, try { ResourcesCompat.getFont(ctx, R.font.unbounded_900) } catch (t: Throwable) { null }, sk.pal.accent.toArgb(), sk.pal.accent2.toArgb()) }
     LaunchedEffect(e) {
@@ -352,11 +360,11 @@ internal fun Tablado(e: Escena, sk: Skin, w: Float, h: Float, arriba: Float, aba
             if (Mov.nivel() == 0) delay(300)
         }
     }
-    val q = remember { FloatArray(4) }; val pl = e.pl; val lado = max(pl.nn, pl.n1)
+    val q = remember { FloatArray(4) }; val lado = max(pl.nn, pl.n1)
     fun Modifier.pinta(f: (android.graphics.Canvas) -> Unit) = graphicsLayer { }.drawBehind { e.cuadro.longValue; drawIntoCanvas { val c = it.nativeCanvas; c.save(); c.scale(d, d); c.translate(0f, arriba); f(c); c.restore() } }
-    Box(modifier.requiredSize(w.dp, (arriba + h + abajo).dp)) {
+    Box(modifier.requiredSize(pl.W.dp, (arriba + pl.H + abajo).dp)) {
         Spacer(Modifier.fillMaxSize().pinta { e.fondo(it, et) })
-        val sitio = Modifier.offset((w / 2 - lado / 2).dp, (arriba + pl.y0 - lado * .6967f).dp).graphicsLayer {
+        val sitio = Modifier.offset((pl.cx - lado / 2).dp, (arriba + pl.y0 - lado * .6967f).dp).graphicsLayer {
             e.cuadro.longValue; e.nova(q); val k = pl.nn / lado; transformOrigin = TransformOrigin(.5f, .6967f); translationY = q[0] * d; scaleX = q[1] * k; scaleY = q[2] * k; alpha = q[3]
         }
         if (conNova) NovaMascota(lado.dp, sitio.spot("escenario-nova"), claro = false, activa = { veNova() })

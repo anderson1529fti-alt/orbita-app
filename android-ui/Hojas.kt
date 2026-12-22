@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,14 +68,26 @@ internal object Hojas {
 }
 
 @Composable
-internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, contenido: @Composable ColumnScope.() -> Unit) {
+internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, contenido: @Composable ColumnScope.() -> Unit) =
+    HojaBase(id in Hojas.seVan, { Hojas.fuera(id) }, { Ventanas.gone(id) }, sk, nombre, pie, contenido = contenido)
+
+/** Una hoja encima de la función del Karaoke: no es una ventana; está mientras [on] (y hasta que acaba de irse). */
+@Composable
+internal fun HojaCanta(on: Boolean, sk: Skin, nombre: String, fuera: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) {
+    var hay by remember { mutableStateOf(on) }; if (on && !hay) hay = true
+    if (hay) HojaBase(!on, fuera, { hay = false }, sk, nombre, asa = blanco(.24f), contenido = contenido)
+}
+
+/** [seVa]: se está yendo; [fuera]: se quiere cerrar (bajándola, tocando fuera o el asa); [ida]: ya no se ve. */
+@Composable
+private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, asa: Color = ink(.2f), contenido: @Composable ColumnScope.() -> Unit) {
     val p = sk.pal; val lv = remember { Mov.nivel() }; val cs = rememberCoroutineScope(); val d = LocalDensity.current.density
     val y = remember { Animatable(if (lv == 0) 0f else 1f) }   // (0: en su sitio; 1: abajo del todo, sin verse)
-    val seVa = id in Hojas.seVan; val alto = remember { intArrayOf(1) }
+    val alto = remember { intArrayOf(1) }; val cierra by rememberUpdatedState(fuera); val seFue by rememberUpdatedState(ida)
     remember { Cascada.enter(); 0 }
     LaunchedEffect(seVa) {
         if (!seVa) { if (lv > 0) y.animateTo(0f, tween(Mov.ms(lv, 420), easing = CURVA)) }
-        else { if (lv > 0) y.animateTo(1f, tween((Mov.ms(lv, 280) * (1f - y.value * .5f)).toInt(), easing = CubicBezierEasing(.4f, 0f, .9f, .6f))); Ventanas.gone(id) }
+        else { if (lv > 0) y.animateTo(1f, tween((Mov.ms(lv, 280) * (1f - y.value * .5f)).toInt(), easing = CubicBezierEasing(.4f, 0f, .9f, .6f))); seFue() }
     }
     val dedo = remember {
         object : NestedScrollConnection {
@@ -86,13 +99,13 @@ internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> 
                 if (en <= 0f) on = false
                 return (en - antes) * alto[0]
             }
-            fun suelta(v: Float) { if (!on) return; on = false; if ((en > .3f && v > -200 * d) || v > 700 * d) Hojas.fuera(id) else cs.launch { y.animateTo(0f, spring(dampingRatio = .9f, stiffness = 420f)) } }
+            fun suelta(v: Float) { if (!on) return; on = false; if ((en > .3f && v > -200 * d) || v > 700 * d) cierra() else cs.launch { y.animateTo(0f, spring(dampingRatio = .9f, stiffness = 420f)) } }
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = if (!on || source != NestedScrollSource.UserInput) Offset.Zero else Offset(0f, mueve(available.y))
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = if (source != NestedScrollSource.UserInput || available.y <= .5f) Offset.Zero else Offset(0f, mueve(available.y))
             override suspend fun onPreFling(available: Velocity): Velocity { if (!on) return Velocity.Zero; suelta(available.y); return available }
         }
     }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .66f * (1f - y.value)) }.pointerInput(Unit) { detectTapGestures { Hojas.fuera(id) } }.padding(top = maxOf(Nativo.topInset() + 8f, 28f).dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = .66f * (1f - y.value)) }.pointerInput(Unit) { detectTapGestures { cierra() } }.padding(top = maxOf(Nativo.topInset() + 8f, 28f).dp), contentAlignment = Alignment.BottomCenter) {
         val forma = RoundedCornerShape(topStart = (28f * sk.round).dp, topEnd = (28f * sk.round).dp)
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().spot("ventana").semantics { paneTitle = nombre }.onSizeChanged { alto[0] = it.height }.graphicsLayer { translationY = y.value * size.height }
             .clip(forma).background(p.panelSolid).pointerInput(Unit) { detectTapGestures { } }.nestedScroll(dedo)) {
@@ -100,7 +113,7 @@ internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> 
             Box(Modifier.fillMaxWidth().spot("hoja-asa").semantics { contentDescription = "Cerrar $nombre"; role = Role.Button }.pointerInput(Unit) {
                 var t = 0L; var v = 0f
                 detectVerticalDragGestures(onDragStart = { t = 0L; v = 0f }, onDragEnd = { dedo.suelta(v) }, onDragCancel = { dedo.suelta(0f) }) { c, dy -> val dt = c.uptimeMillis - t; if (t != 0L && dt > 0) v = v * .3f + dy / dt * 1000 * .7f; t = c.uptimeMillis; c.consume(); dedo.mueve(dy) }
-            }.pointerInput(Unit) { detectTapGestures { Hojas.fuera(id) } }.padding(top = 10.dp, bottom = 18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(ink(.2f), CircleShape)) }
+            }.pointerInput(Unit) { detectTapGestures { cierra() } }.padding(top = 10.dp, bottom = 18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(asa, CircleShape)) }
             val abajo = Bar.inset.toFloat() + 20f
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = (if (pie == null) abajo else 8f).dp), content = contenido)
             if (pie != null) Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = abajo.dp)) { pie() }

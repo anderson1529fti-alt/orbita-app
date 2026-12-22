@@ -130,7 +130,7 @@ object Ventanas {
         // (8.4 beta 15 · lo de debajo, a la vista antes de quitarla, si sin ella ya no queda tapado del todo)
         if (!Tapa.tapada(stack - id)) Tapa.fuera()
         stack = stack - id; Hojas.olvida(id)
-        if (id == "karaoke") { Karaoke.parar(); Canta.enTab = false }
+        if (id == "karaoke") { Karaoke.parar(); Canta.enTab = false; Canta.pedida = false }
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
         Nativo.barras()
         if (id == "np") Tubo.place()
@@ -316,8 +316,8 @@ fun NatWindows() {
                 "cabina" -> CabinaWindow(sk)
                 // 7.0 b4 · lo que Nova sabe de ti
                 "saber" -> SaberWindow(sk)
-                // 8.3 b3 · el karaoke (siempre oscuro)
-                "karaoke" -> if (!Canta.aqui()) KaraokeWindow(remember(sk) { sk.dark() })
+                // el karaoke (9.0 · en su apartado va en la propia pantalla)
+                "karaoke" -> if (!Canta.aqui()) CantaVentana(sk)
                 // 9.0 · las hojas de «Ahora»
                 "mezcladj" -> MezclaDjHoja(sk)
                 "mas" -> MasHoja(sk)

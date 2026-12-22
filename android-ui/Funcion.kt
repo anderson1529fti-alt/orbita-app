@@ -10,8 +10,8 @@ import kotlin.math.min
  * al elegir canción (la pared enseña un trozo de su letra, y Nova la baila) y al cantarla (la pared va con [Karaoke]), en el
  * apartado de Karaoke y en su ventana.
  */
-internal class Funcion(d: Float, tf: Typeface?) {
-    val e = Escena(d); val muro = Muro(tf).also { it.alCantar = { letras, dura -> Mascota.canta(letras, dura) } }
+internal class Funcion(d: Float, tf: Typeface?, tb: Typeface? = null) {
+    val e = Escena(d); val muro = Muro(tf).also { it.alCantar = { letras, dura -> Mascota.canta(letras, dura) } }; private val franja = Franja(tf, tb)
     private val pizarra = Pizarra()
     /** Lo grande que se quiere el texto (Ajustes › Aspecto). */
     var tk = 1f
@@ -63,6 +63,9 @@ internal class Funcion(d: Float, tf: Typeface?) {
         if (tEant < 1.32f && e.tE >= 1.32f && !canta) Mascota.pide { it.haz(Gesto.SALUDA) }
         tEant = e.tE
         letra(dt, canta, ahora)
+        // con nota: la franja, y el micrófono, que se enciende con tu voz
+        franja.avanza(dt, canta && k.nota && !e.fin && !k.acabado && Canta.falta().isEmpty(), pl.alto1(true))
+        e.voz += ((if (canta && k.sonando && k.teOye) max(.25f, k.micNivel) else 0f) - e.voz) * min(1f, dt * 10)
         acto(canta, ahora)
     }
     private var oscura = 1f
@@ -71,15 +74,15 @@ internal class Funcion(d: Float, tf: Typeface?) {
         val k = Karaoke; val pl = e.pl; val nota = canta && k.nota; muro.tinta(e.a(), e.b())
         // qué toca en la pared (lo que hay se va, y entra lo nuevo; si solo cambian los tiempos, sigue donde estaba)
         val qm: Int; val qc: Any?
-        if (canta) { val si = k.letra == "sync" && k.lines.isNotEmpty(); qm = if (si) LETRA else NADA; qc = if (si) k.lines else null }
+        if (canta) { val si = k.letra == "sync" && k.lines.isNotEmpty() && Canta.enPared().isEmpty(); qm = if (si) LETRA else NADA; qc = if (si) k.lines else null }
         else { val m = Canta.muestra?.takeIf { it.id == e.id }; qm = if (m != null) MUESTRA else NADA; qc = m }
         if (qc !== clave || qm != modo) {
             if (modo == LETRA && qm == LETRA && k.lines.size == t0.size) pon(qm, qc)
             else { velo = if (Mov.nivel() == 0 || modo == NADA) 0f else max(0f, velo - dt / .16f); if (velo <= 0f) pon(qm, qc) }
         } else if (velo < 1f) velo = if (Mov.nivel() == 0) 1f else min(1f, velo + dt / .22f)
-        val an = pl.W - 40; val a1 = pl.alto1(nota)
+        val an = pl.an - 40; val a1 = pl.alto1(nota); val a2 = pl.suelo(canta && k.practica)
         if (modo == LETRA) {
-            muro.cabe(an, (pl.cabeza1 - a1 - 24) * .645f, min(46f, an * .118f) * tk, 15f); libre = min(150f, (pl.cabeza1 - a1) * .5f)
+            muro.cabe(an, (a2 - a1 - 24) * .645f, min(if (pl.ancha) 64f else 46f, an * .118f) * tk, 15f); libre = min(150f, (a2 - a1) * .5f)
             val p = k.pos(); pizarra.mira(t0, con, p, k.hueco(p), fin); muro.avanza(dt, pizarra.va, pizarra.des, libre)
             if (canta) sigue(p, ahora)
         } else {
@@ -89,7 +92,7 @@ internal class Funcion(d: Float, tf: Typeface?) {
         }
         // a qué altura: en medio de lo que deja libre la cabeza de Nova (cantando, un poco más arriba: debajo espera el que viene)
         val hv = if (muro.altoVivo > 0f) muro.altoVivo else if (modo == LETRA) libre else 70f
-        val q0 = max(14f, (pl.cabeza0 - hv) / 2 - 2); val q1 = a1 + max(0f, (pl.cabeza1 - a1 - 14 - hv * 1.62f) * .34f)
+        val q0 = max(14f, (pl.cabeza0 - hv) / 2 - 2); val q1 = a1 + max(0f, (a2 - a1 - 14 - hv * 1.62f) * .34f)
         if (y0.isNaN()) { y0 = q0; y1 = q1 } else { y0 += (q0 - y0) * min(1f, dt * 9); y1 += (q1 - y1) * min(1f, dt * 7) }
     }
     private fun pon(m: Int, c: Any?) {
@@ -137,9 +140,10 @@ internal class Funcion(d: Float, tf: Typeface?) {
 
     // ---------------------------------------------------------------- en el lienzo del escenario
     fun pinta(c: android.graphics.Canvas) {
-        val pl = e.pl; val x = pl.W / 2; val y = 52 + y0 + (y1 - y0) * e.m; val al = e.pared * velo * (if (e.fin) max(0f, 1 - e.tF * 4) else 1f)
+        val pl = e.pl; val x = pl.x0 + pl.an / 2; val y = 52 + y0 + (y1 - y0) * e.m; val al = e.pared * velo * (if (e.fin) max(0f, 1 - e.tF * 4) else 1f)
         val t = if (modo == LETRA) Karaoke.pos() + ADELANTO else tp
         muro.pinta(c, x, y, t, al, true) { tiempos(it) }
+        franja.pinta(c, e, min(1.2f, tk))
         if (modo != LETRA) return
         if (pizarra.llena >= 0f) { espera += (1 - espera) * .12f; llena = pizarra.llena } else espera *= .8f
         muro.pintaEspera(c, x, y + libre / 2, llena, e.golpe, al * espera)

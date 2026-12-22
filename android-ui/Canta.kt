@@ -52,6 +52,9 @@ internal object Canta {
     // ---------------------------------------------------------------- dónde se canta
     /** Se ha empezado a cantar desde aquí: el escenario crece en su sitio, sin abrir ninguna ventana (lo dice [Karaoke.open]). */
     var enTab by mutableStateOf(false)
+    /** Lo que se canta lo ha pedido este apartado, aunque vaya en la ventana (con dos columnas o el móvil tumbado): cuenta para la fiesta, y al acabar se sigue con la siguiente. */
+    var pedida by mutableStateOf(false)
+    val suya: Boolean get() = enTab || pedida
     /** Con el móvil tumbado se canta en la ventana, con la letra a lo ancho. */
     var ancha by mutableStateOf(false)
     /** Se está cantando (o preparando) en el propio apartado. */
@@ -64,6 +67,8 @@ internal object Canta {
     var tono by mutableFloatStateOf(285f); var segundo by mutableFloatStateOf(-45f)
     /** Se ha vuelto a tocar la pestaña en la que ya se estaba: a subir del todo. */
     var otraVez by mutableIntStateOf(0)
+    /** Al acabar, a ver el marcador de la fiesta. */
+    var alMarcador by mutableIntStateOf(0)
 
     // ---------------------------------------------------------------- entrar, y la canción del escenario
     /** Lo tuyo grabado en el karaoke y lo que hace Nova (remix, mezclas) no se canta. */
@@ -168,9 +173,15 @@ internal object Canta {
     }
     fun soloTitulo(i: String) { if (muestra?.id != i) muestra = Lib.byId(i)?.let { Muestra(i, Pared.titulo(it.title), false) } }
 
+    // ---------------------------------------------------------------- la pared, cuando no hay letra que cantar
+    /** Lo que aún falta para poder cantar: el separador ("modelo"), que ha fallado ("error") o quitarle la voz ("separa"); "", si nada. */
+    fun falta(): String { val k = Karaoke; return when { k.estado == "modelo" || k.estado == "error" -> k.estado; k.estado == "separando" && !k.sonando && !k.acabado && k.maxPos <= 0.0 -> "separa"; else -> "" } }
+    /** Lo que se dice en la pared en vez de la letra ("", si es la letra lo que va). */
+    fun enPared(): String { val k = Karaoke; return falta().ifEmpty { if (k.acabado && !k.practica) (if (k.calificando) "calcula" else "") else when (k.letra) { "buscando" -> "busca"; "none" -> "sin"; "plain" -> "entera"; else -> "" } } }
+
     // ---------------------------------------------------------------- cantar, y la fiesta
     /** A cantar la del escenario. */
-    fun canta() { Lib.byId(id)?.let { Karaoke.open(it) } }
+    fun canta() { Lib.byId(id)?.let { Karaoke.open(it); pedida = "karaoke" in Ventanas.stack } }
     fun cambia(f: Fiesta) { fiesta = f; Prefs.set("karFiesta", f.guarda()) }
     /** Empieza (los puntos, de cero; se canta con nota) o se acaba. */
     fun fiestaSiNo() {
