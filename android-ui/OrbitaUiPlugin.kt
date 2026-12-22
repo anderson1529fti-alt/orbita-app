@@ -320,7 +320,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("log", JSArray(synchronized(Nativo) { ArrayList(Nativo.log) }.takeLast(30)))
         r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
         r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
-        r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on)
+        r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on); r.put("granoMs", Base.noiseMs)
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())

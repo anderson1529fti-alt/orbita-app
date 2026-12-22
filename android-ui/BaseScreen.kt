@@ -99,12 +99,12 @@ fun OrbitaBase() {
     if (wantCover && coverBmp == null) LaunchedEffect(bg.cover) { needArt(bg.cover, 400, dens) }
     var gaveUp by remember { mutableStateOf("") }
     if (wantCover && coverBmp == null) LaunchedEffect(bg.cover) { kotlinx.coroutines.delay(1500); gaveUp = bg.cover }
-    // (la primera vez, no se ve nada hasta tenerlo todo, el grano y la portada: mientras, debajo se ve el de la web, que
-    //  es igual; después ya no se deshace: al irse y volver, está al momento; si cambia la canción, se queda la portada
-    //  de antes hasta tener la nueva)
+    // (la primera vez, no se ve nada hasta tener la portada; después ya no se deshace: al irse y volver, está al momento; si
+    //  cambia la canción, se queda la portada de antes hasta tener la nueva. 8.4 beta 16 · al grano, tan fino, ya no se le
+    //  espera: el fondo y la barra salen enseguida y él llega un instante después, detrás de la animación de entrada)
     var live by remember { mutableStateOf(false) }
     val on = Base.on
-    if (on && !live && noise != null && (!wantCover || coverBmp != null || gaveUp == bg.cover)) live = true
+    if (on && !live && (!wantCover || coverBmp != null || gaveUp == bg.cover)) live = true
     Base.live = live && on
     // (ya se ve: la web guarda el suyo, que ya no hace falta que pinte; se le dice cada vez que vuelve a verse)
     val shown = live && on
@@ -338,9 +338,10 @@ private fun rememberNoise(dens: Float): Bitmap? {
 }
 
 internal object Noise {
-    private var lastD = 0f
-    private var last: Bitmap? = null
-    @Synchronized fun cached(d: Float): Bitmap? = if (d == lastD) last else null
+    private class Hecho(val d: Float, val bmp: Bitmap)
+    @Volatile private var hecho: Hecho? = null
+    /** El de una pantalla de densidad [d], si ya está hecho. (8.4 beta 16 · sin esperar a que se acabe: lo pregunta la pantalla al abrir Órbita, y antes se quedaba parada hasta tenerlo.) */
+    fun cached(d: Float): Bitmap? = hecho?.takeIf { it.d == d }?.bmp
 
     private const val BSIZE = 0x100
     private const val BM = 0xff
@@ -381,74 +382,69 @@ internal object Noise {
         }
         ready = true
     }
-    private class Stitch(var w: Int, var h: Int, var wx: Int, var wy: Int)
-    private fun sCurve(t: Double) = t * t * (3.0 - 2.0 * t)
-    private fun noise2(ch: Int, x: Double, y: Double, st: Stitch?): Double {
-        var t = x + PERLIN_N
-        var bx0 = t.toInt(); var bx1 = bx0 + 1
-        val rx0 = t - t.toInt(); val rx1 = rx0 - 1.0
-        t = y + PERLIN_N
-        var by0 = t.toInt(); var by1 = by0 + 1
-        val ry0 = t - t.toInt(); val ry1 = ry0 - 1.0
-        if (st != null) {
-            if (bx0 >= st.wx) bx0 -= st.w
-            if (bx1 >= st.wx) bx1 -= st.w
-            if (by0 >= st.wy) by0 -= st.h
-            if (by1 >= st.wy) by1 -= st.h
+    private fun suave(t: Double) = t * t * (3.0 - 2.0 * t)
+
+    /**
+     * Una octava del ruido (8.4 beta 16 · la misma cuenta de la especificación, haciendo una sola vez lo que se repite: cada
+     * columna, y cada fila, cae siempre en el mismo sitio de la rejilla; y en una fila, lo que pone cada nudo vale para todos
+     * sus puntos. Sale el mismo grano, punto por punto, y tarda unas cinco veces menos). [f]: la frecuencia; [w]: cada cuántas
+     * casillas se repite, y [tope]: desde dónde.
+     */
+    private class Octava(n: Int, k: Double, f: Double, private val w: Int, private val tope: Int, private val peso: Double) {
+        private val casilla = IntArray(n); private val dentro = DoubleArray(n); private val sube = DoubleArray(n)
+        private val base: Int; private val nudo: IntArray; private val gx: DoubleArray; private val gy: DoubleArray
+        init {
+            // (la región del filtro es la del dibujo con un 10 % más por cada lado: 216 px desde −18; y el navegador toma cada
+            //  punto medio px más adentro; así, medido contra Chrome, sale el mismo grano, punto por punto)
+            for (q in 0 until n) { val t = ((q + 0.5) * k + 0.5) * f + PERLIN_N; casilla[q] = t.toInt(); dentro[q] = t - t.toInt(); sube[q] = suave(dentro[q]) }
+            base = casilla[0]; nudo = IntArray(casilla[n - 1] + 2 - base) { lattice[casa(base + it)] }; gx = DoubleArray(nudo.size); gy = DoubleArray(nudo.size)
         }
-        bx0 = bx0 and BM; bx1 = bx1 and BM; by0 = by0 and BM; by1 = by1 and BM   // (después de casar las baldosas, como en la especificación)
-        val i = lattice[bx0]; val j = lattice[bx1]
-        val b00 = lattice[i + by0]; val b10 = lattice[j + by0]; val b01 = lattice[i + by1]; val b11 = lattice[j + by1]
-        val sx = sCurve(rx0); val sy = sCurve(ry0)
-        var q = grad[ch][b00]; var u = rx0 * q[0] + ry0 * q[1]
-        q = grad[ch][b10]; var v = rx1 * q[0] + ry0 * q[1]
-        val a = u + sx * (v - u)
-        q = grad[ch][b01]; u = rx0 * q[0] + ry1 * q[1]
-        q = grad[ch][b11]; v = rx1 * q[0] + ry1 * q[1]
-        val b = u + sx * (v - u)
-        return a + sy * (b - a)
+        private fun casa(c: Int) = (if (c >= tope) c - w else c) and BM   // (después de casar las baldosas, como en la especificación)
+        /** Suma en [a] lo de la fila [y] para el canal [ch]. */
+        fun fila(ch: Int, y: Int, a: DoubleArray) {
+            val b0 = casa(casilla[y]); val b1 = casa(casilla[y] + 1); val ry0 = dentro[y]; val ry1 = ry0 - 1.0; val sy = sube[y]; val g = grad[ch]
+            for (m in nudo.indices) {
+                val g0 = g[lattice[nudo[m] + b0]]; val g1 = g[lattice[nudo[m] + b1]]
+                val u = ry0 * g0[1]; gx[m] = g0[0] + sy * (g1[0] - g0[0]); gy[m] = u + sy * (ry1 * g1[1] - u)
+            }
+            for (x in a.indices) {
+                val m = casilla[x] - base; val rx = dentro[x]
+                val u = rx * gx[m] + gy[m]; val v = (rx - 1.0) * gx[m + 1] + gy[m + 1]
+                a[x] += (u + sube[x] * (v - u)) * peso
+            }
+        }
     }
-    private fun turb(ch: Int, px: Double, py: Double, f0: Double, tile: Double, tx: Double): Double {
+
+    /** Los puntos de una baldosa de [n] × [n]: ruido fractal de dos octavas en cada canal (transparencia, rojo, verde y azul). */
+    private fun puntos(n: Int): IntArray {
+        if (!ready) init(0L)
+        val k = 180.0 / n; val tile = 216.0
         // (baldosas que casan: la frecuencia se ajusta al tamaño de la baldosa)
-        var f = f0
-        val lo = floor(tile * f) / tile; val hi = ceil(tile * f) / tile
-        f = if (f / lo < hi / f) lo else hi
-        val st = Stitch((tile * f + 0.5).toInt(), (tile * f + 0.5).toInt(), 0, 0)
-        st.wx = (tx * f + PERLIN_N + st.w).toInt(); st.wy = (tx * f + PERLIN_N + st.h).toInt()
-        var sum = 0.0; var vx = px * f; var vy = py * f; var ratio = 1.0
-        for (o in 0 until 2) {
-            sum += noise2(ch, vx, vy, st) / ratio
-            vx *= 2; vy *= 2; ratio *= 2
-            st.w *= 2; st.wx = 2 * st.wx - PERLIN_N; st.h *= 2; st.wy = 2 * st.wy - PERLIN_N
+        val lo = floor(tile * .85) / tile; val hi = ceil(tile * .85) / tile; val f = if (.85 / lo < hi / .85) lo else hi
+        val w = (tile * f + 0.5).toInt(); val tope = (-18.0 * f + PERLIN_N + w).toInt()
+        val octavas = arrayOf(Octava(n, k, f, w, tope, 1.0), Octava(n, k, f * 2, w * 2, tope * 2 - PERLIN_N, 0.5))
+        // de «linearRGB» a sRGB: desde qué luz toca cada uno de los 256 tonos, y por cuál empezar a mirar
+        val desde = DoubleArray(257) { val s = (it - 0.5) / 255.0; if (it == 256) 2.0 else if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4) }
+        val cerca = IntArray(1025); var t = 0; for (q in cerca.indices) { while (desde[t + 1] <= q / 1024.0) t++; cerca[q] = t }
+        val px = IntArray(n * n); val a = DoubleArray(n)
+        for (y in 0 until n) for (ch in 0 until 4) {
+            a.fill(0.0); for (o in octavas) o.fila(ch, y, a)
+            for (x in 0 until n) {
+                // (suma · 255 + 255) / 2, de 0 a 1
+                val c = ((a[x] + 1.0) / 2.0).coerceIn(0.0, 1.0)
+                val v = if (ch == 3) (c * 255.0).roundToInt() else { var q = cerca[(c * 1024.0).toInt()]; while (c >= desde[q + 1]) q++; q }
+                px[y * n + x] = px[y * n + x] or (v shl (if (ch == 3) 24 else 16 - 8 * ch))
+            }
         }
-        return sum
-    }
-    private fun toSrgb(c: Double): Int {
-        val v = c.coerceIn(0.0, 1.0)
-        val s = if (v <= 0.0031308) 12.92 * v else 1.055 * v.pow(1.0 / 2.4) - 0.055
-        return (s * 255.0).roundToInt().coerceIn(0, 255)
+        return px
     }
 
     @Synchronized fun make(d: Float): Bitmap {
         cached(d)?.let { return it }
         val t0 = SystemClock.uptimeMillis()
-        if (!ready) init(0L)
         val n = max(8, (180f * d).roundToInt())
-        val px = IntArray(n * n)
-        val k = 180.0 / n
-        // (la región del filtro es la del dibujo con un 10 % más por cada lado: 216 px desde −18; y el navegador toma cada
-        //  punto medio px más adentro; así, medido contra Chrome, sale el mismo grano, punto por punto)
-        for (y in 0 until n) for (x in 0 until n) {
-            val ux = (x + 0.5) * k + 0.5; val uy = (y + 0.5) * k + 0.5
-            // ruido fractal: (suma · 255 + 255) / 2, en cada canal (rojo, verde, azul y transparencia)
-            val r = ((turb(0, ux, uy, .85, 216.0, -18.0) + 1.0) / 2.0).coerceIn(0.0, 1.0)
-            val g = ((turb(1, ux, uy, .85, 216.0, -18.0) + 1.0) / 2.0).coerceIn(0.0, 1.0)
-            val b = ((turb(2, ux, uy, .85, 216.0, -18.0) + 1.0) / 2.0).coerceIn(0.0, 1.0)
-            val a = ((turb(3, ux, uy, .85, 216.0, -18.0) + 1.0) / 2.0).coerceIn(0.0, 1.0)
-            px[y * n + x] = ((a * 255.0).roundToInt() shl 24) or (toSrgb(r) shl 16) or (toSrgb(g) shl 8) or toSrgb(b)
-        }
-        val bmp = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
-        last = bmp; lastD = d
+        val bmp = Bitmap.createBitmap(puntos(n), n, n, Bitmap.Config.ARGB_8888)
+        hecho = Hecho(d, bmp)
         Base.noiseMs = SystemClock.uptimeMillis() - t0
         return bmp
     }

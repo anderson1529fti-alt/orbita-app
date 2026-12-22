@@ -72,17 +72,21 @@ internal class Escalera(private val niveles: Int) {
     /** Lo que tarda un dibujo, de media, y cada cuánto dibuja la pantalla (en milésimas). */
     var carga = 0f; private set
     var periodo = 16.7f; private set
-    /** Si no hay tarjeta gráfica que ayude (el emulador de las pruebas): entonces, casi quieta. */
-    var blanda = false
+    /** Si no hay tarjeta gráfica que ayude (el emulador de las pruebas): entonces, lo mínimo desde el principio, y casi quieta. */
+    var blanda = false; set(x) { field = x; if (x) nivel = niveles }
     private var ant = 0L; private var van = 0; private var n = 0; private var suma = 0f; private var desde = 0L; private var buenas = 0; private var flojas = 0; private var malas = 0
     private var bajo = -1_000_000L; private var subio = -1_000_000L; private var castigo = 5_000L
 
-    /** La pantalla va a dibujar otra vez ([ns]). Falso si venía de estar parada: entonces, lo que diga el reloj del último dibujo no es lo que tardó. */
+    /**
+     * La pantalla va a dibujar otra vez ([ns]). Falso si venía de estar parada ([para]): entonces, lo que diga el reloj del
+     * último dibujo no es lo que tardó. (Que un fotograma llegue tarde no es estar parada: es que el móvil no puede, y eso sí cuenta.)
+     */
     fun pulso(ns: Long): Boolean {
-        val p = if (ant == 0L) 1e6f else (ns - ant) / 1e6f; ant = ns; van++
-        if (p in 3f..40f) periodo += (p - periodo) * (if (p < periodo) .30f else .02f)   // (se mide: hay móviles que cambian solos de 60 a 144)
-        return p < 250f
+        val sigue = ant != 0L
+        if (sigue) { val p = (ns - ant) / 1e6f; if (p in 3f..40f) periodo += (p - periodo) * (if (p < periodo) .30f else .02f) }   // (se mide: hay móviles que cambian solos de 60 a 144)
+        ant = ns; van++; return sigue
     }
+    /** Deja de dibujar (no se la ve). */
     fun para() { ant = 0L }
     /** Si ya toca otro dibujo, para ir a unos [quiere] por segundo: siempre uno de cada tantos de la pantalla, contando desde el anterior. */
     fun toca(quiere: Float): Boolean { if (van < max(1, (1000f / periodo / quiere).roundToInt())) return false; van = 0; return true }

@@ -3555,9 +3555,12 @@ try {
       const vez = async (nombre, conHilos) => {
         sh(`am force-stop ${PKG}`); await sleep(1500); adb('logcat -c');
         sh(`am start -n ${PKG}/.MainActivity --ez orbita_sin_pruebas true`);
-        const p = quien(); let h = null; const fa = `${OUT}/cierre-${nombre}-abrir.txt`, fc = `${OUT}/cierre-${nombre}-cerrar.txt`;
+        // (recién llamada, Android aún puede no haberla puesto en marcha: se espera a que tenga su número)
+        let p = ''; for (let q = 0; q < 40 && !p; q++) { p = quien(); if (!p) await sleep(250); }
+        let h = null; const fa = `${OUT}/cierre-${nombre}-abrir.txt`, fc = `${OUT}/cierre-${nombre}-cerrar.txt`;
         if (conHilos) { h = mira(p, fa); await sleep(14000); try { h.kill(); } catch {} resume(fa); await sleep(16000); } else await sleep(30000);
         const e1 = entrada(), v1 = vista(adb('logcat -d -v brief -s ActivityTaskManager:I'));
+        if (/-1$/.test(nombre)) shot('abierta-' + nombre);
         if (conHilos) h = mira(p, fc);
         for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
         await sleep(1000);
@@ -3567,7 +3570,7 @@ try {
         if (h) { try { h.kill(); } catch {} resume(fc); }
         const l1 = adb('logcat -d -v threadtime'), v2 = vista(l1), l = (l0 + '\n' + l1).split('\n');
         try { fs.writeFileSync(`${OUT}/cierre-${nombre}.log`, l.filter(x => new RegExp(`^\\S+ \\S+\\s+${p}\\s`).test(x) || /ActivityTaskManager|WindowManager|Choreographer|ActivityManager/.test(x)).join('\n')); } catch {}
-        const corto = e => e && { listo: e.ready, dibujado: e.drawn, calma: e.calm, ido: e.gone, fotogramas: e.frames, hueco: e.gap };
+        const corto = e => e && { listo: e.ready, dibujado: e.drawn, calma: e.calm, ido: e.gone, fotogramas: e.frames, hueco: e.gap, grano: e.grano, nivel: e.nova };
         const r = { mismo: quien() === p, abrir: { vista: v1, ...corto(e1) }, reabrir: { seg, vista: v2, ...corto(e2) }, sinResponder: l.filter(x => /Activity (destroy|stop|pause) timeout/.test(x)).length };
         log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
       };
@@ -3575,14 +3578,16 @@ try {
         sh(`am force-stop ${PKG}`); await sleep(1500); startW(); await sleep(3000); await cdpConnect();
         await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
         await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' }); await U('tab', { view: 'inicio' }); await U('mascota', { on }); await sleep(3000);
-        const s = await js(NI).catch(() => null), m = (s && s.mascota) || {}; log('  mascota ' + (on ? 'puesta' : 'quitada') + ': ' + JSON.stringify({ on: m.on, prep: m.prepMs, nivel: m.nivel, carga: m.carga }));
+        const s = await js(NI).catch(() => null), m = (s && s.mascota) || {}; log('  mascota ' + (on ? 'puesta' : 'quitada') + ': ' + JSON.stringify({ on: m.on, prep: m.prepMs, nivel: m.nivel, carga: m.carga, granoMs: s && s.granoMs }));
       };
+      // (una con ella y otra sin ella, por turnos: el emulador va cada rato a un paso distinto; y la última, mirando los hilos)
       const t = { con: [], sin: [] };
-      await pon(true); t.con.push(await vez('con-1'), await vez('con-2'));
-      await pon(false); t.sin.push(await vez('sin-1'), await vez('sin-2'), await vez('sin-hilos', true));
-      await pon(true); t.con.push(await vez('con-hilos-1', true), await vez('con-hilos-2', true));
-      const peor = g => Math.max(...g.map(x => x.reabrir.seg < 0 ? 99 : x.reabrir.seg));
-      check('8.4 beta 16: cerrada con «atrás» y abierta otra vez desde su icono, responde enseguida también con la mascota', t.con.every(x => x.reabrir.seg > 0 && x.sinResponder === 0) && peor(t.con) < Math.max(12, peor(t.sin) * 1.6), JSON.stringify({ con: t.con.map(x => [x.reabrir.seg, x.sinResponder]), sin: t.sin.map(x => [x.reabrir.seg, x.sinResponder]) }));
+      for (let q = 1; q <= 3; q++) { await pon(true); t.con.push(await vez('con-' + q)); await pon(false); t.sin.push(await vez('sin-' + q)); }
+      await pon(true); const mirada = await vez('con-hilos', true);
+      const seg = g => g.map(x => x.reabrir.seg < 0 ? 99 : x.reabrir.seg).sort((a, b) => a - b), medio = g => seg(g)[1], sin10 = g => g.reduce((a, x) => a + x.sinResponder, 0);
+      const dice = JSON.stringify({ con: t.con.map(x => [x.reabrir.seg, x.sinResponder]), sin: t.sin.map(x => [x.reabrir.seg, x.sinResponder]), mirandoLosHilos: [mirada.reabrir.seg, mirada.sinResponder] });
+      check('8.4 beta 16: cerrada con «atrás» y abierta otra vez desde su icono, con la mascota responde tan pronto como sin ella', t.con.every(x => x.reabrir.seg > 0) && medio(t.con) < medio(t.sin) * 1.35 + 1 && sin10(t.con) <= sin10(t.sin) + 1, dice);
+      check('8.4 beta 16: sin tarjeta gráfica, la mascota se pone enseguida en lo mínimo (y no frena a la pantalla)', t.con.every(x => x.reabrir.nivel === 4), JSON.stringify(t.con.map(x => [x.abrir.nivel, x.reabrir.nivel])));
       check('sin cierres por error al abrir y cerrar', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('la prueba de abrir y cerrar terminó', false, e && e.stack || e); }
   };

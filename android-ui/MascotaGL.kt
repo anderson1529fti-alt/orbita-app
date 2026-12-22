@@ -192,7 +192,7 @@ internal object MascotaGL {
     /** El hilo del dibujo (para lo que se escucha solo mientras se la ve). */
     fun mano(): Handler = hilo()
     /** Una que ya no se ve: al rato se sueltan sus lienzos y, si no se ve ninguna, todo (con la pantalla apagada no ocupa memoria). */
-    fun escondida() { val k = hilo(); k.removeCallbacks(aligera); k.post { if (vistas.none { it.lista }) Mascota.descansa() }; k.postDelayed(aligera, 20_000) }
+    fun escondida() { val k = hilo(); k.removeCallbacks(aligera); k.post { if (vistas.none { it.lista }) para() }; k.postDelayed(aligera, 20_000) }
     private val aligera = Runnable { try { if (vistas.none { it.seVe }) sueltaTodo() else if (motor != null) for (v in vistas) if (!v.seVe) v.lienzo?.suelta() } catch (ignored: Throwable) { } }
 
     // ---------------------------------------------------------------- (desde aquí, solo el hilo del dibujo)
@@ -246,14 +246,16 @@ internal object MascotaGL {
 
     private val cb = Choreographer.FrameCallback { ns -> pedido = false; try { cuadro(ns) } catch (e: Throwable) { falla(e) } }
     private val luego = Runnable { pide() }
+    /** Nadie la ve: se queda como está (al volver sigue desde ahí, y ese rato no cuenta como un dibujo lento). */
+    private fun para() { ult = 0L; escalera.para(); Mascota.descansa() }
     private fun pide() {
-        if (vistas.none { it.lista }) { Mascota.descansa(); return }
+        if (vistas.none { it.lista }) { para(); return }
         if (!pedido && intentos <= 2) { pedido = true; Choreographer.getInstance().postFrameCallback(cb) }
     }
 
     private fun cuadro(ns: Long) {
         val v0 = vistas.firstOrNull { it.lista }
-        if (v0 == null) { ult = 0L; escalera.para(); Mascota.descansa(); return }
+        if (v0 == null) { para(); return }
         arranca(); val sigue = escalera.pulso(ns)
         // lo de antes, ¿ya está dibujado? Si no, este fotograma se deja pasar (nunca se acumulan)
         val ahora = SystemClock.elapsedRealtimeNanos()

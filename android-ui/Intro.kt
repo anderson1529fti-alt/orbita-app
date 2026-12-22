@@ -113,7 +113,7 @@ object Intro {
     fun times(): JSONObject = JSONObject().put("start", start).put("leave", leave).put("gone", gone).put("fast", fast).put("frames", frames)
         .put("gap", gap).put("f1", f1).put("ready", ready).put("begun", if (begun > 0) begun - Anfitrion.t0 else -1)
         .put("drawn", if (drawn > 0) drawn - Anfitrion.t0 else -1).put("calm", if (calmAt > 0) calmAt - Anfitrion.t0 else -1)
-        .put("warm", warm).put("how", how).put("coste", coste.json())
+        .put("warm", warm).put("how", how).put("grano", Base.noiseMs).put("nova", MascotaGL.nivel).put("coste", coste.json())
     internal fun now() = SystemClock.uptimeMillis() - Anfitrion.t0
 }
 
