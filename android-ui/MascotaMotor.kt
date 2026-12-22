@@ -98,9 +98,10 @@ internal class Escalera(private val niveles: Int) {
     fun mide(ms: Float, ahora: Long) {
         carga += (ms - carga) * (if (carga == 0f) 1f else .15f)
         if (ms > 130f) { if (++malas >= 3 && nivel < niveles) { baja(niveles, ahora); return } } else malas = 0   // (muy lento: directo al último)
-        if (n == 0) desde = ahora
-        n++; suma += ms; if (n < 24 && (n < 6 || ahora - desde < 2_000)) return
-        val media = suma / n; n = 0; suma = 0f; val meta = max(periodo, 12f)
+        // (un tirón suelto del móvil, por largo que sea, cuenta poco: quitarle detalle a ella no lo arregla)
+        val meta = max(periodo, 12f); if (n == 0) desde = ahora
+        n++; suma += min(ms, meta * 4f); if (n < 24 && (n < 6 || ahora - desde < 2_000)) return
+        val media = suma / n; n = 0; suma = 0f
         if (media > meta * 1.55f) { buenas = 0; if (++flojas >= 2 && nivel < niveles) baja(min(niveles, nivel + (if (media > meta * 3.2f) 2 else 1)), ahora) }
         else { flojas = 0; if (media > meta * 1.05f) buenas = 0 else if (nivel > 0 && ++buenas >= 6 && ahora - bajo > castigo) { nivel--; buenas = 0; subio = ahora } }
     }
