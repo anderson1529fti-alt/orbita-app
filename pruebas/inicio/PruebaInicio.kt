@@ -1,0 +1,85 @@
+// 9.0 · Prueba en el ordenador de lo que se calcula en la Inicio nueva: la ruleta del tocadiscos (Giro.kt), qué animación
+// sale al abrir (Baraja.kt) y cuánto se pide al pedir una mezcla con palabras (Pedido.kt).
+// Uso: pruebas/inicio/inicio.sh
+import kotlin.math.abs
+import kotlin.random.Random
+
+var fallos = 0; var van = 0
+fun mira(que: String, ok: Boolean, dato: Any? = "") { van++; if (!ok) fallos++; println((if (ok) "BIEN  " else "MAL   ") + que + (if (ok) "" else "  → $dato")) }
+
+fun ruleta() {
+    val v = Giro.BOTON
+    mira("el botón gira unos 2,3 segundos", abs(Giro.dura(v) - 2.27f) < .05f, Giro.dura(v))
+    mira("pasan unas 21 canciones", Giro.cuantas(v) in 20..22, Giro.cuantas(v))
+    mira("al caer, la última que pasó es la que toca", Giro.cual(v, Giro.dura(v)) == Giro.cuantas(v) - 1, Giro.cual(v, Giro.dura(v)))
+    mira("nunca se pasa de la última, aunque el fotograma llegue tarde", Giro.cual(v, 60f) == Giro.cuantas(v) - 1, Giro.cual(v, 60f))
+    mira("empieza por la primera", Giro.cual(v, 0f) == 0, Giro.cual(v, 0f))
+    var ant = 0; var seguidas = true; var t = 0f
+    while (t < Giro.dura(v)) { val c = Giro.cual(v, t); if (c < ant || c > ant + 1) seguidas = false; ant = c; t += .004f }
+    mira("pasan de una en una, sin saltarse ninguna", seguidas, ant)
+    mira("cada una se ve más que la anterior (se va frenando)", run {
+        val d = ArrayList<Float>(); var c = 0; var ini = 0f; var x = 0f; while (x < Giro.dura(v)) { val k = Giro.cual(v, x); if (k != c) { d.add(x - ini); ini = x; c = k }; x += .001f }
+        d.zipWithNext().all { (a, b) -> b >= a - .003f }
+    })
+    mira("gira hacia el lado del dedo", Giro.angulo(900f, 1f) > 0f && Giro.angulo(-900f, 1f) < 0f)
+    mira("la velocidad al caer es la de caer", abs(abs(Giro.velocidad(v, Giro.dura(v))) - Giro.CAE) < .5f, Giro.velocidad(v, Giro.dura(v)))
+    mira("un empujoncito no es la ruleta", Giro.lanza(90f) == 0f && Giro.lanza(-120f) == 0f)
+    mira("un giro flojo llega al mínimo", Giro.lanza(200f) == 800f && Giro.lanza(-200f) == -800f, Giro.lanza(200f))
+    mira("uno normal sale algo más rápido que el dedo", abs(Giro.lanza(900f) - 1170f) < .01f, Giro.lanza(900f))
+    mira("uno fortísimo no pasa del máximo", Giro.lanza(9000f) == 1500f, Giro.lanza(9000f))
+}
+
+fun dedo() {
+    fun g(vararg p: Pair<Long, Float>) = Giro.Dedo().also { d -> p.forEach { (t, x) -> d.apunta(t, x) } }
+    val d = Giro.Dedo(); for (i in 0..20) d.apunta(i * 10L, i * 5f)
+    mira("la velocidad del dedo al soltar", abs(d.impulso(205L) - 500f) < 1f, d.impulso(205L))
+    mira("si el dedo ya estaba parado, no hay impulso", d.impulso(200L + 141L) == 0f, d.impulso(341L))
+    mira("solo cuenta lo último: iba deprisa y frenó", run { val e = Giro.Dedo(); for (i in 0..20) e.apunta(i * 10L, i * 20f); for (i in 1..20) e.apunta(200L + i * 10, 400f + i * .5f); abs(e.impulso(402L)) < 60f })
+    mira("un solo punto no es un giro", g(0L to 10f).impulso(5L) == 0f)
+    mira("dos puntos en el mismo instante no dan infinito", g(5L to 10f, 5L to 60f).impulso(6L).let { it.isFinite() && abs(it) <= 50f / .016f + 1f }, g(5L to 10f, 5L to 60f).impulso(6L))
+    val largo = Giro.Dedo(); for (i in 0..5000) largo.apunta(i * 4L, i * 1f)
+    mira("arrastrar mucho rato no llena la memoria", largo.puntos <= 64 && abs(largo.impulso(20002L) - 250f) < 2f, "${largo.puntos} ${largo.impulso(20002L)}")
+}
+
+fun pasan() {
+    val r = Random(4); val todas = (0 until 30).map { "c$it" }
+    val p = Giro.pasan(todas, "c7", 21, r)
+    mira("pasan las que tocan y la última es la elegida", p.size == 21 && p.last() == "c7", p)
+    mira("nunca dos veces seguidas la misma", (0 until 300).all { k -> Giro.pasan(todas.take(2 + k % 5), "c1", 21, r).zipWithNext().all { (a, b) -> a != b } })
+    mira("la elegida no sale justo antes de caer", (0 until 200).all { Giro.pasan(todas, "c3", 12, r).dropLast(1).takeLast(3).none { it == "c3" } })
+    mira("con una sola canción, es esa", Giro.pasan(listOf("c1"), "c1", 21, r).toSet() == setOf("c1"))
+    mira("sin canciones de sobra no se rompe", Giro.pasan(emptyList(), "c1", 5, r).last() == "c1")
+}
+
+fun aperturas() {
+    val ocho = listOf("gota", "luz", "funda", "letras", "planeta", "onda", "barras", "amanecer"); val r = Random(9)
+    var bolsa = ""; var ult = ""; val sale = ArrayList<String>()
+    repeat(8 * 200) { val s = Baraja.saca(bolsa, ult, ocho, r); bolsa = s.bolsa; ult = s.sale; sale.add(s.sale) }
+    mira("salen las ocho antes de repetir ninguna", sale.chunked(8).all { it.toSet().size == 8 }, sale.take(16))
+    mira("nunca la misma dos veces seguidas", sale.zipWithNext().all { (a, b) -> a != b })
+    mira("no van siempre en el mismo orden", sale.chunked(8).toSet().size > 150, sale.chunked(8).toSet().size)
+    mira("cada una abre la vuelta alguna vez", sale.chunked(8).map { it[0] }.toSet().size == 8)
+    val v = Baraja.saca("una-que-ya-no-existe,luz", "gota", ocho, r)
+    mira("si guarda una que ya no existe, se la salta", v.sale == "luz", v.sale)
+    mira("con la bolsa estropeada, empieza otra", Baraja.saca(",,;;", "", ocho, r).sale in ocho)
+    mira("con una sola, sale esa", Baraja.saca("", "gota", listOf("gota"), r).sale == "gota")
+    mira("sin ninguna, no se rompe", Baraja.saca("", "", emptyList(), r).sale == "")
+}
+
+fun pedidos() {
+    fun q(t: String, n: Int?, m: Int?) { val c = Pedido.cuanto(t); mira("«$t»", c.canciones == n && c.minutos == m, "${c.canciones} canciones, ${c.minutos} minutos") }
+    q("una hora de fiesta", null, 60); q("20 canciones tranquilas", 20, null); q("media hora para correr", null, 30)
+    q("hora y media de salsa", null, 90); q("una hora y media de salsa", null, 90); q("dos horas y media de rock", null, 150)
+    q("una hora y cuarto", null, 75); q("tres cuartos de hora de pop", null, 45); q("un par de horas de trabajo", null, 120)
+    q("45 minutos de cardio", null, 45); q("1 h de rock", null, 60); q("90 min de techno", null, 90)
+    q("veinte canciones para cantar", 20, null); q("quince temas de los rayos", 15, null); q("cinco canciones tristes", 5, null); q("un par de canciones de kora", 2, null)
+    q("treinta y cinco canciones", 35, null); q("cuarenta minutos de siesta", null, 40)
+    q("una cancion de kora", null, null); q("algo para el gimnasio", null, null); q("musica de los 80", null, null); q("como si fuera viernes", null, null)
+    q("la hora feliz", null, null); q("a esta hora de la tarde", null, null); q("canciones de una hora perdida de mi vida en minutos musicales", null, 60)
+    q("500 canciones", 60, null); q("20 horas de musica", null, 300); q("0 canciones", null, null)
+}
+
+fun main() {
+    ruleta(); dedo(); pasan(); aperturas(); pedidos()
+    println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
+}

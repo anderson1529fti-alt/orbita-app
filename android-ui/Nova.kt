@@ -51,20 +51,19 @@ object Nova {
     fun setBubble(text: String, who: String = "", cps: Double = 45.0) {
         bubRun?.let { main.removeCallbacks(it) }; bubRun = null
         bubText = text; bubWho = who; bubShown = 0
-        if (Nativo.reduceMotion() || cps <= 0) { bubShown = if (cps <= 0) 0 else text.length; Nativo.onNova(); return }
+        if (Nativo.reduceMotion() || cps <= 0) { bubShown = if (cps <= 0) 0 else text.length; return }
         val t0 = SystemClock.uptimeMillis()
         val r = object : Runnable {
             override fun run() {
                 val n = ((SystemClock.uptimeMillis() - t0) / 1000.0 * cps).toInt()
-                if (n > bubShown) { bubShown = min(text.length, n); Nativo.onNova() }
+                if (n > bubShown) { bubShown = min(text.length, n) }
                 if (bubShown < text.length) main.postDelayed(this, 40) else bubRun = null
             }
         }
         bubRun = r; main.postDelayed(r, 40)
-        Nativo.onNova()
     }
-    fun bubbleReveal(idx: Int) { if (idx > bubShown) { bubShown = min(bubText.length, idx); Nativo.onNova() } }
-    fun bubbleFinish() { bubRun?.let { main.removeCallbacks(it) }; bubRun = null; bubShown = bubText.length; Nativo.onNova() }
+    fun bubbleReveal(idx: Int) { if (idx > bubShown) { bubShown = min(bubText.length, idx) } }
+    fun bubbleFinish() { bubRun?.let { main.removeCallbacks(it) }; bubRun = null; bubShown = bubText.length }
     fun bubble(text: String) = setBubble(text)
     /** El bocadillo de ahora (para los que lo leen fuera de «Ahora»). */
     // ---------------------------------------------------------------- cuándo y qué dice
@@ -148,34 +147,41 @@ object Nova {
     var slotLanded by mutableStateOf(false); private set
     var slotOn by mutableStateOf(false); private set
 
-    /** «spinRoulette»: la ruleta da vueltas por tus canciones y sale una; detrás, la radio. */
-    fun spinRoulette() {
+    /** 9.0 · La ruleta de ahora: a cuánto salió el disco (grados por segundo), cuándo, y las canciones que van pasando por él (la última es la que toca). */
+    @Volatile var giroV = 0f; private set
+    @Volatile var giroT = 0L; private set
+    @Volatile var giroIds: List<String> = emptyList(); private set
+
+    /** «spinRoulette»: el disco sale girando ([v0]: con lo fuerte que lo has lanzado), tus canciones van pasando y sale una; detrás, la radio. */
+    fun spinRoulette(v0: Float = Giro.BOTON) {
         val pool = Biblio.visible()
         if (pool.isEmpty()) { setBubble("Tu biblioteca está vacía. Sube canciones y vuelvo a girar."); return }
         if (spinning) return
-        spinning = true; slotOn = true; slotLanded = false; slotSub = ""; Mascota.ruleta(false)
         val order = Cerebro.radioBatch(); val winner = order.firstOrNull()?.let { Lib.byId(it) } ?: pool.random()
+        giroV = v0; giroIds = Giro.pasan(pool.map { it.id }, winner.id, Giro.cuantas(v0), kotlin.random.Random.Default); giroT = SystemClock.uptimeMillis()
+        slotLanded = false; slotSub = ""; slotText = ""; slotOn = true; spinning = true; Mascota.ruleta(false)
         setBubble("Girando la ruleta…")
         Nativo.onHome()
         fun land() {
             slotLanded = true; slotText = winner.title; slotSub = winner.artist
             Nativo.haptic(longArrayOf(0, 12, 50, 12))
             spinning = false; Mascota.ruleta(true)
-            val line = Cerebro.pick(listOf("¡Ha salido ${Cerebro.nameOf(winner)}! Y después, lo que diga la ruleta.", "La ruleta manda: ${Cerebro.nameOf(winner)}. Dejo la radio puesta.", "Premio: ${Cerebro.nameOf(winner)}. Seguimos en modo radio."))
+            val de = if (winner.artist.isNotEmpty() && winner.artist != "Artista desconocido") ", de ${winner.artist}" else ""
+            val line = Cerebro.pick(listOf("¡«${winner.title}»$de! Buena tirada.", "La ruleta manda: ${Cerebro.nameOf(winner)}. Dejo la radio puesta.", "Premio: ${Cerebro.nameOf(winner)}. Seguimos en modo radio."))
             Player.playQueue(if (order.isNotEmpty()) order else listOf(winner.id), 0, "radio", line to "ruleta")
             Radio.set(true, true)
             Nativo.onHome()
         }
         if (Nativo.reduceMotion()) { land(); return }
-        var delay = 35.0; var i = 0
-        val r = object : Runnable {
+        val dura = Giro.dura(v0); var va = -1
+        main.post(object : Runnable {
             override fun run() {
-                if (i >= 22) { land(); return }
-                slotText = pool.random().title; Inicio.mark("slot", "dj")
-                i++; main.postDelayed(this, delay.toLong()); delay *= 1.09
+                val t = (SystemClock.uptimeMillis() - giroT) / 1000f
+                if (t >= dura) { land(); return }
+                val i = Giro.cual(v0, t); if (i != va) { va = i; slotText = giroIds.getOrNull(i)?.let { Lib.byId(it)?.title } ?: ""; Toque.tick() }
+                main.postDelayed(this, 16)
             }
-        }
-        main.post(r)
+        })
     }
 
     fun radioButton() {

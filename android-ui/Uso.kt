@@ -54,13 +54,13 @@ internal object Uso {
 
     // ---------------------------------------------------------------- las pestañas
     fun tabOrder(): List<String> {
-        val ids = TABS.map { it.first }
+        val ids = TABS.map { it.id }
         val o = s("tabOrder", "").split(',').filter { it in ids }.distinct()
         return o + ids.filter { it !in o }
     }
     /** Las que no se ven («Ahora» se ve siempre: es la de entrada, y la de la rueda de Ajustes). */
     fun tabHidden(): Set<String> = s("tabHide", "").split(',').filter { it.isNotEmpty() && it != "inicio" }.toSet()
-    fun tabs(): List<Triple<String, String, String>> { val h = tabHidden(); return tabOrder().filter { it !in h }.mapNotNull { id -> TABS.find { it.first == id } } }
+    fun tabs(): List<Pestana> { val h = tabHidden(); return tabOrder().filter { it !in h }.mapNotNull { id -> TABS.find { it.id == id } } }
     fun moveTab(id: String, d: Int) {
         val o = tabOrder().toMutableList(); val i = o.indexOf(id); val j = i + d
         if (i < 0 || j !in o.indices) return
@@ -122,7 +122,7 @@ internal object Uso {
     }
 
     // ---------------------------------------------------------------- para las pruebas y el diagnóstico
-    fun info(): JSONObject = JSONObject().put("tabs", JSONArray(tabs().map { it.first })).put("order", JSONArray(tabOrder())).put("lados", lados).put("doble", doble)
+    fun info(): JSONObject = JSONObject().put("tabs", JSONArray(tabs().map { it.id })).put("order", JSONArray(tabOrder())).put("lados", lados).put("doble", doble)
         .put("arriba", arriba).put("abajo", abajo).put("big", big).put("anim", anim()).put("intense", intense).put("columnas", dosCol)
         .put("quitadas", Escala.quitadas()).put("animSys", Escala.siempre).put("escala", Escala.scaleFactor.toDouble()).put("escalaPropia", Escala.visto ?: JSONObject.NULL)
         .put("info", JSONObject().apply { for ((k, _) in INFO) put(k, info(k)) })
@@ -160,20 +160,20 @@ internal fun UsoPanel(sk: Skin) {
         val order = Uso.tabOrder(); val hidden = Uso.tabHidden()
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             order.forEachIndexed { i, id ->
-                val tab = TABS.find { it.first == id } ?: return@forEachIndexed
+                val tab = TABS.find { it.id == id } ?: return@forEachIndexed
                 val shape = sk.r(12f)
                 val seen = id !in hidden
                 Row(Modifier.fillMaxWidth().clip(shape).background(hole(0.28f)).border(sk.b, p.line, shape).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Ico(tab.third, 20f, if (seen) p.accent else p.faint)
-                    T(tab.second, 15f * sk.tk, if (seen) p.fg else p.muted, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.Bold, maxLines = 1)
+                    Dibuja(tab.dib, 20f, if (seen) p.accent else p.faint)
+                    T(tab.nombre, 15f * sk.tk, if (seen) p.fg else p.muted, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.Bold, maxLines = 1)
                     if (id == "inicio") T("Siempre", 12.5f * sk.tk, p.muted, Modifier.padding(end = 8.dp), maxLines = 1)
                     else Toggle(if (seen) "Se ve" else "Oculta", seen, sk) { Uso.showTab(id, !seen) }
                     val upOk = i > 0; val dnOk = i < order.size - 1
-                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = upOk) { Uso.moveTab(id, -1) }.semantics { contentDescription = "Subir ${tab.second}" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = upOk) { Uso.moveTab(id, -1) }.semantics { contentDescription = "Subir ${tab.nombre}" }, contentAlignment = Alignment.Center) {
                         Ico(U_UP, 18f, if (upOk) p.fg else p.faint, sw = 2.2f)
                     }
-                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = dnOk) { Uso.moveTab(id, 1) }.semantics { contentDescription = "Bajar ${tab.second}" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).press(enabled = dnOk) { Uso.moveTab(id, 1) }.semantics { contentDescription = "Bajar ${tab.nombre}" }, contentAlignment = Alignment.Center) {
                         Ico(U_DOWN, 18f, if (dnOk) p.fg else p.faint, sw = 2.2f)
                     }
                 }

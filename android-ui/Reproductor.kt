@@ -94,7 +94,7 @@ object Player {
             if (lejos) Espectro.sync(false) else VizCtl.sync()
             if (tickN % 4 == 0) Recibir.widgetSync()
             // «Ahora»: el disco (lo que suena, para que gire) y, cada 2 s, la cabecera y el panel de la DJ (la hora…)
-            if (!lejos && UiState.screen == "inicio") { if (tickN % 2 == 0) Inicio.vinyl(); if (tickN % 8 == 0) Inicio.mark() }
+            if (!lejos && UiState.screen == "inicio" && tickN % 8 == 0) Inicio.mark()
         } catch (ignored: Throwable) { }
         tickN += if (lejos) 4 else 1
         if (Nativo.on) try { if (tickN % 32 == 0) saveSession(false); if (tickN % 120 == 0) takeListens() } catch (ignored: Throwable) { }

@@ -517,7 +517,7 @@ fun OrbitaScreens() {
     // 7.0 · más suave, según «Tu forma de usarla», y del lado de la pestaña de la que se viene (ver [screenIn])
     val prev = remember { arrayOf("") }
     val dir = remember(scr) {
-        val ids = Uso.tabs().map { it.first }; val a = ids.indexOf(prev[0]); val b = ids.indexOf(scr)
+        val ids = Uso.tabs().map { it.id }; val a = ids.indexOf(prev[0]); val b = ids.indexOf(scr)
         prev[0] = scr; if (a >= 0 && b >= 0 && a != b) (if (b > a) 1f else -1f) else 0f
     }
     androidx.compose.runtime.key(scr) {
@@ -530,7 +530,7 @@ fun OrbitaScreens() {
 }
 @Composable
 private fun OrbitaScreen(scr: String) {
-    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> LibraryScreen() }
+    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr == "karaoke" -> CantaScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> LibraryScreen() }
 }
 
 private val SORTS = listOf("recent" to "Recientes", "title" to "Título", "artist" to "Artista", "plays" to "Más escuchadas")

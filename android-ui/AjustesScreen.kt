@@ -433,8 +433,7 @@ private fun LookPanel(sk: Skin) {
         Note("«Descubre» busca en Deezer artistas parecidos a los que escuchas y te pone muestras de 30 segundos. Solo salen del móvil los nombres de los artistas.", sk)
         RowWrap {
             Toggle("Para ti hoy", Prefs.bool("lkForYou", true), sk) { Ajustes.set("lkForYou", !Prefs.bool("lkForYou", true)); Inicio.mark() }
-            Toggle("Mezcla a medida", Prefs.bool("lkMixer", true), sk) { Ajustes.set("lkMixer", !Prefs.bool("lkMixer", true)); Inicio.mark() }
-            Toggle("Cinta de titulares", Prefs.bool("lkTicker", true), sk) { Ajustes.set("lkTicker", !Prefs.bool("lkTicker", true)); Inicio.mark() }
+            Toggle("Cinta de titulares", Prefs.bool("lkTicker", false), sk) { Ajustes.set("lkTicker", !Prefs.bool("lkTicker", false)); Inicio.mark() }
         }
         Eyebrow("Detalles", sk)
         RowWrap {
@@ -450,8 +449,8 @@ private fun CoversPanel(sk: Skin) {
     Panel(sk) {
         H2("Portadas", sk)
         RowWrap {
-            Lbl("En la pantalla Ahora, mostrar", sk)
-            Seg(listOf("vinyl" to "Vinilo", "art" to "Portada grande", "viz" to "Visualizador"), Prefs.str("heroMode", "vinyl"), sk) { v -> Ajustes.set("heroMode", v); Inicio.mark() }
+            Lbl("En «Ahora», debajo de Nova", sk)
+            Seg(Plato.MODOS, Plato.modo(), sk) { v -> Plato.pon(v) }
         }
         Note("La portada sale de la imagen que trae la propia canción. Si no la trae y eliges una carpeta, uso la imagen del álbum que haya dentro (cover.jpg, folder.jpg…). También puedes ponerla a mano con el lápiz de cada canción en Biblioteca. Toca la portada del reproductor para verla a pantalla completa.", sk)
     }

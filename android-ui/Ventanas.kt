@@ -107,6 +107,7 @@ object Ventanas {
         if (id == "np" && !Player.has()) { Player.toggle(); return }
         // (6.2 beta 7 · con dos columnas el reproductor ya está a la vista, a la derecha)
         if (id == "np" && Dos.on) return
+        Hojas.olvida(id); if (id == "parati") Inicio.prepara("fy") else if (id == "mezcla") Inicio.prepara("out")
         if (id !in stack) stack = stack + id
         if (id == "np") npOpen = true
         gen++
@@ -116,6 +117,7 @@ object Ventanas {
 
     fun close(id: String) {
         if (id == "np") { Tapa.fuera(); npOpen = false; Tubo.place(); return }   // (se va con su animación; al acabar, [gone])
+        if (id in Hojas.IDS) { Hojas.fuera(id); return }
         gone(id)
     }
 
@@ -127,7 +129,7 @@ object Ventanas {
     fun gone(id: String) {
         // (8.4 beta 15 · lo de debajo, a la vista antes de quitarla, si sin ella ya no queda tapado del todo)
         if (!Tapa.tapada(stack - id)) Tapa.fuera()
-        stack = stack - id
+        stack = stack - id; Hojas.olvida(id)
         if (id == "karaoke") Karaoke.parar()
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
         if (id == "np") Tubo.place()
@@ -205,7 +207,7 @@ object Ventanas {
             "sleep-close" -> gone("sleep")
             "imp-stop" -> Biblio.stopImport()
             // 6.2 · (para las pruebas) cerrar una ventana y la velocidad
-            "win-close" -> gone(o.optString("id"))
+            "win-close" -> close(o.optString("id"))
             "speed" -> MenuCancion.changeSpeed(o.optDouble("v", 1.0).toFloat())
             else -> return false
         }
@@ -314,6 +316,11 @@ fun NatWindows() {
                 "saber" -> SaberWindow(sk)
                 // 8.3 b3 · el karaoke (siempre oscuro)
                 "karaoke" -> KaraokeWindow(remember(sk) { sk.dark() })
+                // 9.0 · las hojas de «Ahora»
+                "mezcladj" -> MezclaDjHoja(sk)
+                "mas" -> MasHoja(sk)
+                "parati" -> ParaTiHoja(sk)
+                "mezcla" -> MezclaHoja(sk)
             }
         }
         if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))

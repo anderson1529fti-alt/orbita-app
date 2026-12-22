@@ -271,11 +271,10 @@ object Nativo {
                 if (o.has("filter")) UiState.filter = o.optString("filter", "all")
                 if (o.has("sort")) { UiState.sort = o.optString("sort", "recent"); Prefs.set("sort", UiState.sort) }
                 // (8.1 · para las pruebas: un ajuste de los de Inicio, como si se tocara en Ajustes)
-                if (o.optString("key") in listOf("lkTicker", "lkForYou", "lkMixer", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
+                if (o.optString("key") in listOf("lkTicker", "lkForYou", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
             }
             // ---- «Ahora»
             "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
-            "hSel" -> Inicio.onSel(o.optString("sel"), o.optString("v"))
             "hAsk" -> Ordenes.run(o.optString("text"))
             // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
             "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
@@ -356,12 +355,11 @@ object Nativo {
     fun restart() { if (!on) return; ready = false; UiState.covers.clear(); UiState.asked.clear(); boot() }
 
     /** Las pantallas que ya hace Android. */
-    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat")
+    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat", "karaoke")
 
     /** Cambiar de pestaña (y apuntarlo, para volver con «atrás»). */
     fun go(view: String) {
-        val v = if (view in listOf("inicio", "buscar", "biblioteca", "listas", "tu", "ajustes", "voz", "chat")) view else "biblioteca"
-        if (v !in VIEWS) { toast("Esta pantalla aún no está en la Órbita nativa."); return }
+        val v = if (view in VIEWS) view else "biblioteca"
         val cur = UiState.screen
         if (cur == v) { show(v); return }
         if (cur.isNotEmpty() && cur != "chat") { hist.add(cur); if (hist.size > 40) hist.removeAt(0) }
@@ -397,8 +395,6 @@ object Nativo {
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
     fun onMemory() { Paginas.mark("tu"); Inicio.mark() }
-    /** (el bocadillo de Nova: mientras se va escribiendo, solo él y el panel de la DJ —si habla—) */
-    fun onNova() { Inicio.mark("bub", "dj") }
     fun onHome() { Inicio.mark() }
     /** Algo nuevo en la conversación: si se está viendo, se enseña. */
     fun onChat() { if (on) main.post { if (UiState.screen == "chat") chatSync() } }

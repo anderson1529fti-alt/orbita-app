@@ -60,7 +60,7 @@ internal object Dos {
     }
 
     /** Lo que ocupa abajo la barra de la canción (en «px» de CSS): nada con dos columnas. */
-    fun playerH(): Float = if (on) 0f else Bar.PLAYER
+    fun playerH(pantalla: String = UiState.screen): Float = if (on) 0f else Bar.cancion(pantalla)
 
     fun info(): JSONObject = JSONObject().put("on", on).put("leftW", leftW.toDouble()).put("rightW", rightW.toDouble())
         .put("padL", padL.toDouble()).put("padR", padR.toDouble()).put("w", lastW.toDouble()).put("h", lastH.toDouble())

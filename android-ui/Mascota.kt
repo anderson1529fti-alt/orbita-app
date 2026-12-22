@@ -244,6 +244,16 @@ internal object Mascota {
         return if (a != null) Genero.porSonido(a.bpm.toFloat(), a.energy.toFloat(), a.bright.toFloat()) else Genero.POP
     }
 
+    /** 9.0 · La luz que deja en su disco (dos colores, sin transparencia): los de su cuerpo o, con el círculo de siempre, los del momento. */
+    private var reflejoDe = Triple(0f, 0f, false); private var reflejoEs = 0xFF4696FF.toInt() to 0xFF285AFF.toInt()
+    fun reflejo(a: Int, b: Int): Pair<Int, Int> {
+        if (!on()) return a to b
+        if (!paleta && abs(tono) < .01f && satur > .98f) return 0xFF4696FF.toInt() to 0xFF285AFF.toInt()
+        val q = Triple(round(tono * 60f) / 60f, round(satur * 20f) / 20f, true)
+        if (q != reflejoDe) { reflejoDe = q; val g = q.first * 180f / PI.toFloat(); reflejoEs = android.graphics.Color.HSVToColor(floatArrayOf((214f + g + 720f) % 360f, .73f * q.second, 1f)) to android.graphics.Color.HSVToColor(floatArrayOf((226f + g + 720f) % 360f, .84f * q.second, 1f)) }
+        return reflejoEs
+    }
+
     // el color de la portada: cuánto girar el tono (en radianes, desde el azul de Nova) y cuánto color dejar
     private const val TONO_NOVA = 226f
     private var colorVisto = 0L; private var colorSi = false

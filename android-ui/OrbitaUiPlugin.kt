@@ -7,6 +7,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -85,14 +86,9 @@ object UiState {
     var hTop by mutableStateOf<JSONObject?>(null)
     var hTick by mutableStateOf<JSONObject?>(null)
     var hDj by mutableStateOf<JSONObject?>(null)
-    var hBub by mutableStateOf<JSONObject?>(null)
-    var hSlot by mutableStateOf<JSONObject?>(null)
     var hFy by mutableStateOf<JSONObject?>(null)
-    var hMixer by mutableStateOf<JSONObject?>(null)
     var hOut by mutableStateOf<JSONObject?>(null)
-    /** El disco: qué suena y por dónde va (y cuándo llegó el dato, para seguir contando desde ahí). */
-    var hVin by mutableStateOf<JSONObject?>(null)
-    @Volatile var hVinAt = 0L
+    /** Lo que se le está escribiendo a Nova en «Ahora» (se conserva al cambiar de pantalla). */
     var homeDraft by mutableStateOf("")
     // ---- 4.6 · las pantallas que siguen («Mis listas»…): cada parte de cada una, con la clave «pantalla.parte»
     val PAGES = setOf("listas", "tu")
@@ -101,7 +97,14 @@ object UiState {
     fun pageScroll(name: String): ScrollState = pageScrolls.getOrPut(name) { ScrollState(0) }
     /** Cada vez que la pantalla nativa se aparta (para que no se quede a la vista nada suyo: una lista desplegada). */
     var hideN by mutableStateOf(0)
-    val homeList = LazyListState()
+    /** 9.0 · «Ahora»: por dónde va, sus fundas («Para ti hoy») y por cuál van. */
+    val homeScroll = ScrollState(0)
+    internal var fundas by mutableStateOf<List<Funda>>(emptyList())
+    val fundasList = LazyListState()
+    /** 9.0 · El teclado está a la vista (la barra de abajo se queda debajo de él, y la pantalla acaba donde él empieza). */
+    var teclado by mutableStateOf(false)
+    /** 9.0 · El alto de la pantalla sin contar el teclado, en dp. */
+    var hostLleno by mutableFloatStateOf(0f)
 
     /** Por dónde va la lista (fuera de la pantalla, para que la app pueda subirla al entrar en «Mi música»). */
     val list = LazyListState()
@@ -220,10 +223,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         activity.runOnUiThread {
             try {
                 Inicio.sync(false)
-                val r = JSObject()
-                r.put("top", UiState.hTop); r.put("dj", UiState.hDj); r.put("mixer", UiState.hMixer); r.put("out", UiState.hOut); r.put("fy", UiState.hFy); r.put("tick", UiState.hTick)
+                val r = JSObject(Inicio.info().toString())
                 r.put("cinta", org.json.JSONObject().put("x", Cinta.x.toDouble()).put("w", Cinta.w))
-                r.put("bub", UiState.hBub); r.put("slot", UiState.hSlot); r.put("vin", UiState.hVin)
                 call.resolve(r)
             } catch (t: Throwable) { call.reject(t.message ?: "error") }
         }
@@ -356,7 +357,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), en la de la izquierda y sin la barra de la canción
         cols(dens, inset)
         dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        h = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
+        h = altoHost(screen, top, inset / dens, dens)
         place()
         UiState.screen = screen
         host?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
@@ -388,12 +389,20 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         val top = topCut() / dens
         cols(dens, inset)
-        val nh = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
+        val nh = altoHost(UiState.screen, top, inset / dens, dens)
         val nx = if (Dos.on) Dos.padL else 0f
         val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
         if (y == top && h == nh && w == nw && x == nx) return
         x = nx; y = top; w = nw; h = nh
         place()
+    }
+
+    /** 9.0 · Lo que mide la pantalla [screen], en dp: hasta la barra de abajo o, con el teclado a la vista, hasta donde él empieza. */
+    private fun altoHost(screen: String, top: Float, inset: Float, dens: Float): Float {
+        val wv = stage; val todo = maxOf(wv.height, (wv.parent as? View)?.height ?: 0) / dens
+        val lleno = maxOf(100f, todo - top - Bar.alto(screen) - inset)
+        if (UiState.hostLleno != lleno) UiState.hostLleno = lleno
+        return if (UiState.teclado) maxOf(100f, wv.height / dens - top - inset) else lleno
     }
 
     /** 6.2 beta 7 · Que se vuelva a colocar todo (al elegir una o dos columnas). */
@@ -695,8 +704,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun placeBase() {
         val v = baseHost ?: return
         val wv = stage
+        // 9.0 · hasta abajo del todo, también con el teclado: el fondo no se encoge y la barra se queda debajo de él
+        val alto = maxOf(1, wv.height, (wv.parent as? View)?.height ?: 0)
         val lp = v.layoutParams
-        if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
+        if (lp.width != wv.width || lp.height != alto) { lp.width = maxOf(1, wv.width); lp.height = alto; v.layoutParams = lp }
         v.x = wv.x; v.y = wv.y
     }
 

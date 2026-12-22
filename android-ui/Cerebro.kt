@@ -289,14 +289,8 @@ object Cerebro {
         if (Regex("favorit|las que me gustan|mis preferidas").containsMatchIn(q)) o.liked = true
         if (Regex("nuev|no he escuchado|descubr|sin escuchar|recien").containsMatchIn(q)) o.fresh = true
         if (Regex("olvidad|antigu|hace tiempo|viejas|clasicos mios|redescubr").containsMatchIn(q)) o.forgotten = true
-        Regex("(\\d{1,3})\\s*(canciones|temas|cancion)").find(q)?.let { o.count = min(60, it.groupValues[1].toInt()) }
-        run {
-            val W = mapOf("una" to 1, "un" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4)
-            val hm = Regex(" (\\d{1,2}|una|un|dos|tres|cuatro) (horas?|h) ").find(q); val mm = Regex("(\\d{1,3})\\s*(min|minutos) ").find(q)
-            if (hm != null) o.minutes = (W[hm.groupValues[1]] ?: hm.groupValues[1].toInt()) * 60 + (if (q.contains(" y media ")) 30 else 0)
-            else if (q.contains(" hora y media ")) o.minutes = 90 else if (mm != null) o.minutes = mm.groupValues[1].toInt() else if (q.contains(" media hora ")) o.minutes = 30
-            o.minutes?.let { o.minutes = min(300, it) }
-        }
+        // 9.0 · «una hora», «20 canciones», «veinte temas», «hora y media»… (Pedido.kt)
+        Pedido.cuanto(text).let { o.count = it.canciones; o.minutes = it.minutos }
         val artists = pool.map { it.artist }.filter { Biblio.artistKey(it).length >= 3 }.distinct()
         for (a in artists) {
             val k = Biblio.artistKey(a); val i = q.indexOf(" $k "); if (i < 0) continue

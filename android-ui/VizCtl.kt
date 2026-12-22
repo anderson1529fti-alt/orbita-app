@@ -89,11 +89,10 @@ object VizCtl {
     var chrome by mutableStateOf(false)
     fun openFull() { panel = false; chrome = false; Ventanas.open("viz"); sync(true) }
 
-    /** El lienzo que se ve ahora: «vizFS», «vizNP», «vizHero» o «». */
+    /** El lienzo que se ve ahora: «vizFS», «vizNP» o «». */
     fun which(): String = when {
         "viz" in Ventanas.stack -> "vizFS"
         Ventanas.npShown() && Ventanas.vizOn && Player.current()?.kind != "yt" -> "vizNP"
-        UiState.screen == "inicio" && Prefs.str("heroMode", "vinyl") == "viz" && !("np" in Ventanas.stack && Ventanas.npOpen) -> "vizHero"
         else -> ""
     }
 
