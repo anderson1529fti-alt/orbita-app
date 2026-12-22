@@ -1,42 +1,28 @@
 package __PACKAGE__
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.PI
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -243,71 +229,4 @@ internal fun AnimSistema(sk: Skin) {
     }
     Note(if (Escala.siempre) "Tu móvil tiene quitadas sus animaciones, pero Órbita se anima igualmente: la entrada, los botones al tocarlos, las pantallas y la cinta de titulares."
         else "Tu móvil tiene quitadas sus animaciones (en sus ajustes, en las opciones de desarrollo o con el ahorro de batería) y Órbita las respeta: no se mueve la entrada, ni los botones al tocarlos, ni las pantallas. Enciende esto para que Órbita se anime igualmente.", sk)
-}
-
-// ================================================================ «Intensas»: partículas y ondas en el fondo
-private class Mota(var x: Float, var y: Float, val r: Float, val v: Float, val ph: Float, val tw: Float, val c2: Boolean)
-
-/**
- * Partículas que suben despacio, con su brillo, y tres ondas suaves encima de [floor] (px desde arriba; sin él, abajo del
- * todo). Con música, las partículas van más deprisa y brillan con el bombo, y las ondas crecen con lo fuerte que suena.
- */
-@Composable
-internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor: (() -> Float)? = null, debajo: Boolean = false) {
-    if (!Uso.intense) return
-    val rnd = remember { java.util.Random(7) }
-    val motas = remember { List(44) { Mota(rnd.nextFloat(), rnd.nextFloat(), 0.8f + rnd.nextFloat() * 2.2f, 0.010f + rnd.nextFloat() * 0.028f, rnd.nextFloat() * 6.28f, 0.4f + rnd.nextFloat() * 1.4f, rnd.nextBoolean()) } }
-    var frame by remember { mutableLongStateOf(0L) }
-    val clock = remember { floatArrayOf(0f) }
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            // (8.4 beta 15 · [debajo]: las del fondo, quietas mientras una ventana lo tapa todo)
-            if (debajo && Tapa.on) { last = 0L; kotlinx.coroutines.delay(300); continue }
-            withFrameMillis { ms ->
-                val dt = if (last == 0L) 0.016f else min(0.05f, (ms - last) / 1000f); last = ms
-                Luces.step(ms, Bar.playing && Player.mode == 0)
-                val go = 1f + 1.6f * Luces.l + 2.2f * Luces.k
-                clock[0] += dt * (0.6f + 0.8f * Luces.slow)
-                for (m in motas) {
-                    m.y -= m.v * dt * go
-                    m.x += sin(m.ph + clock[0] * 0.7f) * 0.0009f
-                    if (m.y < -0.04f) { m.y = 1.04f; m.x = rnd.nextFloat() }
-                }
-                frame = ms
-            }
-        }
-    }
-    Canvas(modifier.fillMaxSize()) {
-        @Suppress("UNUSED_VARIABLE") val f = frame
-        val w = size.width; val h = size.height; val d = density
-        val k = Luces.k; val l = Luces.l; val t = clock[0]
-        // las ondas: tres, encima del suelo, cada una a su paso
-        val fl = (floor?.invoke() ?: h).coerceIn(h * 0.3f, h)
-        for (i in 0 until 3) {
-            val base = fl - (34f + i * 30f) * d
-            val amp = (7f + i * 3f + 26f * Luces.slow + 12f * k) * d
-            val len = w * (0.85f + i * 0.38f)
-            val ph = t * (0.9f - i * 0.22f) * (if (i % 2 == 0) 1f else -1f) + i * 1.7f
-            val path = Path()
-            var x = 0f
-            path.moveTo(0f, base + amp * sin(ph))
-            while (x <= w + 8f) { x += 8f; path.lineTo(x, base + amp * sin(ph + x / len * 2f * PI.toFloat())) }
-            val c = if (i % 2 == 0) c1 else c2
-            val fill = Path().apply { addPath(path); lineTo(w + 8f, fl); lineTo(0f, fl); close() }
-            drawPath(fill, Brush.verticalGradient(listOf(c.copy(alpha = 0.10f + 0.06f * l), Color.Transparent), base - amp, fl))
-            drawPath(path, c.copy(alpha = 0.22f + 0.2f * l), style = Stroke(max(1f, 1.4f * d)))
-        }
-        // las partículas
-        for (m in motas) {
-            val tw = 0.5f + 0.5f * sin(m.ph + t * m.tw * 2f)
-            val a = (0.16f + 0.34f * tw + 0.4f * k).coerceIn(0f, 0.9f)
-            val c = if (m.c2) c2 else c1
-            val o = Offset(m.x * w, m.y * h)
-            val r = m.r * d * (1f + 0.5f * k)
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a * 0.45f), Color.Transparent), o, r * 4.5f), r * 4.5f, o)
-            drawCircle(Color.White.copy(alpha = a * 0.85f), r * 0.6f, o)
-            drawCircle(c.copy(alpha = a), r, o)
-        }
-    }
 }

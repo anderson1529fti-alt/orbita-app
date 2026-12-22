@@ -122,8 +122,10 @@ fun OrbitaBase() {
             val ns = rememberSkin()
             Box(Modifier.fillMaxSize().drawWithContent { val v = noche.value; if (v < 1f) drawContent(); if (v > 0f) drawRect(NOCHE, alpha = v) }) {
                 Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover, quieto = enCanta)
-                // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
-                if (!enCanta) Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin }, debajo = true)
+                // 6.2 beta 6 · partículas y ondas (encima de la barra): con «Animaciones: intensas», siempre; 9.0 · y en la
+                // Inicio nueva, con la música (ahí las ondas pasan más arriba, por detrás de «Para ti hoy»)
+                val nueva = UiState.screen == "inicio" && !Diseno.limpia; val sube = animateFloatAsState(if (nueva) 66f else 0f, tween(if (Mov.nivel() == 0) 0 else 500), label = "ondas")
+                if (!enCanta) Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin - sube.value * dens }, debajo = true, conMusica = nueva)
             }
             // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
             if (Dos.on) DosBase(ns)
