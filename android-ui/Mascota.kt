@@ -381,6 +381,12 @@ internal object Mascota {
             "mascotaColor" -> Ajustes.set("mascotaColor", o.optBoolean("on", false))
             "mascotaModo" -> { forzado = o.optString("m", ""); if (forzado.isEmpty()) actividad = SystemClock.uptimeMillis() }
             "mascotaToque" -> toque()
+            // (pruebas: donde sale en grande, sin buscar el botón en Ajustes)
+            "mascotaSitio" -> when (o.optString("id")) {
+                "bienvenida" -> Bienvenida.open(true)
+                "despertador" -> Alarma.wake(System.currentTimeMillis(), "alarm", true)
+                else -> { Bienvenida.close(); Alarma.end("off") }
+            }
             "mascotaPrueba" -> {
                 generoPrueba = Genero.entries.firstOrNull { it.name == o.optString("genero") }; pasoPrueba = Paso.entries.firstOrNull { it.name == o.optString("paso") }; caraPrueba = Cara.entries.firstOrNull { it.name == o.optString("cara") }
                 Suceso.entries.firstOrNull { it.name == o.optString("suceso") }?.let { pasa(it) }

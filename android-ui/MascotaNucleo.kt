@@ -515,7 +515,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
         for (i in 0 until n) {
             val a = rnd.f() * 6.2832f; val f = .85f + .35f * rnd.f(); val c = cos(a); val s = sin(a); val px = v[Q.X]; val py = v[Q.Y]
             when (tipo) {
-                1 -> { val w = 1.2f + 2.2f * rnd.f(); nace(1, px + c * f, py + s * f, .3f, .05f + .09f * rnd.f(), c * w, s * w + .4f, (rnd.f() - .3f) * .8f, .7f + .8f * rnd.f(), r, g, b) }
+                1 -> { val w = 1.2f + 2.2f * rnd.f(); nace(1, px + c * f, py + s * f, .3f, .04f + .07f * rnd.f(), c * w, s * w + .4f, (rnd.f() - .3f) * .8f, .7f + .8f * rnd.f(), r, g, b) }
                 2 -> nace(2, px + c * f, py + s * f * .8f, .5f, .04f + .06f * rnd.f(), c * .5f, .5f + .5f * rnd.f(), .1f, 2f + 1.6f * rnd.f(), 1f, 1f, 1f)
                 3 -> nace(3, px + c * f * .9f, py + abs(s) * .7f, .6f, .07f + .08f * rnd.f(), c * (.5f + .7f * rnd.f()), .9f + .8f * rnd.f(), .2f, 1.4f + 1.1f * rnd.f(), r, g, b)
                 4 -> nace(4, px + (if (c > 0) 1f else -1f) * f, py + .35f + .5f * abs(s), .5f, .11f + .05f * rnd.f(), c * .35f, .55f + .35f * rnd.f(), .1f, 1.8f + .9f * rnd.f(), r, g, b, if (rnd.f() < .5f) 0f else 1f)
@@ -542,7 +542,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
             if (i < BURB) { // (x, y: su sitio alrededor; z: unas delante y otras detrás)
                 pd[a] = ca * r + px * .45f; pd[a + 1] = sa * r * .93f + py * .30f + .07f * sin(t * .8f + ff * 2f) - incY * .05f; pd[a + 2] = pv[c + 5] + .12f * sin(t * .4f + ff) }
             if (i < BURB) { pd[a + 3] = pv[c + 6] * (1f + .05f * sin(t * 1.3f + ff) + .12f * g); pd[a + 6] = 1f - .45f * smooth(-.3f, -1.6f, z); pd[a + 7] = 0f }
-            else { val lejos = smooth(.1f, 1.7f, abs(z)); pd[a + 3] = (.016f + .030f * pv[c + 6] * pv[c + 6]) * (1f + .9f * lejos + .35f * g); pd[a + 6] = (.45f + .65f * tw) * (1f - .35f * lejos) * (1f + .6f * g + .5f * bAgudo * baila); pd[a + 7] = lejos }
+            else { val lejos = smooth(.1f, 1.7f, abs(z)); pd[a + 3] = (.019f + .043f * pv[c + 6] * pv[c + 6] * pv[c + 6]) * (1f + .9f * lejos + .35f * g); pd[a + 6] = (.45f + .65f * tw) * (1f - .35f * lejos) * (1f + .6f * g + .5f * bAgudo * baila); pd[a + 7] = lejos }
         }
         // las que nacen y se van
         for (i in FIJAS until M) if (viva[i]) {
@@ -570,6 +570,13 @@ internal class MascotaNucleo(niveles: Int = 5) {
             if (emN > 1f) { emN = 0f; val k = e.color; brota(e.parte, 1, .35f + .65f * k[0], .35f + .65f * k[1], .35f + .65f * k[2]) }
         }
         if (hechas) copia()
+    }
+    /** La lucecita que corre por el aro, como en su imagen (la primera de las luces, en la cabeza de su destello): por detrás se apaga al llegar a ella. */
+    private fun cuenta(ay: Float) {
+        val a = aroG; val r = 1.68f * aroR * (1f + .05f * aroOnda * cos(2f * a - aroG * .9f)); val x = cos(a) * r; val z = sin(a) * r; val y = aroOnda * (.7f * sin(2f * a + aroG * 1.3f) + .3f * sin(3f * a - aroG * 1.69f)); val b = BURB * 12
+        val px = GA[0] * x + GA[1] * y + GA[2] * z; val py = GA[3] * x + GA[4] * y + GA[5] * z; val pz = GA[6] * x + GA[7] * y + GA[8] * z; val dx = px + aroPx - v[Q.X]; val dy = py + ay - v[Q.Y] - .06f
+        parts[b] = px + aroPx; parts[b + 1] = py + ay; parts[b + 2] = pz + v[Q.Z]; parts[b + 3] = .074f * (1f + .35f * golpe * fuerza * baila); parts[b + 6] = 1.15f * (if (pz < 0f) smooth(.98f, 1.45f, sqrt(dx * dx + dy * dy)) else 1f); parts[b + 7] = 0f
+        parts[b + 8] = .30f; parts[b + 9] = .86f; parts[b + 10] = 1f
     }
     /** Las de siempre: las cuatro burbujas de su imagen y los puntos de luz. */
     private fun ambiente() {
@@ -630,6 +637,7 @@ internal class MascotaNucleo(niveles: Int = 5) {
         pon4(Pn.GIROARO, GA[0], GA[1], GA[2], aroPx); pon4(Pn.GIROARO + 4, GA[3], GA[4], GA[5], ay); pon4(Pn.GIROARO + 8, GA[6], GA[7], GA[8], v[Q.Z])
         pon4(Pn.ARO, 1.68f * aroR, .054f, .011f, 0f); pon4(Pn.ARO1, aroOnda * .7f, aroG * 1.3f, aroG * .9f, aroOnda * .5f)
         pon4(Pn.ARO2, (.35f + .75f * baila + v[Q.AB]).coerceIn(0f, 1.6f), aroG, 1.57f + aroGolpeA, min(1.2f, aroGolpe))
+        cuenta(ay)
         giro(0f, estInc, estLad, GE); for (i in 0..2) pon4(Pn.GIROEST + 4 * i, GE[i * 3], GE[i * 3 + 1], GE[i * 3 + 2], 0f)
         pon4(Pn.ESTELA, estA, 3.9f, estI, 2.02f); pon4(Pn.ESTELA2, 1f, estN, -(v[Q.GUI] - round(v[Q.GUI] / TAU) * TAU).coerceIn(-1f, 1f) * .10f, v[Q.CAB] * .10f)
         val alto = (v[Q.Y] + .1f).coerceIn(-.4f, 1f); pon4(Pn.SUELO, -1.60f, (1.02f - .55f * alto + .35f * golpe * baila) * br, 1.02f - .28f * alto, 0f); pon4(Pn.SUELO2, sueloR, sueloI, 0f, 0f)

@@ -397,7 +397,7 @@ internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
 @Composable
 internal fun BigAvatar(sk: Skin, side: Float) {
     // (8.4 beta 11) la mascota Nova, si está encendida
-    if (Mascota.on()) { Box(Modifier.size(side.dp), contentAlignment = androidx.compose.ui.Alignment.Center) { NovaMascota((side * 1.75f).dp, Modifier.requiredSize((side * 1.75f).dp), toque = true, claro = sk.pal.light) }; return }
+    if (Mascota.on()) { Box(Modifier.size(side.dp).spot("nova-grande"), contentAlignment = androidx.compose.ui.Alignment.Center) { NovaMascota((side * 1.75f).dp, Modifier.requiredSize((side * 1.75f).dp), toque = true, claro = sk.pal.light) }; return }
     val p = sk.pal
     val quieto = Nativo.lite() || Nativo.reduceMotion()
     val tr = if (quieto) null else rememberInfiniteTransition(label = "av")

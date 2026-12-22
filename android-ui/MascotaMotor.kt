@@ -174,7 +174,7 @@ internal class MascotaMotor(private val gl: Gl, private val malla: Esfera, priva
         // lo que está detrás: el resplandor de lejos, el suelo y la parte de atrás del aro
         gl.modo(1, false, false); gl.usaVao(vQuad)
         con(halo, d); gl.tira(4, 1); con(suelo, d); gl.tira(4, 1)
-        gl.modo(1, false, false, true); con(aro, d); gl.u4(aro.capa, 0f, 0f, 0f, 0f); gl.usaVao(vAro); gl.dibuja(nAro, 1)
+        gl.modo(1, false, false, true); con(aro, d); gl.u4(aro.capa, 0f, 0f, 0f, 0f); gl.usaVao(vAro); gl.dibuja(nAro, 2)
         // donde nacen los bracitos: por fuera de ella se ven enteros, y lo que queda debajo lo tapa el cuerpo
         con(brazo, d); gl.u4(brazo.capa, 0f, 0f, 0f, 0f); gl.usaVao(vBrazo); gl.dibuja(nBrazo * 2 / 3, 2)
         // el cuerpo, sus capas de agua (se ven a través de la piel) y su cara
@@ -184,7 +184,7 @@ internal class MascotaMotor(private val gl: Gl, private val malla: Esfera, priva
         // los bracitos, el aro por delante, la estela y las partículas
         gl.modo(1, true, true, true); con(brazo, d); gl.u4(brazo.capa, 1f, 0f, 0f, 0f); gl.usaVao(vBrazo); gl.dibuja(nBrazo, 2)
         gl.modo(1, true, false, true)
-        con(aro, d); gl.u4(aro.capa, 1f, 0f, 0f, 0f); gl.usaVao(vAro); gl.dibuja(nAro, 1)
+        con(aro, d); gl.u4(aro.capa, 1f, 0f, 0f, 0f); gl.usaVao(vAro); gl.dibuja(nAro, 2)
         gl.modo(1, true, false)
         if (d[Pn.ESTELA + 2] > .004f) { con(estela, d); gl.usaVao(vEst); gl.dibuja(nEst, d[Pn.ESTELA2 + 1].toInt().coerceIn(1, 9)) }
         if (np > 0) { gl.datos(bPart, ps, np * 12, true); con(part, d); gl.usaVao(vPart); gl.tira(4, np) }

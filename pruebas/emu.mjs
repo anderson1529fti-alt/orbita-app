@@ -3184,6 +3184,8 @@ try {
     const dibuja = async (n, ms = 20000) => { const a = ((await M()) || {}).fotogramas || 0; const t = Date.now(); let b = a; while (Date.now() - t < ms) { await sleep(700); b = ((await M()) || {}).fotogramas || 0; if (b >= a + n) break; } return b - a; };
     // …y a que se cumpla algo de lo que dice de sí misma
     const cumple = async (f, ms = 20000) => { const t = Date.now(); let m = {}; while (Date.now() - t < ms) { m = (await M()) || {}; if (f(m)) return m; await sleep(700); } return m; };
+    // (las canciones de prueba duran 40 s y aquí cada dibujo tarda más de 3: antes de mirar un baile, otra vez al principio y sonando, que no se acabe a medias)
+    const suena = async () => { await U('seek', { pos: 2 }); await sleep(400); const s = await js(NI).catch(() => null); if (s && !s.playing) { await U('toggle'); await sleep(400); } };
     const corto = (m) => m && ({ modo: m.modo, paso: m.paso, cara: m.cara, gesto: m.gesto, suceso: m.suceso, sucesos: m.sucesos, golpes: m.golpes, genero: m.genero, bpm: m.bpm, ritmo: m.ritmo, fotogramas: m.fotogramas, carga: m.carga, nivel: m.nivel, err: m.err });
     try {
       // (sin nada abierto encima de Inicio: si algo la tapa, se queda quieta)
@@ -3231,7 +3233,7 @@ try {
       const suyos = { REGUETON: 'PERREO BAJO LADO VUELTA PUNO HOMBROS OLA PALMAS', SALSA: 'SALSA VUELTA HOMBROS PALMAS CONGA', METAL: 'CABEZAZOS GUITARRA SALTOS PUNO', CLASICA: 'DIRECTOR FLOTA VAIVEN', FLAMENCO: 'FLAMENCO PALMAS VUELTA ZAPATEO' };
       const bailes = {};
       for (const g of Object.keys(suyos)) {
-        await U('mascotaPrueba', { genero: g }); const m = await cumple(a => a.modo === 'baila' && a.genero && suyos[g].split(' ').includes(a.paso), 16000); await dibuja(3, 8000);
+        await suena(); await U('mascotaPrueba', { genero: g }); const m = await cumple(a => a.modo === 'baila' && a.genero && suyos[g].split(' ').includes(a.paso), 16000); await dibuja(3, 8000);
         shot('mascota84-baila-' + g.toLowerCase()); bailes[g] = { genero: m.genero, paso: m.paso, cara: m.cara, modo: m.modo };
       }
       await U('mascotaPrueba', {});
@@ -3255,6 +3257,26 @@ try {
       check('8.4 beta 16: en la conversación también está Nova con su cuerpo, y reacciona a lo que le dices', !!rc && azC > 0.03 && h1.suceso === 'c_gracias', JSON.stringify({ rc, azul: azC, h1: corto(h1) }));
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.speaking;`, 20000);
       await U('chatClose'); await sleep(900);
+      // (8.4 beta 16) en grande: la bienvenida y el despertador (como con «Probar ahora»); y mientras hace un remix
+      const grande = {};
+      for (const id of ['bienvenida', 'despertador']) {
+        const d0 = (await M()) || {}; await U('mascotaSitio', { id });
+        // (al despertarte, Nova se estira: se mira antes de que la canción nueva sea lo último que le ha pasado)
+        const dm = id === 'despertador' ? await cumple(a => a.suceso === 'DESPIERTA' && a.sucesos > (d0.sucesos || 0), 9000) : {};
+        await sleep(1500); await dibuja(3, 12000);
+        const { r, m } = await sitio('nova-grande'); const f = shot('mascota84-' + id);
+        grande[id] = { r, azul: r ? azul(f, r) : -1, ...corto(m), despierta: dm.suceso };
+        await U('mascotaSitio', { id: '' }); await sleep(id === 'despertador' ? 3500 : 1200);
+      }
+      await U('remixAgain'); await U('remixOpen'); await sleep(900); await U('remixPick', { n: 2 }); await U('remixStart'); await sleep(2000);
+      for (let k = 0; k < 3; k++) { const { r } = await sitio('remix-mascota'); if (!r || r[1] + r[3] < 2200) break; sh(`input swipe 540 1800 540 1000 700`); await sleep(1100); }
+      await dibuja(3, 12000);
+      { const { r, m } = await sitio('remix-mascota'); const f = shot('mascota84-remix'); grande.remix = { r, azul: r ? azul(f, r) : -1, ...corto(m) }; }
+      await U('remixCancel'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.remix || !s.remix.busy;`, 60000);
+      await U('remixAgain'); await U('remixClose'); await sleep(900);
+      log('  en grande: ' + JSON.stringify(grande));
+      check('8.4 beta 16: sale en grande en la bienvenida y en el despertador, y trabajando mientras hace un remix',
+        ['bienvenida', 'despertador', 'remix'].every(k => !!grande[k].r && grande[k].azul > 0.03 && !grande[k].err) && grande.despertador.despierta === 'DESPIERTA', JSON.stringify(grande));
       // (8.4 beta 16) con el fondo claro
       const est0 = (await js(NI).catch(() => null)) || {};
       await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1500); await dibuja(3, 12000);
@@ -3271,7 +3293,7 @@ try {
       check('8.4 beta 12: con «Mascota del color de la portada», Nova se pone del color de la portada de lo que suena',
         conP.length > 0 && c1.color === true && c1.paleta === true && (Math.abs(c1.tonoObj) > 0.05 || c1.saturObj < 1) && Math.abs(c1.tono - c1.tonoObj) < 0.25, JSON.stringify({ conP, c1 }));
       // en el reproductor, bailando con lo que suena (y del color de la portada)
-      await U('np-open'); await sleep(3000);
+      await suena(); await U('np-open'); await sleep(3000);
       const p0 = (await M()) || {}; const p1 = await cumple(m => m.modo === 'baila' && m.golpes > p0.golpes, 15000); await dibuja(3, 8000); const { s: sp, r: rp } = await sitio('np-mascota'); shot('mascota84-reproductor');
       log('  reproductor: ' + JSON.stringify({ rp, p0: corto(p0), p1: corto(p1), playing: sp && sp.playing }));
       check('8.4 beta 11: en el reproductor sale pequeña y baila al golpe de la canción', !!rp && p1.modo === 'baila' && p1.golpes > p0.golpes, JSON.stringify({ rp, p0: corto(p0), p1: corto(p1), playing: sp && sp.playing }));
