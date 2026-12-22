@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -230,6 +231,7 @@ object Alarma {
     fun wake(ring0: Long, kind0: String = "alarm", test0: Boolean = false) {
         if (active && ring == ring0) { show(); return }
         gen++; active = true; ring = ring0; kind = kind0; test = test0; acked = false; noMusic = false
+        Mascota.pasa(Suceso.DESPIERTA, vale = 8000L)   // (8.4 beta 16 · Nova se estira y te da los buenos días contigo)
         val c = cfg()
         // un despertador de una sola vez se apaga solo al sonar (el móvil hace lo mismo)
         if (!test0 && kind0 == "alarm" && c.days.isEmpty() && c.on) { c.on = false; Prefs.set("alarm", c.toMap()); changed() }
@@ -366,8 +368,9 @@ internal fun FloatBg(sk: Skin, hueShift: Float) {
     Canvas(Modifier.fillMaxSize().graphicsLayer { if (!lite) { val k = kS?.value ?: 0f; val kk = (1 - kotlin.math.cos(k * Math.PI.toFloat())) / 2; translationX = -0.04f * size.width * 1.4f * kk; translationY = 0.03f * size.height * 1.4f * kk; scaleX = 1f + 0.06f * kk; scaleY = scaleX } }) {
         val w = size.width * 1.4f; val h = size.height * 1.4f; val ox = -size.width * 0.2f; val oy = -size.height * 0.2f
         val a = hsl(look.h + hueShift, look.s * 0.9f, 0.6f, 0.55f); val b = hsl(look.h + hueShift - 50f, look.s * 0.9f, 0.6f, 0.42f)
-        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(ox + w * 0.78f, oy + h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f))
-        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(ox + w * 0.14f, oy + h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f))
+        // (8.4 beta 16 · se pintan más grandes que la pantalla: al flotar se veía el borde, una franja oscura arriba y a la derecha)
+        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(ox + w * 0.78f, oy + h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f), Offset(ox, oy), Size(w, h))
+        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(ox + w * 0.14f, oy + h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f), Offset(ox, oy), Size(w, h))
     }
 }
 

@@ -153,14 +153,14 @@ object Nova {
         val pool = Biblio.visible()
         if (pool.isEmpty()) { setBubble("Tu biblioteca está vacía. Sube canciones y vuelvo a girar."); return }
         if (spinning) return
-        spinning = true; slotOn = true; slotLanded = false; slotSub = ""
+        spinning = true; slotOn = true; slotLanded = false; slotSub = ""; Mascota.ruleta(false)
         val order = Cerebro.radioBatch(); val winner = order.firstOrNull()?.let { Lib.byId(it) } ?: pool.random()
         setBubble("Girando la ruleta…")
         Nativo.onHome()
         fun land() {
             slotLanded = true; slotText = winner.title; slotSub = winner.artist
             Nativo.haptic(longArrayOf(0, 12, 50, 12))
-            spinning = false
+            spinning = false; Mascota.ruleta(true)
             val line = Cerebro.pick(listOf("¡Ha salido ${Cerebro.nameOf(winner)}! Y después, lo que diga la ruleta.", "La ruleta manda: ${Cerebro.nameOf(winner)}. Dejo la radio puesta.", "Premio: ${Cerebro.nameOf(winner)}. Seguimos en modo radio."))
             Player.playQueue(if (order.isNotEmpty()) order else listOf(winner.id), 0, "radio", line to "ruleta")
             Radio.set(true, true)
@@ -192,7 +192,7 @@ object Nova {
 
     fun goodNight() {
         val line = Cerebro.pick(listOf("Buenas noches. Que descanses.", "Hasta mañana. Apago la música.", "Fin de la emisión por hoy. Que duermas bien."))
-        setBubble(line)
+        setBubble(line); Mascota.siente("c_buenas_noches")
         if (voiceOn()) Voz.speak(line, "noche")
     }
 }
@@ -243,7 +243,7 @@ object Voz {
             @Deprecated("Deprecated in Java") override fun onError(id: String?) { cut(id); main.post { if (id == "o$gen") finish() } }
             // (cortada por un stop: si era un archivo, no vale lo que se llegó a escribir)
             override fun onStop(id: String?, interrupted: Boolean) { cut(id) }
-            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { main.post { if (id == "o$gen") Nova.bubbleReveal(if (spokenLen > 0 && spokenLen != shownLen) end * shownLen / spokenLen else end) } }
+            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) { Boca.palabra(end - start); main.post { if (id == "o$gen") Nova.bubbleReveal(if (spokenLen > 0 && spokenLen != shownLen) end * shownLen / spokenLen else end) } }
         })
     }
 

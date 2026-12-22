@@ -39,6 +39,7 @@ object Inicio {
         }
     }
 
+    private val NUM = Regex("\"k\":\\d+")
     private val PARTS = listOf("top", "tick", "dj", "bub", "slot", "fy", "mixer", "out")
     /** (lo que tarda en prepararse «Ahora» entero: el último y el que más, para las pruebas) */
     @Volatile var syncMs = 0L; private set
@@ -77,7 +78,7 @@ object Inicio {
         val from = seq
         val o = try { build() } catch (t: Throwable) { Nativo.note("«Ahora» ($name): ${t.message}"); return }
         // la clave sin los números de los botones (cambian cada vez); si no ha cambiado, los botones nuevos sobran
-        val key = o.toString().replace(Regex("\"k\":\\d+"), "")
+        val key = o.toString().replace(NUM, "")
         if (keys[name] == key) { if (seq > from) for (i in from + 1..seq) acts.remove(i); return }
         keys[name] = key; set(o)
     }

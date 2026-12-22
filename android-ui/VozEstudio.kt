@@ -185,11 +185,11 @@ object VozEstudio {
                 val d = curDone
                 mp.setOnCompletionListener { d.countDown() }; mp.setOnErrorListener { _, _, _ -> d.countDown(); true }
                 current = mp; currentDone = d
-                try { mp.start() } catch (t: Throwable) { d.countDown() }
+                try { mp.start(); Boca.suena(fs[i].get(), mp) } catch (t: Throwable) { d.countDown() }
                 var nextMp: android.media.MediaPlayer? = null
                 if (i + 1 < ps.size) { val it = try { fs[i + 1].get(60, TimeUnit.SECONDS) } catch (t: Throwable) { null }; if (it != null && my()) nextMp = prepare(it) }
                 d.await(40, TimeUnit.SECONDS)
-                current = null; currentDone = null
+                current = null; currentDone = null; Boca.calla()
                 try { mp.release() } catch (ignored: Throwable) { }
                 if (nextMp == null) break
                 cur = nextMp; curDone = CountDownLatch(1)

@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -1472,7 +1473,7 @@ private fun KaraokeAviso(sk: Skin, text: String, btn: String, onClick: () -> Uni
 private fun KaraokeSeparando(sk: Skin, conNova: Boolean) {
     val p = sk.pal
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).spot("kar-separando"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (conNova) NovaMascota(136.dp, Modifier.spot("kar-nova-piensa")) else EqBarras(sk)
+        if (conNova) NovaMascota(156.dp, Modifier.spot("kar-nova-piensa"), claro = false) else EqBarras(sk)
         T("${Nova.name()} le está quitando la voz…", 21f * sk.tk, Color.White, family = sk.display, weight = sk.displayWeight, align = TextAlign.Center)
         Barra(Karaoke.prog, p.grad, Modifier.width(260.dp))
         T("${(Karaoke.prog * 100).roundToInt()} % · Empieza a sonar en cuanto pueda. La próxima vez con esta canción, al momento.",
@@ -1737,7 +1738,7 @@ private fun Verso(sk: Skin, i: Int, k: Int, texto: String, pos: () -> Double, fv
 @Composable
 private fun KaraokeNovaRato(sk: Skin, cuenta: Int, conNova: Boolean, rato: () -> Float) {
     if (conNova) Box(Modifier.size(172.dp, 150.dp).spot("kar-nova-rato"), contentAlignment = Alignment.Center) {
-        NovaMascota(140.dp, activa = { rato() > 0.05f })
+        NovaMascota(164.dp, Modifier.requiredSize(164.dp), claro = false, activa = { rato() > 0.05f })
         KaraokeCuenta(sk, cuenta, false, Modifier.align(Alignment.TopEnd))
     } else Box(Modifier.height(96.dp).fillMaxWidth().spot("kar-nova-rato"), contentAlignment = Alignment.Center) {
         if (cuenta > 0) KaraokeCuenta(sk, cuenta, true)
@@ -1749,10 +1750,10 @@ private fun KaraokeNovaRato(sk: Skin, cuenta: Int, conNova: Boolean, rato: () ->
 @Composable
 private fun KaraokeNovaLado(sk: Skin, cuenta: Int, modifier: Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val tam = minOf(maxWidth, maxHeight - 56.dp, 150.dp).coerceAtLeast(60.dp)
+        val tam = minOf(maxWidth, maxHeight - 56.dp, 176.dp).coerceAtLeast(60.dp)
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.height(50.dp), contentAlignment = Alignment.Center) { KaraokeCuenta(sk, cuenta, false) }
-            NovaMascota(tam, Modifier.spot("kar-nova-lado"))
+            NovaMascota(tam, Modifier.spot("kar-nova-lado"), toque = true, claro = false)
         }
     }
 }
@@ -1989,7 +1990,7 @@ private fun KaraokeNotaFinal(sk: Skin, ancho: Boolean) {
     val conNova = Mascota.on()
     if (r == null) {
         Column(Modifier.fillMaxWidth().spot("kar-nota-final"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (conNova && !ancho) NovaMascota(130.dp, Modifier.spot("kar-nova-final")) else EqBarras(sk)
+            if (conNova && !ancho) NovaMascota(150.dp, Modifier.spot("kar-nova-final"), claro = false) else EqBarras(sk)
             T("${Nova.name()} está calculando tu nota…", 18f * sk.tk, Color.White, weight = FontWeight.Bold, align = TextAlign.Center)
         }
         return
@@ -2016,7 +2017,7 @@ private fun KaraokeNotaFinal(sk: Skin, ancho: Boolean) {
         if (!lento && dicha && (r.nota >= 75 || Karaoke.record)) KaraokeConfeti(sk, Modifier.matchParentSize())
         val nova: @Composable () -> Unit = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (conNova) NovaMascota(if (ancho) 150.dp else 132.dp, Modifier.spot("kar-nova-final"), toque = true)
+                if (conNova) NovaMascota(if (ancho) 172.dp else 156.dp, Modifier.spot("kar-nova-final"), toque = true, claro = false)
                 if (letras > 0) Bocadillo(sk, frase, letras, Modifier.widthIn(max = 420.dp))
             }
         }
@@ -2303,7 +2304,7 @@ private fun KaraokeAbajo(sk: Skin, pos: () -> Double, ancho: Boolean, mini: Bool
         Row(Modifier.fillMaxWidth().height(80.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
                 val ve by animateFloatAsState(if (mini) 1f else 0f, tween(380), label = "mini")
-                if (ve > 0.01f) NovaMascota(76.dp, Modifier.graphicsLayer { alpha = ve; val s = 0.5f + 0.5f * ve; scaleX = s; scaleY = s }.spot("kar-nova-mini"), activa = { mini })
+                if (ve > 0.01f) NovaMascota(96.dp, Modifier.requiredSize(96.dp).graphicsLayer { alpha = ve; val s = 0.5f + 0.5f * ve; scaleX = s; scaleY = s }.spot("kar-nova-mini"), claro = false, activa = { mini })
             }
             Spacer(Modifier.weight(1f))
             guia()

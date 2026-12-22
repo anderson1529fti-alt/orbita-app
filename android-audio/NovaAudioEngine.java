@@ -186,7 +186,7 @@ public final class NovaAudioEngine {
                 synchronized (lock) {
                     boolean still = true;
                     for (Slot s : slots) if (s.playing) still = false;
-                    if (still && running) { try { lock.wait(250); } catch (InterruptedException e) { return; } }
+                    if (still && running) { try { lock.wait(5000); } catch (InterruptedException e) { return; } }
                 }
                 continue;
             }
@@ -232,6 +232,8 @@ public final class NovaAudioEngine {
     public double heardPosition(int slot) { Slot s = slots[slot]; long pf = s.playedFrames - latNow; return s.baseSec + Math.max(0, pf) * s.speedNow / rate; }
 
     private volatile boolean mixingNow;
+    /** 8.4 beta 16 · Si ahora mismo suenan dos canciones a la vez (un fundido o una mezcla): la mascota Nova se pone a los platos. */
+    public boolean mezclando() { return mixingNow; }
     private void process(float[] buf, int frames) {
         final float target = master * sleepGain;
         final boolean useEq = eqOn && !direct;
@@ -395,6 +397,7 @@ public final class NovaAudioEngine {
                 synchronized (marks) { marks.clear(); markInfo.clear(); }
                 if (ring != null) ring.clear();
             }
+            despierta();
         }
 
         void setNext(String s) { setItems(s == null ? null : java.util.Collections.singletonList(Item.plain(s))); }
@@ -479,6 +482,20 @@ public final class NovaAudioEngine {
             return n;
         }
 
+        /* 8.4 beta 16 · con el depósito lleno (2 s de música), el que descodifica duerme hasta que se ha gastado medio segundo, y
+           entonces lo repone de una vez. Antes miraba cada 6 ms si cabía un poquito más (más de 150 veces por segundo, también
+           en pausa): el móvil no llegaba a descansar ni con la pantalla apagada. */
+        private final Object hueco = new Object();
+        private volatile boolean duerme;
+        private void lleno(int my, int sr, Ring r) throws InterruptedException {
+            synchronized (hueco) {
+                duerme = true;
+                try { while (my == gen && running && seekReq == sr && ring == r && r.space() < rate / 2) hueco.wait(3000); }
+                finally { duerme = false; }
+            }
+        }
+        private void despierta() { if (duerme) synchronized (hueco) { hueco.notifyAll(); } }
+
         /** El hilo que decodifica: llena el anillo por delante de lo que suena, y hace los fundidos entre canciones. */
         private void feed(int my, String first) {
             Decoder d = null, d2 = null;
@@ -515,7 +532,7 @@ public final class NovaAudioEngine {
                     }
                     Ring r = ring; if (r == null) return;
                     int space = r.space();
-                    if (space < 256) { Thread.sleep(6); continue; }
+                    if (space < 256) { lleno(my, sr, r); continue; }
 
                     if (d2 == null) {
                         // ¿toca empezar a cambiar a la siguiente? (en segundos del archivo de esta)
@@ -794,6 +811,7 @@ public final class NovaAudioEngine {
                 mix[2 * i + 1] += tmp[2 * i + 1] * volNow;
             }
             if (got > 0) advance(r, got);
+            if (duerme && r.space() >= rate / 2) despierta();
             pendingEnd = got < frames && eof && r.available() == 0;
         }
         private boolean pendingEnd;
