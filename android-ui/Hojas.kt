@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -68,8 +69,8 @@ internal object Hojas {
 }
 
 @Composable
-internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, contenido: @Composable ColumnScope.() -> Unit) =
-    HojaBase(id in Hojas.seVan, { Hojas.fuera(id) }, { Ventanas.gone(id) }, sk, nombre, pie, contenido = contenido)
+internal fun Hoja(id: String, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, sc: ScrollState? = rememberScrollState(), contenido: @Composable ColumnScope.() -> Unit) =
+    HojaBase(id in Hojas.seVan, { Hojas.fuera(id) }, { Ventanas.gone(id) }, sk, nombre, pie, sc = sc, contenido = contenido)
 
 /** Una hoja encima de la función del Karaoke: no es una ventana; está mientras [on] (y hasta que acaba de irse). */
 @Composable
@@ -78,9 +79,9 @@ internal fun HojaCanta(on: Boolean, sk: Skin, nombre: String, fuera: () -> Unit,
     if (hay) HojaBase(!on, fuera, { hay = false }, sk, nombre, asa = blanco(.24f), contenido = contenido)
 }
 
-/** [seVa]: se está yendo; [fuera]: se quiere cerrar (bajándola, tocando fuera o el asa); [ida]: ya no se ve. */
+/** [seVa]: se está yendo; [fuera]: se quiere cerrar (bajándola, tocando fuera o el asa); [ida]: ya no se ve. Sin [sc], lo de dentro se desliza solo y pone sus márgenes. */
 @Composable
-private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, asa: Color = ink(.2f), contenido: @Composable ColumnScope.() -> Unit) {
+private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin, nombre: String, pie: (@Composable () -> Unit)? = null, asa: Color = ink(.2f), sc: ScrollState? = rememberScrollState(), contenido: @Composable ColumnScope.() -> Unit) {
     val p = sk.pal; val lv = remember { Mov.nivel() }; val cs = rememberCoroutineScope(); val d = LocalDensity.current.density
     val y = remember { Animatable(if (lv == 0) 0f else 1f) }   // (0: en su sitio; 1: abajo del todo, sin verse)
     val alto = remember { intArrayOf(1) }; val cierra by rememberUpdatedState(fuera); val seFue by rememberUpdatedState(ida)
@@ -114,8 +115,8 @@ private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin
                 var t = 0L; var v = 0f
                 detectVerticalDragGestures(onDragStart = { t = 0L; v = 0f }, onDragEnd = { dedo.suelta(v) }, onDragCancel = { dedo.suelta(0f) }) { c, dy -> val dt = c.uptimeMillis - t; if (t != 0L && dt > 0) v = v * .3f + dy / dt * 1000 * .7f; t = c.uptimeMillis; c.consume(); dedo.mueve(dy) }
             }.pointerInput(Unit) { detectTapGestures { cierra() } }.padding(top = 10.dp, bottom = 18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(asa, CircleShape)) }
-            val abajo = Bar.inset.toFloat() + 20f
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = (if (pie == null) abajo else 8f).dp), content = contenido)
+            val abajo = if (UiState.teclado) 12f else Bar.inset.toFloat() + 20f
+            Column(Modifier.weight(1f, fill = false).then(if (sc == null) Modifier else Modifier.verticalScroll(sc).padding(start = 20.dp, end = 20.dp, bottom = (if (pie == null) abajo else 8f).dp)), content = contenido)
             if (pie != null) Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = abajo.dp)) { pie() }
         }
     }

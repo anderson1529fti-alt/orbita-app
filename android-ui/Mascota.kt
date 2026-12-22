@@ -178,7 +178,7 @@ internal object Mascota {
         val oye = Ear.on && (Ear.step == "ready" || Ear.step == "speech")
         val habla = Voz.speaking || now < hablaHasta
         val escucha = oye || LetraNova.estado == "escuchando"
-        val mezcla = Remix.busy
+        val mezcla = Remix.busy && !Previa.manda()   // (9.0 · si ya suena la sesión, la baila)
         // (en el karaoke, mientras le quita la voz antes de que suene y mientras calcula tu nota)
         val piensa = (Ear.on && Ear.step == "think") || Mezclas.busy || Karaoke.calificando ||
             (Karaoke.estado == "separando" && !Karaoke.sonando && !Karaoke.acabado && Karaoke.maxPos <= 0.0 && "karaoke" in Ventanas.stack)
@@ -207,8 +207,8 @@ internal object Mascota {
         val kar = Karaoke.sonando || ("karaoke" in Ventanas.stack && Karaoke.id.isNotEmpty())
         // (9.0 · en el escenario, mientras eliges qué cantar, baila esa canción aunque no suene nada)
         val esc = !kar && !Bar.playing && now < escenaHasta
-        val t = if (kar) Lib.byId(Karaoke.id) else if (esc) Lib.byId(escenaDe) else Player.current(); val suena = if (kar) Karaoke.sonando else Bar.playing || esc
-        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Player.mode == 0 && !esc) 1 else 0; val slot = Player.slot; val a = if (t != null) Analizador.get(t) else null
+        val t = if (kar) Lib.byId(Karaoke.id) else if (esc) Lib.byId(escenaDe) else Player.oye(); val suena = if (kar) Karaoke.sonando else Bar.playing || esc
+        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Previa.manda()) 3 else if (Player.mode == 0 && !esc) 1 else 0; val slot = if (donde == 3) MezclaDj.va else Player.slot; val a = if (t != null) Analizador.get(t) else null
         val g = generoDe(t, a); val c = cancion
         if (c == null || c.id != id || c.a !== a || c.donde != donde || c.slot != slot || c.gen != g) cancion = suya(id, a, g, donde, slot)
         color(now, id)
@@ -226,7 +226,7 @@ internal object Mascota {
         if (hueco > 600_000L) saludada = false
         if (!saludada && !Intro.up && Intro.drawn != 0L) { saludada = true; if (forzado.isEmpty()) pasa(if (noche > .9f && !suena) Suceso.BUENAS_NOCHES else Suceso.SALUDA, vale = 2500L) }
         // Nova mezclando dos canciones: pincha
-        val mez = !kar && donde == 1 && suena && (NovaCore.engine?.mezclando() == true); if (!mez) mezclaDe = 0L else if (mezclaDe == 0L) mezclaDe = now
+        val mez = !kar && suena && (donde == 1 && NovaCore.engine?.mezclando() == true || donde == 3 && MezclaDj.uniendo()); if (!mez) mezclaDe = 0L else if (mezclaDe == 0L) mezclaDe = now
         val p = mez && now - mezclaDe > 700; if (p && !pinchando) pide { it.pon(Cara.COOL, 4f); it.cometa(1.2f) }; pinchando = p
         if (kar) karaoke()
     }
@@ -236,6 +236,7 @@ internal object Mascota {
         val v = Karaoke.vez; if (v != ultVez) { ultVez = v; if (Karaoke.ultima == NovaNota.FALLO) { if (++fallos == 4) { fallos = 0; pide { it.pon(Cara.APRIETA, 1.6f) } } } else fallos = 0 }
     }
     private fun suya(id: String, a: Mezcla.Ana?, g: Genero, donde: Int, slot: Int): Cancion {
+        if (donde == 3) MezclaDj.compas()?.let { (b, m) -> return Cancion(id, a, b, m - 8 * ceil(max(0.0, m) * b / 480) * 60 / b, g, donde, slot) }
         if (a == null || a.conf < 1.5 || a.bpm !in 60.0..200.0) return Cancion(id, a, a?.bpm?.takeIf { it in 60.0..200.0 } ?: 0.0, Double.NaN, g, donde, slot)
         var uno = if (!a.downIn.isNaN()) a.downIn else a.gridIn; var bpm = a.bpm
         if (!a.gridIn.isNaN() && !a.gridOut.isNaN()) { // (con el primer y el último golpe se sabe el ritmo exacto: ni al final de la canción se va)
@@ -308,7 +309,7 @@ internal object Mascota {
     private var est = 0.0; private var estOk = false; private var vel = 1.0; private var malas = 0; private var de: Cancion? = null
     private fun ritmo(n: MascotaNucleo, c: Cancion?, dt: Float, adelanto: Float) {
         n.bpm = c?.bpm?.toFloat() ?: 0f
-        val med = if (c == null || c.uno.isNaN() || n.modo != 1 || c.donde == 0) -1.0 else try { if (c.donde == 2) Karaoke.pos() else NovaCore.engine?.heardPosition(c.slot) ?: -1.0 } catch (t: Throwable) { -1.0 }
+        val med = if (c == null || c.uno.isNaN() || n.modo != 1 || c.donde == 0) -1.0 else try { if (c.donde == 2) Karaoke.pos() else if (c.donde == 3) Previa.segundos() else NovaCore.engine?.heardPosition(c.slot) ?: -1.0 } catch (t: Throwable) { -1.0 }
         if (med < 0 || c == null) { estOk = false; n.pulso = -1.0; return }
         if (de !== c) { de = c; estOk = false }
         if (!estOk) { est = med; estOk = true; malas = 0; vel = 1.0 } else {
@@ -323,7 +324,7 @@ internal object Mascota {
     private fun e(x: Float, a: Float, b: Float): Float = ((x - a) / (b - a)).coerceIn(0f, 1f)
     private fun va(x: Float, a: Float, dt: Float): Float = x + (a - x) * (1f - exp(-dt / (if (a > x) .018f else .09f)))
     private fun sonido(n: MascotaNucleo, c: Cancion?, m: String, dt: Float) {
-        val sp = if (m == "baila" && c?.donde == 1) { Espectro.use(); Espectro.now() } else null
+        val sp = if (m == "baila" && (c?.donde == 1 || c?.donde == 3)) { Espectro.use(); Espectro.now() } else null
         var b = 0f; var j = 0f; var q = 0f; var v = 0f; var p = 0f; var l = 0f
         if (sp != null && sp.size >= 776) {
             if (sp !== visto) { visto = sp; val f = sp[774].toInt(); if (f and 1 != 0) kBombo = 1f; if (f and 2 != 0) kCaja = 1f; if (f and 4 != 0) kPlato = .85f }

@@ -1,0 +1,13 @@
+#!/bin/bash
+# 9.0 · compila Sesion.kt (sin su paquete) con el planificador de verdad de las mezclas (NovaRemix) y su prueba, y la corre.
+# Necesita kotlinc (KOTLINC=/ruta/a/kotlinc si no está en el PATH)
+set -e
+K=${KOTLINC:-kotlinc}; D=$(mktemp -d); R=$(cd "$(dirname "$0")/../.." && pwd); mkdir "$D/j" "$D/k"
+for f in android-audio/NovaAudioEngine android-player/NovaRemix android-player/NovaFx android-player/NovaSynth android-player/NovaMaster android-player/NovaVozStudio android-player/NovaFirma android-player/NovaEscucha android-player/NovaBanda android-player/NovaQC; do
+  sed '1s/^package .*;$//' "$R/$f.java" > "$D/j/$(basename $f).java"
+done
+javac -nowarn -d "$D/c" "$D"/j/*.java 2>&1 | grep -v "^Picked up\|^Note:" || true
+for f in Armonia Mezcla Sesion; do sed '1s/^package .*$//' "$R/android-ui/$f.kt" > "$D/k/$f.kt"; done
+cp "$R/pruebas/sesion/PruebaSesion.kt" "$D/k/"
+"$K" -nowarn -cp "$D/c" "$D"/k/*.kt -include-runtime -d "$D/o.jar" 2>&1 | grep -v "^Picked up\|^warning" || true
+java -Dstdout.encoding=UTF-8 -cp "$D/o.jar:$D/c" PruebaSesionKt 2>&1 | grep -v "^Picked up"; exit "${PIPESTATUS[0]}"

@@ -167,7 +167,7 @@ object Nativo {
     fun look() {
         val theme = Prefs.str("theme", "auto")
         var (h, s) = if (theme == "tema") Prefs.num("tmHue", 276.0) to Prefs.num("tmSat", 1.0)
-            else Momento.tone(theme, Player.current(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
+            else Momento.tone(theme, Player.oye(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
         // 6.2 · «Tu Órbita»: el segundo color y el tinte de los fondos (los de un tema, o los de siempre)
         var d2 = -45.0; var nh = -1.0; var ns = 1.0
         if (theme == "tema") {
@@ -175,7 +175,7 @@ object Nativo {
             val tint = Prefs.num("tmTint", -1.0); if (tint >= 0) { nh = h; ns = tint.coerceIn(0.0, 1.0) }
         } else if (theme == "cover") {
             // con los dos colores de la portada: el principal y el segundo (si no se parecen), también en la barra y el reproductor
-            Estilos.coverHD(Player.current(), h)?.let { h = it.first; d2 = it.second }
+            Estilos.coverHD(Player.oye(), h)?.let { h = it.first; d2 = it.second }
             // 6.2 b4 · el tema «Portada» de «Tu Órbita»: los fondos y los textos, teñidos del color de la portada
             val ct = Prefs.num("cvTint", -1.0); if (ct >= 0) { nh = h; ns = ct.coerceIn(0.0, 1.0) }
         }
@@ -221,14 +221,14 @@ object Nativo {
         val base = if (l.light) (if (l.nh >= 0) hsl(l.nh, 0.5f * l.ns, 0.955f) else hsl(262f, 0.4f, 0.955f)).toArgb()
             else if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt()
         return Bg(l.h, l.s, mode, base,
-            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0, l.light)
+            if (mode == "portada") (Player.oye()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0, l.light)
     }
 
     fun pushLibrary() {
         UiState.tracks = Biblio.visible().map { Player.uiTrack(it) }
         UiState.filter = UiState.filter.ifEmpty { "all" }
         UiState.sort = Prefs.str("sort", "recent")
-        UiState.nowId = Player.current()?.id ?: ""
+        UiState.nowId = Player.oye()?.id ?: ""
     }
 
     /** Las portadas que pide la pantalla: del archivo, al tamaño al que se ven (las grandes, de la portada grande). */
@@ -412,8 +412,8 @@ object Nativo {
     /** (8.4 beta 13) La conversación con Nova, en Android: lo que os habéis dicho, lo que suena y qué se le puede pedir. */
     fun chatSync() {
         UiState.chatName = Nova.name()
-        val t = Player.current()
-        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.playing) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
+        val t = Player.oye()
+        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
         UiState.chatMsgs = Ordenes.log().map { UiMsg(Json.s(it["who"]) == "me", Json.s(it["text"])) }.filter { it.text.isNotEmpty() }
         UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
         UiState.chatMic = Oido.available()

@@ -108,7 +108,7 @@ internal object Canta {
     /** Algo ha cambiado (una nota, una grabación…): si ya se había leído, se lee otra vez. */
     fun refresca() { if (libro != null) carga() }
     private fun carga() {
-        val my = ++pide; val s = if (Player.playing) sonaba else ""
+        val my = ++pide; val s = if (Player.oyendo()) sonaba else ""
         lector.execute {
             if (my != pide) return@execute
             val l = try { lee(s) } catch (t: Throwable) { Nativo.note("canta: ${t.javaClass.simpleName}: ${t.message}"); null } ?: return@execute

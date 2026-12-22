@@ -135,7 +135,7 @@ object VizCtl {
         return null
     }
     /** (con el tema «Según la portada», los dos colores de la que suena, en cuanto se saben) */
-    private fun palReady(id: String) { if (Player.current()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(); Nativo.bgSync() } }
+    private fun palReady(id: String) { if (Player.oye()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(); Nativo.bgSync() } }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
         if (Json.s(o["color"]) == "portada" && t != null) {
@@ -153,8 +153,8 @@ object VizCtl {
         try {
             val which = which()
             // 6.2 · el motor analiza lo que suena mientras se ve un visualizador (o algo lo mira: el disco, las luces…)
-            Espectro.sync(which.isNotEmpty() && Player.playing)
-            val t = Player.current(); val playing = t != null && Player.playing
+            Espectro.sync(which.isNotEmpty() && Player.oyendo())
+            val t = Player.oye(); val playing = t != null && Player.oyendo()
             val o = opts(); val lite = Nativo.lite()
             val an = if (t != null && !t.net) Analizador.get(t) else null
             val pal = colors(o, t)

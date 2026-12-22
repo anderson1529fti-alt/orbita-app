@@ -114,7 +114,7 @@ object TuVoz {
     private fun start(target: String) {
         val a = Nativo.act ?: return
         val mine = target == "mine"
-        if (Player.playing) Player.fadePause()
+        if (Player.oyendo()) Player.fadePause()
         Voz.stop()
         val f = File(a.cacheDir, "grabacion-${System.currentTimeMillis()}.m4a")
         val r = try {

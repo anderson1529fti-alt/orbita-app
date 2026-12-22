@@ -203,7 +203,7 @@ internal object Karaoke {
         mejorMomento = null; peorMomento = null; versosAj = null; versosMovidos = 0; golpesT.fill(-1.0); ng = 0; conHora = false; cuentas = 0
         main.removeCallbacks(bucle)
         ver++
-        if (Player.playing) Player.fadePause()
+        if (Player.oyendo()) Player.fadePause()
         Ventanas.gone("more")
         // (9.0 · desde su apartado, en el propio escenario; desde cualquier otro sitio, en su ventana)
         Canta.pedida = false; Canta.enTab = Canta.cabe(); if (Canta.enTab) Canta.pon(t.id, 0)

@@ -425,7 +425,7 @@ object NovaCore : NovaAudioEngine.Listener {
     fun setExternal(title: String, artist: String, album: String, artData: String?, playing: Boolean, pos: Double, dur: Double) {
         synchronized(lock) {
             val same = external && title == exTitle && artist == exArtist
-            external = true
+            external = true; wSig = null; wArtFor = null   // (9.0 · el widget lo pone la app: al volver a lo suyo, el motor lo escribe otra vez)
             if (!same) { exUid = System.nanoTime(); exArt = null }
             exTitle = title; exArtist = artist; exAlbum = album
             val a = dataUrlBytes(artData)

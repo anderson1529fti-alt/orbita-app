@@ -157,7 +157,7 @@ object RcWin {
         s = st; slides = build(st); i = 0; paused = false; img = null; imgErr = false; imgBytes = null; gen++
         Ventanas.open("recap")
         // (la música de debajo: si no suena nada, tus canciones del año)
-        val playing = Player.current() != null && Player.playing
+        val playing = Player.oyendo()
         var started = false
         if (!playing) { val ids = st.tracks.map { it.id }.filter { Lib.byId(it) != null }.take(30); if (ids.isNotEmpty()) { started = true; Player.playQueue(ids, 0, "library") } }
         val my = gen

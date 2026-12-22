@@ -48,7 +48,9 @@ object Player {
     var sleepFade = 30000L; private set
 
     fun current(): Track? = queue.getOrNull(qi)?.let { Lib.byId(it) }
-    fun has(): Boolean = current() != null
+    fun has(): Boolean = current() != null || Previa.manda()
+    /** 9.0 · Suena algo de Órbita (la canción de ahora, o la sesión que se está haciendo). */
+    fun oyendo(): Boolean = if (Previa.manda()) Previa.suena() else playing
 
     fun init() {
         NovaCore.sink = object : NovaCore.Sink {
@@ -75,7 +77,7 @@ object Player {
         val lejos = !Nativo.awake; val now = SystemClock.uptimeMillis(); val dt = if (tickAt > 0) min(2.0, (now - tickAt) / 1000.0) else 0.25; tickAt = now
         if (lejos) tickN += (4 - tickN % 4) % 4   // (de cuatro en cuatro: lo de cada segundo, cada 8 y cada 30 sigue tocando)
         if (Nativo.on) try {
-            val t = current()
+            val t = if (Previa.manda()) { MezclaDj.barra(); null } else current()
             if (t != null && mode != 0) {
                 Bar.pos = if (mode == 2) Calle.pos() else Tubo.pos()
                 Bar.dur = (if (mode == 2) Calle.dur() else Tubo.dur()).let { if (it > 0) it else if (t.kind == "radio") 0.0 else t.duration }
@@ -104,16 +106,14 @@ object Player {
     /** Órbita vuelve a verse: al día ya, sin esperar a la siguiente vuelta. */
     fun back() { if (looping) { main.removeCallbacks(vuelta); main.post(vuelta) } }
 
-    fun uiTrack(it: Track): UiTrack = UiTrack(it.id, it.title, it.artist, it.album, it.folder, it.duration, it.addedAt, Biblio.plays(it), it.lastPlayed,
+    fun uiTrack(it: Track, linea: String = it.artist): UiTrack = UiTrack(it.id, it.title, linea, it.album, it.folder, it.duration, it.addedAt, Biblio.plays(it), it.lastPlayed,
         Biblio.liked(it), it.demo, it.mine, it.dev, Lib.coverFile(it) != null || (it.net && (it.art.isNotEmpty() || it.artBig.isNotEmpty())), Momento.phHue(it).toFloat())
 
     /** Lo que dice la barra de abajo: la canción, si suena, aleatorio, repetir y el temporizador. */
     fun barSync() {
-        val t = current()
-        Bar.track = t?.let { uiTrack(it) }
+        if (Previa.manda()) MezclaDj.barra(true) else { Bar.track = current()?.let { uiTrack(it) }; Bar.playing = playing }
         Bar.shuffle = Prefs.bool("shuffle", false)
         Bar.repeat = Prefs.str("repeat", "off")
-        Bar.playing = playing
         val left = sleepLeft()
         Bar.sleep = if (left != null && left > 0) min(99L, (left + 59999) / 60000).toString() else ""
     }
@@ -127,7 +127,7 @@ object Player {
         if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo")) {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }
-        markManual()
+        markManual(); MezclaDj.otraCosa()
         queue = q; qi = i; source = src; mixEndless = null
         this.intros = intros; pendingTalk = talk
         loadCurrent(true, if (playing) MANUAL_XF else 0.0, at)
@@ -138,7 +138,7 @@ object Player {
     /** «loadCurrent»: pone la canción de ahora (con un fundido corto si ya sonaba otra) y le dice al motor lo que sigue. */
     fun loadCurrent(autoplay: Boolean, xf: Double = 0.0, at: Double = 0.0) {
         val t = current() ?: return
-        if (autoplay) Previa.pausa()   // (8.4 beta 4 · si sonaba una mezcla mientras se hacía, se pausa)
+        if (autoplay) Previa.aparta()   // (8.4 beta 4 · si sonaba una mezcla mientras se hacía, se pausa)
         val my = ++gen
         if (t.net) { loadNet(t, autoplay, at, my); return }
         if (mode != 0) leaveNet()
@@ -228,6 +228,17 @@ object Player {
         if (current() != null) loadCurrent(false) else { barSync(); try { NovaCore.sessionEnd() } catch (ignored: Throwable) { } }
         Nativo.onQueue()
     }
+
+    /** 9.0 · Lo que suena de verdad: la canción de ahora, o la de la sesión que se está haciendo. */
+    fun oye(): Track? = if (Previa.manda()) MezclaDj.ahora() else current()
+    /** 9.0 · La sesión que sonaba ha dejado la barra: vuelve lo que había (en pausa), también en el aviso del móvil. */
+    fun vuelve() {
+        plKey = ""; val t = current()
+        if (t == null) try { NovaCore.sessionEnd() } catch (ignored: Throwable) { } else if (mode == 0) syncPlaylist() else netState(true)
+        UiState.nowId = t?.id ?: ""; barSync(); Nativo.look(); Nativo.bgSync()
+    }
+    /** 9.0 · Una cola nueva, puesta pero en pausa. */
+    fun deja(ids: List<String>, at: Double) { markManual(); queue = ids.filter { Lib.byId(it) != null }; if (queue.isEmpty()) return; qi = 0; source = "library"; mixEndless = null; intros = emptyMap(); pendingTalk = null; loadCurrent(false, 0.0, at) }
 
     /** De vuelta a tus canciones: lo de internet, fuera. */
     private fun leaveNet() {
@@ -368,6 +379,7 @@ object Player {
 
     /** «naSyncNext»: unas pocas antes (para «anterior» en el aviso), esta y hasta 120 después, con su mezcla cada una. */
     fun syncPlaylist() {
+        if (Previa.manda()) { plKey = ""; return }   // (9.0 · suena la sesión: el aviso del móvil es suyo)
         val t = current() ?: return
         if (!own(t)) return
         Radio.runway()
@@ -400,13 +412,15 @@ object Player {
 
     // ---------------------------------------------------------------- los botones
     fun toggle() {
+        if (Previa.manda()) { Previa.alterna(); return }
         if (current() == null) { if (resumeSession(true)) return; Nova.spinRoulette(); return }
         if (playing) fadePause() else resume()
     }
 
     private var fadeGen = 0
     /** Pausa con un fundido corto; si mientras tanto se pide otra cosa (otra canción, «play»), manda eso. */
-    fun fadePause(ms: Long = 160) {
+    fun fadePause(ms: Long = 160, suya: Boolean = false) {
+        if (!suya && Previa.manda()) { Previa.pausa(); return }
         Voz.stop()
         if (mode == 2) { Calle.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
         if (mode == 3) { Tubo.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
@@ -427,6 +441,7 @@ object Player {
     }
 
     fun resume() {
+        if (Previa.manda()) { if (!Previa.suena()) Previa.play(); return }
         val t = current() ?: return
         Previa.pausa()
         ++fadeGen
@@ -453,6 +468,7 @@ object Player {
 
     /** La siguiente («auto»: porque acabó la anterior). */
     fun next(auto: Boolean) {
+        if (!auto && Previa.manda()) { MezclaDj.salta(1); return }
         if (queue.isEmpty()) return
         if (auto && Prefs.str("repeat", "off") == "one") { if (mode == 2) { Calle.seek(0.0); Calle.resume() } else if (mode == 0) { NovaCore.eng().seek(slot, 0.0); NovaCore.play(slot) } else loadCurrent(true); return }
         if (!auto) { markManual(); netManual = true; Mascota.saltada() }
@@ -468,6 +484,7 @@ object Player {
     fun skipAhead(k: Int) { if (queue.isEmpty()) return; if (k > 1) qi = minOf(qi + k - 1, queue.size - 2).coerceAtLeast(qi); next(false) }
 
     fun prev() {
+        if (Previa.manda()) { MezclaDj.salta(-1); return }
         if (queue.isEmpty()) return
         val pos = if (mode == 2) Calle.pos() else if (mode == 3) Tubo.pos() else try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (t: Throwable) { 0.0 }
         val live = mode == 2 && Calle.dur() <= 0
@@ -479,6 +496,7 @@ object Player {
     }
 
     fun seek(pos: Double) {
+        if (Previa.manda()) { MezclaDj.ve(pos); return }
         if (current() == null) return
         when (mode) { 2 -> Calle.seek(max(0.0, pos)); 3 -> Tubo.seek(max(0.0, pos)); else -> NovaCore.eng().seek(slot, max(0.0, pos)) }
         Bar.pos = pos; netState(true)
@@ -557,7 +575,7 @@ object Player {
             "noisy" -> {
                 val fresh = !o.has("t") || System.currentTimeMillis() - o.optLong("t") < 4000
                 if (o.optBoolean("handled")) { if (fresh) Nativo.toast("Auriculares desconectados: pausa"); playing = false; Bar.playing = false; return }
-                if (fresh && playing) { fadePause(500); Nativo.toast("Auriculares desconectados: pausa") }
+                if (fresh && oyendo()) { fadePause(500); Nativo.toast("Auriculares desconectados: pausa") }
             }
             "sleep" -> if (sleepEnd > 0) sleepFinish()
             "focus" -> {
@@ -572,7 +590,7 @@ object Player {
     private fun onButton(e: JSONObject) {
         if (!e.optBoolean("forward")) return
         when (e.optString("action")) {
-            "play" -> if (current() != null) resume() else toggle()
+            "play" -> if (has()) resume() else toggle()
             "pause" -> fadePause()
             "playpause" -> toggle()
             "next" -> next(false)

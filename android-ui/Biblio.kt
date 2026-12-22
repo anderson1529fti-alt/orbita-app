@@ -298,7 +298,7 @@ object Biblio {
                     if (out != null) {
                         UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
                         Nativo.pushLibrary()
-                        if (Player.current() === t) { Player.barSync(); Nativo.look(); Nativo.bgSync() }
+                        if (Player.oye() === t) { Player.barSync(); Nativo.look(); Nativo.bgSync() }
                     }
                     after?.invoke()
                 }
@@ -329,7 +329,7 @@ object Biblio {
         t.liked = !liked(t)
         save(t)
         Nativo.pushLibrary()
-        if (Player.current() === t) Player.barSync()
+        if (Player.oye() === t) Player.barSync()
         Memoria.onLike(t)
         Nativo.toast(if (t.liked) "Añadida a favoritas" else "Quitada de favoritas", 1600)
         Mascota.pasa(if (t.liked) Suceso.ME_GUSTA else Suceso.YA_NO_GUSTA)

@@ -155,6 +155,7 @@ internal fun InicioNueva(sk: Skin) {
     // la llegada, solo al abrir la app
     LaunchedEffect(Unit) { Estreno.llega() }
     LaunchedEffect(Unit) { delay(7000); if (!elige && !pide) Consejos.disco() }
+    LaunchedEffect(Unit) { delay(4000); MezclaDj.prepara() }
     // el disco de una funda, volando hasta el plato
     var vuelo by remember { mutableStateOf<Vuelo?>(null) }; val aire = remember { Animatable(0f) }; val raiz = remember { FloatArray(2) }
     val pon: (Funda, FloatArray?) -> Unit = { f, desde ->
@@ -472,8 +473,8 @@ private fun Botones(sk: Skin, alto: Float, pid: () -> Float) {
         Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Boton(sk, "ruleta", "Ruleta", Dib.RULETA, h, principal = true) { Nova.spinRoulette() }
             Boton(sk, "radio", "Radio", Dib.RADIO, h, puesto = radio) { Nova.radioButton() }
-            Boton(sk, "mezcla", "Mezcla DJ", Dib.MEZCLA, h) { Ventanas.open("mezcladj") }
-            Boton(sk, "remix", "Remix", Dib.REMIX, h, van = { if (Remix.busy) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
+            Boton(sk, "mezcla", "Mezcla DJ", Dib.MEZCLA, h, van = { if (Remix.busy && Remix.mezcla) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Ventanas.open("mezcladj") }
+            Boton(sk, "remix", "Remix", Dib.REMIX, h, van = { if (Remix.busy && !Remix.mezcla) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
         }
     }
 }

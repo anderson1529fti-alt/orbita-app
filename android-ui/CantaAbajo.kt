@@ -118,7 +118,7 @@ import kotlin.math.roundToInt
 internal fun LazyListScope.abajo(sk: Skin, l: Canta.Libro?, lista: LazyListState, foco: FocusRequester, llega: Modifier, vuela: (String, FloatArray?) -> Unit, sube: () -> Unit) {
     if (l == null) return
     val filas = Canta.filas(); val ve = if (Canta.enteras || Canta.busca.isNotBlank() || filas.size <= PRIMERAS + 2) filas else filas.take(PRIMERAS)
-    item(key = "busca") { Column(llega.banda()) { Seccion("Cancionero", sk, 20.dp); Buscador(sk, foco) } }
+    item(key = "busca") { Column(llega.banda()) { Seccion("Cancionero", sk, 20.dp); Buscador(sk, foco, Canta.busca, { Canta.busca = it }, "¿Qué te apetece cantar?", "Buscar en el cancionero", "canta-busca", blanco(.085f)) } }
     if (l.filtros.size > 1) item(key = "filtros") { Filtros(sk, l, llega.widthIn(max = 640.dp)) } else item(key = "filtros") { Spacer(Modifier.height(10.dp)) }
     if (ve.isEmpty()) item(key = "nada") { T(if (Canta.busca.isNotBlank()) "No la encuentro entre tus canciones." else "Aquí no hay ninguna todavía.", 15.5f * sk.tk, sk.pal.muted, Modifier.banda().padding(vertical = 14.dp)) }
     itemsIndexed(ve, key = { _, f -> f.id }, contentType = { _, _ -> "fila" }) { i, f -> Fila(sk, f, i, Modifier.animateItem(), vuela) }
@@ -164,16 +164,16 @@ private val SUAVE = Easing { it * it * (3 - 2 * it) }
 
 // ================================================================ el cancionero
 @Composable
-private fun Buscador(sk: Skin, foco: FocusRequester) {
-    val p = sk.pal; val fm = LocalFocusManager.current; var dentro by remember { mutableStateOf(false) }; val luz = animateFloatAsState(if (dentro) 1f else 0f, tween(220), label = "foco"); val hay = Canta.busca.isNotEmpty()
+internal fun Buscador(sk: Skin, foco: FocusRequester, texto: String, cambia: (String) -> Unit, pista: String, dice: String, sitio: String, fondo: Color) {
+    val p = sk.pal; val fm = LocalFocusManager.current; var dentro by remember { mutableStateOf(false) }; val luz = animateFloatAsState(if (dentro) 1f else 0f, tween(220), label = "foco"); val hay = texto.isNotEmpty()
     // (el teclado se ha ido con «atrás»: ya no se busca)
     val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado) { if (teclado) hubo = true else if (hubo) { hubo = false; fm.clearFocus() } }
-    Box(Modifier.fillMaxWidth().height(52.dp).spot("canta-busca").clip(CircleShape).background(blanco(.085f)).drawBehind { val x = luz.value; if (x > 0f) { val w = 1.5f * density; drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), alpha = x, style = Stroke(w)) } }, contentAlignment = Alignment.CenterStart) {
-        BasicTextField(Canta.busca, { Canta.busca = it.take(60) }, Modifier.fillMaxSize().focusRequester(foco).onFocusChanged { dentro = it.isFocused }.semantics { contentDescription = "Buscar en el cancionero" },
+    Box(Modifier.fillMaxWidth().height(52.dp).spot(sitio).clip(CircleShape).background(fondo).drawBehind { val x = luz.value; if (x > 0f) { val w = 1.5f * density; drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), alpha = x, style = Stroke(w)) } }, contentAlignment = Alignment.CenterStart) {
+        BasicTextField(texto, { cambia(it.take(60)) }, Modifier.fillMaxSize().focusRequester(foco).onFocusChanged { dentro = it.isFocused }.semantics { contentDescription = dice },
             singleLine = true, textStyle = style(16f * sk.tk, p.fg, weight = FontWeight.Medium), cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }),
-            decorationBox = { campo -> Box(Modifier.fillMaxSize().padding(start = 50.dp, end = 52.dp), contentAlignment = Alignment.CenterStart) { if (!hay) T("¿Qué te apetece cantar?", 16f * sk.tk, p.muted, weight = FontWeight.Medium, maxLines = 1); campo() } })
+            decorationBox = { campo -> Box(Modifier.fillMaxSize().padding(start = 50.dp, end = 52.dp), contentAlignment = Alignment.CenterStart) { if (!hay) T(pista, 16f * sk.tk, p.muted, weight = FontWeight.Medium, maxLines = 1); campo() } })
         Dibuja(Dib.BUSCAR, 22f, p.muted, Modifier.padding(start = 17.dp))
-        if (hay) Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) { Redondo(Dib.QUITA, "Borrar lo escrito", p.muted, "canta-busca-borra", 19f) { Canta.busca = "" } }
+        if (hay) Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) { Redondo(Dib.QUITA, "Borrar lo escrito", p.muted, "$sitio-borra", 19f) { cambia("") } }
     }
 }
 

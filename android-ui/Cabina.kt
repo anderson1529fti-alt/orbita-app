@@ -606,7 +606,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         pvIdx = i; pvState = "haciendo"; pvDur = 0.0; pvSep = false
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val th = Thread({
             try {
@@ -655,7 +655,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         sonPv = t; pvState = "haciendo"
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val key = plan?.order?.firstOrNull()?.keyOut ?: -1
         val bpm = plan?.T?.takeIf { it in 70.0..180.0 } ?: 120.0
@@ -705,7 +705,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         pistaPv = tag; pvState = "haciendo"; pvSep = true
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val th = Thread({
             var sp: NovaStems? = null

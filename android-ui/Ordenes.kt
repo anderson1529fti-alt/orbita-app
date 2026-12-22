@@ -65,7 +65,7 @@ object Ordenes {
     }
 
     private fun go(raw: String, viaBrain: Boolean) {
-        val t = Player.current(); val playing = t != null && Player.playing
+        val t = Player.oye(); val playing = t != null && Player.oyendo()
         var q = Biblio.norm(raw)
         val me = Biblio.norm(Nova.name())
         q = q.replace(Regex("^(oye |hey |ey |hola |venga )?(" + (if (me.isNotEmpty()) Regex.escape(me) + "|" else "") + "nova|dj)( |$)"), "").replace(Regex("^(por favor |porfa )|( por favor| porfa)$"), "").trim()
@@ -81,6 +81,8 @@ object Ordenes {
         if (iss("^(que hora es|dime la hora)$")) { val c = Calendar.getInstance(); say("Son las ${c.get(Calendar.HOUR_OF_DAY)} y ${Momento.pad(c.get(Calendar.MINUTE))}."); return }
         if (iss("^(pausa|pausala|para(la)?|deten(la|te)?|stop|silencio|calla(te)?|pon pausa|quita la musica)$")) { if (playing) Player.fadePause(); Nova.setBubble("Pausa.", Nova.name()); return }
         if (iss("^(sigue|continua|reanuda|play|dale|reproduce|pon (la )?musica|vuelve a poner(la)?)$")) { if (t != null) Player.resume() else Mezclas.create(surprise = true, autoplay = true); return }
+        // 9.0 · «hazme una mezcla de DJ», «una sesión»: su hoja, con las que propone
+        if (iss("^(hazme |haz |ponme |pon |prepara(me)? |quiero |abre )?(la |una )?((mezcla|sesion) (de|como) (un |una )?dj|mezcla dj|sesion)$")) { say("Mira estas: creo que casan muy bien."); Ventanas.open("mezcladj"); return }
         if (iss("^(siguiente|la siguiente|pasa(la)?|salta(la)?|saltate (esta|esa)|saltatela|otra|otra cancion|cambia(la)?|cambia de cancion|next|no me gusta( esta| nada)?)$")) { if (t != null) { Nova.setBubble("Siguiente.", Nova.name()); Player.next(false) }; return }
         if (iss("^(anterior|la anterior|atras|vuelve atras|la de antes|pon la (de antes|anterior))$")) { if (t != null) Player.prev(); return }
         if (iss("^(sube( el)? volumen|subele|mas alto|mas volumen|sube)$")) { Nativo.volumeStep(+1); return }

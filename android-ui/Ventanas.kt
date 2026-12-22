@@ -104,6 +104,7 @@ object Ventanas {
     var vizOn by mutableStateOf(false)
 
     fun open(id: String) {
+        if (id == "np" && Previa.manda()) { open("mezcladj"); return }   // (9.0 · la sesión que se está haciendo, en su hoja)
         if (id == "np" && !Player.has()) { Player.toggle(); return }
         // (6.2 beta 7 · con dos columnas el reproductor ya está a la vista, a la derecha)
         if (id == "np" && Dos.on) return
@@ -223,6 +224,7 @@ object Ventanas {
         if (top == "onb") { Bienvenida.back(); return true }
         // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
         if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
+        if (top == "mezcladj" && MezclaDj.atras()) return true   // (9.0 · eligiendo canciones: a lo que proponía Nova)
         close(top); return true
     }
 }
@@ -366,6 +368,7 @@ internal object NpMove {
     /** El dedo empieza a subir la barra: el reproductor se pone justo encima de ella, cerrado. */
     fun startDrag(): Boolean {
         if (!Player.has() || Nativo.lite()) return false
+        if (Previa.manda()) { Ventanas.open("mezcladj"); return false }
         dragging = true
         Toque.tick()
         Ventanas.open("np")

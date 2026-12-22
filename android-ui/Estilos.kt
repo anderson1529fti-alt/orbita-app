@@ -172,9 +172,9 @@ internal object Estilos {
             h = Json.d(prefs["tmHue"], 276.0); s = Json.d(prefs["tmSat"], 1.0).coerceIn(0.0, 1.0); d2 = Json.d(prefs["tmD2"], -45.0)
             val t = Json.d(prefs["tmTint"], -1.0); if (t >= 0) { nh = h; ns = t.coerceIn(0.0, 1.0) }
         } else {
-            val (a, b) = Momento.tone(theme, Player.current(), Json.d(prefs["customHue"], 200.0), Json.d(prefs["customSat"], 0.9)); h = a; s = max(0.2, b)
+            val (a, b) = Momento.tone(theme, Player.oye(), Json.d(prefs["customHue"], 200.0), Json.d(prefs["customSat"], 0.9)); h = a; s = max(0.2, b)
             if (theme == "cover") {
-                coverHD(Player.current(), h)?.let { h = it.first; d2 = it.second }
+                coverHD(Player.oye(), h)?.let { h = it.first; d2 = it.second }
                 val t = Json.d(prefs["cvTint"], -1.0); if (t >= 0) { nh = h; ns = t.coerceIn(0.0, 1.0) }
             }
         }

@@ -23,7 +23,8 @@ internal object Fundas {
         /** (tocar la que ya suena, la pausa o la sigue) */
         fun pon(suya: Boolean, dice: String?, hace: () -> Unit): () -> Unit = { if (suya && Player.source != "") Nativo.onUi("toggle", JSONObject()) else { hace(); if (dice != null) Nova.setBubble(dice) } }
 
-        if (Remix.busy) out.add(Funda("remix", "Tu remix", Remix.step.ifEmpty { "Nova está escuchando tus canciones" }, listOf(cara(cur)), tono(cur), false, Remix.prog.coerceIn(0f, 1f), false) { Remix.open(null) })
+        if (Remix.busy && Remix.mezcla) { val l = MezclaDj.ses.mapNotNull { Lib.byId(it) }; out.add(Funda("sesion", "Tu sesión", Remix.step.ifEmpty { "Nova la está mezclando" }, cuatro(l), tono(l.firstOrNull()), false, Remix.prog.coerceIn(0f, 1f), false) { Ventanas.open("mezcladj") }) }
+        else if (Remix.busy) out.add(Funda("remix", if (Remix.mashup) "Tu mashup" else "Tu remix", Remix.step.ifEmpty { "Nova está escuchando tus canciones" }, listOf(cara(cur)), tono(cur), false, Remix.prog.coerceIn(0f, 1f), false) { Remix.open(null) })
         // por donde lo dejaste (hasta que suene algo)
         val s = Json.obj(Prefs.get("session")); val cont = Json.list(s?.get("q"))?.getOrNull(Json.l(s?.get("i")).toInt())?.let { Lib.byId(Json.s(it)) }
         if (cont != null && !Player.playedOnce) {

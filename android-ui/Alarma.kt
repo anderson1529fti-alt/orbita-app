@@ -288,7 +288,7 @@ object Alarma {
         val f0 = f
         for (k in 1..8) main.postDelayed({ setF(f0 * (1 - k / 8f)) }, 170L * k)
         main.postDelayed({
-            if (Player.current() != null && Player.playing) Player.fadePause()
+            if (Player.oyendo()) Player.fadePause()
             main.postDelayed({ setF(1f) }, 900)
             if (how == "snooze") {
                 var at = System.currentTimeMillis() + c.snooze * 60000L

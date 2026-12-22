@@ -47,9 +47,11 @@ internal object Espectro {
     @Volatile private var used = 0L
     /** Lo llama quien lee [NovaCore.lastSpec] (en cada fotograma, mientras lo lee). */
     fun use() { used = SystemClock.uptimeMillis() }
+    /** Alguien lo está mirando. */
+    val mirado: Boolean get() = SystemClock.uptimeMillis() - used < 1500
     /** Cada cuarto de segundo (VizCtl.sync): encendido si hay un visualizador o alguien lo ha mirado hace poco. */
     fun sync(viz: Boolean) {
-        val want = viz || SystemClock.uptimeMillis() - used < 1500
+        val want = viz || mirado
         try { NovaCore.engine?.setViz(want) } catch (ignored: Throwable) { }
     }
     /** El último espectro, si es de hace menos de medio segundo. */

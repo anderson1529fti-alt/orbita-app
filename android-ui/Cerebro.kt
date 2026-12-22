@@ -67,7 +67,7 @@ object Cerebro {
     )
     fun genreOf(q: String): String? { val n = " " + Biblio.norm(q) + " "; return GENRES.firstOrNull { it.second.containsMatchIn(n) }?.first }
     private var genreVer = 0
-    private val genreMemo = HashMap<String, Set<String>>()
+    private val genreMemo = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()   // (también se mira desde otros hilos)
     fun genresChanged() { genreVer++; genreMemo.clear() }
     fun taughtGenres(): Map<String, Any?> = Json.obj(Prefs.get("artistGenres")) ?: emptyMap()
     /** Lo que se sabe del artista (de Wikipedia, guardado en el móvil). */
