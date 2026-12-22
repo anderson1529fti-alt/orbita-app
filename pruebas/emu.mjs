@@ -3262,22 +3262,24 @@ try {
       for (const id of ['bienvenida', 'despertador']) {
         const d0 = (await M()) || {}; await U('mascotaSitio', { id });
         // (al despertarte, Nova se estira; enseguida empieza la canción: vale que haya pasado, aunque ya no sea lo último)
-        const dm = id === 'despertador' ? await cumple(a => a.sucesos > (d0.sucesos || 0) && /DESPIERTA/.test(a.ultimos || ''), 9000) : {};
+        const dm = id === 'despertador' ? await cumple(a => a.sucesos > (d0.sucesos || 0) && /c_gracias.*DESPIERTA/.test(a.ultimos || ''), 9000) : {};
         await sleep(1500); await dibuja(3, 12000);
         const { r, m } = await sitio('nova-grande'); const f = shot('mascota84-' + id);
         grande[id] = { r, azul: r ? azul(f, r) : -1, ...corto(m), despierta: dm.ultimos };
         await U('mascotaSitio', { id: '' }); await sleep(id === 'despertador' ? 3500 : 1200);
       }
-      // (con canciones de verdad: las de muestra no se pueden leer y volvería al primer paso)
-      await U('remixAgain'); await U('remixOpen'); await sleep(900); await U('remixPick', ids.length > 1 ? { ids: ids.slice(0, 3) } : { n: 2 }); await U('remixStart'); await sleep(2000);
+      // (con tres canciones de verdad: con menos no empieza, y las de muestra no valen)
+      await U('remixAgain'); await U('remixOpen'); await sleep(900); await U('remixPick', { n: 30 });
+      const tres = ((((await js(NI).catch(() => null)) || {}).remix || {}).picked || []).filter(x => !/^demo/.test(x)).slice(0, 3);
+      await U('remixPick', { ids: tres }); await sleep(500); await U('remixStart'); await sleep(2000);
       for (let k = 0; k < 3; k++) { const { r } = await sitio('remix-mascota'); if (!r || r[1] + r[3] < 2200) break; sh(`input swipe 540 1800 540 1000 700`); await sleep(1100); }
       await dibuja(3, 12000);
-      { const { r, m } = await sitio('remix-mascota'); const f = shot('mascota84-remix'); grande.remix = { r, azul: r ? azul(f, r) : -1, ...corto(m) }; }
+      { const { s, r, m } = await sitio('remix-mascota'); const f = shot('mascota84-remix'); grande.remix = { r, azul: r ? azul(f, r) : -1, ...corto(m), con: tres.length, paso2: ((s && s.remix) || {}).step, busy: ((s && s.remix) || {}).busy }; }
       await U('remixCancel'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.remix || !s.remix.busy;`, 60000);
       await U('remixAgain'); await U('remixClose'); await sleep(900);
       log('  en grande: ' + JSON.stringify(grande));
       check('8.4 beta 16: sale en grande en la bienvenida y en el despertador, y trabajando mientras hace un remix',
-        ['bienvenida', 'despertador', 'remix'].every(k => !!grande[k].r && grande[k].azul > 0.03 && !grande[k].err) && /DESPIERTA/.test(grande.despertador.despierta || ''), JSON.stringify(grande));
+        ['bienvenida', 'despertador', 'remix'].every(k => !!grande[k].r && grande[k].azul > 0.03 && !grande[k].err) && /c_gracias.*DESPIERTA/.test(grande.despertador.despierta || ''), JSON.stringify(grande));
       // (8.4 beta 16) con el fondo claro
       const est0 = (await js(NI).catch(() => null)) || {};
       await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1500); await dibuja(3, 12000);

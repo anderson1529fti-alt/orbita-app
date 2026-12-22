@@ -275,16 +275,17 @@ internal fun cssLinear(deg: Float, size: Size, vararg stops: Pair<Float, Color>)
 }
 
 /** El recuadro «con luz» de la app: fondo liso, borde que va del color del momento a nada y vuelve, y brillo alrededor. */
-internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f): Modifier {
+internal fun Modifier.glowPanel(sk: Skin, radius: Float = 20f, corta: Boolean = true): Modifier {
     val p = sk.pal
     val r = (radius * sk.round).dp
     // (6.2 · de cristal: sin la sombra negra de debajo, que se vería a través, y con un reflejo arriba)
-    return (if (p.glass) this else this.glow(shadow(0.8f), r, 60.dp, 24.dp, (-30).dp)).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
-        .clip(RoundedCornerShape(r)).background(p.panelLit)
+    val m = (if (p.glass) this else this.glow(shadow(0.8f), r, 60.dp, 24.dp, (-30).dp)).glow(p.glow, r, 50.dp, 0.dp, (-18).dp)
+    // (8.4 beta 16 · corta = false: lo de dentro puede asomar por el borde —el aro y el cometa de la mascota—, sin que se vea cortado)
+    return (if (corta) m.clip(RoundedCornerShape(r)).background(p.panelLit) else m.background(p.panelLit, RoundedCornerShape(r)))
         .drawBehind {
-            val w = sk.b.toPx()
-            if (p.glass) drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), size = Size(size.width, size.height * 0.5f))
-            if (p.tint) drawRect(cssLinear(135f, size, 0f to p.washA, 0.55f to Color.Transparent, 1f to p.washB))
+            val w = sk.b.toPx(); val e = if (corta) CornerRadius.Zero else CornerRadius(r.toPx())
+            if (p.glass) drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.07f), Color.Transparent), 0f, size.height * 0.5f), cornerRadius = e)
+            if (p.tint) drawRoundRect(cssLinear(135f, size, 0f to p.washA, 0.55f to Color.Transparent, 1f to p.washB), cornerRadius = e)
             drawRoundRect(cssLinear(130f, size, 0f to p.accent, 0.4f to Color.Transparent, 0.6f to Color.Transparent, 1f to p.accent2),
                 Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r.toPx() - w / 2), style = Stroke(w))
         }
@@ -979,7 +980,7 @@ private fun DjPanel(sk: Skin, lite: Boolean) {
     val bub = UiState.hBub
     val slot = UiState.hSlot
     val focus = LocalFocusManager.current
-    Column(Modifier.fillMaxWidth().glowPanel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().glowPanel(sk, corta = !Mascota.on()).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // quién es
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -170,8 +170,9 @@ internal fun OnbWindow(sk: Skin) {
     val hue by animateFloatAsState(listOf(0f, 60f, 150f, 230f, 310f)[st], tween(900), label = "h")
     Box(Modifier.fillMaxSize().background(Color(0xFF06050B)).pointerBlock()) {
         FloatBg(sk, hue)
-        // los pasos (puntos) y «Saltar»
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // los pasos (puntos) y «Saltar» (8.4 beta 16 · por debajo de la hora y la batería del móvil)
+        val arriba = max(14f, Nativo.topInset() + 2f)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = arriba.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (n in Bienvenida.STEPS.indices) {
                     val on = n == st
@@ -181,7 +182,7 @@ internal fun OnbWindow(sk: Skin) {
             }
             Box(Modifier.press { Bienvenida.skip() }.padding(horizontal = 6.dp, vertical = 10.dp)) { T("Saltar", 15f * sk.tk, p.muted, weight = FontWeight.Bold, maxLines = 1) }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(top = 72.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(top = (arriba + 58f).dp)) {
             val vw = maxWidth.value
             key(st) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 26.dp + Bar.inset.dp), verticalArrangement = Arrangement.Center) {
@@ -198,6 +199,7 @@ internal fun OnbWindow(sk: Skin) {
 private fun OnbStep(k: String, sk: Skin, vw: Float) {
     val p = sk.pal
     val hFs = min(max(32f * sk.tk, vw * 0.09f), 52.8f * sk.tk)
+    val asoma = if (Mascota.on()) 12.dp else 0.dp   // (el aro de la mascota, en línea con el texto)
     @Composable fun h(t: String) = T(t, hFs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.04f, ls = -0.035f)
     @Composable fun para(t: String) = T(t, 17.6f * sk.tk, Color(0xDBF7F2FF), lh = 1.45f)
     @Composable fun of(i: Int) = Eyebrow("Paso $i de 4", sk)
@@ -211,7 +213,7 @@ private fun OnbStep(k: String, sk: Skin, vw: Float) {
     }
     when (k) {
         "hola" -> {
-            Box(Modifier.padding(bottom = 6.dp)) { BigAvatar(sk, 96f) }
+            Box(Modifier.padding(start = asoma, bottom = 6.dp)) { BigAvatar(sk, 96f) }
             Eyebrow("Bienvenida", sk)
             h("Hola, soy ${Nova.name()}")
             para("Soy tu DJ. Pongo tu música, la mezclo sin cortes y te hablo entre canciones, como en la radio. En un minuto lo dejamos listo.")
@@ -264,7 +266,7 @@ private fun OnbStep(k: String, sk: Skin, vw: Float) {
         else -> {
             val (songs, _) = Bienvenida.count(); val gs = Bienvenida.genres.take(3)
             val what = (if (songs > 0) "Tengo tus ${Recap.nES(songs.toDouble())} canciones" else "Todo preparado") + (if (gs.isNotEmpty()) " y sé que te ${if (gs.size == 1) "gusta" else "gustan"} ${Cerebro.listES(gs)}." else ".")
-            Box(Modifier.padding(bottom = 6.dp)) { BigAvatar(sk, 96f) }
+            Box(Modifier.padding(start = asoma, bottom = 6.dp)) { BigAvatar(sk, 96f) }
             of(4); h("Todo listo"); para(what)
             Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (tip in listOf("Pídeme lo que quieras: «ponme algo para correr», «música para cenar».", "Gira la ruleta si no sabes qué escuchar.", "En «Tú» verás lo que escuchas y, a final de año, tu resumen.")) Row {

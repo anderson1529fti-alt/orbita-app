@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,7 +89,8 @@ fun ChatScreen() {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+    // (8.4 beta 16 · arriba, el fondo empieza poco a poco: se funde con la aurora, sin una raya debajo de la hora)
+    BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), 0f, 64.dp.toPx())) }) {
         val bubbleMax = (maxWidth - pad[1].dp - pad[3].dp) * 0.86f
         Column(Modifier.fillMaxSize().padding(start = pad[3].dp, top = pad[0].dp, end = pad[1].dp, bottom = pad[2].dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // quién es y qué suena · borrar la conversación · cerrar
