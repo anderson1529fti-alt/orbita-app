@@ -136,6 +136,32 @@ public class PruebaDj {
         mira("muchas" + con + ": hay de todo, y ningún truco dos veces seguidas", tipos.size() >= 6 && seguidos == 0, tipos.toString());
     }
 
+    // ---------------------------------------------------------------- lo que suena
+    /** Una nota que no para, a 44 100, para oír lo que hace el motor con ella. */
+    static class Nota implements NovaAudioEngine.Decoder {
+        final double hz, dur; long p; Nota(double hz, double dur) { this.hz = hz; this.dur = dur; }
+        public int sampleRate() { return 44100; } public int channels() { return 2; } public long durationUs() { return (long) (dur * 1e6); }
+        public int read(float[] d, int m) { long n = (long) (dur * 44100); if (p >= n) return -1; int k = (int) Math.min(m, n - p); for (int i = 0; i < k; i++) d[2 * i] = d[2 * i + 1] = (float) (0.3 * Math.sin(2 * Math.PI * hz * (p + i) / 44100)); p += k; return k; }
+        public void seekUs(long us) { p = us * 44100 / 1000000; } public void close() { }
+    }
+    /** Lo fuerte (dB) que suena de t0 a t1 en x (estéreo). */
+    static double suena(float[] x, double t0, double t1) { double e = 0; int a = (int) (t0 * NovaRemix.SR) * 2, b = Math.min(x.length, (int) (t1 * NovaRemix.SR) * 2); for (int i = a; i < b; i++) e += x[i] * x[i]; return 10 * Math.log10(e / Math.max(1, b - a) + 1e-12); }
+    /** La unión u de dos canciones de 16 compases (a 600 y a 900 Hz), con su sonido de verdad; en m[0], cuándo manda la segunda. */
+    static float[] sonido(NovaDj.Union u, double[] m) throws Exception {
+        NovaRemix.Song a = hace("600", 120, 0, igual(16, 0)), b = hace("900", 120, 0, igual(16, 0)); NovaRemix.Plan p = plan(0, false, a, b); p.union[0] = u; p.order.get(0).len = u.sale; p.order.get(1).body = u.entra; p.order.get(1).len = 16 - u.entra;
+        NovaRemix.Renderer r = new NovaRemix.Renderer(p, id -> new Nota(Double.parseDouble(id), 32), new NovaRemix.Voices()); r.crudo = true; m[0] = r.tramos().manda[1]; float[] x = new float[(int) (r.total + NovaRemix.SR) * 2], q = new float[8192]; int n = 0;
+        while (true) { int k = r.read(q, 4096); if (k < 0) break; System.arraycopy(q, 0, x, n * 2, k * 2); n += k; } r.close(); return Arrays.copyOf(x, n * 2);
+    }
+    static NovaDj.Union pon(int truco, int calla, int dura) { NovaDj.Union u = new NovaDj.Union(); u.truco = truco; u.sale = 12; u.calla = calla; u.dura = dura; return u; }
+    static void suenan() throws Exception {
+        // (120 pulsaciones: un golpe, medio segundo; la que se va acaba su palabra dos golpes antes de que entre la otra)
+        double[] m = new double[1]; float[] x = sonido(pon(NovaDj.ECO, 8, 0), m); double antes = suena(x, 15, 20), hueco = 9e9; for (double t = m[0] - 0.95; t < m[0] - 0.1; t += 0.1) hueco = Math.min(hueco, suena(x, t, t + 0.25));
+        mira("si la nueva tarda en entrar, el eco llena la espera", hueco > antes - 13, n(hueco - antes) + " dB frente a la canción"); mira("y la nueva entra en su sitio, entera", Math.abs(suena(x, m[0] + 0.5, m[0] + 2) - antes) < 2.5, n(suena(x, m[0] + 0.5, m[0] + 2) - antes));
+        x = sonido(pon(NovaDj.ECO, 0, 0), m); mira("si entra enseguida, el eco no la tapa", Math.abs(suena(x, m[0] + 0.3, m[0] + 2) - antes) < 2.5, n(suena(x, m[0] + 0.3, m[0] + 2) - antes));
+        String mal = ""; for (int[] c : new int[][] { { NovaDj.GOLPE, 0, 0 }, { NovaDj.FRENO, 0, 4 }, { NovaDj.REBOBINA, 0, 8 }, { NovaDj.RODILLO, 0, 16 }, { NovaDj.ECO, 4, 0 } }) { x = sonido(pon(c[0], c[1], c[2]), m); double d = suena(x, m[0] + 0.5, m[0] + 2) - antes, pico = 0; for (float v : x) pico = Math.max(pico, Math.abs(v)); if (Math.abs(d) > 2.5 || pico > 0.95) mal += NovaDj.NOMBRE[c[0]] + " " + n(d) + " dB, pico " + n(pico) + " · "; }
+        mira("con cada truco, la nueva entra igual de fuerte y sin pasarse", mal.isEmpty(), mal);
+    }
+
     /** Cada música, lo suyo. */
     static void aires() {
         String[] nom = { "nada", "urbano", "electrónico", "latino", "pop", "calma" }; List<Map<String, Integer>> l = new ArrayList<>();
@@ -149,8 +175,8 @@ public class PruebaDj {
             && l.get(2).getOrDefault("filtro", 0) + l.get(2).getOrDefault("rodillo", 0) > 1.5 * (l.get(1).getOrDefault("filtro", 0) + l.get(1).getOrDefault("rodillo", 0)), "");
     }
 
-    public static void main(String[] a) {
-        sueltas(); muchas(false, 0); muchas(true, 1); aires();
+    public static void main(String[] a) throws Exception {
+        sueltas(); suenan(); muchas(false, 0); muchas(true, 1); aires();
         // la misma semilla, la misma mezcla; otra, otra
         Random r = new Random(9); NovaRemix.Song[] l = new NovaRemix.Song[5]; for (int i = 0; i < 5; i++) l[i] = una(r, i, 100 + i, 0); Set<String> vistas = new HashSet<>();
         for (int v = 0; v < 8; v++) { String x = firma(plan(v, false, l)); if (!x.equals(firma(plan(v, false, l)))) mal++; vistas.add(x); }

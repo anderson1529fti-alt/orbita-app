@@ -63,6 +63,8 @@ final class NovaDj {
         int x, ini;
         /** Cuánto antes de «sale» se calla la que se va y cuánto antes de «entra» se oye ya la nueva (la palabra de antes del «uno»); y lo que dura el truco. */
         int calla, toma, dura;
+        /** En el eco: cuánto antes de callarse acabó su última palabra (cuartos de golpe): es la que se repite. */
+        int palabra;
         /** Mientras suenan las dos, desde que empieza: cuándo cambian los bajos y hasta dónde aguanta la que se va (-1: se va yendo poco a poco). */
         int giro, aguanta = -1;
         /** Y si aguanta, en cuánto se va después (menos, si vuelve a cantar enseguida). */
@@ -122,6 +124,8 @@ final class NovaDj {
         /** La parte de ese rato que canta (de 0 a 1). */
         double parte(int g0, int g1) { double d = t(g1) - t(g0); return d <= 1e-6 ? 0 : canta(g0, g1) / d; }
         double t(int g) { return t[en(g)]; }
+        /** Cuánto antes de g acabó la última palabra (0, si no hay ninguna en los dos golpes de antes). */
+        int palabra(int g) { if (sabe) for (int k = 1; k <= 8; k++) if (pasa(g - k) >= 0.5) return k - 1; return 0; }
         /** Lo fuerte del compás k, frente a lo fuerte de la canción (dB). */
         double fuerza(int k) { return k < 0 || k >= nb ? -30 : e[k]; }
         double media(int k0, int k1) { double m = 0; for (int k = k0; k < k1; k++) m += fuerza(k); return m / Math.max(1, k1 - k0); }
@@ -171,6 +175,7 @@ final class NovaDj {
             if (w < v) { v = w; u = m[t]; }
         }
         if (u == null) { u = new Union(); u.sale = a.nb; }
+        if (u.truco == ECO && !u.acaba) u.palabra = a.palabra(G * u.sale - u.calla);
         return u;
     }
 
@@ -211,7 +216,7 @@ final class NovaDj {
             double s = S[k] + brusco + a.floja(k - 2, 2) + (truco == GOLPE || truco == RODILLO ? 0.05 * Math.max(0, -3 - a.media(k - 2, k)) : 0);
             for (int an = 0; an <= CALLA[truco]; an++) {
                 int h = G * k - an - d; if (h < G * c.desde + G) break;
-                double v = s + a.corta(h) + 3 * a.canta(h, h + d) + 0.035 * an + (an > 8 ? 0.06 * (an - 8) : 0);
+                double v = s + a.corta(h) + 3 * a.canta(h, h + d) + 0.035 * an + (an > 8 ? 0.06 * (an - 8) : 0) + 0.2 * a.canta(h + d, G * k);
                 for (int to = 0; to <= G; to++) {
                     double w = v + DOS * a.canta(G * k - to, h) + (d > 0 && to > an ? 0.4 : 0);
                     if (w < T[k][to]) { T[k][to] = w; cual[k][to] = an; }
@@ -236,7 +241,7 @@ final class NovaDj {
     private static double acaba(Mapa a, Mapa b, Caso c, int gb, int to, int w) {
         final double qa = a.t(G * a.nb) - a.t(G * a.nb - 1), fin = a.t(G * a.nb), espera = w * qa, desde = b.t(gb - to) - b.t(gb); double dos = to > w ? a.canta(G * a.nb - (to - w), G * a.nb) : 0;
         for (double z = 0.05; z < a.tras; z += 0.1) if (z - espera >= desde) dos += 0.1 * a.s.seguro(fin + z) * b.s.seguro(b.t(gb) + z - espera);
-        return DOS * dos + 0.4 * Math.max(0, espera - a.trasOye) + (c.junto ? 0 : 0.6 * Math.max(0, a.trasFuerte - espera));
+        return DOS * dos + 0.4 * Math.max(0, espera + desde - a.trasOye) + (c.junto ? 0 : 0.6 * Math.max(0, a.trasFuerte - espera));
     }
 
     /** Medio compás una, medio la otra (x compases; el último, ya solo la nueva): solo donde no canta ninguna. */
@@ -436,9 +441,11 @@ final class NovaDj {
                     a.rollA = tr; a.rollBars = u.dura / G; a.hp.add(tr, 14).add(ta, 1500); a.gain.add(tr, 1).add(ta - 0.005, 1.12).add(ta, 0); a.echo.ramp(tr, ta, 0, 0.22).add(ta + 0.01, 0); a.outEnd = ta; d.gain.ramp(t0, t0 + 0.006, 0, 1); break;
                 default:
                     if (u.acaba) { double z = tras(a, a.outBar(u.sale)); a.echo.ramp(ta - be, ta, 0, 0.25).add(Math.max(z, ta + 0.01), 0.1).add(Math.max(z, ta + 0.01) + 0.01, 0); a.gain.add(z - 0.05, 1).add(z, 0); a.outEnd = z; d.gain.ramp(t0, t0 + 0.01, 0, 1); break; }
-                    // el eco: la última palabra se repite y se pierde por arriba mientras entra la nueva
-                    a.echo.ramp(ta - 4 * be, ta, 0, 0.55).add(ta + 0.03, 0); a.hp.add(ta - 8 * be, 14).add(ta - 4 * be, 110).add(ta, 360);
-                    a.gain.add(ta - 4 * be, 1).add(ta - 0.03, 0.9).add(ta + 0.02, 0); a.outEnd = ta + 0.025; d.gain.ramp(t0, t0 + 0.02, 0, 1);
+                    // el eco: la última palabra se repite, sin sus graves, hasta que entra la nueva (y si tarda en entrar, con más fuerza: que no quede un hueco)
+                    double larga = Math.min(1, u.calla / 6.0); a.ecoFb = 0.5 + 0.2 * larga; a.ecoGrave = 300;
+                    double te = ta - u.palabra / 4.0 * be, m = 0.6 + 0.4 * larga;
+                    a.echo.ramp(te - 2 * be, te - 0.3 * be, 0, m).add(ta + 0.02, m).add(ta + 0.03, 0); a.hp.add(ta - 4 * be, 14).add(ta, 160 - 110 * larga);
+                    a.gain.add(ta - 0.03, 1).add(ta + 0.02, 0); a.outEnd = ta + 0.025; d.gain.ramp(t0, t0 + 0.02, 0, 1);
             }
             return fin;
         }

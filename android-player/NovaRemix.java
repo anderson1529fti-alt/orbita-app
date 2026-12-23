@@ -3090,7 +3090,9 @@ public final class NovaRemix {
         // filtros (dos de cada, más pendiente: como el filtro de una mesa de DJ)
         final NovaAudioEngine.Biquad h1 = new NovaAudioEngine.Biquad(), h2 = new NovaAudioEngine.Biquad(), l1 = new NovaAudioEngine.Biquad(), l2 = new NovaAudioEngine.Biquad();
         // eco de un lado a otro
-        float[] el, er; int ep; double eLp, eRp;
+        float[] el, er; int ep; double eLp, eRp, eLh, eRh;
+        /** 9.0 beta 2 · El eco: cuánto queda en cada vuelta y desde qué graves (0: con todos). */
+        double ecoFb = 0.5, ecoGrave = 0;
         // 8.0 · su cadena de efectos (null: sin efectos) y lo que suena su cola después de acabar
         NovaFx.Cadena fx; double cola; float[] own = new float[0];
 
@@ -3318,7 +3320,7 @@ public final class NovaRemix {
                 h1.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR); h2.set(NovaAudioEngine.Biquad.HIGHPASS, fh1, 0.8, 0, SR);
                 l1.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR); l2.set(NovaAudioEngine.Biquad.LOWPASS, fl1, 0.8, 0, SR);
                 double send = echo.at(ts);
-                final double fb = 0.5, cE = 1 - Math.exp(-2 * Math.PI * 3800 / SR);
+                final double fb = ecoFb, cE = 1 - Math.exp(-2 * Math.PI * 3800 / SR), cH = ecoGrave > 0 ? 1 - Math.exp(-2 * Math.PI * ecoGrave / SR) : 0;
                 for (int k = 0; k < m; k++) {
                     long t = tf + k;
                     if (t < tA || t >= tZ) continue;
@@ -3362,8 +3364,10 @@ public final class NovaRemix {
                     // eco de un lado a otro
                     float eL = el[ep], eR = er[ep];
                     eLp += cE * (eR - eLp); eRp += cE * (eL - eRp);
-                    el[ep] = (float) (l * send + eLp * fb);
-                    er[ep] = (float) (r * send + eRp * fb);
+                    double inL = l * send, inR = r * send;
+                    if (cH > 0) { eLh += cH * (inL - eLh); eRh += cH * (inR - eRh); inL -= eLh; inR -= eRh; }
+                    el[ep] = (float) (inL + eLp * fb);
+                    er[ep] = (float) (inR + eRp * fb);
                     ep = (ep + 1) % el.length;
                     mix[2 * (int) (t - t0)] += l + eL * 0.85f;
                     mix[2 * (int) (t - t0) + 1] += r + eR * 0.85f;
@@ -4104,7 +4108,7 @@ public final class NovaRemix {
         NovaMaster.Tramos tramos() {
             int n = decks.size();
             double[] pa = new double[n], pz = new double[n];
-            for (int i = 0; i < n; i++) { pa[i] = decks.get(i).tIni; pz[i] = i > 0 ? decks.get(i - 1).outEnd : decks.get(0).tIni; }
+            for (int i = 0; i < n; i++) { pa[i] = decks.get(i).tIni; pz[i] = i > 0 ? Math.max(pa[i], decks.get(i - 1).outEnd) : pa[0]; }
             return new NovaMaster.Tramos(manda.clone(), acaba.clone(), pa, pz, total / (double) SR);
         }
 
