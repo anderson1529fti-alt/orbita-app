@@ -85,7 +85,7 @@ internal object Muda {
         try {
             val v = Nativo.act!!.window; val o = IntArray(2); r.getLocationInWindow(o); val b = Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888)
             PixelCopy.request(v, Rect(o[0], o[1], o[0] + r.width, o[1] + r.height), b, { x -> hecha(if (x == PixelCopy.SUCCESS) b else null) }, main)
-            main.postDelayed({ hecha(null) }, 260)
+            main.postDelayed({ hecha(null) }, 260L * lenta)
         } catch (e: Throwable) { hecha(null) }
     }
 
@@ -97,7 +97,7 @@ internal object Muda {
         if (b == null || b.width != r.width || b.height != r.height || !seVe(r)) { r.invalidate(); return }
         val p = r.let { origen(it) }; val pal = palOf(UiState.look)
         foto = Oleaje(b, como, p[0], p[1], r.resources.displayMetrics.density, pal.accent.toArgb(), pal.accent2.toArgb(), pal.light)
-        dura = Ola.dura(como, Mov.nivel(), cancion); cuadro = 0; antes = 0L; peor = 0L; veces++; ultimo = "$como ${p[0].roundToInt()},${p[1].roundToInt()}"; r.invalidate()
+        dura = Ola.dura(como, Mov.nivel(), cancion) * lenta; cuadro = 0; antes = 0L; peor = 0L; veces++; ultimo = "$como ${p[0].roundToInt()},${p[1].roundToInt()}"; r.invalidate()
     }
 
     /** De dónde sale la ola: de donde se acaba de tocar o, si es la canción la que cambia, de su portada (la del reproductor, el disco de tu Inicio o la de la barra). */
@@ -131,6 +131,8 @@ internal object Muda {
     }
     private fun tira() { val f = foto ?: return; foto = null; main.postDelayed({ try { f.foto.recycle() } catch (ignored: Throwable) { } }, 600) }
 
+    /** (para las pruebas) cuántas veces más despacio va todo: el emulador, sin tarjeta gráfica, tarda más en hacer la foto que la ola en pasar. */
+    var lenta = 1
     // (para las pruebas) cuántas veces, cuántas sin foto, lo que tardó la última, sus fotogramas y el rato más largo entre dos
     private var veces = 0; private var sinFoto = 0; private var msFoto = -1L; private var cuadros = 0; private var peor = 0L; private var ultimo = ""
     fun info(): JSONObject = JSONObject().put("n", veces).put("sinFoto", sinFoto).put("msFoto", msFoto).put("cuadros", cuadros).put("peor", peor).put("ultimo", ultimo).put("anda", foto != null || pidiendo)

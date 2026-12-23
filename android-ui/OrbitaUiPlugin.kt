@@ -523,7 +523,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val h = android.os.Handler(android.os.Looper.getMainLooper()); val g = Intro.gen
         stage.post { h.postDelayed({ start() }, 300) }
         h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 1500)
-        h.postDelayed({ if (Intro.gen == g) introHide() }, 14000)
+        h.postDelayed({ if (Intro.gen == g) introHide() }, 14000L * Estreno.calma)
         return true
     }
     private fun introHide() {

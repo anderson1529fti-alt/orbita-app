@@ -176,7 +176,7 @@ private class Movil9(val o: Obertura, val r: Relevo, val ms: Float = 16.7f, val 
     }
 }
 private fun relevo() {
-    fun nuevo(id: String, quieta: Boolean = false): Pair<Obertura, Relevo> { val o = Oberturas.de(id)!!; o.prepara(SITIOS.values.first()); return o to Relevo(o, quieta) }
+    fun nuevo(id: String, quieta: Boolean = false, calma: Int = 1): Pair<Obertura, Relevo> { val o = Oberturas.de(id)!!; o.prepara(SITIOS.values.first()); return o to Relevo(o, quieta, calma = calma) }
     val E = Relevo.Fase.ESPERA; val N = Relevo.Fase.ENSAYO; val P = Relevo.Fase.PULSO; val Q = Relevo.Fase.QUITA; val C = Relevo.Fase.CORRE; val V = Relevo.Fase.VELO; val F = Relevo.Fase.FIN
     for (id in OCHO) {
         val (o, r) = nuevo(id); val ens = ArrayList<Int>(); val m = Movil9(o, r, lista = .4f, nova = .5f); m.corre(12f) { if (r.fase == N) ens.add(r.ensayo) }
@@ -187,6 +187,7 @@ private fun relevo() {
     }
     run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = 3f, nova = 3f); m.corre(2.9f); mira("mientras Órbita no está lista, no se va", m.fases == listOf(E) && o.t == o.t0, m.fases) }
     run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = 99f); m.corre(12f); mira("si Órbita no llega nunca, a los ocho segundos se desvanece", m.fases == listOf(E, P, Q, V, F) && (m.cuando[Q] ?: 0f) in 8f..8.8f, "${m.fases} ${m.cuando[Q]}") }
+    run { val (o, r) = nuevo("gota", calma = 5); val m = Movil9(o, r, lista = 20f, nova = 24f); m.corre(40f); mira("en el emulador, que va despacio, se la espera más", m.fases == listOf(E, N, P, Q, C, F) && (m.cuando[N] ?: 0f) in 24f..24.2f, "${m.fases} ${m.cuando[N]}") }
     run { val (o, r) = nuevo("onda"); val m = Movil9(o, r, lista = .5f, nova = 99f); m.corre(12f); mira("si Nova no llega, no se la espera más de un rato", m.fases.last() == F && C in m.fases && (m.cuando[N] ?: 9f) in 1.5f..1.9f, m.cuando[N]) }
     run { val (o, r) = nuevo("onda"); val m = Movil9(o, r, lista = .5f, nova = 99f, revela = false); m.corre(12f); mira("si se abre en otra pantalla no hay nada que esperar: se desvanece", m.fases == listOf(E, P, Q, V, F) && (m.cuando[P] ?: 9f) < .55f && o.t == o.t0, "${m.fases} ${m.cuando[P]}")
         mira("y Nova dice su frase igual, y saluda", m.marcas.map { it.que } == listOf(Que.FRASE, Que.SUCESO) && m.marcas.last().cual == "SALUDA", m.marcas.map { it.cual }) }

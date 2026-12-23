@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import java.nio.ByteBuffer
@@ -55,7 +56,7 @@ internal fun AstroCapa(modo: String, sk: Skin, ancho: Float, alto0: Float, lado:
         update = { v ->
             v.pon(modo); v.r = lado / 2 * .82f; v.cy = (1f - .335f + .2f) * alto0; v.d = d
             v.col = floatArrayOf(p.accent.red, p.accent.green, p.accent.blue, p.accent2.red, p.accent2.green, p.accent2.blue)
-            v.foto(id, foto?.asAndroidBitmap())
+            v.foto(id, foto?.asAndroidBitmap(), p.accent.toArgb(), p.accent2.toArgb())
         })
     LaunchedEffect(Unit) { snapshotFlow { !Tapa.on && ve() }.collect { vista[0]?.activa(it) } }
 }
@@ -79,8 +80,16 @@ internal class AstroVista(ctx: Context) : TextureView(ctx), TextureView.SurfaceT
     init { isOpaque = false; surfaceTextureListener = this }
     fun pon(m: String) { if (m != modo || nace == 0L) { modo = m; nace = SystemClock.uptimeMillis() } }
     fun activa(x: Boolean) { if (x != activa) { activa = x; if (x) h?.sigue() } }
-    fun foto(id: String, b: Bitmap?) {
-        if (b == null || (id == fotoDe && b === fotoB)) return; fotoDe = id; fotoB = b
+    fun foto(id: String, b0: Bitmap?, c1: Int, c2: Int) {
+        val clave = if (b0 != null) id else if (id.isEmpty()) "- $c1 $c2" else "$id -"
+        if (clave == fotoDe && b0 === fotoB) return
+        // (sin portada: su inicial sobre su color, como en el vinilo; si la tiene y aún se está leyendo, se espera a ella)
+        val b = b0 ?: run {
+            val t = if (id.isEmpty()) null else Lib.byId(id); if (t != null && Lib.coverFile(t) != null) return
+            val tf = try { androidx.core.content.res.ResourcesCompat.getFont(context, R.font.unbounded_900) } catch (e: Throwable) { null }
+            Bitmap.createBitmap(312, 312, Bitmap.Config.ARGB_8888).also { sinPortada(android.graphics.Canvas(it), 312f, t, c1, c2, tf) }
+        }
+        fotoDe = clave; fotoB = b0
         try {
             val s = Bitmap.createScaledBitmap(b, 104, 104, true); val px = IntArray(104 * 104); s.getPixels(px, 0, 104, 0, 0, 104, 104); puntos = px
             VizCtl.coverPal(id)?.getOrNull(1)?.let { claro = floatArrayOf(it[0], it[1], it[2]) }

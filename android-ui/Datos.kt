@@ -111,6 +111,11 @@ object Lib {
 
     fun save(t: Track) { if (!t.demo) Store.putRec("tracks", t.id, Json.str(t.toRecord())) }
 
+    /** 9.0 · Lo mismo que [src], pero si es una pista de prueba que aún no está hecha, la hace (tarda un poco: nunca en el hilo de la pantalla). */
+    fun fuente(t: Track): String? {
+        if (t.demo && Demos.file(t.id) == null) { val l = java.util.concurrent.CountDownLatch(1); Demos.render(t.id) { l.countDown() }; l.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        return src(t)
+    }
     /** Lo que suena: el archivo o la dirección que entiende el motor (las del móvil, por su content://). */
     fun src(t: Track): String? {
         if (t.net) return t.url.ifEmpty { null }

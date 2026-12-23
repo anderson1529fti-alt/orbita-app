@@ -503,7 +503,7 @@ internal class Marcha(val o: Obertura) {
  * más) y se espera a que la pantalla coja el paso. Si se abre en otra pantalla, si no se quieren animaciones o si la han tocado
  * mientras esperaba, en vez de abrirse se desvanece.
  */
-internal class Relevo(val o: Obertura, private val quieta: Boolean = false, private val ensayos: Int = 8) {
+internal class Relevo(val o: Obertura, private val quieta: Boolean = false, private val ensayos: Int = 8, /** (para las pruebas) cuántas veces más de lo normal espera */ private val calma: Int = 1) {
     enum class Fase { ESPERA, ENSAYO, PULSO, QUITA, CORRE, VELO, FIN }
     var fase = Fase.ESPERA; private set
     /** Qué momento se ensaya (de los [ensayos]). */
@@ -533,7 +533,7 @@ internal class Relevo(val o: Obertura, private val quieta: Boolean = false, priv
         when (fase) {
             Fase.ESPERA -> {
                 if (lista && listo == 0L) listo = ns
-                if ((lista && (nova || !revela || tocada || quieta || ns - listo > 1_200_000_000L)) || v >= 8f) {
+                if ((lista && (nova || !revela || tocada || quieta || ns - listo > 1_200_000_000L * calma)) || v >= 8f * calma) {
                     velo = quieta || tocada || !revela || !lista; ensayo = 0; pasa(if (velo) Fase.PULSO else Fase.ENSAYO, ns)
                 }
             }

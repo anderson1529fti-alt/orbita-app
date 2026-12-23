@@ -424,7 +424,7 @@ private class DeFunda(private val o: EnFunda, p: Pinceles, private val tf: Typef
         val x1 = ca * ce + sa * sb * se; val y1 = cb * se; val z1 = -sa * ce + ca * sb * se; val x2 = -ca * se + sa * sb * ce; val y2 = cb * ce; val z2 = sa * se + ca * sb * ce; val k = -1f / lejos
         v9[0] = x1 + x.x * z1 * k; v9[1] = x2 + x.x * z2 * k; v9[2] = x.x; v9[3] = y1 + x.y * z1 * k; v9[4] = y2 + x.y * z2 * k; v9[5] = x.y; v9[6] = z1 * k; v9[7] = z2 * k; v9[8] = 1f; p.mt.setValues(v9)
     }
-    private var lisa: Bitmap? = null; private var haz: Bitmap? = null; private var conHaz: Bitmap? = null; private val copia = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+    private var lisa: Bitmap? = null; private var haz: Bitmap? = null; private var conHaz: Bitmap? = null; private val copia = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }; private val dentro = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
     /** (para el procesador) La funda, de [n] píxeles, con sus esquinas redondas, una orla transparente y el brillo que la cruza. */
     private fun lamina(n: Int): Bitmap {
         val q = ceil(7f * p.d).toInt(); val m = ORLA; val l = .325f * n / 2; fun hoja(an: Int, al: Int, f: (Canvas) -> Unit) = Bitmap.createBitmap(an, al, Bitmap.Config.ARGB_8888).also { f(Canvas(it)) }
@@ -432,8 +432,9 @@ private class DeFunda(private val o: EnFunda, p: Pinceles, private val tf: Typef
         val z = haz ?: hoja(ceil(.6f * n + 2 * l).toInt(), n) { p.mt.setScale(.6f * n, 1f); p.mt.postSkew(-.325f, 0f); p.mt.postTranslate(l, n / 2f); lustre.setLocalMatrix(p.mt); val f = p.lleno; f.shader = lustre; f.color = -1; it.drawPaint(f); f.shader = null }.also { haz = it }
         val r = conHaz ?: hoja(b.width, b.height) {}.also { conHaz = it }; if (o.lustre <= 0f || o.lustre >= 1f) return b
         val c = Canvas(r); c.drawBitmap(b, 0f, 0f, copia); val x = m + (n * mez(-.85f, 1.05f, o.lustre) - l).roundToInt().toFloat()
-        fun franja(x0: Int, y0: Int, x1: Int, y1: Int) { c.save(); c.clipRect(m + x0, m + y0, m + x1, m + y1); c.drawBitmap(z, x, m.toFloat(), null); c.restore() }
-        franja(0, q, n, n - q); franja(q, 0, n - q, q); franja(q, n - q, n - q, n); return r
+        fun franja(x0: Int, y0: Int, x1: Int, y1: Int, con: Paint? = null) { c.save(); c.clipRect(m + x0, m + y0, m + x1, m + y1); c.drawBitmap(z, x, m.toFloat(), con); c.restore() }
+        // (en las esquinas, solo por donde hay funda: son redondas)
+        franja(0, q, n, n - q); franja(q, 0, n - q, q); franja(q, n - q, n - q, n); for (i in 0..3) { val a = if (i % 2 == 0) 0 else n - q; val b0 = if (i < 2) 0 else n - q; franja(a, b0, a + q, b0 + q, dentro) }; return r
     }
     override fun prepara() { lamina((o.S * p.d).roundToInt()) }
     private fun tapa(c: Canvas) {

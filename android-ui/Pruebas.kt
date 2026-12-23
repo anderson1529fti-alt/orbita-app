@@ -106,8 +106,9 @@ object Pruebas {
         when (type) {
             "mzPrueba" -> mezcla()
             "quienPresenta" -> TuVoz.setWho(o.optString("v", "nova"))
-            "entradaPon" -> Entradas.elige(o.optString("v"))
+            "entradaPon" -> { Entradas.elige(o.optString("v")); val n = o.optInt("calma", 1); if (n > 1) Prefs.set("entradaCalma", n) else Prefs.del("entradaCalma") }
             "platoPon" -> Plato.pon(o.optString("v"))
+            "olaLenta" -> Muda.lenta = o.optInt("v", 1).coerceIn(1, 60)
             "hojaAbre" -> Ventanas.open(o.optString("id"))
             "fundido" -> { if (o.has("len")) Prefs.set("mixLen", o.optInt("len", 8)); if (o.has("largas")) Prefs.set("mixLong", o.optBoolean("largas")); Ajustes.set("mixStyle", o.optString("v", "auto")) }
             "sonidoGraba" -> { val s = ShortArray((o.optDouble("seg", 30.0) * 48000).toInt() * 2); NovaAudioIO.AndroidOutput.cintaN = 0; NovaAudioIO.AndroidOutput.cinta = s; grabado = null }

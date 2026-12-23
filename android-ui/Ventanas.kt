@@ -324,7 +324,9 @@ fun NatWindows() {
                 Box(Modifier.fillMaxSize().then(if (grande) Modifier.telaGrande({ llega.value }, { sale.value }, lv) else Modifier).then(if (w.va) Modifier.yaNo() else Modifier), contentAlignment = Alignment.BottomCenter) { Ventana(w.id, sk) }
             }
         }
-        if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
+        // (9.0 · con el reproductor o la bienvenida, los avisos bajan de arriba: donde salían tapaban los botones)
+        if (list.any { it == "np" || it == "onb" }) ToastHost(sk, Modifier.align(Alignment.TopCenter).padding(top = (Nativo.topInset() + 54f).dp), arriba = true)
+        else if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
     }
 }
 
@@ -976,7 +978,7 @@ private fun NpChips(sk: Skin, t: Track?) {
         if (MenuCancion.speed != 1f && t != null && !t.net) Hifi(sk, "VELOCIDAD " + MenuCancion.x(MenuCancion.speed), true) { Ventanas.open("speed") }
         val left = Player.sleepLeft()
         val mins = if (left != null && left > 0) ((left + 59999) / 60000).toInt() else 0
-        Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") }
+        Box(Modifier.spot("np-dormir")) { Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") } }
     }
 }
 

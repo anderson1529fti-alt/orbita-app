@@ -233,7 +233,7 @@ private fun Cabecera(sk: Skin, top: JSONObject, limpia: Boolean, s: () -> Float)
     Box(Modifier.fillMaxWidth().height((alto + 14).dp).drawBehind { val x = s(); if (x > 0f && !limpia) drawRect(Brush.verticalGradient(0f to fondo, .62f to fondo, 1f to fondo.copy(alpha = 0f)), alpha = x) }) {
         // el día, pequeño, cuando el grande ya ha pasado
         val dia = Cerebro.cap(top.str("day"))
-        if (!limpia) Box(Modifier.fillMaxWidth().height(alto.dp).graphicsLayer { val x = s(); alpha = x; translationY = (1f - x) * 12 * density }, contentAlignment = Alignment.Center) {
+        if (!limpia) Box(Modifier.fillMaxWidth().height(alto.dp).graphicsLayer { val x = ((s() - .5f) / .5f).coerceIn(0f, 1f); alpha = x; translationY = (1f - x) * 12 * density }, contentAlignment = Alignment.Center) {
             T(dia, 17f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.03f, maxLines = 1, brush = remember(p.fg, p.accent) { Degradado(100f, 0f to p.fg, 1f to p.accent) })
         }
         Row(Modifier.fillMaxWidth().height(alto.dp).padding(start = 20.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {

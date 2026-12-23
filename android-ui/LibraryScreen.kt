@@ -787,9 +787,9 @@ private fun SortSelect(sk: Skin) {
     }
 }
 
-/** Los avisos cortos de la app, encima de la lista (los de la web quedarían tapados). */
+/** Los avisos cortos de la app, encima de la lista (los de la web quedarían tapados). [arriba]: bajan del borde de arriba en vez de subir. */
 @Composable
-internal fun ToastHost(sk: Skin, modifier: Modifier) {
+internal fun ToastHost(sk: Skin, modifier: Modifier, arriba: Boolean = false) {
     val n = UiState.toastN
     var dice by remember { mutableStateOf("") }; val sale = remember { Animatable(0f) }; val bote = remember { Animatable(1f) }
     // (6.2 · al abrir una pantalla o una ventana ya no vuelve a salir el último aviso entero, aunque fuera de hace rato:
@@ -807,7 +807,7 @@ internal fun ToastHost(sk: Skin, modifier: Modifier) {
     val shape = sk.r(12f)
     Box(modifier.graphicsLayer {
         val k = sale.value; if (k < 1f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (k * 1.4f).coerceIn(0f, 1f) }
-        translationY = (1f - k) * Mov.dist(Mov.nivel(), 26f).dp.toPx(); scaleX = bote.value; scaleY = bote.value
+        translationY = (1f - k) * Mov.dist(Mov.nivel(), 26f).dp.toPx() * (if (arriba) -1f else 1f); scaleX = bote.value; scaleY = bote.value
     }.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).glow(sk.pal.glow, (12f * sk.round).dp, 40.dp, 14.dp, (-10).dp).clip(shape).background(sk.pal.grad).padding(horizontal = 18.dp, vertical = 11.dp)) {
         T(dice, 14.08f * sk.tk, sk.pal.onAccent, weight = FontWeight.ExtraBold, align = TextAlign.Center)
     }

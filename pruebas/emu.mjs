@@ -176,8 +176,10 @@ const alive = () => /^\d+/.test(sh(`pidof ${PKG}`).trim());
 const fgService = () => { const d = sh(`dumpsys activity services ${PKG}`); return /isForeground=true/.test(d) ? 'en primer plano' : /ServiceRecord/.test(d) ? 'servicio sin primer plano' : 'sin servicio'; };
 // ---- lo que hay en pantalla según Android (también ve las pantallas nativas de Compose)
 function ui(again = 3) {
-  sh('uiautomator dump /sdcard/ui.xml');
+  // (9.0 · el de antes, fuera: con la pantalla moviéndose sin parar, Android a veces se rinde y se leía el de otra pantalla)
+  sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml');
   const x = sh('cat /sdcard/ui.xml'), out = [];
+  if (again > 1 && !x.includes('<node')) return ui(again - 1);
   // el emulador de pruebas va justo: si sale «tal app no responde» (del sistema, no de Órbita), «Esperar» y se mira otra vez
   if (again > 0 && /isn&apos;t responding|isn't responding|no responde/.test(x)) { const m = x.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); log('  (aviso del sistema del emulador: ' + (x.match(/text="([^"]*respond[^"]*)"/) || [])[1] + ')'); if (m) sh(`input tap ${(+m[1] + +m[3]) / 2} ${(+m[2] + +m[4]) / 2}`); else sh('input keyevent KEYCODE_ENTER'); execSync('sleep 2'); return ui(again - 1); }
   ui.last = x;
@@ -195,6 +197,11 @@ function ui(again = 3) {
 const find = (nodes, text) => nodes.find(n => n.text === text) || nodes.find(n => n.text.startsWith(text));
 const center = n => [Math.round((n.b[0] + n.b[2]) / 2), Math.round((n.b[1] + n.b[3]) / 2)];
 const tap = (x, y) => sh(`input tap ${Math.round(x)} ${Math.round(y)}`);
+// cómo ha ido la última animación al abrir, del registro de Android: sus tiempos y, detrás, lo que hizo (9.0: «estreno»)
+const leeEntrada = () => {
+  const t = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')).pop() || '';
+  try { const x = t.slice(t.indexOf('{')), k = x.indexOf('} {'), r = JSON.parse(k < 0 ? x : x.slice(0, k + 1)); if (k >= 0) r.estreno = JSON.parse(x.slice(k + 2)); return r; } catch (e) { return null; }
+};
 // (lee un png de la pantalla: RGBA de 8 bits, sin entrelazar)
 const pngLee = (file) => {
   const b = fs.readFileSync(file); let o = 8, w = 0, h = 0, ct = 6; const idat = [];
@@ -274,6 +281,16 @@ try {
     while (Date.now() - t < ms) {
       const a = await sitio9(id);
       if (seVe(a)) { await sleep(250); const b = await sitio9(id); if (seVe(b) && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 6) { tap(...medio(b)); return true; } }
+      await sleep(300);
+    }
+    return false;
+  };
+  // (una tarjeta, por su título, arriba a la izquierda: en medio puede haber mandos)
+  const tocaTitulo = async (id, ms = 6000) => {
+    const t = Date.now();
+    while (Date.now() - t < ms) {
+      const a = await sitio9(id);
+      if (a && a[2] > 8 && a[1] > 140 && a[1] < 2000) { await sleep(250); const b = await sitio9(id); if (b && Math.abs(a[1] - b[1]) < 6) { tap(b[0] + b[2] * .3, b[1] + 64); return true; } }
       await sleep(300);
     }
     return false;
@@ -419,7 +436,9 @@ try {
     // (9.0 · la animación de entrada: una de las ocho, al azar; unas capturas mientras sale)
     for (let k = 0; k < 4; k++) { await sleep(700); shot('nueva-entrada-' + (k + 1)); }
     await sleep(2500); shot('nueva-arranque');
-    const up = await cdpConnect();
+    let up = await cdpConnect();
+    // (el emulador, saturado con la vista web escondida de las pruebas, a veces la da por congelada y la cierra: otra vez, y se apunta)
+    if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) { log('  (OJO: Android la ha cerrado al estrenarla: ' + (adb('logcat -d -v brief').split('\n').filter(x => /ANR in|Input dispatching timed out|am_anr/.test(x)).slice(-2).join(' | ') || 'sin aviso') + ' · se abre otra vez)'); startW(); await sleep(4000); up = await cdpConnect(); }
     const ok = up && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000);
     await sleep(2500);
     const s = await js(NI); shot('nueva-bienvenida');
@@ -805,7 +824,7 @@ try {
       if (!gone2) { await U('np-close'); await sleep(1200); }
     }
     // el temporizador para dormir: se abre desde el reproductor (9.0 · ya no está en la barra), «15 min» lo pone y se quita
-    await U('np-open'); await sleep(2000); const slXY = await tapText('Dormir');
+    await U('np-open'); await sleep(2000); const slXY = await toca('np-dormir');
     const slUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('sleep');`, 5000);
     await sleep(800); shot('nativa-dormir');
     const s15 = at(await js(NI), 'sleep-15'); if (s15) tap(...s15);
@@ -854,7 +873,8 @@ try {
     const said2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.nv && s.nv.said >= 2);`, 60000);
     const nv2 = await js(NI).then(s => s && s.nv).catch(() => null);
     check('y la siguiente frase, ya con la voz cargada, también (lo que tarda en empezar, aquí al lado)', said2 && !!nv2 && !nv2.fb, JSON.stringify(nv2));
-    // en «Ajustes › Nova › Su voz», pone cuál es
+    // en «Ajustes › Nova › Su voz», pone cuál es (en pausa: con música, la pantalla no se queda quieta y Android no la lee)
+    sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     const av = await ajusta('nov', 'voz.cual', 260); shot('nativa-ajustes-voz-propia');
     const avT = ui().map(q => q.text || q.desc).filter(Boolean);
     check('Ajustes › Nova › «Su voz» dice qué voz tiene puesta (Sharvard)', av.ok && avT.some(t => /Sharvard/.test(t)), JSON.stringify({ ok: av.ok, y: av.y, texto: avT.slice(0, 24) }));
@@ -2626,7 +2646,7 @@ try {
     // (8.2 · la animación de entrada como la ve quien la usa: compilada como la que se publica, sin la página escondida de las
     //  pruebas —que arranca una vista web justo mientras entra— y sin fotos —cada foto para el emulador entero—. Desde cero
     //  y luego otra vez desde su icono. Sus tiempos, del registro de Android)
-    const entradaLog = () => { const l = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')); const t = l.length ? l[l.length - 1] : ''; try { return JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { return null; } };
+    const entradaLog = leeEntrada;
     const ef = entradaLog();
     // (8.2 beta 2 · como la de antes: se cierra con «atrás» —la pantalla se cierra y Órbita sigue en marcha— y se abre desde
     //  su icono. Si solo se sale al inicio del móvil, Órbita vuelve tal cual, sin la animación, como las demás apps)
@@ -3138,6 +3158,8 @@ try {
     check('la segunda vez, la frase ya está hecha y empieza enseguida (menos de 1,5 s)', a2.ok && !!a2.last && a2.last.firstMs < 1500, JSON.stringify(a2));
     const a3 = await say({ text: 'Claro. Te pongo algo tranquilo para descansar un rato.', kind: 'chat' }, 'studio');
     check('con «Automático», en el chat habla con Studio', a3.ok && !!a3.last && a3.last.estilo === 'studio', JSON.stringify(a3));
+    // (otra vez desde el principio: las de prueba duran 40 s y, si se acababa la lista mientras hablaba, se callaba)
+    await U('playAny'); await sleep(1500);
     const a4 = await say({ text: 'Esto es Órbita FM. Empezamos con «Marea lenta».', kind: 'saludo', cortinilla: 'sintonia' });
     check('en el modo radio, al empezar: primero su sintonía con «NOVA» y luego lo dice', a4.ok && !!a4.last && a4.last.cortinilla === 'sintonia' && a4.last.fb === '', JSON.stringify(a4));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
@@ -3522,7 +3544,7 @@ try {
     try {
       if (hay) { adb(`uninstall ${PKG}`); const i = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants(); check('abrir y cerrar: se instala', /Success/.test(i), i.trim().split('\n').pop()); }
       const quien = () => sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
-      const entrada = () => { const l = adb('logcat -d -v brief -s Orbita:I').split('\n').filter(x => x.includes('entrada {')); const t = l.length ? l[l.length - 1] : ''; try { return JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { return null; } };
+      const entrada = leeEntrada;
       const vista = lc => { const m = lc.match(/Displayed \S*MainActivity\S*[^+\n]*\+(?:(\d+)s)?(\d+)ms/); return m ? (+(m[1] || 0)) * 1000 + +m[2] : -1; };
       log('  (con permiso para mirar los hilos: ' + sh('su 0 id').trim().slice(0, 60) + ')');
       // dónde está parado cada hilo, una vez y otra (con la pila de Java y la de Android), hasta que se le dice basta
@@ -3607,17 +3629,19 @@ try {
     await U('mascota', { on: true }); await U('usoAnim', { v: 'full' }); await U('tab', { view: 'inicio' }); await sleep(1000);
     const vistas = {};
     for (const id of OCHO) {
-      await U('entradaPon', { v: id }); await sleep(500);
+      // (en el emulador, sin gráfica, Inicio tarda en estar lista diez segundos: se la espera más, para que se abran de verdad)
+      await U('entradaPon', { v: id, calma: 8 }); await sleep(500);
       const elegida = ((await NUEVE()).nueve || {}).entrada;
       sh(`am force-stop ${PKG}`); await sleep(1500);
-      const mp4 = await peli('apertura-' + id, 20, async () => { sh(`am start -n ${PKG}/.MainActivity`); });
-      await cdpConnect(); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return s.ready === true && !!e.como && e.fase === '';`, 40000); await sleep(1500);
+      const mp4 = await peli('apertura-' + id, 75, async () => { sh(`am start -n ${PKG}/.MainActivity`); });
+      await cdpConnect(); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return s.ready === true && !!e.como && e.fase === '';`, 60000); await sleep(1500);
       const s = await NUEVE(); const e = s.estreno || {}, t = s.introT || {};
       vistas[id] = { elegida, id: e.id, como: e.como, fase: e.fase, lista: e.lista, corre: e.corre, cuadros: e.cuadros, peor: e.peor, screen: s.screen, primero: t.f1, sale: t.leave, fuera: t.gone, nota: (s.log || []).filter(x => /entrada/.test(x)).slice(-2) };
-      hoja(mp4, 'apertura-' + id, 2.5, 0, 16, 200, 10, 4);
+      // (desde que se quita la capa del principio hasta que acaba: cuarenta momentos)
+      { const a = Math.max(0, ((t.leave || 0) / 1000) - .5), b = Math.min(75, ((t.gone || 0) / 1000) + 3); hoja(mp4, 'apertura-' + id, Math.max(1, Math.min(8, 40 / Math.max(2, b - a))), a, b, 200, 10, 4); }
       shot('apertura-' + id + '-fin');
     }
-    await U('entradaPon', { v: 'azar' });
+    await U('entradaPon', { v: 'azar', calma: 1 });
     log('  aperturas: ' + JSON.stringify(vistas));
     check('9.0: las ocho animaciones al abrir salen, se abren sobre Inicio y se quitan solas', OCHO.every(k => vistas[k].elegida === k && vistas[k].id === k && vistas[k].fase === '' && vistas[k].como === 'abre' && vistas[k].screen === 'inicio'), JSON.stringify(Object.fromEntries(OCHO.map(k => [k, [vistas[k].id, vistas[k].como, vistas[k].fase, vistas[k].cuadros, vistas[k].peor]]))));
     check('sin cierres por error al abrirla ocho veces', crashes() === 0, crashText().slice(0, 1500));
@@ -3661,9 +3685,11 @@ try {
       check('9.0: al irse, las pestañas y las ventanas no dejan nada puesto', ((q1.nueve || {}).puestas || ['?']).length === 0 && (q1.wins || []).length === 0 && q1.screen === 'inicio', JSON.stringify({ puestas: (q1.nueve || {}).puestas, wins: q1.wins, screen: q1.screen }));
       // la ola de color: al cambiar de tema, de color y a claro
       const m0 = (await S()).muda || {};
-      const v2 = await peli('ola', 14, async () => { await U('estilo', { id: 'ocean' }); await sleep(3000); await U('estiloModo', { v: 'claro' }); await sleep(3000); await U('estiloModo', { v: 'oscuro' }); await sleep(3000); await U('estilo', { id: 'orbita' }); });
-      hoja(v2, 'nueve-ola', 8, 0, 14, 150, 14, 8);
-      await sleep(2500); const m1 = (await S()).muda || {};
+      // (con su tiempo por ocho: en el emulador, sin gráfica, la foto y cada fotograma tardan mucho más que en un móvil)
+      await U('olaLenta', { v: 8 });
+      const v2 = await peli('ola', 34, async () => { await U('estilo', { id: 'ocean' }); await sleep(8000); await U('estiloModo', { v: 'claro' }); await sleep(8000); await U('estiloModo', { v: 'oscuro' }); await sleep(8000); await U('estilo', { id: 'orbita' }); });
+      hoja(v2, 'nueve-ola', 4, 0, 34, 150, 17, 8);
+      await sleep(2500); const m1 = (await S()).muda || {}; await U('olaLenta', { v: 1 });
       log('  la ola: ' + JSON.stringify({ m0, m1 }));
       check('9.0: al cambiar de tema, los colores nuevos entran como una ola y no se queda a medias', m1.n >= (m0.n || 0) + 3 && m1.anda === false && (m1.sinFoto || 0) <= (m0.sinFoto || 0) + 1, JSON.stringify({ m0, m1 }));
       shot('nueve-tras-la-ola');
@@ -3678,8 +3704,15 @@ try {
     log('\n== Ajustes, entero');
     try {
       await despeja(); await U('tab', { view: 'ajustes' }); await sleep(2500); shot('aj9-siete'); await bajaAj(99999); await sleep(1000); shot('aj9-siete-abajo'); await bajaAj(0); await sleep(700);
-      const v = await peli('aj9-abre', 9, async () => { for (const s of ['aj-asp', 'aj-son']) { await toca(s, 3000); await sleep(1700); sh('input keyevent KEYCODE_BACK'); await sleep(1500); } });
-      hoja(v, 'aj9-abre-y-cierra', 6, 0, 9, 180, 12, 5);
+      const toque = {};
+      const v = await peli('aj9-abre', 16, async () => {
+        for (const s of ['asp', 'son']) {
+          const t = await tocaTitulo('aj-' + s, 3000), a = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ajSec === ${JSON.stringify(s)};`, 4000); await sleep(1700);
+          sh('input keyevent KEYCODE_BACK'); toque[s] = [t, a, await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'ajustes' && !s.ajSec;`, 4000)]; await sleep(1500);
+        }
+      });
+      hoja(v, 'aj9-abre-y-cierra', 5, 0, 16, 180, 14, 6);
+      check('9.0: al tocar la tarjeta de un apartado de Ajustes se abre, y con «atrás» se vuelve a las siete', ['asp', 'son'].every(k => toque[k] && toque[k].every(x => x === true)), JSON.stringify(toque));
       const que = {};
       for (const sec of SIETE) { const a = await ajusta(sec); const r = await recorreAj('aj9-' + sec, 8); que[sec] = { ok: a.ok, ...r, cosas: Object.keys(a.p).length }; }
       await U('ajustesCierra'); await sleep(1500);
@@ -3875,8 +3908,9 @@ try {
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
       base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor };
+    let conVoces = false;
     for (const x of SECCIONES) {
-      if (x === 'karaoke' && !SECCIONES.includes('voces')) await separador();
+      if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
       if (partes[x]) await partes[x](); else check('la parte «' + x + '» de la prueba existe', false, Object.keys(partes).join(', '));
     }
     check('sin cierres por error en estas partes', crashes() === 0, crashText().slice(0, 1500));

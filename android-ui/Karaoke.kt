@@ -189,6 +189,7 @@ internal object Karaoke {
     }
     fun open(t: Track) {
         if (!usable(t)) { Nativo.toast("Esta canción no se puede cantar en karaoke"); return }
+        if (t.demo && Demos.file(t.id) == null) { Demos.render(t.id) { if (Demos.file(t.id) != null) open(t) }; return }   // (9.0 · una pista de prueba sin hacer todavía: se hace, y se canta)
         val src = Lib.src(t) ?: run { Nativo.toast("No encuentro el archivo de «${t.title}»"); return }
         parar()
         val my = ++gen

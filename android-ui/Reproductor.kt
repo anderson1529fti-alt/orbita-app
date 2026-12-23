@@ -156,7 +156,8 @@ object Player {
             Nativo.toast(if (t.demo) "Las pistas demo aún se están preparando, prueba en un segundo." else "No encuentro el archivo de esta canción.")
             return
         }
-        Voz.stop()
+        // (9.0 · si la lista se acaba mientras Nova habla, termina la frase: solo se calla cuando empieza otra canción)
+        if (autoplay) Voz.stop()
         if (!autoplay) {
             applyNorm(slot, t)
             NovaCore.load(slot, src, desde(t, at), false)

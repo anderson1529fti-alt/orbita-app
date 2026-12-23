@@ -438,7 +438,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, hint: String, 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onGo() }),
             decorationBox = { inner ->
                 Box(Modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) BasicText(hint, Modifier.lines(fs * 1.45f), style = style(fs, Color(0xFF757575)), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+                    if (value.isEmpty()) BasicText(hint, Modifier.lines(fs * 1.45f), style = style(fs, Color(0xFF757575)), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             })
@@ -555,7 +555,7 @@ private val IDEAS = listOf("Rosalía", "reguetón de 2010", "rock en español de
 private fun SongsTab(sk: Skin) {
     @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BigSearchBar(Buscar.q, { Buscar.q = it.take(160) }, "Canción, artista, género o ambiente…", "Buscar", sk) { Buscar.run(Buscar.q) }
+        BigSearchBar(Buscar.q, { Buscar.q = it.take(160) }, "Canción o artista…", "Buscar", sk) { Buscar.run(Buscar.q) }
         NetOut(sk)
         WishPanel(sk)
     }

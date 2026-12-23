@@ -150,6 +150,17 @@ private object PlatoFijo {
     }
 }
 
+/** La portada de una canción que no tiene, en un cuadro de lado [x]: su inicial sobre su color. Sin canción, la etiqueta de Órbita FM en los dos colores [c1] y [c2]. */
+internal fun sinPortada(c: android.graphics.Canvas, x: Float, t: Track?, c1: Int, c2: Int, tf: Typeface?) {
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    if (t == null) p.shader = LinearGradient(0f, 0f, x, x, c1, c2, Shader.TileMode.CLAMP)
+    else { val h = Momento.phHue(t).toFloat(); p.shader = LinearGradient(0f, 0f, x, x, hsl(h, .75f, .5f).toArgb(), hsl(h + 60f, .7f, .26f).toArgb(), Shader.TileMode.CLAMP) }
+    c.drawRect(0f, 0f, x, x, p); p.shader = null
+    p.typeface = tf; p.textAlign = android.graphics.Paint.Align.CENTER
+    if (t == null) { p.color = 0xD914081C.toInt(); p.textSize = x * .15f; c.drawText("ÓRBITA", x / 2, x * .34f - (p.ascent() + p.descent()) / 2, p); p.textSize = x * .1f; c.drawText("FM", x / 2, x * .7f - (p.ascent() + p.descent()) / 2, p) }
+    else { p.color = -1; p.textSize = x * .42f; c.drawText(t.title.trim().take(1).uppercase().ifEmpty { "♪" }, x / 2, x / 2 - (p.ascent() + p.descent()) / 2, p) }
+}
+
 /** Las etiquetas (las portadas hechas círculo): cada una se prepara una vez, al tamaño al que se va a ver. */
 internal class Etiquetas(private val d: Float, private val tf: Typeface?, private val c1: Int, private val c2: Int) {
     private class Una(val sh: BitmapShader, val px: Int, val bien: Boolean)
@@ -174,13 +185,7 @@ internal class Etiquetas(private val d: Float, private val tf: Typeface?, privat
             if (g === f) c.drawBitmap(f, android.graphics.Rect(l, a, l + s, a + s), RectF(0f, 0f, x, x), p) else { val q = min(g.width, g.height); val gl = (g.width - q) / 2; val ga = (g.height - q) / 2; c.drawBitmap(g, android.graphics.Rect(gl, ga, gl + q, ga + q), RectF(0f, 0f, x, x), p) }
             bien = UiState.covers.containsKey("$id|L") || tope < 90 * d
         } else {
-            val o = Inicio.cover(t); bien = o.str("u").isEmpty()
-            if (t == null) p.shader = LinearGradient(0f, 0f, x, x, c1, c2, Shader.TileMode.CLAMP)
-            else { val h = Momento.phHue(t).toFloat(); p.shader = LinearGradient(0f, 0f, x, x, hsl(h, .75f, .5f).toArgb(), hsl(h + 60f, .7f, .26f).toArgb(), Shader.TileMode.CLAMP) }
-            c.drawRect(0f, 0f, x, x, p); p.shader = null
-            p.typeface = tf; p.textAlign = android.graphics.Paint.Align.CENTER
-            if (t == null) { p.color = 0xD914081C.toInt(); p.textSize = x * .15f; c.drawText("ÓRBITA", x / 2, x * .34f - (p.ascent() + p.descent()) / 2, p); p.textSize = x * .1f; c.drawText("FM", x / 2, x * .7f - (p.ascent() + p.descent()) / 2, p) }
-            else { p.color = -1; p.textSize = x * .42f; c.drawText(t.title.trim().take(1).uppercase().ifEmpty { "♪" }, x / 2, x / 2 - (p.ascent() + p.descent()) / 2, p) }
+            bien = Inicio.cover(t).str("u").isEmpty(); sinPortada(c, x, t, c1, c2, tf)
         }
         if (surcos) {
             val k = px / (2 * tope); p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = max(1f, d * k); p.color = 0x33000000

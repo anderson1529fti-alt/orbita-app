@@ -108,6 +108,8 @@ internal object Estreno {
     private var arriba = 0f
     /** Lo que ocupan la barra de la hora y la de abajo, en píxeles, mientras dura (si no, nada). */
     fun sobra(deArriba: Boolean, dens: Float): Int = if (!viva) 0 else ((if (deArriba) arriba else Bar.alto("inicio") + Bar.inset.toFloat()) * dens).roundToInt()
+    /** (para las pruebas: en el emulador, sin gráfica, Inicio tarda en estar lista mucho más que en un móvil) Cuántas veces más de lo normal se le espera. */
+    var calma = 1; private set
     /** Lo que se le pinta al disco en el centro (para «Funda»: sale de su funda con ella). */
     var etiqueta: ((Canvas, Float) -> Unit)? = null
 
@@ -146,7 +148,7 @@ internal object Estreno {
         // (los colores de la portada no se saben hasta que carga la canción: los de la última vez)
         val p = (if (Prefs.str("theme", "auto") == "cover") Pintura.lee(Prefs.str("entradaColores", ""), luna) else null) ?: Pintura.de(palOf(UiState.look), luna)
         cambio = Cambio(g, g, p, p, 0f); if (quieta) { ob.prepara(g); ob.pon(1.43f, 1.6f) } else ob.prepara(g)
-        o = ob; rel = Relevo(ob, quieta); alAcabar = fin; oscura = true; viva = true; callada = true
+        calma = Prefs.num("entradaCalma", 1.0).toInt().coerceIn(1, 20); o = ob; rel = Relevo(ob, quieta, calma = calma); alAcabar = fin; oscura = true; viva = true; callada = true
         if (!quieta) candil(ob)
         UiState.homeScroll.let { if (it.value > 0) it.dispatchRawDelta(-it.value.toFloat()) }
         return true

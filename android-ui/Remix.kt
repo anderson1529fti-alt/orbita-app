@@ -797,7 +797,7 @@ internal object Remix {
             var crudoTmp: File? = null
             try {
                 val ts = ids.map { Lib.byId(it) ?: throw IllegalStateException("Esa canción ya no está en tu biblioteca") }
-                val srcs = ts.map { Lib.src(it) ?: throw IllegalStateException("No encuentro el archivo de «${it.title}»") }
+                val srcs = ts.map { Lib.fuente(it) ?: throw IllegalStateException("No encuentro el archivo de «${it.title}»") }
                 // 1 · separar la voz y la música de cada una
                 val sep = ArrayList<Karaoke.Separada>()
                 var cache = 0
@@ -942,7 +942,7 @@ internal object Remix {
      */
     internal fun hear(id: String, onListen: (String) -> Unit): NovaRemix.Song? {
         val t = Lib.byId(id) ?: return null
-        val src = Lib.src(t) ?: throw IllegalStateException("No encuentro el archivo de «${t.title}»")
+        val src = Lib.fuente(t) ?: throw IllegalStateException("No encuentro el archivo de «${t.title}»")
         // (ya escuchada: su análisis, tal cual)
         val known = synchronized(heard) { heard[id]?.takeIf { it.src == src } }
         if (known != null) return known.copy()
@@ -1596,7 +1596,7 @@ internal object Remix {
                 val tt = o.optJSONArray("titles")?.let { j -> (0 until j.length()).map { j.getString(it) } } ?: emptyList()
                 val first = tt.mapNotNull { ti -> Lib.tracks.firstOrNull { usable(it) && it.title == ti }?.id }
                 val ids = if (a != null && a.length() > 0) (0 until a.length()).map { a.getString(it) }.filter { Lib.byId(it) != null }
-                    else (first + Lib.tracks.filter { usable(it) && it.id !in first }.map { it.id }).take(o.optInt("n", MIN))
+                    else (first + Lib.tracks.filter { usable(it) && it.id !in first }.sortedBy { it.demo }.map { it.id }).take(o.optInt("n", MIN))
                 picked.clear(); picked.addAll(ids.take(if (mashup) 2 else MAX))
             }
             "remixStart" -> start()
