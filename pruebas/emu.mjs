@@ -241,19 +241,21 @@ try {
     execSync(`ffmpeg -loglevel error -y -i musica/c${i}.mp3 -i musica/p${i}.png -map 0:a -map 1:v -c:a copy -c:v mjpeg -id3v2_version 3 -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic musica/k${i}.mp3`);
     fs.renameSync(`musica/k${i}.mp3`, `musica/c${i}.mp3`);
   }
-  sh('mkdir -p /sdcard/Music');
-  for (let i = 1; i <= songs.length; i++) adb(`push musica/c${i}.mp3 /sdcard/Music/c${i}.mp3`);
+  // (recién encendido, el emulador puede no tener aún puesta su memoria: lo que se le pasa entonces desaparece al ponerla. Se le pasa
+  //  de nuevo lo que falte, hasta que estén todas donde Android las busca)
+  const lleva = async () => { for (let k = 0; k < 12; k++) { const hay = sh('ls /storage/emulated/0/Music'), falta = songs.map((_, i) => `c${i + 1}.mp3`).filter(c => !hay.includes(c)); if (!falta.length) return true; if (k) await sleep(3000); sh('mkdir -p /sdcard/Music'); for (const c of falta) adb(`push musica/${c} /sdcard/Music/${c}`); } return false; };
+  await lleva();
   sh('content call --uri content://media --method scan_volume --arg external_primary');
   for (let i = 1; i <= songs.length; i++) sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/c${i}.mp3`);
   await sleep(4000);
   // (a veces el emulador tarda en apuntar alguna canción: se le vuelve a pedir hasta que estén todas)
   const inStore = () => sh('content query --uri content://media/external/audio/media --projection title').split('\n').filter(l => /title=/.test(l)).length;
-  for (let k = 0; k < 6 && inStore() < songs.length; k++) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(5000); }
+  for (let k = 0; k < 6 && inStore() < songs.length; k++) { await lleva(); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(5000); }
   if (inStore() < songs.length) {
     log('  (el emulador no apunta las canciones: se reinicia su almacén de música y se vuelve a pedir)');
     for (const pk of ['com.google.android.providers.media.module', 'com.android.providers.media.module']) sh(`am force-stop ${pk}`);
     await sleep(3000);
-    for (let k = 0; k < 8 && inStore() < songs.length; k++) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(6000); }
+    for (let k = 0; k < 8 && inStore() < songs.length; k++) { await lleva(); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(6000); }
   }
   log('música en el emulador:', inStore(), 'canciones');
 
@@ -3589,6 +3591,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       const r0 = /Success/.test(i0) && await abre(); await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' });
       const r1 = r0 && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${songs.length};`, 60000); await sleep(2500); await para();
       const ids = Object.entries(lee().rec).filter(([k, v]) => k.startsWith('tracks/') && JSON.parse(v).dev).map(([k]) => k.slice(7));
+      if (ids.length < songs.length) { check('9.0: la última publicada tiene las canciones del móvil', false, JSON.stringify({ i0: i0.trim().split('\n').pop(), r0, r1, ids: ids.length, enElMovil: inStore() })); return; }
       // lo suyo: el fundido quitado, el despertador puesto, otro tema, una Inicio de las de antes, una lista y dos meses de escuchas
       const ya = Date.now();
       const puesto = { mixStyle: 'corte', xfade: 0, dsHome: 'clasico', dsNp: 'sangre', theme: 'cover', cvTint: 1, lkBg: 'portada', lkRound: 'redondo', lkTitles: 'orbita', lkGlow: 1.3, lkGlass: false, userName: 'Prueba', alarm: { on: true, h: 7, m: 45, days: [1, 2, 3, 4, 5], vol: 60, snooze: 10, music: 'suave', talk: true }, eq: 'reggaeton', lkText: 'l', shuffle: false };
