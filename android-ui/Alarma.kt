@@ -3,12 +3,6 @@ package __PACKAGE__
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,18 +28,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Fase 4, parte 2 · El despertador con Nova (lo que en la web era «3.5 · Despertador»): tu música subiendo poco a poco,
@@ -288,7 +282,7 @@ object Alarma {
         val f0 = f
         for (k in 1..8) main.postDelayed({ setF(f0 * (1 - k / 8f)) }, 170L * k)
         main.postDelayed({
-            if (Player.current() != null && Player.playing) Player.fadePause()
+            if (Player.oyendo()) Player.fadePause()
             main.postDelayed({ setF(1f) }, 900)
             if (how == "snooze") {
                 var at = System.currentTimeMillis() + c.snooze * 60000L
@@ -364,13 +358,17 @@ internal fun FloatBg(sk: Skin, hueShift: Float) {
     val look = UiState.look
     val lite = Nativo.lite()
     // (8.3 · con «menos movimiento», quieto: ni se pone en marcha)
-    val kS = if (lite) null else rememberInfiniteTransition(label = "bg").animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "k")
-    Canvas(Modifier.fillMaxSize().graphicsLayer { if (!lite) { val k = kS?.value ?: 0f; val kk = (1 - kotlin.math.cos(k * Math.PI.toFloat())) / 2; translationX = -0.04f * size.width * 1.4f * kk; translationY = 0.03f * size.height * 1.4f * kk; scaleX = 1f + 0.06f * kk; scaleY = scaleX } }) {
-        val w = size.width * 1.4f; val h = size.height * 1.4f; val ox = -size.width * 0.2f; val oy = -size.height * 0.2f
+    // (8.4 beta 16 · más grandes que la pantalla —1,4 veces—: al flotar se veía el borde, una franja oscura arriba y a la derecha. 9.0 · como la
+    //  aurora: se pintan una vez, a la mitad de tamaño, en su propia imagen; lo que flota es ella, despacio y sin volver a pintarla)
+    val s = pulso(!lite, 0)
+    Canvas(Modifier.fillMaxSize().layout { m, c -> val w = c.maxWidth; val h = c.maxHeight; val q = m.measure(androidx.compose.ui.unit.Constraints.fixed((w * .7f).roundToInt(), (h * .7f).roundToInt())); layout(w, h) { q.place((w - q.width) / 2, (h - q.height) / 2) } }.graphicsLayer {
+        val x = s() / 14f % 2f; val kk = if (lite) 0f else (1 - kotlin.math.cos((if (x < 1f) x else 2f - x) * Math.PI.toFloat())) / 2
+        translationX = -0.08f * size.width * kk; translationY = 0.06f * size.height * kk; scaleX = 2f * (1f + 0.06f * kk); scaleY = scaleX; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+    }) {
+        val w = size.width; val h = size.height
         val a = hsl(look.h + hueShift, look.s * 0.9f, 0.6f, 0.55f); val b = hsl(look.h + hueShift - 50f, look.s * 0.9f, 0.6f, 0.42f)
-        // (8.4 beta 16 · se pintan más grandes que la pantalla: al flotar se veía el borde, una franja oscura arriba y a la derecha)
-        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(ox + w * 0.78f, oy + h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f), Offset(ox, oy), Size(w, h))
-        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(ox + w * 0.14f, oy + h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f), Offset(ox, oy), Size(w, h))
+        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(w * 0.78f, h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f))
+        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(w * 0.14f, h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f))
     }
 }
 
@@ -379,7 +377,7 @@ internal fun AlarmWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = Alarma.ver
     var now by androidx.compose.runtime.remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(5000); now = System.currentTimeMillis() } }
+    LaunchedEffect(Unit) { while (true) { reposa(5000); now = System.currentTimeMillis() } }
     val c = Calendar.getInstance().apply { timeInMillis = now }
     Box(Modifier.fillMaxSize().background(Color(0xFF06050B)).pointerBlock()) {
         FloatBg(sk, 30f)
@@ -389,8 +387,9 @@ internal fun AlarmWindow(sk: Skin) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                 Box(Modifier.padding(bottom = 8.dp)) { BigAvatar(sk, 96f) }
                 Eyebrow("${Cerebro.cap(Momento.DAYS[c.get(Calendar.DAY_OF_WEEK) - 1])}, ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]}", sk)
-                val fs = min(max(80f * sk.tk, vw * 0.28f), 144f * sk.tk)
-                T(Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)), fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 0.9f, ls = -0.05f, maxLines = 1, align = TextAlign.Center)
+                // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Ahora encoge lo justo, con las cifras de ancho fijo: las mismas con las que se mide, y así no cambia de tamaño a cada minuto)
+                val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val fs = min(min(max(80f * sk.tk, vw * 0.28f), 144f * sk.tk), (vw - 52f) / ancho9(hm, sk.display, sk.displayWeight, -0.02f))
+                T(hm, fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 0.9f, ls = -0.02f, maxLines = 1, align = TextAlign.Center, num = true)
                 val w = Online.weatherNow()
                 Box(Modifier.heightIn(min = (15f * sk.tk * 1.4f).dp)) { T(if (w != null) "${Json.s(w["city"])} · ${Json.s(w["temp"])} °C · ${Online.wxDesc(Json.l(w["code"]).toInt()).first}" else "", 15f * sk.tk, p.muted, weight = FontWeight.Bold, align = TextAlign.Center) }
                 val t = Player.current()

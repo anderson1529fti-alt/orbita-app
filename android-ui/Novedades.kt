@@ -6,17 +6,30 @@ package __PACKAGE__
  */
 object Novedades {
     val NEWS = mapOf(
+        "9.0" to listOf(
+            "**Inicio, hecha de nuevo:** más limpia y con el alma de siempre. Nova baila encima de su tocadiscos; debajo, una sola barra para pedirle lo que quieras y cuatro botones: Ruleta, Radio, Mezcla DJ y Remix. «Para ti hoy» son ahora las fundas de tus discos: toca una y su disco vuela al plato.",
+            "**El disco se toca:** gíralo con el dedo y es la ruleta. Deja el dedo puesto y eliges qué hay debajo de Nova: el vinilo, la portada, Galaxia, Órbita o Partículas. ¿La quieres aún más sencilla? En Ajustes › Inicio, elige «Más limpia».",
+            "**Ocho maneras de abrirse:** gota, luz, funda, letras, planeta, onda, barras y amanecer. Cada vez sale una, sin repetir hasta que han salido todas, y se abre encima de tu Inicio. En Ajustes › Aspecto puedes quedarte con la que más te guste.",
+            "**El fundido, hecho de nuevo:** a veces se comía el final de la canción o dejaba un hueco. Ahora cada canción acaba donde tiene que acabar, la siguiente entra a su ritmo y no hay silencios en medio. Si lo tenías quitado, vuelve a ponerlo en Ajustes › Sonido. Y al pausar y seguir, la música baja y sube suave.",
+            "**El karaoke tiene su propia pestaña:** un escenario con focos y Nova, tu cancionero, tus mejores notas y tus grabaciones. Con «Empezar la fiesta» apuntas quién canta y vais por turnos.",
+            "**Mezcla de DJ, a un toque:** Nova propone hasta cinco canciones tuyas que casan y te dice cómo une cada una. Toca una para cambiarla, «Otras» para otra sesión o «Elegir yo». Suena mientras la termina y se queda guardada en tu música.",
+            "**Las mezclas se piden con palabras:** «una hora de fiesta», «20 canciones tranquilas», «algo para correr». Ya no hay que escoger ánimo y número de canciones.",
+            "**Ajustes, en su sitio:** siete tarjetas que te dicen cómo lo tienes todo (Aspecto, Nova, Sonido, Despertador, Inicio, Copia y Permisos) y una lupa que te entiende: escribe «voz más lenta», «que no hable» o «letra grande» y te lleva.",
+            "**Todo se mueve:** al cambiar de tema, los colores nuevos entran como una ola de luz. Las ventanas y las pestañas se van deslizándose. Y en el reproductor, la canción de antes sale por un lado mientras entra la nueva.",
+            "**Y va más suelta:** en los móviles rápidos, Órbita repinta la pantalla la mitad de veces que antes con el reproductor abierto, y muchas menos con la música en pausa. Se ve igual y gasta menos.",
+            "**Aleatorio y repetir,** a la vista en el reproductor.",
+        ),
         "8.4" to listOf(
-            "**Nova, la mascota, hecha de nuevo:** ahora es un modelo 3D de verdad: más nítida, con más brillo y mucho más fluida. Su cuerpo es agua: tócala y verás correr la ola, agítala y soltará gotas que vuelven con ella. Los bracitos pesan, y alrededor lleva un aro de luz, burbujas y un cometa. Tiene 25 caras y baila distinto según el género: perreo en el reguetón, su paso de salsa y de bachata, cabezazos en el metal, palmas en el flamenco… siempre en el golpe. Reacciona a tus «me gusta», al saltar de canción, al volumen, a la ruleta y a lo que le dices. Mueve la boca con su voz, sus ojos siguen tu dedo y, si la tocas o la acaricias, le gusta. Está también en la conversación. ¿Prefieres el círculo de siempre? Ajustes › Tu DJ › «Cómo se ve».",
+            "**Nova, la mascota, hecha de nuevo:** ahora es un modelo 3D de verdad: más nítida, con más brillo y mucho más fluida. Su cuerpo es agua: tócala y verás correr la ola, agítala y soltará gotas que vuelven con ella. Los bracitos pesan, y alrededor lleva un aro de luz, burbujas y un cometa. Tiene 25 caras y baila distinto según el género: perreo en el reguetón, su paso de salsa y de bachata, cabezazos en el metal, palmas en el flamenco… siempre en el golpe. Reacciona a tus «me gusta», al saltar de canción, al volumen, a la ruleta y a lo que le dices. Mueve la boca con su voz, sus ojos siguen tu dedo y, si la tocas o la acaricias, le gusta. Está también en la conversación. ¿Prefieres el círculo de siempre? Ajustes › Nova › Cómo es.",
             "**Más fluida y más ligera:** lo que queda tapado del todo (Inicio debajo del reproductor, del karaoke o del Estudio) ya no se dibuja ni se mueve, así que lo de encima va más suelto y gasta menos batería. El fondo de aurora ya no obliga a repintar toda la pantalla a cada instante (y ya no da un saltito al cambiar de canción) y el disco de Inicio se pinta en capas. Y la app se descarga en mucho menos: de 66 a unos 18 MB.",
             "**Karaoke 3.0:** la letra manda. El verso de ahora va grande en medio y se llena de color palabra a palabra, con chispitas; con nota, la afinación va en una franja fina arriba que ya no tapa la letra. Nova baila abajo, sale en los ratos sin voz y cuenta 3-2-1 antes de que entres, y al acabar te da la nota con estrellas y tu mejor momento. Lo demás está en «Opciones», también «A lo ancho», con la letra gigante.",
             "**Practicar y letra a tiempo:** en el karaoke, «Practicar» repite un verso una y otra vez, con su nota en cada vuelta, y puedes ponerla más lenta sin que cambie el tono. Y la letra va más a tiempo: Nova cuadra cada verso con la voz de la canción.",
             "**Conversación con Nova:** en Inicio, «Conversación» abre el chat con Nova: escríbele o háblale con el micrófono y te contesta ahí mismo. Debajo, ideas de cosas que le puedes pedir. Se acuerda de lo que os habéis dicho («Borrar» lo borra).",
-            "**Mascota del color de la portada:** en Ajustes › Tu DJ › «Cómo se ve», si la enciendes, Nova se pone del color de la portada de lo que suena. Viene apagada: Nova es azul, como siempre.",
+            "**Mascota del color de la portada:** en Ajustes › Nova › Cómo es, si la enciendes, Nova se pone del color de la portada de lo que suena. Viene apagada: Nova es azul, como siempre.",
             "**Letra sacada escuchando:** en el karaoke, si una canción no tiene letra, toca «Sacar la letra escuchando». Nova escucha su voz y escribe la letra con sus tiempos (en español, inglés y muchos idiomas más). La primera vez descarga su oído (215 MB, mejor con wifi); luego funciona sin internet. Puede tener fallos: «Corregir» abre la letra para que cambies lo que esté mal.",
             "**Grábate cantando:** en el karaoke, «Grabarme». Al acabar la canción, tu voz con la música, tal cual (sin eco ni efectos): la escuchas y, si te gusta, «Guardar en mi música» la deja en el álbum «Mis actuaciones».",
             "**Karaoke 2.0:** con nota, Nova te oye aunque la música suene por el altavoz (quita lo que se cuela de la canción y, si el micrófono llega flojo, prueba otro). Mientras cantas, cada nota suya te dice «¡Perfecto!», «¡Bien!» o «Casi», con tu racha, y te avisa con «Sube un poco» o «Baja un poco». Hay niveles Fácil, Normal y Difícil (con su récord cada uno), y las notas largas y el vibrato suman. La letra se cuadra sola con la canción y se ilumina palabra a palabra.",
-            "**Copia de seguridad completa:** en Ajustes › Copia de seguridad, «Hacer copia» guarda ahora también tus remixes, mezclas y mashups (con su sonido, su portada y su proyecto, para retocarlos) y tus proyectos del Estudio. La copia es un archivo .zip en Descargas › Orbita. Al restaurarla en otro móvil vuelven con las canciones de ese móvil; las copias de antes se siguen restaurando igual.",
+            "**Copia de seguridad completa:** en Ajustes › Copia, «Hacer copia» guarda ahora también tus remixes, mezclas y mashups (con su sonido, su portada y su proyecto, para retocarlos) y tus proyectos del Estudio. La copia es un archivo .zip en Descargas › Orbita. Al restaurarla en otro móvil vuelven con las canciones de ese móvil; las copias de antes se siguen restaurando igual.",
             "**Karaoke con nota:** en el karaoke, toca «Con nota» y canta. Nova te escucha por el micrófono y compara tu voz con la del cantante (en cualquier octava: vale cantarla más grave o más aguda). Mientras cantas ves sus notas y las tuyas, y al acabar te da tu nota de 0 a 100, con tu afinación, tu ritmo y tu mejor nota en cada canción.",
             "**Mashup:** en «Crear un remix», arriba, elige «Mashup». La voz de una de tus canciones suena encima de la música de otra: Nova separa las dos en tu móvil, pone la voz a su ritmo y en su tono (si hace falta) y la hace entrar en el mismo compás en que empezaba a cantar la otra. «Cambiar» les da la vuelta, y al elegir ves qué parejas encajan.",
             "**Remixes con respiros:** en el reguetón y el hip hop, el remix ya no suena todo igual de lleno. Antes de los cortes, un parón de dos compases sin graves y la nueva entra de golpe; y a mitad de cada trozo, un respiro corto que vuelve con un golpe.",
@@ -39,7 +52,7 @@ object Novedades {
             "**Más fluida:** Nova, el disco y las barritas que bailan se mueven más suaves y gastan menos batería (se pintan una vez y solo giran). Y se ha quitado mucho código viejo que ya no se usaba.",
         ),
         "8.2" to listOf(
-            "**Una voz más natural para Nova:** si aún no tiene su voz HD, en «Crear un remix» puedes bajar su voz natural (HD) con un toque; funciona sin internet. Y hay tres voces HD nuevas, Luna, Vera y Mateo, además de Dora, Álex y Santa (Ajustes › Tu DJ › Voz propia › Elegir voz).",
+            "**Una voz más natural para Nova:** si aún no tiene su voz HD, en «Crear un remix» puedes bajar su voz natural (HD) con un toque; funciona sin internet. Y hay tres voces HD nuevas, Luna, Vera y Mateo, además de Dora, Álex y Santa (Ajustes › Nova › Su voz).",
             "**Efectos de mesa de DJ:** nueve nuevos en el Estudio (familia «Mesa de DJ»): filtro de un solo mando, flanger, phaser, espiral, hélice, barrido de ruido, tono, rebobinado y scratch. Nova los usa sola en sus remix, cada uno donde casa: el soplido de ruido en las subidas, el scratch o el rebobinado antes de un corte, la espiral en los ecos…",
             "**Géneros latinos, con su banda:** Cumbia, Salsa, Merengue, Vallenato, Bachata y Dembow. Nova toca encima su percusión de verdad (güira, guacharaca, congas, tambora, bongó, clave, campana), su bajo (el tumbao de la salsa), su piano, acordeón o guitarra y su melodía, siguiendo los acordes de tus canciones. Antes de cada subida, el cierre de la orquesta.",
             "**Nova también los elige sola:** si tus canciones son latinas (por su etiqueta de género), «Que lo haga Nova» elige entre los latinos. Y se piden con tus palabras: «hazla salsa», «conviértela en bachata», «algo de cumbia».",
@@ -63,18 +76,18 @@ object Novedades {
         ),
         "8.1" to listOf(
             "**NOVA Voice Studio: la voz de Nova, más viva.** Nova ya no lo dice todo de un tirón: hace sus pausas (más largas al acabar una frase, una corta antes del nombre de la canción), dice los títulos con énfasis, sube el tono en las preguntas y lo baja al acabar, y va más deprisa en las frases de paso («ahora suena», «te dejo con»…).",
-            "**Cinco estilos de voz** (Ajustes › Tu DJ › Estilo de voz), cada uno con su cadena de estudio: Radio (cálida, de locutora), DJ (con energía, presencia y eco al compás), Cinematic (profunda, lenta y con sala), Studio (cercana y limpia) y Signature (sintética, con su armonía y su vocoder). Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.",
+            "**Cinco estilos de voz** (Ajustes › Nova › Su voz), cada uno con su cadena de estudio: Radio (cálida, de locutora), DJ (con energía, presencia y eco al compás), Cinematic (profunda, lenta y con sala), Studio (cercana y limpia) y Signature (sintética, con su armonía y su vocoder). Con «Automático», Nova elige según el momento; con «Sin efectos», suena como antes.",
             "**Las palabras en inglés, mejor dichas:** «DJ», «remix», «feat.», «night», «house»… con la misma voz española.",
             "**En los remix,** la voz de Nova hace su pausa antes del nombre de cada canción y ya no le pitan las «s».",
-            "**La firma de Nova:** su sintonía, hecha con su propio sintetizador, con «NOVA» al empezar los remix y el modo radio, «Remixed by NOVA» al acabar los remix y una cortinilla cada 4 canciones en la radio. Se quita en Ajustes › Tu DJ › «Sintonía de Nova».",
-            "**La voz HD de Nova:** tres voces nuevas (Dora, Álex y Santa), de Kokoro: más naturales y se entienden mejor. Pesan más (unos 196 MB) y van mejor en móviles potentes. En Ajustes › Tu DJ › Voz propia › Cambiar de voz.",
+            "**La firma de Nova:** su sintonía, hecha con su propio sintetizador, con «NOVA» al empezar los remix y el modo radio, «Remixed by NOVA» al acabar los remix y una cortinilla cada 4 canciones en la radio. Se quita en Ajustes › Nova › Su voz.",
+            "**La voz HD de Nova:** tres voces nuevas (Dora, Álex y Santa), de Kokoro: más naturales y se entienden mejor. Pesan más (unos 196 MB) y van mejor en móviles potentes. En Ajustes › Nova › Su voz.",
             "**Cada estilo, con su expresividad:** con la voz propia de siempre, DJ suena más viva, Cinematic más pausada y Signature más sintética.",
             "**«Para ti hoy», por tu gusto:** la mezcla y la canción del día miran los estilos que más escuchas, tus artistas y cómo suenan tus canciones; las que casi no has escuchado salen si se parecen a lo tuyo.",
             "**El Estudio de DJ Nova, a la vista:** una tarjeta grande en Inicio para crear tu remix.",
             "**Arreglos:** la cinta de titulares vuelve a moverse y llega de borde a borde (también en la tablet); «Cinta de titulares», «Para ti hoy» y «Mezcla a medida» de Ajustes ya se quitan al apagarlas; y un título largo pasa de lado a lado en la barra de la canción.",
             "**La entrada, sin saltos:** la animación de entrada se dibuja en su propio hilo, empieza desde el fondo de la pantalla de arranque (sin el planeta quieto de antes) y sale cada vez que abres Órbita desde su icono después de cerrarla, también con la música sonando (si solo sales al inicio del móvil, vuelve tal cual).",
             "**Botones más redondos:** los de Ajustes, como sus interruptores; y las opciones pegadas de toda la app, con la marcada que se desliza. Al tocarlos, los botones, la portada de Inicio y lo que dice Nova se hunden y rebotan.",
-            "**¿No se mueve nada?** Si tu móvil tiene quitadas sus animaciones, Órbita las respeta. En Ajustes › Tu forma de usarla › Animaciones puedes pedir «Animar Órbita aunque el móvil no anime».",
+            "**¿No se mueve nada?** Si tu móvil tiene quitadas sus animaciones, Órbita las respeta. En Ajustes › Aspecto › Movimiento puedes pedir «Animar Órbita aunque el móvil no anime».",
         ),
         "8.0" to listOf(
             "**Órbita 8.0: Nova DJ Studio.** Nova ya no solo mezcla: produce. Tiene su propio motor de efectos (30: filtros, ecos, reverbs, distorsión, dinámica y creativos), su sintetizador y su caja de ritmos, y los usa en sus remix al ritmo y en el tono de cada canción.",
@@ -132,6 +145,7 @@ object Novedades {
     )
     var ver = ""; private set
     var items: List<String> = emptyList(); private set
+    var titulo = ""; private set
     /** Al abrir: si esta versión trae novedades y aún no se han visto. */
     fun show() {
         val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
@@ -155,8 +169,15 @@ object Novedades {
         if (mm == "8.3" && seen != "8.2") list = list + NEWS.getValue("8.2")
         // (y quien llega a la 8.4 sin la 8.3 ve también lo de la 8.3)
         if (mm == "8.4" && seen != "8.3") list = list + NEWS.getValue("8.3")
+        // (y quien llega a la 9.0 sin la 8.4 ve también lo de la 8.4, y lo de la 8.3 si tampoco la tuvo)
+        if (mm == "9.0" && seen != "8.4") list = list + NEWS.getValue("8.4") + (if (seen != "8.3") NEWS.getValue("8.3") else emptyList())
         Prefs.set("newsSeen", mm)
-        ver = "Versión $v instalada"; items = list
+        ver = "Versión $v instalada"; items = list; titulo = "Órbita se ha actualizado"
         Ventanas.open("news")
+    }
+    /** 9.0 · En Ajustes › Permisos: lo nuevo de esta versión, otra vez. */
+    fun otraVez() {
+        val v = Ajustes.version(); val list = NEWS[v.split('.').take(2).joinToString(".")] ?: NEWS.values.first()
+        ver = "Versión $v"; items = list; titulo = "Qué hay de nuevo"; Ventanas.open("news")
     }
 }

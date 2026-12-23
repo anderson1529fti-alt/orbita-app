@@ -89,11 +89,10 @@ object VizCtl {
     var chrome by mutableStateOf(false)
     fun openFull() { panel = false; chrome = false; Ventanas.open("viz"); sync(true) }
 
-    /** El lienzo que se ve ahora: «vizFS», «vizNP», «vizHero» o «». */
+    /** El lienzo que se ve ahora: «vizFS», «vizNP» o «». */
     fun which(): String = when {
         "viz" in Ventanas.stack -> "vizFS"
         Ventanas.npShown() && Ventanas.vizOn && Player.current()?.kind != "yt" -> "vizNP"
-        UiState.screen == "inicio" && Prefs.str("heroMode", "vinyl") == "viz" && !("np" in Ventanas.stack && Ventanas.npOpen) -> "vizHero"
         else -> ""
     }
 
@@ -135,8 +134,10 @@ object VizCtl {
         if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) { palCache.remove(it); palAsked.remove(it) } }; ver++; palReady(id) } }
         return null
     }
+    /** 9.0 · Los colores de esa portada se han pedido y están al llegar. */
+    fun buscando(id: String): Boolean = id in palAsked && !palCache.containsKey(id)
     /** (con el tema «Según la portada», los dos colores de la que suena, en cuanto se saben) */
-    private fun palReady(id: String) { if (Player.current()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(); Nativo.bgSync() } }
+    private fun palReady(id: String) { if (Player.oye()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(true); Nativo.bgSync() } }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
         if (Json.s(o["color"]) == "portada" && t != null) {
@@ -154,8 +155,8 @@ object VizCtl {
         try {
             val which = which()
             // 6.2 · el motor analiza lo que suena mientras se ve un visualizador (o algo lo mira: el disco, las luces…)
-            Espectro.sync(which.isNotEmpty() && Player.playing)
-            val t = Player.current(); val playing = t != null && Player.playing
+            Espectro.sync(which.isNotEmpty() && Player.oyendo())
+            val t = Player.oye(); val playing = t != null && Player.oyendo()
             val o = opts(); val lite = Nativo.lite()
             val an = if (t != null && !t.net) Analizador.get(t) else null
             val pal = colors(o, t)

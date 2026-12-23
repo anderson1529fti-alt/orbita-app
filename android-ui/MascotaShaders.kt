@@ -39,7 +39,9 @@ uniform vec4 P[64];
 #define CAM 7.5
 vec4 camara(vec3 p){ float w=(CAM-p.z)/CAM; return vec4(p.x*ESCX,p.y*ESCY,-p.z*.22*w,w); }
 // el color de la portada: girar el tono (y quitar color) sin tocar los blancos; P[47].yzw lo calcula el núcleo
-vec3 tono(vec3 c){ return max(vec3(dot(P[47].yzw,c),dot(P[47].yzw,c.gbr),dot(P[47].yzw,c.brg)),0.); }
+vec3 suTono(vec3 c){ return max(vec3(dot(P[47].yzw,c),dot(P[47].yzw,c.gbr),dot(P[47].yzw,c.brg)),0.); }
+// (a oscuras, P[35].w: solo se le ven los ojos)
+vec3 tono(vec3 c){ return suTono(c)*(1.-P[35].w); }
 // en un fondo claro la luz no se ve: cada color pasa a ser su tinta, honda y viva (lo casi blanco, azul de Nova)
 vec3 tinte(vec3 c){ float m=min(c.r,min(c.g,c.b)); c=mix(c,vec3(.10,.42,1.),smoothstep(.45,.85,m)); m=min(c.r,min(c.g,c.b)); c-=m*.85; c/=max(max(c.r,max(c.g,c.b)),.2); return c*(.42+.50*c); }
 """
@@ -318,7 +320,7 @@ vec4 cara(vec3 d,vec3 nl,vec4 c,float fwd){
   ojo(c,q-vec2(-.370,.075),OI,-1.,nl,fw); ojo(c,q-vec2(.370,.075),OD,1.,nl,fw);
   ceja(c,q-vec2(-.370,.075),CEI,-1.,fw); ceja(c,q-vec2(.370,.075),CED,1.,fw);
   boca(c,q-vec2(0.,-.075-.095*EXTRA.z),fw); gafas(c,q,EXTRA.z,fw);
-  return vec4(tono(c.rgb)*(1.-suyo.a)+suyo.rgb,c.a+suyo.a*(1.-c.a));
+  return vec4(suTono(c.rgb)*(1.-suyo.a)+suyo.rgb,c.a+suyo.a*(1.-c.a));
 }
 """
 

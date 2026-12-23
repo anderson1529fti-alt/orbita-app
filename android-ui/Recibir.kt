@@ -104,19 +104,19 @@ object Recibir {
     private var sig = ""
     /** Lo que dice el widget cuando lo que suena no lo lleva el motor (él solo se encarga de sus canciones). */
     fun widgetSync() {
-        val t = Player.current() ?: return
-        if (Player.mode != 2 && Player.mode != 3) return
+        val t = Player.oye() ?: return; val dj = Previa.manda(); val suena = Player.oyendo()   // (9.0 · y con la sesión que se está haciendo)
+        if (!dj && Player.mode != 2 && Player.mode != 3) { sig = ""; return }
         val a = Nativo.act ?: return
-        val s = t.title + "\n" + t.artist + "\n" + Player.playing + "\n" + t.art
+        val s = t.title + "\n" + t.artist + "\n" + suena + "\n" + (if (dj) t.id else t.art)
         if (s == sig) return
         sig = s
         val ctx = a.applicationContext
         Thread {
             try {
                 ctx.getSharedPreferences("orbita_widget", android.content.Context.MODE_PRIVATE).edit()
-                    .putString("title", t.title).putString("artist", t.artist).putBoolean("playing", Player.playing).apply()
+                    .putString("title", t.title).putString("artist", t.artist).putBoolean("playing", suena).apply()
                 val f = File(ctx.filesDir, "widget_art.jpg")
-                val img = if (t.art.startsWith("http")) Online.cachedImage(t.art) else null
+                val img = if (dj) Lib.coverFile(t) else if (t.art.startsWith("http")) Online.cachedImage(t.art) else null
                 val bmp = img?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }
                 if (bmp != null) {
                     val side = 144; val k = maxOf(side.toFloat() / bmp.width, side.toFloat() / bmp.height)

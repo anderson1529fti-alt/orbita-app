@@ -15,7 +15,8 @@ import java.util.concurrent.Executors
 object Recos {
     private const val DZ = "https://api.deezer.com"
     private val main = Handler(Looper.getMainLooper())
-    private val net = Executors.newSingleThreadExecutor()
+    // (con la prioridad más baja: busca unas cuantas cosas seguidas una vez al día, muchas veces justo al pasar de canción)
+    private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "orbita-descubre").apply { priority = Thread.MIN_PRIORITY } }
     @Volatile var busy = false; private set
     var err = ""; private set
     private var tried = 0L
@@ -198,12 +199,16 @@ object Recos {
         saveList(l)
     }
 
+    /** (de vez en cuando, las de hoy) */
+    private fun renueva() { val ya = System.currentTimeMillis(); if (!busy && ya - Prefs.num("recAt", 0.0) > 20 * 3600e3 && ya - tried > 30 * 60000) { tried = ya; main.post { refresh(false) } } }
+    /** 9.0 · Si hay canciones que recomendar para enseñarlas en Inicio (pide las de hoy, si toca). */
+    fun alDia(): Boolean { if (!on() || !Online.on()) return false; renueva(); if (count() == 0) return false; shown(); return true }
+
     /** La tarjeta de «Para ti hoy» (null si no va). */
     fun card(k: (() -> Unit) -> Int): JSONObject? {
         if (!on() || !Online.on()) return null
+        renueva()
         val l = list()
-        // (de vez en cuando, las de hoy)
-        if (!busy && System.currentTimeMillis() - Prefs.num("recAt", 0.0) > 20 * 3600e3 && System.currentTimeMillis() - tried > 30 * 60000) { tried = System.currentTimeMillis(); main.post { refresh(false) } }
         fun note(t: String) = JSONObject().put("e", "note").put("t", t)
         fun eye(t: String) = JSONObject().put("e", "eye").put("t", t)
         if (l.isEmpty()) {
@@ -253,7 +258,7 @@ object Recos {
     /** «recomiéndame algo». */
     fun ask() {
         if (!Online.on()) { Ordenes.say("Para recomendarte canciones nuevas necesito internet."); return }
-        if (!on()) { Ordenes.say("Tienes las recomendaciones apagadas. Puedes encenderlas en Ajustes › Personaliza Órbita › «Descubre»."); return }
+        if (!on()) { Ordenes.say("Tienes las recomendaciones apagadas. Puedes encenderlas en Ajustes › Inicio › «Descubre canciones»."); return }
         val go = {
             val l = list(); val r = l.firstOrNull { !Json.b(it["liked"]) && !Json.b(it["heard"]) } ?: l.firstOrNull()
             if (r == null) Ordenes.say(err.ifEmpty { "Ahora mismo no encuentro nada nuevo que encaje contigo." })

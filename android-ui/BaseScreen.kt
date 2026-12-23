@@ -6,8 +6,11 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
@@ -19,8 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -30,7 +34,6 @@ import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.layout
@@ -112,14 +115,23 @@ fun OrbitaBase() {
     if (!live) return
     // (fase 4, parte 2 · la Órbita nativa: la barra es de Android de verdad, y se toca y se lee aquí)
     if (Nativo.on) {
+        // 9.0 · en el Karaoke todo está a oscuras y la barra lleva los colores de la canción del escenario (y se va al cantar)
+        val enCanta = UiState.screen == "karaoke" && !Dos.on
+        val noche = animateFloatAsState(if (enCanta) 1f else 0f, tween(if (Mov.nivel() == 0) 0 else 280), label = "noche")
         Box(Modifier.fillMaxSize()) {
-            Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover)
-            // 6.2 beta 6 · con «Animaciones: intensas», partículas y ondas (las ondas, encima de la barra)
             val ns = rememberSkin()
-            Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin }, debajo = true)
+            Box(Modifier.fillMaxSize().drawWithContent { val v = noche.value; if (v < 1f) drawContent(); if (v > 0f) drawRect(NOCHE, alpha = v) }) {
+                Backdrop(bg, noise, if (bg.mode == "portada") coverBmp else null, wantCover, quieto = enCanta)
+                // 6.2 beta 6 · partículas y ondas (encima de la barra): con «Animaciones: intensas», siempre; 9.0 · y en la
+                // Inicio nueva, con la música (ahí las ondas pasan más arriba, por detrás de «Para ti hoy»)
+                val nueva = UiState.screen == "inicio" && !Diseno.limpia; val sube = animateFloatAsState(if (nueva) 66f else 0f, tween(if (Mov.nivel() == 0) 0 else 500), label = "ondas")
+                if (!enCanta) Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin - sube.value * dens }, debajo = true, conMusica = nueva)
+            }
+            // 9.0 · al abrir Órbita, lo oscuro que se va abriendo (y lo que la animación pinta en el suelo)
+            if (Estreno.viva) Spacer(Modifier.fillMaxSize().drawBehind { Estreno.tic.longValue; drawIntoCanvas { Estreno.pintaFondo(it.nativeCanvas, size.width, size.height) } })
             // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
             if (Dos.on) DosBase(ns)
-            else Box(Modifier.align(Alignment.BottomCenter)) { NatBar(ns, Bar.inset.toFloat()) }
+            else Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (Canta.baja + 1f - (if (Estreno.viva) { Estreno.tic.longValue; Estreno.obra?.barra ?: 1f } else 1f)) * 1.1f * size.height }) { NatBar(if (enCanta) pielCanta(ns) else ns, Bar.inset.toFloat()) }
         }
         return
     }
@@ -169,16 +181,16 @@ internal fun driftAt(bg: Bg, now: Long): Float {
 }
 
 @Composable
-private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graphics.ImageBitmap?, wantCover: Boolean) {
+private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graphics.ImageBitmap?, wantCover: Boolean, quieto: Boolean = false) {
     val dens = LocalDensity.current.density
     var tick by remember { mutableStateOf(0L) }
     // (se mueve solo mientras se ve: guardada o tapada del todo por una ventana, no gasta. 8.4 beta 15 · va tan despacio
-    //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla 20 veces por segundo se ve igual, y así la
+    //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla unas 12 veces por segundo se ve igual, y así la
     //  pantalla no tiene que volver a pintarse entera en cada fotograma solo por ella: con nada más moviéndose, el móvil descansa)
     val on = Base.on
-    if (bg.moving && bg.mode != "negro" && on && !Tapa.on) LaunchedEffect(bg) {
+    if (bg.moving && bg.mode != "negro" && on && !Tapa.on && !quieto) LaunchedEffect(bg) {
         Base.relojSigue(SystemClock.uptimeMillis())
-        try { while (true) { withFrameNanos { tick = it }; if (!Base.cadaFotograma) kotlinx.coroutines.delay(40) } }
+        try { while (true) { if (withFrameNanos { n -> val ya = Base.cadaFotograma || Cuadros.lento(n); if (ya) tick = n; ya } && !Base.cadaFotograma) kotlinx.coroutines.delay(70) } }
         finally { Base.relojPara(SystemClock.uptimeMillis()) }
     }
     // la portada: al cambiar de canción, la nueva aparece encima de la de antes (0,9 s, como el «background-image» de
@@ -197,7 +209,9 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
         prev = null
     }
     LaunchedEffect(Unit) { first[0] = false }
-    Box(Modifier.fillMaxSize()) {
+    // (9.0 · el fondo entero —color, luces, portada y grano— es UNA imagen que se rehace solo cuando algo suyo cambia: antes, por cada
+    //  cosa que se moviera delante, o al bajar por una lista, la tarjeta gráfica lo volvía a pintar todo, capa sobre capa)
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
         // el color de debajo
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Color(bg.base))

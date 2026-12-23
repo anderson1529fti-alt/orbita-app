@@ -92,6 +92,8 @@ internal class MascotaNucleo(niveles: Int = 5) {
     var bBombo = 0f; var bBajo = 0f; var bCaja = 0f; var bVoz = 0f; var bAgudo = 0f; var bNivel = 0f
     /** La boca cuando habla (0 a 1). */
     var habla = 0f
+    /** La boca cuando canta la letra, palabra a palabra (0 a 1); -1: la abre con la voz que se oye. */
+    var canta = -1f
     /** Movimientos suaves (ajustes de Órbita o del móvil): menos saltos y ninguna sacudida. */
     var suave = false
     /** El color de la portada: cuánto se gira el tono y cuánto color lleva. */
@@ -130,6 +132,11 @@ internal class MascotaNucleo(niveles: Int = 5) {
     private val gel = FloatArray(4); private val dgel = FloatArray(4)
     private val brazos = arrayOf(Brazo(), Brazo()); private val meta18 = arrayOf(FloatArray(18), FloatArray(18)); private val hombro = IntArray(2) { malla.let { m -> agua.cerca(if (it == 0) -.888f else .888f, -.309f, .335f) } }
     private var incX = 0f; private var incY = 0f; private var toques = 0; private var ultToque = -9f; private var mareo = 0f; private var dormida = 0f
+    // 9.0 · al abrir Órbita: la luz que deja en el suelo, lo clara que se ve, cuánto color, cuánto se le ve el cuerpo (0: a oscuras) y los ojos
+    private var luzSuelo = 1f; private var claridad = 1f; private var croma = 1f; private var cuerpo = 1f; private var ojos = 1f
+    fun enciende(suelo: Float, claridad: Float, color: Float, cuerpo: Float, ojos: Float) { luzSuelo = suelo; this.claridad = claridad; croma = color; this.cuerpo = cuerpo; this.ojos = ojos }
+    /** Ya está dormida desde hace un rato. */
+    fun duermete() { if (dormida >= 1f) return; modo = 4; repeat(50) { paso(.05f) } }
     // el aro, la estela, el suelo y el color
     private var aroG = 0f; private var aroX = 0f; private var aroZ = 0f; private var daroX = 0f; private var daroZ = 0f; private var aroR = 1f; private var daroR = 0f; private var aroOnda = 0f; private var daroOnda = 0f; private var aroGolpe = 0f; private var aroGolpeA = 0f; private var aroVuelta = 0f; private var aroPx = 0f; private var aroPy = 0f
     private var estA = 0f; private var estV = 0f; private var estI = 0f; private var estHasta = 0f; private var estSig = 6f; private var estInc = .3f; private var estLad = 0f; private var estN = 5f
@@ -337,7 +344,8 @@ internal class MascotaNucleo(niveles: Int = 5) {
         // los ojos de dibujo: si toca otro distinto, primero se va el que hay
         if (c.glifo > 0 && c.glifo.toFloat() != glifo) { if (v[Q.GL] < .10f) glifo = c.glifo.toFloat() else car[Q.GL] = 0f }
         // canta con la voz de la canción; habla con la suya
-        if (modo == 1 && c.canta) { val a = (bVoz * 1.5f - .25f).coerceIn(0f, 1f) * (.65f + .35f * sin(t * 9f)); car[Q.BH] = max(car[Q.BH], .02f + .15f * a); car[Q.BO] = max(car[Q.BO], .55f * a) }
+        if (modo == 1 && canta >= 0f) { car[Q.BH] = max(car[Q.BH], .15f * canta); car[Q.BO] = max(car[Q.BO], .55f * canta) }
+        else if (modo == 1 && c.canta) { val a = (bVoz * 1.5f - .25f).coerceIn(0f, 1f) * (.65f + .35f * sin(t * 9f)); car[Q.BH] = max(car[Q.BH], .02f + .15f * a); car[Q.BO] = max(car[Q.BO], .55f * a) }
         if (modo == 2) { car[Q.BH] = .015f + .15f * habla; car[Q.BO] = max(car[Q.BO], .30f + .35f * sin(t * 7f) * habla); car[Q.BW] = .125f + .025f * sin(t * 5f) }
         for (j in Q.FX until Q.AB) meta[j] = if (j <= Q.FR) meta[j] + car[j] else car[j]
         meta[Q.FS] = 1.10f + car[Q.FS]; meta[Q.FY] = meta[Q.FY]
@@ -650,13 +658,13 @@ internal class MascotaNucleo(niveles: Int = 5) {
         pon4(Pn.CAPAS, 1f - .25f * dor, 1.45f, 2.3f, .016f + .010f * bBajo * baila)
         brazo(0, -1f, v[Q.IE], v[Q.IF], v[Q.IC], v[Q.IL]); brazo(1, 1f, v[Q.DE], v[Q.DF], v[Q.DC], v[Q.DL])
         pon4(Pn.CARA, v[Q.FX], v[Q.FY], v[Q.FR], v[Q.FS])
-        val rie = smooth(.45f, .95f, min(v[Q.RI], v[Q.RD])); val cierra = parp + (1f - parp) * rie
+        val rie = smooth(.45f, .95f, min(v[Q.RI], v[Q.RD])); val cierra = (parp + (1f - parp) * rie) * ojos
         pon4(Pn.OJOI, (v[Q.OI] * cierra).coerceIn(0f, 1.15f), v[Q.RI].coerceIn(0f, 1f), v[Q.MX].coerceIn(-1.1f, 1.1f), v[Q.MY].coerceIn(-1.1f, 1.1f))
         pon4(Pn.OJOD, (v[Q.OD] * cierra).coerceIn(0f, 1.15f), v[Q.RD].coerceIn(0f, 1f), v[Q.MX].coerceIn(-1.1f, 1.1f), v[Q.MY].coerceIn(-1.1f, 1.1f))
         pon4(Pn.OJOS, v[Q.PU].coerceIn(.4f, 1.5f), glifo, v[Q.GL].coerceIn(0f, 1.25f), v[Q.BR] + .5f * golpe * baila)
         pon4(Pn.CEJAI, v[Q.CI], v[Q.TI], v[Q.CA].coerceIn(0f, 1f), 1.5f + v[Q.CC]); pon4(Pn.CEJAD, v[Q.CD], v[Q.TD], v[Q.CA].coerceIn(0f, 1f), 1.5f + v[Q.CC])
         pon4(Pn.BOCA, v[Q.BW].coerceIn(.03f, .3f), v[Q.BH].coerceIn(0f, .3f), v[Q.BS].coerceIn(-1f, 1.2f), v[Q.BO].coerceIn(0f, 1f)); pon4(Pn.BOCA2, v[Q.BX], v[Q.BG].coerceIn(0f, 1f), v[Q.BT].coerceIn(0f, 1f), v[Q.BL].coerceIn(0f, 1f))
-        pon4(Pn.EXTRA, v[Q.RU].coerceIn(0f, 1f), v[Q.LAD], v[Q.GA].coerceIn(0f, 1f), dor); pon4(Pn.PARPADO, v[Q.PA].coerceIn(0f, 1f), v[Q.IN], v[Q.ME].coerceIn(0f, 1f), 0f)
+        pon4(Pn.EXTRA, v[Q.RU].coerceIn(0f, 1f), v[Q.LAD], v[Q.GA].coerceIn(0f, 1f), dor); pon4(Pn.PARPADO, v[Q.PA].coerceIn(0f, 1f), v[Q.IN], v[Q.ME].coerceIn(0f, 1f), 1f - cuerpo)
         val br = 1f - .32f * dor
         pon4(Pn.LUZ, br, br, br * (1f + .10f * fuerza * baila), 1.15f * br); pon4(Pn.ACENTO, ace[0], ace[1], ace[2], aceI)
         // el aro: girado con el cuerpo, pero a su aire
@@ -667,10 +675,10 @@ internal class MascotaNucleo(niveles: Int = 5) {
         cuenta(ay)
         giro(0f, estInc, estLad, GE); for (i in 0..2) pon4(Pn.GIROEST + 4 * i, GE[i * 3], GE[i * 3 + 1], GE[i * 3 + 2], 0f)
         pon4(Pn.ESTELA, estA, 3.9f, estI, 2.02f); pon4(Pn.ESTELA2, 1f, estN, -(v[Q.GUI] - round(v[Q.GUI] / TAU) * TAU).coerceIn(-1f, 1f) * .10f, v[Q.CAB] * .10f)
-        val alto = (v[Q.Y] + .1f).coerceIn(-.4f, 1f); pon4(Pn.SUELO, -1.60f, (1.02f - .55f * alto + .35f * golpe * baila) * br, 1.02f - .28f * alto, 0f); pon4(Pn.SUELO2, sueloR, sueloI, 0f, 0f)
+        val alto = (v[Q.Y] + .1f).coerceIn(-.4f, 1f); pon4(Pn.SUELO, -1.60f, (1.02f - .55f * alto + .35f * golpe * baila) * br * luzSuelo, 1.02f - .28f * alto, 0f); pon4(Pn.SUELO2, sueloR, sueloI, 0f, 0f)
         // el color de la portada: girar el tono alrededor del gris y quitar color (la misma cuenta para los tres colores)
-        val ct = cos(tono); val st = sin(tono) * .57735f; val gr = (1f - ct) / 3f; val sg = (1f - satur) / 3f
-        pon4(Pn.FIN, .15f + .09f * golpe * baila, satur * (ct + gr) + sg, satur * (gr - st) + sg, satur * (gr + st) + sg)
+        val ct = cos(tono); val st = sin(tono) * .57735f; val gr = (1f - ct) / 3f; val su = satur * croma; val sg = (1f - su) / 3f; val cl = claridad
+        pon4(Pn.FIN, .15f + .09f * golpe * baila, cl * (su * (ct + gr) + sg), cl * (su * (gr - st) + sg), cl * (su * (gr + st) + sg))
     }
     private val largos = FloatArray(11)
     /** Un bracito: de sus ángulos a su curva; cada punto va con su peso por el mundo (por eso arrastra, se estira y rebota). */

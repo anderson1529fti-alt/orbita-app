@@ -63,6 +63,8 @@ object NovaCore : NovaAudioEngine.Listener {
         companion object { const val EMPTY = 0; const val ENGINE = 1; const val EXTERNAL = 2 }
     }
 
+    /** 9.0 · Lo que tarda en irse la que suena cuando se pone otra a mano (segundos). */
+    const val A_MANO = 0.8
     private const val STORE = "orbita-cola.json"
     private const val PREFS = "orbita_cola"
 
@@ -351,45 +353,83 @@ object NovaCore : NovaAudioEngine.Listener {
 
     /** 3.9 · Pausa todo lo que suene con un fundido (lo hace el motor: vale con la app dormida o cerrada). */
     private fun fadePauseAll(ms: Int, resumeLater: Boolean, why: String) {
-        val e = engine ?: return
-        if (!e.anyPlaying()) return
+        if (engine?.anyPlaying() != true) return
         resumeOnGain = resumeLater
-        e.fadeTo(0f, ms) {
-            for (i in 0 until NovaAudioEngine.SLOTS) if (e.playing(i)) { e.pause(i); state(i, false) }
-            e.fadeSet(1f)
+        bajaYPara(ms) {
+            state(queue.slot, false)
             val o = ev("autopause"); o.put("why", why)
             emit(o)
         }
     }
+
+    /** 9.0 · Cuántas veces se ha pedido parar o que suene algo: la última manda. */
+    private var orden = 0
+
+    /** 9.0 · Baja en ms y se para. Si mientras baja se pide seguir u otra canción, manda eso (aunque acabe de llegar abajo). */
+    private fun bajaYPara(ms: Int, hecho: () -> Unit) {
+        val e = engine ?: return
+        val n = synchronized(lock) { ++orden }
+        // (se avisa con el cerrojo puesto: así el aviso de «en pausa» nunca llega después del de «suena» de quien le diera justo entonces)
+        e.fadeTo(0f, ms) {
+            synchronized(lock) {
+                if (n != orden) return@synchronized
+                for (i in 0 until NovaAudioEngine.SLOTS) if (e.playing(i)) e.pause(i)
+                e.fadeSet(1f); hecho()
+            }
+        }
+    }
+
+    /** 9.0 · Algo tiene que sonar ya: fuera la pausa que estuviera a medias (sin un escalón de volumen). */
+    private fun queSuene(e: NovaAudioEngine) {
+        synchronized(lock) { ++orden }
+        resumeOnGain = false
+        if (e.fadingOut() || e.fadeLevel() < 1f) e.fadeTo(1f, 60, null)
+    }
+
+    /** ¿Suena? (Bajando para pararse ya es «en pausa».) */
+    private fun suena(e: NovaAudioEngine, slot: Int) = e.playing(slot) && !e.fadingOut()
 
     /** 3.9 · Vuelve a sonar donde estaba, subiendo poco a poco (tras una interrupción corta). */
     private fun resumeFadeIn(ms: Int): Boolean {
         val e = engine ?: return false
         if (external || queue.isEmpty()) return false
         val sl = queue.slot
-        if (e.source(sl) == null) return false
-        if (e.playing(sl)) {
-            // 4.0b2 · la otra app duró menos que el fundido: aún estaba bajando. Se cancela la pausa y vuelve a subir.
-            if (!e.fadingOut()) return false
-            e.fadeTo(1f, ms, null); state(sl, true)
-            return true
-        }
-        e.fadeSet(0f); requestFocus(); e.play(sl); keepAwake(true); e.fadeTo(1f, ms, null); state(sl, true)
+        if (e.source(sl) == null || suena(e, sl)) return false
+        sigueSuave(sl, ms)
         return true
     }
 
     // ---------------------------------------------------------------- lo que pide la app
-    fun load(slot: Int, src: String, at: Double, play: Boolean) {
-        if (play) requestFocus()
+    /** Pone una canción. Si sonaba otra, sigue hasta que la nueva ya tiene sonido y se va en xf segundos (9.0: lo hace el motor). */
+    fun load(slot: Int, src: String, at: Double, play: Boolean, xf: Double = 0.12) {
+        val e = eng()
+        if (play) { requestFocus(); queSuene(e) }
         if (!external && queue.slot == slot) listens?.end("app")
-        eng().load(slot, src, at, play)
+        e.load(slot, src, at, play, xf)
         if (play) keepAwake(true)
+    }
+
+    /** 9.0 · Pausa bajando en ms: lo hace el motor, muestra a muestra (suave aunque la pantalla esté ocupada). */
+    fun pausaSuave(ms: Int) {
+        resumeOnGain = false; focusPending = 0
+        if (engine?.anyPlaying() == true) bajaYPara(ms) { state(queue.slot, false); savePos() }
+    }
+
+    /** 9.0 · Y sigue donde estaba, subiendo en ms (si aún estaba bajando, desde donde iba). */
+    fun sigueSuave(slot: Int, ms: Int) {
+        val e = eng()
+        synchronized(lock) { ++orden }
+        resumeOnGain = false
+        requestFocus()
+        if (!e.playing(slot)) e.fadeSet(0f)   // (4.0b2 · si aún estaba bajando, sube desde donde iba)
+        e.play(slot)
+        e.fadeTo(1f, ms, null)
+        keepAwake(true); state(slot, true)
     }
 
     fun play(slot: Int) {
         val e = eng()
-        if (e.fadeLevel() < 1f) e.fadeSet(1f)   // 3.9: un fundido a medias no se lleva lo que pides
-        resumeOnGain = false
+        queSuene(e)   // 3.9: un fundido a medias no se lleva lo que pides
         requestFocus()
         e.play(slot)
         keepAwake(true)
@@ -415,7 +455,7 @@ object NovaCore : NovaAudioEngine.Listener {
         val e = eng()
         val cur = queue.now()
         e.setNorm(slot, 1f)
-        if (cur != null) e.setSongGain(slot, cur.g)
+        if (cur != null) e.setSongGain(slot, cur.src, cur.g)
         e.setItems(slot, queue.after(queue.index))
         changed(true)
         ensureService()
@@ -425,7 +465,7 @@ object NovaCore : NovaAudioEngine.Listener {
     fun setExternal(title: String, artist: String, album: String, artData: String?, playing: Boolean, pos: Double, dur: Double) {
         synchronized(lock) {
             val same = external && title == exTitle && artist == exArtist
-            external = true
+            external = true; wSig = null; wArtFor = null   // (9.0 · el widget lo pone la app: al volver a lo suyo, el motor lo escribe otra vez)
             if (!same) { exUid = System.nanoTime(); exArt = null }
             exTitle = title; exArtist = artist; exAlbum = album
             val a = dataUrlBytes(artData)
@@ -479,7 +519,7 @@ object NovaCore : NovaAudioEngine.Listener {
         r.put("pos", e?.heardPosition(slot) ?: 0.0)
         r.put("dur", e?.duration(slot) ?: 0.0)
         r.put("lat", e?.latency() ?: 0.0)
-        r.put("playing", e != null && e.playing(slot))
+        r.put("playing", e != null && suena(e, slot))
         return r
     }
 
@@ -498,7 +538,7 @@ object NovaCore : NovaAudioEngine.Listener {
             r.put("active", active)
             r.put("external", external)
             if (!active) return r
-            r.put("playing", e!!.playing(sl))
+            r.put("playing", suena(e!!, sl))
             r.put("slot", sl)
             r.put("index", queue.index)
             r.put("src", src)
@@ -531,9 +571,9 @@ object NovaCore : NovaAudioEngine.Listener {
         val sl = queue.slot
         try {
             when (a) {
-                "play" -> { resumeOnGain = false; e.fadeSet(1f); requestFocus(); e.play(sl); keepAwake(true); state(sl, true) }
-                "pause" -> { e.pause(sl); state(sl, false); savePos() }
-                "playpause" -> if (e.playing(sl)) { e.pause(sl); state(sl, false); savePos() } else { resumeOnGain = false; e.fadeSet(1f); requestFocus(); e.play(sl); keepAwake(true); state(sl, true) }
+                "play" -> sigueSuave(sl, 240)
+                "pause" -> { pausaSuave(160); state(sl, false) }
+                "playpause" -> if (suena(e, sl)) { pausaSuave(160); state(sl, false) } else sigueSuave(sl, 240)
                 "seek" -> { e.seek(sl, arg); markJump(arg) }
                 "next" -> if (queue.item(queue.index + 1) == null) o.put("forward", true) else jump(sl, queue.index + 1)
                 "prev" -> if (e.position(sl) > 3 || queue.item(queue.index - 1) == null) { e.seek(sl, 0.0); markJump(0.0) } else jump(sl, queue.index - 1)
@@ -575,21 +615,20 @@ object NovaCore : NovaAudioEngine.Listener {
         val e = engine ?: return
         val it = queue.item(idx) ?: return
         listens?.end("boton")
-        val other = 1 - slot
-        if (e.playing(other)) e.pause(other)
-        requestFocus()
+        val de = it.desde; val sonaba = suena(e, slot)
+        requestFocus(); queSuene(e)
         e.setNorm(slot, 1f)
-        e.setSongGain(slot, it.g)
-        e.load(slot, it.src, it.st, true)
+        e.setSongGain(slot, it.src, it.g)
+        e.load(slot, it.src, de, true, if (sonaba) A_MANO else 0.12)
         synchronized(lock) {
             queue.index = idx
             queue.extend()
         }
         e.setItems(slot, queue.after(queue.index))
         keepAwake(true)
-        markJump(it.st)
+        markJump(de)
         changed(true)
-        val o = ev("jump"); o.put("slot", slot); o.put("src", it.src); o.put("pos", it.st); o.put("dur", it.dur)
+        val o = ev("jump"); o.put("slot", slot); o.put("src", it.src); o.put("pos", de); o.put("dur", it.dur)
         emit(o)
     }
 
@@ -670,7 +709,7 @@ object NovaCore : NovaAudioEngine.Listener {
             if (it == null || e == null) return Snap(Snap.EMPTY, emptyList(), -1, 0, NovaQueue.REP_OFF, false, "", "", "", 0.0, 0, null, 0, -1)
             val sl = queue.slot
             val d = if (it.dur > 0) it.dur else e.duration(sl)
-            return Snap(Snap.ENGINE, ArrayList(queue.items), queue.index, sl, queue.repeat, e.playing(sl), it.title, it.artist, it.album, d,
+            return Snap(Snap.ENGINE, ArrayList(queue.items), queue.index, sl, queue.repeat, suena(e, sl), it.title, it.artist, it.album, d,
                 positionMs(sl), if (it.src == artFor) art else null, 0, jm)
         }
     }
@@ -771,7 +810,7 @@ object NovaCore : NovaAudioEngine.Listener {
             if (external) return
             it = queue.now() ?: return
             a = if (it.src == artFor) artBmp else null
-            pl = engine?.playing(queue.slot) ?: false
+            pl = engine?.let { suena(it, queue.slot) } ?: false
         }
         val t = it.title
         val ar = it.artist
@@ -887,7 +926,7 @@ object NovaCore : NovaAudioEngine.Listener {
         val e = eng()
         val cur = queue.now() ?: return false
         e.setNorm(sl, 1f)
-        e.setSongGain(sl, cur.g)
+        e.setSongGain(sl, cur.src, cur.g)
         e.load(sl, cur.src, s.pos, false)
         e.setItems(sl, queue.after(queue.index))
         markJump(s.pos)

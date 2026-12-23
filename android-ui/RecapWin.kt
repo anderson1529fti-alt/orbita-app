@@ -104,7 +104,8 @@ object RcWin {
     private fun equiv(sec: Double): String = when {
         sec >= 86400 * 1.5 -> "Eso son ${(Math.round(sec / 8640) / 10.0).let { if (it == Math.floor(it)) it.toLong().toString() else it.toString().replace('.', ',') }} días enteros sin parar."
         sec >= 86400 -> "Eso es más de un día entero sin parar."
-        sec >= 7200 -> "Como ver ${Recap.nES(sec / 6600)} películas seguidas."
+        sec >= 13200 -> "Como ver ${Recap.nES(sec / 6600)} películas seguidas."
+        sec >= 7200 -> "Más que una película entera."
         else -> "Y esto no ha hecho más que empezar."
     }
     fun artistOk(a: String?) = !a.isNullOrEmpty() && a != "Artista desconocido"
@@ -157,7 +158,7 @@ object RcWin {
         s = st; slides = build(st); i = 0; paused = false; img = null; imgErr = false; imgBytes = null; gen++
         Ventanas.open("recap")
         // (la música de debajo: si no suena nada, tus canciones del año)
-        val playing = Player.current() != null && Player.playing
+        val playing = Player.oyendo()
         var started = false
         if (!playing) { val ids = st.tracks.map { it.id }.filter { Lib.byId(it) != null }.take(30); if (ids.isNotEmpty()) { started = true; Player.playQueue(ids, 0, "library") } }
         val my = gen

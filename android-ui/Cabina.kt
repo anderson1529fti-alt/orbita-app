@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,7 +54,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -606,7 +606,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         pvIdx = i; pvState = "haciendo"; pvDur = 0.0; pvSep = false
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val th = Thread({
             try {
@@ -655,7 +655,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         sonPv = t; pvState = "haciendo"
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val key = plan?.order?.firstOrNull()?.keyOut ?: -1
         val bpm = plan?.T?.takeIf { it in 70.0..180.0 } ?: 120.0
@@ -705,7 +705,7 @@ internal object Cabina {
         stopPv()
         val my = ++pvGen
         pistaPv = tag; pvState = "haciendo"; pvSep = true
-        if (Player.playing) Player.toggle()
+        if (Player.oyendo()) Player.fadePause()
         Toque.tick()
         val th = Thread({
             var sp: NovaStems? = null
@@ -997,6 +997,8 @@ internal fun CabinaWindow(sk: Skin) {
                 else -> CabMain(sk, pl)
             }
         }
+        // (9.0 · lo que se desliza se va por debajo de la hora y los iconos del móvil, sin mezclarse con ellos)
+        Spacer(Modifier.fillMaxWidth().height((Nativo.topInset() + 6f).dp).background(Brush.verticalGradient(.7f to p.bg, 1f to p.bg.copy(alpha = 0f))))
     }
 }
 
@@ -1232,7 +1234,7 @@ private fun CabPaso(sk: Skin, pl: NovaRemix.Plan, i: Int) {
         // escucharlo
         val st = Cabina.pvState; val mine = Cabina.pvIdx == i
         var pos by remember { mutableDoubleStateOf(0.0) }
-        LaunchedEffect(st, mine) { while (mine && st == "sonando") { pos = Cabina.pvPos(); delay(250) } }
+        LaunchedEffect(st, mine) { while (mine && st == "sonando") { pos = Cabina.pvPos(); reposa(250) } }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val label = when { mine && st == "haciendo" -> if (Cabina.pvSep) "Separando voces…" else "Preparando…"; mine && st == "sonando" -> "Parar"; else -> "Escuchar el paso" }
             val bs = CircleShape

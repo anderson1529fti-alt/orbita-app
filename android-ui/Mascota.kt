@@ -178,14 +178,19 @@ internal object Mascota {
         val oye = Ear.on && (Ear.step == "ready" || Ear.step == "speech")
         val habla = Voz.speaking || now < hablaHasta
         val escucha = oye || LetraNova.estado == "escuchando"
-        val mezcla = Remix.busy || Actuacion.estado == "mezclando"
+        val mezcla = Remix.busy && !Previa.manda()   // (9.0 · si ya suena la sesión, la baila)
         // (en el karaoke, mientras le quita la voz antes de que suene y mientras calcula tu nota)
         val piensa = (Ear.on && Ear.step == "think") || Mezclas.busy || Karaoke.calificando ||
             (Karaoke.estado == "separando" && !Karaoke.sonando && !Karaoke.acabado && Karaoke.maxPos <= 0.0 && "karaoke" in Ventanas.stack)
-        val suena = Bar.playing || Karaoke.sonando
+        val suena = Bar.playing || Karaoke.sonando || now < escenaHasta
         if (habla || escucha || mezcla || piensa || suena || leyendo) actividad = now
         return when { habla -> "habla"; escucha -> "escucha"; piensa -> "piensa"; mezcla -> "mezcla"; suena -> "baila"; now - actividad > 60_000 -> "duerme"; else -> "feliz" }
     }
+
+    // 9.0 · En el escenario del karaoke: hasta cuándo baila aunque no suene nada, y qué canción; y canta contigo la letra
+    @Volatile var escenaHasta = 0L; @Volatile var escenaDe = ""; @Volatile private var cantaHasta = 0L
+    /** Empieza a cantarse una palabra de [letras] letras que dura [dura] segundos: la dice con la boca. */
+    fun canta(letras: Int, dura: Double) { Boca.canta(letras, dura); cantaHasta = SystemClock.uptimeMillis() + 4000 }
 
     /** Unas doce veces por segundo, y solo mientras se la ve. */
     private fun mira() {
@@ -200,8 +205,10 @@ internal object Mascota {
         giro = try { val w = Nativo.act; @Suppress("DEPRECATION") (if (Build.VERSION.SDK_INT >= 30) w?.display else w?.windowManager?.defaultDisplay)?.rotation ?: 0 } catch (t: Throwable) { 0 }
         // lo que suena
         val kar = Karaoke.sonando || ("karaoke" in Ventanas.stack && Karaoke.id.isNotEmpty())
-        val t = if (kar) Lib.byId(Karaoke.id) else Player.current(); val suena = if (kar) Karaoke.sonando else Bar.playing
-        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Player.mode == 0) 1 else 0; val slot = Player.slot; val a = if (t != null) Analizador.get(t) else null
+        // (9.0 · en el escenario, mientras eliges qué cantar, baila esa canción aunque no suene nada)
+        val esc = !kar && !Bar.playing && now < escenaHasta
+        val t = if (kar) Lib.byId(Karaoke.id) else if (esc) Lib.byId(escenaDe) else Player.oye(); val suena = if (kar) Karaoke.sonando else Bar.playing || esc
+        val id = t?.id ?: ""; val donde = if (kar) 2 else if (Previa.manda()) 3 else if (Player.mode == 0 && !esc) 1 else 0; val slot = if (donde == 3) MezclaDj.va else Player.slot; val a = if (t != null) Analizador.get(t) else null
         val g = generoDe(t, a); val c = cancion
         if (c == null || c.id != id || c.a !== a || c.donde != donde || c.slot != slot || c.gen != g) cancion = suya(id, a, g, donde, slot)
         color(now, id)
@@ -212,14 +219,14 @@ internal object Mascota {
         if (!suena && antSuena) paroAt = now; antSuena = suena; antId = id
         if (antRemix && !Remix.busy) { if (Remix.err.isNotEmpty()) pasa(Suceso.ERROR, vale = 8000L) else if (Remix.result.isNotEmpty()) pasa(Suceso.LISTO, vale = 10_000L) }; antRemix = Remix.busy
         val le = LetraNova.estado; if (le != antLetra) { if (antLetra == "escuchando") { if (le == "hecha") pasa(Suceso.LISTO, vale = 6000L) else if (le == "error" || le == "nada") pasa(Suceso.ERROR, vale = 6000L) }; antLetra = le }
-        val to = Actuacion.estado; if (to != antToma) { if (to == "lista") pasa(Suceso.LISTO, vale = 6000L); antToma = to }
+        val to = Actuacion.estado; if (to != antToma) { if (to == "guardada") pasa(Suceso.LISTO, vale = 6000L); antToma = to }
         if (Mezclas.busy != antBusca) { antBusca = Mezclas.busy; if (antBusca) pasa(Suceso.BUSCA) }
         if (antes == "duerme" && m == "feliz") pasa(Suceso.DESPIERTA)
         // al abrir Órbita (y al volver después de un buen rato), saluda
         if (hueco > 600_000L) saludada = false
         if (!saludada && !Intro.up && Intro.drawn != 0L) { saludada = true; if (forzado.isEmpty()) pasa(if (noche > .9f && !suena) Suceso.BUENAS_NOCHES else Suceso.SALUDA, vale = 2500L) }
         // Nova mezclando dos canciones: pincha
-        val mez = !kar && donde == 1 && suena && (NovaCore.engine?.mezclando() == true); if (!mez) mezclaDe = 0L else if (mezclaDe == 0L) mezclaDe = now
+        val mez = !kar && suena && (donde == 1 && NovaCore.engine?.mezclando() == true || donde == 3 && MezclaDj.uniendo()); if (!mez) mezclaDe = 0L else if (mezclaDe == 0L) mezclaDe = now
         val p = mez && now - mezclaDe > 700; if (p && !pinchando) pide { it.pon(Cara.COOL, 4f); it.cometa(1.2f) }; pinchando = p
         if (kar) karaoke()
     }
@@ -229,6 +236,7 @@ internal object Mascota {
         val v = Karaoke.vez; if (v != ultVez) { ultVez = v; if (Karaoke.ultima == NovaNota.FALLO) { if (++fallos == 4) { fallos = 0; pide { it.pon(Cara.APRIETA, 1.6f) } } } else fallos = 0 }
     }
     private fun suya(id: String, a: Mezcla.Ana?, g: Genero, donde: Int, slot: Int): Cancion {
+        if (donde == 3) MezclaDj.compas()?.let { (b, m) -> return Cancion(id, a, b, m - 8 * ceil(max(0.0, m) * b / 480) * 60 / b, g, donde, slot) }
         if (a == null || a.conf < 1.5 || a.bpm !in 60.0..200.0) return Cancion(id, a, a?.bpm?.takeIf { it in 60.0..200.0 } ?: 0.0, Double.NaN, g, donde, slot)
         var uno = if (!a.downIn.isNaN()) a.downIn else a.gridIn; var bpm = a.bpm
         if (!a.gridIn.isNaN() && !a.gridOut.isNaN()) { // (con el primer y el último golpe se sabe el ritmo exacto: ni al final de la canción se va)
@@ -244,8 +252,19 @@ internal object Mascota {
         return if (a != null) Genero.porSonido(a.bpm.toFloat(), a.energy.toFloat(), a.bright.toFloat()) else Genero.POP
     }
 
+    /** 9.0 · La luz que deja en su disco (dos colores, sin transparencia): los de su cuerpo o, con el círculo de siempre, los del momento. */
+    private var reflejoDe = Triple(0f, 0f, false); private var reflejoEs = 0xFF4696FF.toInt() to 0xFF285AFF.toInt()
+    fun reflejo(a: Int, b: Int): Pair<Int, Int> {
+        if (!on()) return a to b
+        if (!paleta && abs(tono) < .01f && satur > .98f) return 0xFF4696FF.toInt() to 0xFF285AFF.toInt()
+        val q = Triple(round(tono * 60f) / 60f, round(satur * 20f) / 20f, true)
+        if (q != reflejoDe) { reflejoDe = q; val g = q.first * 180f / PI.toFloat(); reflejoEs = android.graphics.Color.HSVToColor(floatArrayOf((214f + g + 720f) % 360f, .73f * q.second, 1f)) to android.graphics.Color.HSVToColor(floatArrayOf((226f + g + 720f) % 360f, .84f * q.second, 1f)) }
+        return reflejoEs
+    }
+
     // el color de la portada: cuánto girar el tono (en radianes, desde el azul de Nova) y cuánto color dejar
     private const val TONO_NOVA = 226f
+    private var conLuz = false   // (del hilo del dibujo)
     private var colorVisto = 0L; private var colorSi = false
     private fun color(now: Long, id: String) {
         if (now - colorVisto > 1000) { colorVisto = now; colorSi = colorOn() }
@@ -262,6 +281,13 @@ internal object Mascota {
         tonoObj = q; saturObj = if (s < 0.22f) 0.3f else 1f
     }
 
+    // 9.0 · al abrir Órbita la lleva la animación ([Estreno]): la luz que deja en el suelo, lo clara que se ve, cuánto color, si está
+    // a oscuras (su cuerpo y sus ojos), qué hace (0 tranquila, 4 dormida, -1 lo suyo) y adónde mira. Nada: lo de siempre
+    class Candil { @Volatile var suelo = 1f; @Volatile var claridad = 1f; @Volatile var color = 1f; @Volatile var cuerpo = 1f; @Volatile var ojos = 1f; @Volatile var modo = -1; @Volatile var sigue = false; @Volatile var x = 0f; @Volatile var y = 0f }
+    @Volatile var candil: Candil? = null
+    /** Saluda al acabar de abrirse Órbita (y ya no hace falta que salude después). */
+    fun saludo() { saludada = true; if (forzado.isEmpty()) pasa(Suceso.SALUDA, vale = 2500L) }
+
     // ---------------------------------------------------------------- en cada fotograma (en el hilo del dibujo)
     /** Lo que Nova tiene que saber para este fotograma ([dt]: segundos desde el anterior; [adelanto]: los que tardará en verse). */
     fun cuenta(n: MascotaNucleo, dt: Float, adelanto: Float) {
@@ -277,10 +303,12 @@ internal object Mascota {
         while (true) { val q = cosas.poll() ?: break; if (now <= q.hasta) try { q.f(n) } catch (t: Throwable) { Nativo.note("mascota: ${t.message}") } }
         ritmo(n, c, dt, adelanto); sonido(n, c, m, dt)
         n.habla = if (m == "habla") Boca.ahora(now, dt, adelanto) else 0f
+        n.canta = if (m == "baila" && now < cantaHasta) Boca.cantando(now, dt) else -1f
+        val lz = candil; if (lz != null) { n.enciende(lz.suelo, lz.claridad, lz.color, lz.cuerpo, lz.ojos); if (lz.modo >= 0) { n.modo = lz.modo; n.pasoFijo = null }; if (lz.modo == 4 && !conLuz) n.duermete(); conLuz = true } else if (conLuz) { conLuz = false; n.enciende(1f, 1f, 1f, 1f, 1f) }
         // el color: va despacio, por el camino corto
         var d = tonoObj - tono; while (d > PI) d -= (2 * PI).toFloat(); while (d < -PI) d += (2 * PI).toFloat()
         val k = 1f - exp(-dt / .8f); tono += d * k; if (tono > PI) tono -= (2 * PI).toFloat() else if (tono < -PI) tono += (2 * PI).toFloat(); satur += (saturObj - satur) * k; n.tono = tono; n.satur = satur
-        if (now < dedoHasta) n.mira(dedoX, dedoY, .3f) else if (leyendo) n.mira(-.55f + renglon, -1.25f, .3f)
+        if (lz != null && lz.sigue) n.mira(lz.x, lz.y, .3f) else if (now < dedoHasta) n.mira(dedoX, dedoY, .3f) else if (leyendo) n.mira(-.55f + renglon, -1.25f, .3f)
         n.inclina(incX, incY)
         golpes = n.golpes; paso = if (n.modo == 1) n.paso.name else ""; cara = (n.caraFija ?: n.cara).name; gesto = n.haciendo.name
     }
@@ -290,7 +318,7 @@ internal object Mascota {
     private var est = 0.0; private var estOk = false; private var vel = 1.0; private var malas = 0; private var de: Cancion? = null
     private fun ritmo(n: MascotaNucleo, c: Cancion?, dt: Float, adelanto: Float) {
         n.bpm = c?.bpm?.toFloat() ?: 0f
-        val med = if (c == null || c.uno.isNaN() || n.modo != 1 || c.donde == 0) -1.0 else try { if (c.donde == 2) Karaoke.pos() else NovaCore.engine?.heardPosition(c.slot) ?: -1.0 } catch (t: Throwable) { -1.0 }
+        val med = if (c == null || c.uno.isNaN() || n.modo != 1 || c.donde == 0) -1.0 else try { if (c.donde == 2) Karaoke.pos() else if (c.donde == 3) Previa.segundos() else NovaCore.engine?.heardPosition(c.slot) ?: -1.0 } catch (t: Throwable) { -1.0 }
         if (med < 0 || c == null) { estOk = false; n.pulso = -1.0; return }
         if (de !== c) { de = c; estOk = false }
         if (!estOk) { est = med; estOk = true; malas = 0; vel = 1.0 } else {
@@ -305,7 +333,7 @@ internal object Mascota {
     private fun e(x: Float, a: Float, b: Float): Float = ((x - a) / (b - a)).coerceIn(0f, 1f)
     private fun va(x: Float, a: Float, dt: Float): Float = x + (a - x) * (1f - exp(-dt / (if (a > x) .018f else .09f)))
     private fun sonido(n: MascotaNucleo, c: Cancion?, m: String, dt: Float) {
-        val sp = if (m == "baila" && c?.donde == 1) { Espectro.use(); Espectro.now() } else null
+        val sp = if (m == "baila" && (c?.donde == 1 || c?.donde == 3)) { Espectro.use(); Espectro.now() } else null
         var b = 0f; var j = 0f; var q = 0f; var v = 0f; var p = 0f; var l = 0f
         if (sp != null && sp.size >= 776) {
             if (sp !== visto) { visto = sp; val f = sp[774].toInt(); if (f and 1 != 0) kBombo = 1f; if (f and 2 != 0) kCaja = 1f; if (f and 4 != 0) kPlato = .85f }
@@ -433,6 +461,13 @@ internal object Boca {
     /** La voz del móvil empieza una palabra de [letras] letras. */
     fun palabra(letras: Int) { palN = max(1, Math.round(letras / 2.5f)); palMs = 40f + 62f * letras; palAt = SystemClock.uptimeMillis() }
 
+    /** Una palabra cantada: se abre con cada sílaba, mientras dura. */
+    fun canta(letras: Int, dura: Double) { palN = max(1, Math.round(letras / 2.7f)); palMs = (dura * 940).toFloat().coerceIn(90f, 2600f); palAt = SystemClock.uptimeMillis() }
+    fun cantando(now: Long, dt: Float): Float {
+        val u = (now - palAt) / palMs; val x = if (u in 0f..1f) .3f + .7f * abs(sin(PI.toFloat() * palN * u)) else 0f
+        nivel += (x - nivel) * (1f - exp(-dt / (if (x > nivel) .03f else .06f))); return nivel
+    }
+
     /** Lo abierta que va, de 0 a 1 (en el hilo del dibujo). */
     fun ahora(now: Long, dt: Float, adelanto: Float): Float {
         val q = d; val env = q?.env; t += dt; val x: Float
@@ -463,10 +498,11 @@ internal object Boca {
 /**
  * Nova, con cuerpo y animada. [tam]: lo que mide de lado su dibujo (su cuerpo es algo menos de la mitad: el resto es para el
  * aro, los brazos y lo que flota alrededor); [toque]: si reacciona al tocarla o acariciarla; [claro]: si lo de detrás es
- * claro; [activa]: si se ve (si algo la tapa, se queda quieta y no gasta).
+ * claro; [estreno]: si al abrir Órbita la trae la animación ([Estreno]); [activa]: si se ve (si algo la tapa, se queda quieta y no
+ * gasta).
  */
 @Composable
-internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean = false, claro: Boolean = UiState.look.light, activa: () -> Boolean = { true }) {
+internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean = false, claro: Boolean = UiState.look.light, estreno: Boolean = false, activa: () -> Boolean = { true }) {
     val act by rememberUpdatedState(activa)
     var m = modifier.size(tam).semantics { contentDescription = "Nova" }
     if (toque) m = m.pointerInput(Unit) { mimos() }
@@ -477,7 +513,7 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
     Box(m) {
         AndroidView(factory = { c -> MascotaVista(c).also { v ->
                 vista[0] = v; v.activa(act())
-                v.alPrimero = { cs.launch { if (estrenada || Mascota.calma) sale.animateTo(1f, tween(180)) else { estrenada = true; sale.animateTo(1f, spring(dampingRatio = .52f, stiffness = 210f)) } } }
+                v.alPrimero = { Estreno.novaLista(); cs.launch { if (estreno && Estreno.esperando) { estrenada = true; if (Estreno.obra == null) sale.snapTo(1f) else sale.animateTo(1f, tween(180)) } else if (estrenada || Mascota.calma) sale.animateTo(1f, tween(180)) else { estrenada = true; sale.animateTo(1f, spring(dampingRatio = .52f, stiffness = 210f)) } } }
             } },
             modifier = Modifier.matchParentSize().graphicsLayer { val x = sale.value; alpha = (x * 1.7f).coerceIn(.01f, 1f); val s = if (estrenada && x < 1f || x > 1f) .7f + .3f * x else 1f; scaleX = s; scaleY = s },
             update = { it.claro = claro })
@@ -516,7 +552,7 @@ private class MascotaSt { var t = 0f; var prev = 0L; var think = 0f; var sleep =
 @Composable
 private fun MascotaSencilla(modifier: Modifier, activa: () -> Boolean) {
     val st = remember { MascotaSt() }; var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { if (activa()) withFrameNanos { tick = it / 1_000_000L } else st.prev = 0L; delay(if (activa()) 50 else 400) } }
+    LaunchedEffect(Unit) { while (true) if (activa()) { withFrameNanos { tick = it / 1_000_000L }; delay(50) } else { st.prev = 0L; reposa(400) } }
     Canvas(modifier) {
         val now = tick; if (now == 0L) return@Canvas
         val dt = if (st.prev == 0L) 0f else ((now - st.prev).coerceIn(0L, 500L)) / 1000f; st.prev = now; st.t += dt

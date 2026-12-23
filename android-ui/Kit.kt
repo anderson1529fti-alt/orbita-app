@@ -1,12 +1,11 @@
 package __PACKAGE__
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,25 +16,23 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -43,7 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,10 +48,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,19 +61,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
-import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Fase 4, parte 2 · Las piezas de las pantallas que antes eran de la web y ahora hace Android a mano («Ajustes», «Buscar»,
@@ -86,6 +75,8 @@ import kotlin.math.roundToInt
 object Ver {
     var n by androidx.compose.runtime.mutableIntStateOf(0); private set
     fun bump() { android.os.Handler(android.os.Looper.getMainLooper()).post { n++ } }
+    /** 9.0 · Quien lo llama se vuelve a pintar con cada cambio de los ajustes o del despertador (recibir el número sin usarlo no vale: Compose se lo salta). */
+    fun mira(): Int = n + Alarma.ver
 }
 
 /** (que lo que está debajo no se toque) */
@@ -137,22 +128,27 @@ internal fun HeadWith(title: @Composable () -> Unit, right: @Composable () -> Un
 /** Una opción redonda («chip»): marcada, con el degradado de la app. */
 @Composable
 internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifier, center: Boolean = false, padV: Dp = 9.dp, padH: Dp = 15.dp, onClick: () -> Unit) {
-    val p = sk.pal
+    val p = sk.pal; val lv = Mov.nivel()
     val shape = RoundedCornerShape(999.dp)
-    var m = modifier
-    if (on) m = m.glow(p.glow, 999.dp, 22.dp, 6.dp, (-8).dp)
-    m = m.press(onClick = onClick).clip(shape)
-    m = if (on) m.background(p.grad).padding(sk.b) else m.background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
-    Box(m.padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
-        T(t, 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
+    // (9.0 · al marcarla se enciende, y la que se deja se apaga: [k], de 0 a 1)
+    val k by animateFloatAsState(if (on) 1f else 0f, if (lv == 0) snap() else tween(Mov.ms(lv, 220), easing = CURVA), label = "op")
+    val m = modifier.drawBehind { brilla(p.glow.copy(alpha = p.glow.alpha * k), 999.dp, 22.dp, 6.dp, (-8).dp) }.press(onClick = onClick).clip(shape).drawBehind {
+        if (k < 1f) {
+            val w = sk.b.toPx(); drawRect(hole(0.3f))
+            drawRoundRect(p.line2.copy(alpha = p.line2.alpha * (1f - k)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((size.height - w) / 2), style = Stroke(w))
+        }
+        if (k > 0f) drawRect(p.grad, alpha = k)
+    }
+    Box(m.padding(sk.b).padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
+        T(t, 14.08f * sk.tk, androidx.compose.ui.graphics.lerp(p.muted, p.onAccent, k), weight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 @Composable internal fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) = HFlow(9.dp, 9.dp, modifier.fillMaxWidth(), content = content)
 
-/** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. */
+/** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. [fondo]: el del recuadro (en lo que va siempre a oscuras, el suyo). */
 @Composable
-internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, onPick: (String) -> Unit) =
-    SegPill(opts.size, opts.indexOfFirst { it.first == cur }, sk, modifier, stretch, padH, { opts[it].second }) { onPick(opts[it].first) }
+internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, fondo: Color = hole(0.3f), onPick: (String) -> Unit) =
+    SegPill(opts.size, opts.indexOfFirst { it.first == cur }, sk, modifier, stretch, padH, fondo, { opts[it].second }) { onPick(opts[it].first) }
 
 /**
  * 8.1 · Las opciones pegadas de toda la app (las de Ajustes, las duraciones de la mezcla, los filtros de «Mi música»…):
@@ -161,7 +157,7 @@ internal fun Seg(opts: List<Pair<String, String>>, cur: String, sk: Skin, modifi
  * botones. Con las esquinas «suaves» o «rectas» de «Tu Órbita», menos redondeadas, como lo demás.
  */
 @Composable
-internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, label: (Int) -> String, onPick: (Int) -> Unit) {
+internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, stretch: Boolean = false, padH: Dp = 14.dp, fondo: Color = hole(0.3f), label: (Int) -> String, onPick: (Int) -> Unit) {
     val p = sk.pal
     val gap = 3.dp
     val outer = RoundedCornerShape((21f * sk.round).dp)
@@ -185,7 +181,7 @@ internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, 
         }
         shown = true; was = sel
     }
-    val box = Modifier.clip(outer).background(hole(0.3f)).border(sk.b, p.line2, outer).padding(sk.b + gap).drawBehind {
+    val box = Modifier.clip(outer).background(fondo).border(sk.b, p.line2, outer).padding(sk.b + gap).drawBehind {
         if (shown) { val rr = min(rIn.toPx(), ph.value / 2f); drawRoundRect(p.fg, Offset(px.value, py.value), Size(pw.value, ph.value), CornerRadius(rr, rr)) }
     }
     @Composable fun item(i: Int, m: Modifier) {
@@ -217,8 +213,13 @@ internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, 
 @Composable
 internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin, modifier: Modifier = Modifier, hue: Boolean = false, onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}) {
     val p = sk.pal
-    val cur by rememberUpdatedState(value)
+    val cur by rememberUpdatedState(value); val lv = Mov.nivel()
     val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onDone)
+    // (9.0 · al cogerla, la bola crece; al tocar en otro sitio o al cambiar el valor desde fuera, va hasta allí)
+    fun parte(v: Float) = ((v - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
+    var coge by remember { mutableStateOf(false) }; val crece by animateFloatAsState(if (coge) 1f else 0f, if (lv < 2) tween(if (lv == 0) 0 else 140) else spring(0.6f, 600f), label = "bola")
+    val va = remember { Animatable(parte(value)) }
+    LaunchedEffect(value, coge, min0, max0) { if (coge || lv == 0) va.snapTo(parte(value)) else va.animateTo(parte(value), tween(Mov.ms(lv, 240), easing = CURVA)) }
     fun at(x: Float, w: Float, r: Float): Float {
         val k = ((x - r) / max(1f, w - 2 * r)).coerceIn(0f, 1f)
         var v = min0 + k * (max0 - min0)
@@ -229,12 +230,12 @@ internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin
         detectTapGestures { o -> val v = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(v); done(v) }
     }.pointerInput(min0, max0, step) {
         var last = cur
-        detectHorizontalDragGestures(onDragStart = { o -> last = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(last) }, onDragEnd = { done(last) }, onDragCancel = { done(last) }) { ch, _ ->
+        detectHorizontalDragGestures(onDragStart = { o -> coge = true; last = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(last) }, onDragEnd = { coge = false; done(last) }, onDragCancel = { coge = false; done(last) }) { ch, _ ->
             ch.consume(); last = at(ch.position.x, size.width.toFloat(), 8.dp.toPx()); change(last)
         }
     }) {
         val th = 6.dp.toPx(); val r = 8.dp.toPx()
-        val k = ((cur - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
+        val k = if (coge) parte(cur) else va.value; val bola = r + 2.dp.toPx() * crece
         val cx = r + k * (size.width - 2 * r); val cy = size.height / 2
         val top = cy - th / 2
         if (hue) drawRoundRect(Brush.horizontalGradient(listOf(hsl(0f, .9f, .6f), hsl(60f, .9f, .55f), hsl(120f, .8f, .5f), hsl(180f, .85f, .5f), hsl(240f, .85f, .62f), hsl(300f, .85f, .6f), hsl(359f, .9f, .6f))), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
@@ -245,10 +246,10 @@ internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin
         drawIntoCanvas { cv ->
             val pt = Paint(); pt.color = p.accent
             pt.asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(7.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-            cv.drawCircle(Offset(cx, cy), r, pt)
+            cv.drawCircle(Offset(cx, cy), bola, pt)
         }
-        drawCircle(p.wash, r + 4.dp.toPx(), Offset(cx, cy))
-        drawCircle(Color.White, r, Offset(cx, cy))
+        drawCircle(p.wash, bola + (4.dp.toPx() + 3.dp.toPx() * crece), Offset(cx, cy))
+        drawCircle(Color.White, bola, Offset(cx, cy))
     }
 }
 
@@ -270,10 +271,9 @@ internal fun Slider(label: String, valText: String, value: Float, min0: Float, m
 internal fun Field(value: String, onValue: (String) -> Unit, sk: Skin, modifier: Modifier = Modifier, placeholder: String = "", password: Boolean = false, mono: Boolean = true,
                    size: Float = 13.6f, padH: Dp = 12.dp, padV: Dp = 10.dp, radius: Float = 11f, bg: Color = hole(0.4f), single: Boolean = true, minLines: Int = 1,
                    kb: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null) {
-    val p = sk.pal
-    val shape = sk.r(radius)
+    val p = sk.pal; var foco by remember { mutableStateOf(false) }
     val st = style(size * sk.tk, p.fg, if (mono) Mono else Body)
-    BasicTextField(value, onValue, modifier.clip(shape).background(bg).border(sk.b, p.line2, shape), textStyle = st, singleLine = single, minLines = minLines,
+    BasicTextField(value, onValue, modifier.onFocusChanged { foco = it.isFocused }.caja(foco, sk, radius, bg), textStyle = st, singleLine = single, minLines = minLines,
         cursorBrush = SolidColor(p.accent), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else kb, imeAction = if (single) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
@@ -321,30 +321,11 @@ internal fun InfoBox(bold: String, rest: String, sk: Skin) {
     }
 }
 
-/** La barra de lo ocupado («meter»). */
-@Composable
-internal fun Meter(frac: Float, sk: Skin) {
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(ink(0.1f))) {
-        Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(8.dp).background(sk.pal.grad))
-    }
-}
-
 /** La etiqueta pequeña con el degradado («nuevo», «beta»). */
 @Composable
 internal fun BetaTag(t: String, sk: Skin) {
     Box(Modifier.clip(RoundedCornerShape(99.dp)).background(sk.pal.grad).padding(horizontal = 7.dp, vertical = 0.dp)) {
         T(t.uppercase(), 9.92f * Nativo.sysFont, Color.White, weight = FontWeight.Bold, lh = 1.5f, ls = 0.06f, maxLines = 1)
-    }
-}
-
-/** Una pastilla de estado («Permitido», «Bloqueado»…), con su color. */
-@Composable
-internal fun StateTag(t: String, kind: String, sk: Skin) {
-    val p = sk.pal
-    val c = when (kind) { "ok" -> p.good; "no" -> p.bad; else -> p.muted }
-    val bc = when (kind) { "ok" -> p.good; "no" -> p.bad; else -> p.line2 }
-    Box(Modifier.clip(RoundedCornerShape(999.dp)).border(sk.b, bc, RoundedCornerShape(999.dp)).padding(horizontal = 8.dp + sk.b, vertical = 3.dp + sk.b)) {
-        T(t.uppercase(), 11.2f * sk.tk, c, family = Mono, weight = FontWeight.SemiBold, ls = 0.08f, maxLines = 1)
     }
 }
 
@@ -369,26 +350,6 @@ internal fun DText(b: String, s: String, sk: Skin, modifier: Modifier = Modifier
     }
 }
 
-/** El recuadro de los permisos («perm»): qué es, en qué estado está y su botón. */
-@Composable
-internal fun PermRow(t: String, d: String, sk: Skin, state: Pair<String, String>? = null, btn: String? = null, onBtn: () -> Unit = {}) {
-    val p = sk.pal
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.28f)).border(sk.b, p.line, sk.r(14f)).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = 0, basis = 240.dp) {
-        DText(t, d, sk)
-        if (state != null) StateTag(state.second, state.first, sk)
-        if (btn != null) HBtn(btn, sk, primary = true, kind = 1, onClick = onBtn)
-    }
-}
-
-/** Una tarjeta de «nv-card» (la voz propia, el cerebro): borde del color de la app y un poco de su luz. */
-@Composable
-internal fun NvCard(sk: Skin, content: @Composable () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(16f)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.horizontalGradient(listOf(p.wash, hole(0.3f)))).border(sk.b, p.accent, shape)
-        .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
-}
-
 /**
  * El círculo de Nova en grande (la bienvenida, el despertador): su aro de colores que gira y las barras que suben y bajan.
  * (8.3 · en capas: el halo difuminado y el aro se pintan una vez y lo que gira es su capa —el móvil solo la gira, sin
@@ -400,13 +361,12 @@ internal fun BigAvatar(sk: Skin, side: Float) {
     if (Mascota.on()) { Box(Modifier.size(side.dp).spot("nova-grande"), contentAlignment = androidx.compose.ui.Alignment.Center) { NovaMascota((side * 1.75f).dp, Modifier.requiredSize((side * 1.75f).dp), toque = true, claro = sk.pal.light) }; return }
     val p = sk.pal
     val quieto = Nativo.lite() || Nativo.reduceMotion()
-    val tr = if (quieto) null else rememberInfiniteTransition(label = "av")
-    val spin = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "s")
-    val bars = if (tr == null) null else (0 until 5).map { i -> tr.animateFloat(6f, 26f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(150 * i)), label = "b$i") }
+    val s = pulso(!quieto, 2)
+    fun barra(i: Int): Float { if (quieto) return 14f; val x = (s() - .15f * i) / 1.1f; if (x <= 0f) return 6f; val n = x.toInt(); return 6f + 20f * FastOutSlowInEasing.transform(if (n % 2 == 0) x - n else 1f - (x - n)) }
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
     val halo = remember { Paint() }
     Box(Modifier.size(side.dp)) {
-        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = (spin?.value ?: 0f) - 50f }) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = s() / 7f % 1f * 360f - 50f }) {
             val ctr = Offset(size.width / 2, size.height / 2)
             val ring = Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
             drawIntoCanvas { cv ->
@@ -416,14 +376,14 @@ internal fun BigAvatar(sk: Skin, side: Float) {
             }
             drawCircle(ring, size.width / 2, ctr)
         }
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
             val ctr = Offset(size.width / 2, size.height / 2)
             val inner = size.width / 2 - 4.dp.toPx()
             drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = Offset(ctr.x - inner + 2 * inner * 0.35f, ctr.y - inner + 2 * inner * 0.30f), radius = 2 * inner * 0.72f), inner, ctr)
             val w = 6.dp.toPx(); val g = 3.dp.toPx()
             var x = ctr.x - (5 * w + 4 * g) / 2
             for (i in 0 until 5) {
-                val hp = (bars?.get(i)?.value ?: 14f).dp.toPx()
+                val hp = barra(i).dp.toPx()
                 drawRoundRect(p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
                 x += w + g
             }
@@ -439,14 +399,79 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
     // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
-    val quieto = Nativo.reduceMotion() || Tapa.on
-    val ph = if (quieto) null else rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e")
+    val quieto = Mov.nivel() == 0 || Tapa.on; val s = pulso(!quieto)
     Canvas(modifier) {
-        val f = ph?.value
+        val f = if (quieto) null else s()
         val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
         for (i in 0 until 5) {
             val h = (if (f == null) 14f else { val k = (f + dl[i]) % 1f; 6f + 22f * (0.5f - 0.5f * kotlin.math.cos(k * 2f * Math.PI.toFloat())) }).dp.toPx()
             drawRoundRect(p.grad, Offset(i * 9.dp.toPx(), size.height - h), Size(5.dp.toPx(), h), CornerRadius(3.dp.toPx() * sk.round))
         }
     }
+}
+
+// ================================================================ los dibujos
+/** 9.0 · Un dibujo de la app nueva, en un cuadro de 24: lo que va en línea y lo que va relleno. */
+internal class Dibujo(val linea: String, val lleno: String = "")
+
+/** Los dibujos de Inicio, la barra de abajo, los Ajustes y el Karaoke (todos de la misma mano: línea de 2, puntas redondas). */
+internal object Dib {
+    /** Un círculo, como trazo. */
+    private fun o(x: Float, y: Float, r: Float): String = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
+
+    val AJUSTES = Dibujo("M4 7h9M18 7h2M4 17h2M11 17h9" + o(15.5f, 7f, 2.4f) + o(8.5f, 17f, 2.4f))
+    val MIC = Dibujo("M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3")
+    val MANDA = Dibujo("M12 19V5.5M6 11l6-6 6 6")
+    val PARA = Dibujo("", "M8.6 6.6h6.8a2 2 0 0 1 2 2v6.8a2 2 0 0 1-2 2H8.6a2 2 0 0 1-2-2V8.6a2 2 0 0 1 2-2z")
+    val BAJA = Dibujo("M6 9.5l6 6 6-6")
+    val ATRAS = Dibujo("M15 5l-7 7 7 7")
+    val SIGUE = Dibujo("M9 5l7 7-7 7")
+    val SUMA = Dibujo("M12 5v14M5 12h14")
+    val OTRAS = Dibujo("M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4")
+    val MAS = Dibujo("", o(12f, 5f, 1.9f) + o(12f, 12f, 1.9f) + o(12f, 19f, 1.9f))
+    val PLAY = Dibujo("", "M8 5.2v13.6a.8.8 0 0 0 1.22.68l11-6.8a.8.8 0 0 0 0-1.36l-11-6.8A.8.8 0 0 0 8 5.2z")
+    val PAUSA = Dibujo("", "M7.8 5h1.4a1.3 1.3 0 0 1 1.3 1.3v11.4a1.3 1.3 0 0 1-1.3 1.3H7.8a1.3 1.3 0 0 1-1.3-1.3V6.3A1.3 1.3 0 0 1 7.8 5zM14.8 5h1.4a1.3 1.3 0 0 1 1.3 1.3v11.4a1.3 1.3 0 0 1-1.3 1.3h-1.4a1.3 1.3 0 0 1-1.3-1.3V6.3A1.3 1.3 0 0 1 14.8 5z")
+    val SIG = Dibujo("M18.5 5.5v13", "M5.5 6.2v11.6a.8.8 0 0 0 1.25.66l8.4-5.8a.8.8 0 0 0 0-1.32l-8.4-5.8a.8.8 0 0 0-1.25.66z")
+    val ANT = Dibujo("M5.5 5.5v13", "M18.5 6.2v11.6a.8.8 0 0 1-1.25.66l-8.4-5.8a.8.8 0 0 1 0-1.32l8.4-5.8a.8.8 0 0 1 1.25.66z")
+    val ALEATORIO = Dibujo("M3.5 7h2.9c2 0 3.4 1 4.4 2.6l2.4 4.8c1 1.6 2.4 2.6 4.4 2.6h2.9M3.5 17h2.9c1.5 0 2.7-.6 3.6-1.6M14 8.6c.9-1 2.1-1.6 3.6-1.6h2.9M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5")
+    val REPITE = Dibujo("M17 3.2l3 3-3 3M20 6.2H8.2A4.2 4.2 0 0 0 4 10.4v.9M7 20.8l-3-3 3-3M4 17.8h11.8a4.2 4.2 0 0 0 4.2-4.2v-.9")
+    val CORAZON = "M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"
+    val CHARLA = Dibujo("M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 4v-4a2 2 0 0 1-2-2zM8.5 9h7M8.5 12h4")
+    val RULETA = Dibujo("M12 3.5a8.5 8.5 0 1 1-7.8 5.1M4 3.8v5h5" + o(12f, 12f, 2.6f))
+    val RADIO = Dibujo("M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2", o(12f, 12f, 2.2f))
+    val MEZCLA = Dibujo("M6 4v6M6 15v5M12 4v2M12 11v9M18 4v9M18 18v2M3.5 12.5h5M9.5 8.5h5M15.5 15.5h5")
+    val REMIX = Dibujo("M20.5 12A8.5 8.5 0 1 1 12 3.5M17 3v7.5" + o(12f, 12f, 2.5f), o(15.3f, 10.5f, 1.9f))
+    val RELOJ = Dibujo("M12 8.5V13l3 2M5 4.5L3 6.5M19 4.5l2 2" + o(12f, 13f, 7.5f))
+    // las pestañas
+    val AHORA = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f))
+    val BUSCAR = Dibujo("M20 20l-4.5-4.5" + o(11f, 11f, 6.5f))
+    val MUSICA = Dibujo("M9.5 17.5V6l10-2v11.5" + o(7f, 17.5f, 2.5f) + o(17f, 15.5f, 2.5f))
+    val CANTA = Dibujo("M14.6 4.2a4.2 4.2 0 1 1 5.2 5.2M13.4 6.1l4.5 4.5M13 8.2L4.6 17.3a1.5 1.5 0 0 0 .1 2a1.5 1.5 0 0 0 2 .1L15.8 11")
+    val LISTAS = Dibujo("M4 6h16M4 12h10M4 18h7M17 11v7" + o(15.2f, 18f, 1.8f))
+    val TU = Dibujo("M5 20c.6-3.8 3.4-5.5 7-5.5s6.4 1.7 7 5.5" + o(12f, 8f, 4f))
+    // los Ajustes
+    val SONIDO = Dibujo("M4 12v2M8 9v8M12 5v14M16 8v9M20 11v3")
+    val ASPECTO = Dibujo("M12 3.5c4 4.3 6 7.4 6 10a6 6 0 0 1-12 0c0-2.6 2-5.7 6-10z")
+    val CASA = Dibujo("M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z")
+    val COPIA = Dibujo("M12 4v10M8 10.5l4 4 4-4M4.5 15v4.5h15V15")
+    val APP = Dibujo("M12 8v.1M12 11.5V16.5" + o(12f, 12f, 8.5f))
+    val BIEN = Dibujo("M5 12.5l4.5 4.5L19 7.5")
+    val SUBE = Dibujo("M12 18.5V6M6.5 11.5L12 6l5.5 5.5")
+    val BAJAR = Dibujo("M12 5.5V18M6.5 12.5L12 18l5.5-5.5")
+    val QUITA = Dibujo("M6 6l12 12M18 6L6 18")
+    val ESCUDO = Dibujo("M12 3.5l7 2.7v5.3c0 4.3-2.9 7.3-7 9-4.1-1.7-7-4.7-7-9V6.2zM8.8 12l2.3 2.3 4.2-4.4")
+    val LLAVE = Dibujo("M11 13l8.5-8.5M16 8l2.5 2.5" + o(8f, 16f, 4f))
+    val CEREBRO = Dibujo("M12 5.5c-2-2-6-1.3-6.3 1.8-2.5 1-2.7 4.6-.7 6-.4 3 2.5 4.9 4.7 3.7.9 1.3 2.3 1.3 2.3 0zM12 5.5c2-2 6-1.3 6.3 1.8 2.5 1 2.7 4.6.7 6 .4 3-2.5 4.9-4.7 3.7-.9 1.3-2.3 1.3-2.3 0")
+    // el Karaoke
+    val ESTRELLA = Dibujo("M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.5l-5.1 2.7L8 13.6 3.8 9.7l5.7-.7z")
+    val NIVEL = Dibujo("M6 18v-4M12 18V10M18 18V5")
+    val GRABA = Dibujo(o(12f, 12f, 8f), o(12f, 12f, 3.6f))
+    val CASCOS = Dibujo("M5 13a7 7 0 0 1 14 0M5 13v3.5a1.5 1.5 0 0 0 3 0V14.5a1.5 1.5 0 0 0-3 0M19 13v3.5a1.5 1.5 0 0 1-3 0V14.5a1.5 1.5 0 0 1 3 0")
+}
+
+@Composable
+internal fun Dibuja(d: Dibujo, size: Float, color: Color, modifier: Modifier = Modifier, sw: Float = 2f) {
+    if (d.lleno.isEmpty()) Ico(d.linea, size, color, modifier, sw = sw)
+    else if (d.linea.isEmpty()) Ico(d.lleno, size, color, modifier, fill = true)
+    else Box(modifier) { Ico(d.linea, size, color, sw = sw); Ico(d.lleno, size, color, fill = true) }
 }

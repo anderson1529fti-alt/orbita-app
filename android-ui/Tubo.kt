@@ -488,7 +488,7 @@ object Tubo {
             val W = (layer?.width ?: 0).takeIf { it > 0 } ?: a.resources.displayMetrics.widthPixels
             val H = (layer?.height ?: 0).takeIf { it > 0 } ?: a.resources.displayMetrics.heightPixels
             val w = minOf(W - (16 * d).toInt(), (520 * d).toInt())
-            val playerTop = H - ((Bar.PLAYER + Bar.NAV + Bar.inset) * d).toInt()
+            val playerTop = H - ((Bar.alto() + Bar.inset) * d).toInt()
             lp.width = w; lp.height = barH + (200 * d).toInt() + noteH
             lp.leftMargin = maxOf((8 * d).toInt(), W - w - (8 * d).toInt())
             lp.topMargin = maxOf(0, playerTop - (8 * d).toInt() - lp.height)

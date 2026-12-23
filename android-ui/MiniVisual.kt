@@ -7,25 +7,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -76,7 +78,7 @@ internal fun VisualSeek(sk: Skin, style: String, frac: Float, held: Boolean, mod
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(style, demo) {
         while (true) {
-            val go = withFrameMillis { ms -> val g = mvStep(st, ms, demo); frame = ms; g }
+            val go = withFrameNanos { n -> !Cuadros.toca(n) || (n / 1_000_000L).let { ms -> val g = mvStep(st, ms, demo); frame = ms; g } }
             if (!go) delay(200)
         }
     }
@@ -164,20 +166,22 @@ private fun DrawScope.mvWaves(st: MvState, c1: Color, c2: Color, c3: Color) {
     val bands = floatArrayOf(band(0, n / 6), band(n / 6, n / 2), band(n / 2, n))
     val cols = arrayOf(c1, c2, c3)
     val freq = floatArrayOf(1.6f, 2.7f, 4.1f); val speed = floatArrayOf(1.4f, -2.1f, 2.9f); val ph = floatArrayOf(0f, 1.9f, 3.7f)
-    val sw = max(1.5f, h * 0.06f)
+    val sw = max(1.5f, h * 0.06f); ONDAS.vacia()
     for (j in 0 until 3) {
         val amp = (0.12f + 0.88f * bands[j]) * h * 0.44f
-        val path = Path()
-        val segs = 64
+        val c = cols[j].let { it.copy(alpha = it.alpha * (if (j == 2) 0.55f else 0.9f)) }.toArgb()
+        val segs = 96; ONDAS.empieza()
         for (k in 0..segs) {
             val fx = k / segs.toFloat()
             val env = sin(PI.toFloat() * fx)   // (las puntas, quietas: la onda nace y muere en los lados)
-            val y = h / 2 + amp * env * sin(fx * freq[j] * 2f * PI.toFloat() + st.t * speed[j] + ph[j])
-            if (k == 0) path.moveTo(0f, y) else path.lineTo(fx * w, y)
+            ONDAS.sigue(fx * w, h / 2 + amp * env * sin(fx * freq[j] * 2f * PI.toFloat() + st.t * speed[j] + ph[j]), sw, c)
         }
-        drawPath(path, cols[j], alpha = if (j == 2) 0.55f else 0.9f, style = Stroke(sw, cap = StrokeCap.Round))
+        ONDAS.acaba()
     }
+    drawIntoCanvas { it.nativeCanvas.malla(ONDAS) }
 }
+/** (9.0 · las ondas y el flujo, de triángulos: como trazos que cambian siempre, los dibujaba el procesador) */
+private val ONDAS = Malla(1600)
 
 /** Flujo: una forma blanda (como un río) que se ensancha con lo que suena y corre de lado a lado. */
 private fun DrawScope.mvFlow(st: MvState, c1: Color, c2: Color) {
@@ -193,19 +197,16 @@ private fun DrawScope.mvFlow(st: MvState, c1: Color, c2: Color) {
         val env = 0.25f + 0.75f * sin(PI.toFloat() * fx)
         ys[k] = (0.08f + 0.92f * v) * env * (0.85f + 0.15f * sin(st.t * 2.2f + k * 0.7f)) * h * 0.48f
     }
-    fun shape(scale: Float): Path {
-        val path = Path(); val step = w / pts
-        path.moveTo(0f, h / 2)
-        for (k in 0 until pts) {
-            val x0 = k * step; val x1 = (k + 1) * step
-            path.cubicTo(x0 + step / 2, h / 2 - ys[k] * scale, x1 - step / 2, h / 2 - ys[k + 1] * scale, x1, h / 2 - ys[k + 1] * scale)
+    // (de un lado al otro, con su borde de arriba y el de abajo; el color cambia de los lados al centro)
+    ONDAS.vacia(); val step = w / pts
+    fun forma(scale: Float, a: Int, b: Int, alfa: Float) {
+        ONDAS.empieza()
+        for (q in 0..pts * 4) {
+            val k = min(pts - 1, q / 4); val t = (q - k * 4) / 4f; val x = (k + 1.5f * t * (1 - t) + t * t * t) * step; val y = (ys[k] + (ys[k + 1] - ys[k]) * t * t * (3 - 2 * t)) * scale
+            val c = Malla.entre(a, b, 1f - abs(2f * x / w - 1f)); ONDAS.entre(x, h / 2 - y, x, h / 2 + y, (((c ushr 24) * alfa).roundToInt() shl 24) or (c and 0xFFFFFF))
         }
-        for (k in pts downTo 1) {
-            val x0 = k * step; val x1 = (k - 1) * step
-            path.cubicTo(x0 - step / 2, h / 2 + ys[k] * scale, x1 + step / 2, h / 2 + ys[k - 1] * scale, x1, h / 2 + ys[k - 1] * scale)
-        }
-        path.close(); return path
+        ONDAS.acaba()
     }
-    drawPath(shape(1f), Brush.horizontalGradient(listOf(c1, c2, c1), 0f, w), alpha = 0.38f)
-    drawPath(shape(0.55f), Brush.horizontalGradient(listOf(c2, c1, c2), 0f, w), alpha = 0.75f)
+    forma(1f, c1.toArgb(), c2.toArgb(), 0.38f); forma(0.55f, c2.toArgb(), c1.toArgb(), 0.75f)
+    drawIntoCanvas { it.nativeCanvas.malla(ONDAS) }
 }

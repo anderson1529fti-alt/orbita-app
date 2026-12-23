@@ -470,7 +470,7 @@ object VozPropia {
         if (slow >= 3 && !slowSaid && Json.b(st()?.get("heavy"))) {
             slowSaid = true
             val hd = isHd(key())
-            main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil" + (if (hd) " para hablar al momento" else "") + ". En Ajustes › Tu DJ puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500)
+            main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil" + (if (hd) " para hablar al momento" else "") + ". En Ajustes › ${Nova.name()} puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500)
         }
     }
     fun speak(clean: String, my: () -> Boolean, onStart: () -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit) {

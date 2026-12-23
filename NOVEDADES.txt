@@ -1,3 +1,41 @@
+Órbita 9.0 beta 1: la gran actualización. Va encima de la 8.4 beta 16.
+
+Inicio
+- Hecha de nuevo, más limpia y con el alma de siempre: el día en grande, Nova encima de su tocadiscos, una sola barra para pedirle lo que quieras y cuatro botones (Ruleta, Radio, Mezcla DJ y Remix).
+- El disco se toca: gíralo con el dedo y es la ruleta. Deja el dedo puesto y eliges qué hay debajo de Nova: vinilo, portada, Galaxia, Órbita o Partículas.
+- «Para ti hoy» son las fundas de tus discos: toca una y su disco vuela al plato.
+- Las animaciones de fondo de siempre siguen ahí cuando suena la música.
+- ¿Más sencilla todavía? Ajustes › Inicio › «Más limpia».
+
+Al abrir
+- Ocho animaciones nuevas: gota, luz, funda, letras, planeta, onda, barras y amanecer. Cada vez sale una al azar, sin repetir hasta que han salido todas, y se abre encima de tu Inicio de verdad. Puedes quedarte con una (o con ninguna) en Ajustes › Aspecto › Movimiento.
+
+La música y el fundido
+- El motor que pasa de una canción a otra está hecho de nuevo. El de antes a veces se comía el final, dejaba un hueco o juntaba tonos que chocaban. Ahora la canción acaba donde tiene que acabar, la siguiente entra a su ritmo y no hay silencios en medio. Si lo tenías quitado, vuelve a ponerlo en Ajustes › Sonido › Entre canciones.
+- Los discos que van pegados (una canción sigue a la otra sin parar) suenan pegados, también en MP3.
+- Al pausar y seguir, la música baja y sube suave.
+- Aleatorio y repetir, a la vista en el reproductor.
+- Arreglado: los archivos WAV podían durar la mitad y sonar a ruido. Ahora se oyen enteros y limpios.
+
+Mezcla de DJ
+- En Inicio, «Mezcla DJ»: Nova propone hasta cinco canciones tuyas que casan y te dice cómo une cada una. Toca una para cambiarla, «Otras» para otra sesión o «Elegir yo».
+- La sesión suena mientras la termina, con tu barra, tu disco y los botones de los auriculares, y se queda guardada en tu música.
+- Las mezclas largas se piden con palabras: «una hora de fiesta», «20 canciones tranquilas». Ya no está la pantalla de escoger ánimo y número de canciones.
+
+Karaoke
+- Tiene su propia pestaña: un escenario con focos y Nova, tu cancionero con filtros, tus mejores notas en el podio y tus grabaciones.
+- La fiesta: apunta quién canta y vais por turnos, cada uno con su nota.
+- Con el móvil tumbado, la letra se ve gigante.
+
+Ajustes
+- Siete tarjetas que te dicen cómo lo tienes todo: Aspecto, Nova, Sonido, Despertador, Inicio, Copia y Permisos. Dentro están todos los mandos que había, ordenados.
+- Una lupa que te entiende: «voz más lenta», «que no hable», «letra grande»…
+
+Todo lo demás
+- Más vida: al cambiar de tema, los colores nuevos entran como una ola de luz; las ventanas y las pestañas se van deslizándose; en el reproductor, la canción de antes sale por un lado mientras entra la nueva; los números cuentan y las listas abren su hueco.
+- Más suelta: en los móviles de 120 y 144 imágenes por segundo, Órbita repinta la pantalla la mitad de veces que antes con el reproductor abierto, y muchas menos con la música en pausa. Se ve igual y gasta menos batería.
+- Arreglado: en el despertador, de diez de la mañana a medianoche, la hora grande salía cortada.
+
 Órbita 8.4 beta 16: la mascota Nova, hecha de nuevo. Va encima de la 8.4 beta 15.
 
 - Nova es ahora un modelo 3D de verdad, que dibuja la tarjeta gráfica del móvil: más nítida (en Inicio y en el reproductor se dibuja con más puntos de los que tiene ese trozo de pantalla), con más brillo y mejor color, y mucho más fluida.

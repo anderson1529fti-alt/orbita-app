@@ -1,642 +1,340 @@
 package __PACKAGE__
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import java.util.Calendar
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
- * Fase 4, parte 2 · «Ajustes» de la Órbita nativa, hecho por Android (antes era la página de la web, leída entera):
- * el despertador, el sonido y las mezclas con su ecualizador, el tema y el aspecto, la DJ con su voz, el rendimiento, las
- * copias de seguridad y los permisos. Mismas piezas y mismas medidas que su CSS en el móvil.
+ * 9.0 · «Ajustes»: siete tarjetas vivas que enseñan cómo está cada cosa. Al tocar una, crece desde su sitio hasta llenar la
+ * pantalla con sus mandos, y al volver se recoge en ella. Arriba, una lupa para llegar a cualquier ajuste por su nombre.
  */
-private val EQ_ICON = mapOf(
-    "custom" to listOf("M4 12v2M8 9v8M12 5v14M16 8v9M20 11v3"),
-    "graves" to listOf("M9 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M14.5 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", "M4 18c2.5 2.5 13.5 2.5 16 0"),
-    "voces" to listOf("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3"),
-    "agudos" to listOf("M10 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M14 14a2 2 0 1 1-4 0 2 2 0 0 1 4 0z", "M4 8a10 10 0 0 0 0 8M20 8a10 10 0 0 1 0 8")
-)
-internal val LOOK_OPTS = mapOf(
-    "lkBg" to listOf("aurora" to "Aurora", "quieto" to "Quieto", "portada" to "Portada", "negro" to "Negro"),
-    "lkRound" to listOf("redondo" to "Redondas", "suave" to "Suaves", "recto" to "Rectas"),
-    "lkText" to listOf("s" to "Pequeño", "m" to "Normal", "l" to "Grande"),
-    "lkTitles" to listOf("orbita" to "Órbita", "limpia" to "Limpia", "retro" to "Retro"),
-    "startView" to listOf("inicio" to "Ahora", "biblioteca" to "Música", "buscar" to "Buscar", "tu" to "Tú"))
-internal val LOOK_DEF = mapOf("lkBg" to "aurora", "lkRound" to "redondo", "lkText" to "m", "lkTitles" to "orbita", "startView" to "inicio")
-private val WARN: Color get() = if (claro) Color(0xFFB26A00) else Color(0xFFFFC35C)
+internal object Aj {
+    /** El apartado que se ve (también mientras crece o se recoge). Vacío: las tarjetas. */
+    var sec by mutableStateOf(""); private set
+    /** Se está recogiendo en su tarjeta. */
+    var recoge by mutableStateOf(false); private set
+    /** Cambia cada vez que se abre uno (aunque sea el mismo). */
+    var vez by mutableIntStateOf(0); private set
+    /** Lo que se ve al abrirse ya está preparado. */
+    var listo by mutableStateOf(false)
+    /** Cuánto ha crecido: 0, su tarjeta; 1, toda la pantalla. */
+    var crece by mutableFloatStateOf(0f)
+    /** Abierto del todo: lo de detrás ni se ve ni se dibuja. */
+    val lleno by derivedStateOf { sec.isNotEmpty() && listo && !recoge && crece >= 1f }
+    /** El recuadro que se enciende un momento, porque se ha buscado. */
+    var mira by mutableStateOf("")
+    /** Lo que se ha buscado: hasta ahí hay que llegar al abrirse. */
+    var sitio: AjustesBusca.Sitio? = null; private set
+    /** Se ha abierto desde otra pantalla: «atrás» vuelve a ella. */
+    private var directo = false
 
-/**
- * Para las pruebas: a qué altura de «Ajustes» está cada parte (en dp, contando desde arriba del todo), para ir a ella.
- * (En el móvil no se usa.)
- */
-internal object AjDbg {
-    val pos = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
-    @Volatile var top = 0f
-    fun visible(y: Double, h: Double): List<String> = pos.entries.filter { it.value[0] < y + h && it.value[0] + it.value[1] > y }.sortedBy { it.value[0] }.map { it.key + "@" + it.value[0].roundToInt() }
+    var busca by mutableStateOf(false)
+    var q by mutableStateOf("")
+
+    // ---------------------------------------------------------------- de dónde sale y adónde vuelve
+    val casa: ScrollState get() = UiState.pageScroll("ajustes")
+    /** Por dónde va el apartado abierto. */
+    var dentro: ScrollState? = null
+    var raiz: LayoutCoordinates? = null
+    val tarjetas = HashMap<String, LayoutCoordinates>()
+    private var origen: LayoutCoordinates? = null
+    var de = Rect.Zero; private set
+    private fun caja(c: LayoutCoordinates?): Rect? { val r = raiz ?: return null; return if (c == null || !c.isAttached || !r.isAttached) null else r.localBoundingBoxOf(c, false) }
+
+    fun abre(id: String, desde: LayoutCoordinates? = null, sitio: AjustesBusca.Sitio? = null) {
+        if (sec.isNotEmpty() && !recoge) return
+        origen = desde ?: tarjetas[id]; de = caja(origen) ?: Rect.Zero; this.sitio = sitio; directo = false; listo = false; crece = 0f; mira = ""; recoge = false; sec = id; vez++
+    }
+    /** Desde otra pantalla, directamente a un apartado. */
+    fun entra(id: String, sitio: AjustesBusca.Sitio? = null) { cierra(); abre(id, null, sitio); de = Rect.Zero; directo = true }
+    fun vuelve() { if (sec.isNotEmpty() && !recoge) { mira = ""; recoge = true } }
+    /** Adónde se recoge: a donde se tocó, si sigue ahí (la lista se mueve lo justo para que se vea). */
+    suspend fun mideVuelta(d: Density) {
+        val c = origen?.takeIf { it.isAttached } ?: tarjetas[sec]; val r = caja(c); val alto = raiz?.size?.height ?: 0; if (r == null) { de = Rect.Zero; return }
+        val arriba = with(d) { 62.dp.toPx() }; val abajo = alto - with(d) { 20.dp.toPx() }
+        val mueve = if (r.top < arriba) r.top - arriba else if (r.top > abajo - min(r.height, alto * .4f)) r.top - (abajo - min(r.height, alto * .4f)) else 0f
+        if (mueve != 0f) { casa.scrollTo(casa.value + mueve.roundToInt()); withFrameNanos { } }
+        de = caja(c) ?: r
+    }
+    /** Las tarjetas, sin nada abierto. */
+    fun cierra() { sec = ""; recoge = false; listo = false; crece = 0f; mira = ""; sitio = null; directo = false; origen = null; busca = false; q = ""; Anclas.limpia() }
+    fun recogido() { sec = ""; recoge = false; listo = false; crece = 0f; Anclas.limpia() }
+    /** «Atrás»: se recoge el apartado o se deja de buscar. Falso: no hay nada que cerrar aquí. */
+    fun atras(): Boolean {
+        if (directo) return false
+        if (sec.isNotEmpty()) { vuelve(); return true }
+        if (busca) { nobusca(); return true }
+        return false
+    }
+    fun nobusca() { busca = false; q = "" }
+
+    // ---------------------------------------------------------------- para las pruebas
+    /** A qué altura del apartado abierto está cada recuadro y cada mando (en dp, desde arriba del todo). */
+    fun alturas(dens: Float): Map<String, Double> {
+        val r = raiz?.takeIf { it.isAttached } ?: return emptyMap(); val sc = dentro ?: return emptyMap(); val m = LinkedHashMap<String, Double>(); if (sec.isEmpty()) return m
+        for ((id, c) in Anclas.todas()) m[id] = ((r.localPositionOf(c, Offset.Zero).y + sc.value) / dens).toDouble(); return m
+    }
+    /** Lo que se haría tocando. */
+    fun onUi(type: String, o: org.json.JSONObject): Boolean {
+        when (type) {
+            "ajustesAbre" -> { if (UiState.screen != "ajustes") Nativo.go("ajustes") else cierra(); abre(o.optString("sec")) }
+            "ajustesCierra" -> vuelve()
+            "ajustesBusca" -> { busca = true; q = o.optString("q") }
+            else -> return false
+        }
+        return true
+    }
+
+    // ---------------------------------------------------------------- cómo se ve mientras crece
+    private fun suave(x: Float) = x * x * (3 - 2 * x)
+    /** Lo que se ve del apartado. */
+    fun fuerza(): Float { if (!listo) return 0f; val c = 1f - crece; return if (recoge) (if (c < .55f) 1f else 1f - (c - .55f) / .45f) else if (c > .7f) .2f + .8f * (1f - c) / .3f else 1f }
+    /** El fondo de la tarjeta, que se va apagando hasta que se ve el de la app. */
+    fun fondo(): Float = suave(min(1f, (1f - crece) / (if (recoge) .5f else .7f)))
+    /** Las tarjetas ya no se dibujan donde está el apartado (si no, se verían a través de él). */
+    fun corta(): Boolean = sec.isNotEmpty() && listo && (1f - crece).let { if (recoge) it < .55f else it <= .7f }
+    fun ahora(s: Size, esquina: Float): RoundRect {
+        val e = crece; val r = de; fun k(a: Float, b: Float) = a + (b - a) * e
+        return RoundRect(k(r.left, 0f), k(r.top, 0f), k(r.right, s.width), k(r.bottom, s.height), CornerRadius(max(0f, k(esquina, 0f))))
+    }
 }
-internal fun Modifier.ajMark(name: String): Modifier = this.onGloballyPositioned { c ->
-    val d = Nativo.act?.resources?.displayMetrics?.density ?: return@onGloballyPositioned
-    if (name == "@vista") { AjDbg.top = c.positionInRoot().y; return@onGloballyPositioned }
-    val y = (c.positionInRoot().y - AjDbg.top + UiState.pageScroll("ajustes").value) / d
-    AjDbg.pos[name] = floatArrayOf(y, c.size.height / d)
-}
+private class Recorte(private val r: RoundRect) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(r) }
+private val ABRE = CubicBezierEasing(.3f, .7f, .1f, 1f); private val RECOGE = CubicBezierEasing(.4f, 0f, .2f, 1f); private val BOTAN = CubicBezierEasing(.2f, 1.5f, .4f, 1f)
 
 @Composable
 fun AjustesScreen() {
-    val sk = rememberSkin()
-    // 8.1 · sus botones, redondos del todo como el resto de Ajustes
-    androidx.compose.runtime.CompositionLocalProvider(LocalPildora provides true) { AjustesBody(sk) }
-}
-
-@Composable
-private fun AjustesBody(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val v = Ver.n + Alarma.ver
-    Box(Modifier.fillMaxSize().ajMark("@vista")) {
-        Column(Modifier.fillMaxSize().verticalScroll(UiState.pageScroll("ajustes")).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-            PageHead("Ajustes", "sonido, aspecto, DJ y copias" + Ajustes.version().let { if (it.isNotEmpty()) " · versión $it" else "" }, sk)
-            Box(Modifier.ajMark("despertador")) { AlarmPanel(sk) }
-            Box(Modifier.ajMark("sonido")) { SoundPanel(sk) }
-            Box(Modifier.ajMark("tu-orbita")) { TuOrbitaPanel(sk) }
-            Box(Modifier.ajMark("uso")) { UsoPanel(sk) }
-            Box(Modifier.ajMark("tema")) { ThemePanel(sk) }
-            Box(Modifier.ajMark("aspecto")) { LookPanel(sk) }
-            Box(Modifier.ajMark("portadas")) { CoversPanel(sk) }
-            Box(Modifier.ajMark("dj")) { DjPanel(sk) }
-            Box(Modifier.ajMark("rendimiento")) { PerfPanel(sk) }
-            Box(Modifier.ajMark("copias")) { BackupPanel(sk) }
-            Box(Modifier.ajMark("permisos")) { PermsPanel(sk) }
-            Column(Modifier.fillMaxWidth().padding(top = 18.dp - 26.dp + 26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HFlow(12.dp, 12.dp) {
-                    HBtn("Ver otra vez la bienvenida", sk, kind = 1) { Bienvenida.open(true) }
-                    HBtn("Copiar diagnóstico", sk, kind = 1) { Ajustes.copyDiag() }
-                }
-                T(Ajustes.versionLine(), 13.44f * sk.tk, sk.pal.muted, Modifier.padding(bottom = 4.dp), align = TextAlign.Center)
-            }
+    val sk = rememberSkin(); val ro = animateFloatAsState(UiState.look.round, tween(Mov.ms(Mov.nivel(), 500), easing = CURVA), label = "esquinas"); val esquina = remember { { ro.value } }
+    // (sus botones, redondos del todo)
+    BoxWithConstraints(Modifier.fillMaxSize().onPlaced { Aj.raiz = it }) {
+        CompositionLocalProvider(LocalPildora provides true, LocalEsquina provides esquina, LocalEstrecho provides (maxWidth < 375.dp)) {
+            Casa(sk)
+            if (Aj.sec.isNotEmpty()) key(Aj.vez) { Abierto(sk, Aj.sec) }
         }
         ToastHost(sk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
-/** Título con algo a su derecha (un interruptor): si no caben, debajo. */
+// ================================================================ arriba
+/** El título, con «atrás» a la izquierda y lo que toque a la derecha; el fondo aparece al subir lo de debajo. */
 @Composable
-private fun HeadRow(title: String, sk: Skin, tag: String? = null, right: @Composable () -> Unit) {
-    HeadWith({ Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { H2(title, sk); if (tag != null) BetaTag(tag, sk) } }, right)
-}
-
-// ---------------------------------------------------------------- el despertador
-@Composable
-private fun AlarmPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
+private fun CabezaAj(titulo: String, sk: Skin, sc: ScrollState, dice: String, sitio: String, atras: () -> Unit, modifier: Modifier = Modifier, letras: () -> Float = { 1f }, derecha: @Composable BoxScope.() -> Unit = {}) {
     val p = sk.pal
-    val c = Alarma.cfg()
-    val st = Alarma.st()
-    val next = if (c.on) (if (st != null && st.on && st.next > 0) st.next else Alarma.next(c)) else -1
-    fun save(quiet: Boolean, f: (Alarma.Cfg) -> Unit) { val x = Alarma.cfg(); f(x); Alarma.save(x, quiet) }
-    Panel(sk, glow = true) {
-        HeadRow("Despertador", sk, "nuevo") {
-            Toggle("Activado", c.on, sk) { save(false) { it.on = !it.on }; val n = Alarma.nextNow(); if (Alarma.cfg().on) Nativo.toast("Despertador: ${Alarma.whenText(n)}", 3200) }
+    BoxWithConstraints(modifier.fillMaxWidth().height(62.dp).drawBehind {
+        val x = min(1f, sc.value / (40 * density)); if (x > 0f) { val al = size.height + 14 * density; drawRect(Brush.verticalGradient(0f to p.bg, .68f to p.bg, 1f to p.bg.copy(alpha = 0f), endY = al), size = Size(size.width, al), alpha = x) }
+    }) {
+        val lado = 6f; val hueco = maxWidth.value - 2 * lado - 44f - 50f - 4f; val t = remember(titulo) { titulo.uppercase() }
+        // (el título cabe siempre en un renglón: si es largo, algo más pequeño)
+        val tm = rememberTextMeasurer(4); val base = style(29f, p.fg, sk.display, sk.displayWeight, 1.1f, -.045f); val an = remember(t, sk.titles) { tm.measure(t, base, softWrap = false, maxLines = 1).size.width }; val d = LocalDensity.current.density
+        val tam = 29f * min(1f, hueco / max(1f, an / d + 2f))
+        Row(Modifier.fillMaxSize().padding(horizontal = lado.dp), verticalAlignment = Alignment.CenterVertically) {
+            Redondo(Dib.ATRAS, dice, p.fg, sitio, 24f, atras)
+            // (ocupa todo el renglón: el degradado va de lado a lado de la pantalla, no de la palabra)
+            T(t, tam, p.fg, Modifier.weight(1f).padding(start = 4.dp).graphicsLayer { alpha = letras() }.semantics { contentDescription = titulo; heading() }, family = sk.display, weight = sk.displayWeight, lh = 1.1f, ls = -.045f, maxLines = 1,
+                brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .1f to p.fg, .7f to p.accent, 1f to p.accent2) })
         }
-        Note(if (c.on && next > 0) "Sonará ${Alarma.whenText(next)}." else "${Nova.name()} te despierta con tu música, subiendo poco a poco, y te dice la hora y el tiempo.", sk)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val fs = min(max(44.8f * sk.tk, maxWidth.value * 0.14f), 60.8f * sk.tk)
-                HFlow(12.dp, 12.dp, Modifier.fillMaxWidth()) {
-                    Box(Modifier.press { pickTime() }) { T(Alarma.hm(c.h, c.m), fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1f, ls = -0.04f, maxLines = 1) }
-                    HBtn("Cambiar la hora", sk, kind = 1) { pickTime() }
-                }
-            }
-            Row(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((d, l, _) in Alarma.DAYS) {
-                    val on = d in c.days
-                    Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).then(if (on) Modifier.background(p.grad) else Modifier.background(hole(0.3f)).border(sk.b, p.line2, CircleShape))
-                        .press { save(true) { x -> if (d in x.days) x.days.remove(d) else x.days.add(d) } }, contentAlignment = Alignment.Center) {
-                        T(l, 15f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
-                    }
-                }
-            }
-            Note(Alarma.daysText(c.days) + if (c.days.isNotEmpty()) "" else ": luego se apaga solo", sk)
-        }
-        Eyebrow("Con qué música", sk)
-        Chips {
-            for ((k, l) in Alarma.MUSIC) Chip(l, c.music == k, sk) { val x = Alarma.cfg(); x.music = k; Prefs.set("alarm", x.toMap()); Alarma.changed() }
-            val lists = Lib.playlists.filter { (Json.list(it["trackIds"]) ?: emptyList()).isNotEmpty() }
-            if (lists.isNotEmpty()) {
-                val curId = if (c.music.startsWith("list:")) c.music.substring(5) else ""
-                Dropdown(listOf("" to "Una de tus listas…") + lists.map { Json.s(it["id"]) to Json.s(it["name"]) }, curId, sk, on = curId.isNotEmpty()) { id ->
-                    val x = Alarma.cfg(); x.music = if (id.isNotEmpty()) "list:$id" else "suave"; Prefs.set("alarm", x.toMap()); Alarma.changed()
-                }
-            }
-        }
-        var vol by remember { mutableStateOf(-1f) }
-        val vv = if (vol >= 0) vol else c.vol.toFloat()
-        Slider("Volumen al despertar (como mínimo)", "${vv.roundToInt()} %", vv, 20f, 100f, 5f, sk, onChange = { vol = it }, onDone = { val x = Alarma.cfg(); x.vol = it.roundToInt(); Alarma.save(x, true); vol = -1f })
-        RowWrap { Toggle("Que me salude con la hora y el tiempo", c.talk, sk) { val x = Alarma.cfg(); x.talk = !x.talk; Prefs.set("alarm", x.toMap()); Alarma.changed() } }
-        RowWrap {
-            Lbl("Posponer", sk)
-            Seg(listOf("5" to "5 min", "10" to "10 min", "15" to "15 min"), c.snooze.toString(), sk) { s -> save(true) { it.snooze = s.toInt() } }
-        }
-        val w = ArrayList<Triple<String, String, String>>()
-        if (st != null && c.on) {
-            if (!st.notif) w.add(Triple("notif", "Las notificaciones de Órbita están desactivadas: sin ellas el despertador no se ve con el móvil bloqueado.", "Activarlas"))
-            if (!st.exact) w.add(Triple("exact", "Android no deja a Órbita poner alarmas exactas: podría sonar unos minutos tarde.", "Permitir"))
-            if (!st.fullScreen) w.add(Triple("fullscreen", "Falta el permiso de pantalla completa: con el móvil bloqueado solo verás un aviso.", "Permitir"))
-        }
-        if (w.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((k, t, b) in w) HFlow(10.dp, 10.dp, Modifier.fillMaxWidth().clip(sk.r(20f)).background(Color(0x14FFC35C)).border(sk.b, WARN, sk.r(20f)).padding(horizontal = 12.dp + sk.b, vertical = 10.dp + sk.b), grow = 0, basis = 200.dp) {
-                T(t, 14.4f * sk.tk, p.fg, lh = 1.4f)
-                HBtn(b, sk, kind = 1) { if (k == "notif") { Alarma.checkPerms(true); if (android.os.Build.VERSION.SDK_INT < 33) Alarma.openSettings("notif") } else Alarma.openSettings(k) }
-            }
-        }
-        RowWrap {
-            HBtn("Probar ahora", sk, kind = 1) { Alarma.wake(System.currentTimeMillis(), "alarm", true) }
-            Note("Si no puede poner tu música, suena la alarma del móvil.", sk)
-        }
+        derecha()
     }
 }
 
-private fun pickTime() {
-    val a = Nativo.act ?: return
-    val c = Alarma.cfg()
-    try {
-        android.app.TimePickerDialog(a, { _, h, m -> val x = Alarma.cfg(); x.h = h; x.m = m; x.on = true; Alarma.save(x, false) }, c.h, c.m, true).show()
-    } catch (ignored: Throwable) { }
-}
-
-/** Un desplegable redondo (como el «select» de la app): al tocarlo, sus opciones. */
+// ================================================================ las tarjetas
+/** Con un apartado abierto del todo, las tarjetas se quedan como estaban (al recogerse, se ponen al día antes de verse). */
+private class MemCasa(var sk: Skin) { var n = 0 }
 @Composable
-internal fun Dropdown(opts: List<Pair<String, String>>, cur: String, sk: Skin, on: Boolean = false, onPick: (String) -> Unit) {
-    val p = sk.pal
-    var open by remember { mutableStateOf(false) }
-    val label = opts.firstOrNull { it.first == cur }?.second ?: opts.firstOrNull()?.second ?: ""
-    val shape = RoundedCornerShape(999.dp)
-    Box {
-        Box(Modifier.press { open = true }.clip(shape).background(hole(0.3f)).border(sk.b, if (on) p.accent else p.line2, shape).padding(horizontal = 14.dp + sk.b, vertical = 8.dp + sk.b)) {
-            T("$label  ▾", 14.08f * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
+private fun Casa(sk0: Skin) {
+    val m = remember { MemCasa(sk0) }; if (!Aj.lleno) { m.sk = sk0; m.n = Ver.n + Alarma.ver }
+    // (las tarjetas entran una detrás de otra solo al llegar a los Ajustes: no cada vez que se deja de buscar)
+    val reloj = remember { mutableFloatStateOf(if (Mov.nivel() == 0) 9999f else 0f) }; val tiempo = remember { { reloj.floatValue } }
+    LaunchedEffect(Unit) { if (reloj.floatValue < 900f) { animate(0f, 900f, animationSpec = tween(900, easing = LinearEasing)) { v, _ -> reloj.floatValue = v }; reloj.floatValue = 9999f } }
+    val ro = LocalEsquina.current; val camino = remember { Path() }
+    Box(Modifier.fillMaxSize().then(if (Aj.lleno) Modifier.clearAndSetSemantics { } else Modifier).drawWithContent {
+        if (Aj.lleno) return@drawWithContent
+        if (!Aj.corta()) drawContent() else { camino.rewind(); camino.addRoundRect(Aj.ahora(size, 22 * ro() * density)); clipPath(camino, ClipOp.Difference) { this@drawWithContent.drawContent() } }
+    }) { LaCasa(m.sk, m.n, tiempo) }
+}
+@Composable
+private fun LaCasa(sk: Skin, n: Int, reloj: () -> Float) {
+    val sc = Aj.casa; val lado = if (LocalEstrecho.current) 12.dp else 16.dp; val con = Aj.busca && AjustesBusca.norma(Aj.q).length > 1
+    Column(Modifier.fillMaxSize().verticalScroll(sc).padding(start = lado, end = lado, top = 66.dp, bottom = Tubo.viewBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { if (con) Encontrados(sk) else Tarjetas(sk, n, reloj) }
+    }
+    val x = animateFloatAsState(if (Aj.busca) 1f else 0f, tween(Mov.ms(Mov.nivel(), 250), easing = CURVA), label = "busca")
+    CabezaAj("Ajustes", sk, sc, if (Aj.busca) "Dejar de buscar" else "Volver", "aj-vuelve", { if (!Aj.atras()) Nativo.goBack() }, letras = { 1f - x.value }) {
+        if (Aj.busca) Campo(sk) { x.value }
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
+            Box(Modifier.graphicsLayer { val v = x.value; alpha = 1f - v; rotationZ = 90 * v; scaleX = 1f - .3f * v; scaleY = scaleX }) { Dibuja(Dib.BUSCAR, 22f, sk.pal.fg, Modifier.padding(11.dp)) }
+            Box(Modifier.graphicsLayer { val v = x.value; alpha = v; rotationZ = -90 * (1f - v); scaleX = .7f + .3f * v; scaleY = scaleX }) { Dibuja(Dib.QUITA, 22f, sk.pal.fg, Modifier.padding(11.dp)) }
+            Redondo(Dibujo(""), if (Aj.busca) "Dejar de buscar" else "Buscar un ajuste", Color.Transparent, "aj-lupa") { if (Aj.busca) Aj.nobusca() else Aj.busca = true }
         }
-        if (open) Popup(alignment = Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }), onDismissRequest = { open = false }) {
-            val ps = sk.r(12f)
-            Column(Modifier.widthIn(min = 200.dp, max = 300.dp).glow(shadow(0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
-                for ((id, name) in opts) Box(Modifier.fillMaxWidth().press(0.98f) { open = false; onPick(id) }.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                    T(name, 15f * sk.tk, if (id == cur) p.accent else p.fg, weight = if (id == cur) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+// ================================================================ buscar un ajuste por su nombre
+@Composable
+private fun BoxScope.Campo(sk: Skin, x: () -> Float) {
+    val p = sk.pal; val ro = LocalEsquina.current; val foco = remember { FocusRequester() }; val fm = LocalFocusManager.current
+    LaunchedEffect(Unit) { withFrameNanos { }; try { foco.requestFocus() } catch (ignored: IllegalStateException) { } }
+    val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado) { if (teclado) hubo = true else if (hubo) { hubo = false; fm.clearFocus() } }
+    Box(Modifier.align(Alignment.CenterStart).padding(start = 52.dp, end = 56.dp).fillMaxWidth().height(46.dp).graphicsLayer { val v = x(); alpha = v; translationX = 18 * (1f - v) * density }.spot("aj-campo").drawBehind { drawRoundRect(ink(.1f), cornerRadius = CornerRadius(23 * ro() * density)) }) {
+        BasicTextField(Aj.q, { Aj.q = it.take(40) }, Modifier.fillMaxSize().focusRequester(foco).semantics { contentDescription = "Buscar un ajuste" }, singleLine = true, textStyle = style(16f * sk.tk, p.fg, weight = FontWeight.Medium), cursorBrush = SolidColor(p.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }),
+            decorationBox = { campo -> Box(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) { if (Aj.q.isEmpty()) T("Buscar un ajuste", 16f * sk.tk, p.muted, weight = FontWeight.Medium, maxLines = 1); campo() } })
+    }
+}
+@Composable
+private fun Encontrados(sk: Skin) {
+    val p = sk.pal; val fm = LocalFocusManager.current; val todos = remember(Ver.n) { AjustesMapa.sitios() }; val l = remember(Aj.q, todos) { AjustesBusca.busca(Aj.q, todos) }
+    LaunchedEffect(Aj.q) { Aj.casa.scrollTo(0) }
+    if (l.isEmpty()) { T("No hay ningún ajuste con ese nombre. Prueba con «volumen», «tema» o «voz».", 15f * sk.tk, p.muted, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 26.dp), lh = 1.4f, align = TextAlign.Center); return }
+    Column(Modifier.fillMaxWidth()) {
+        l.forEachIndexed { i, s ->
+            key(s.sec, s.pan, s.nombre) {
+                val c = remember { arrayOfNulls<LayoutCoordinates>(1) }; val e = remember { mutableFloatStateOf(if (Mov.nivel() == 0) 1f else 0f) }; LaunchedEffect(Unit) { if (e.floatValue < 1f) animate(0f, 1f, animationSpec = tween(220, 22 * i, CURVA)) { v, _ -> e.floatValue = v } }
+                Row(Modifier.fillMaxWidth().graphicsLayer { alpha = e.floatValue; translationY = 10 * (1 - e.floatValue) * density }.onPlaced { c[0] = it }.spot("aj-halla-$i").semantics(mergeDescendants = true) { }.press(.98f, feel = true) { fm.clearFocus(); Aj.abre(s.sec, c[0], s) }
+                    .drawBehind { drawRect(ink(.09f), Offset(0f, size.height - density), Size(size.width, density)) }.heightIn(min = 60.dp).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Dibuja(AjustesMapa.dibujo(s.sec), 22f, p.accent)
+                    Column(Modifier.weight(1f)) { T(s.nombre, 16f * sk.tk, p.fg, weight = FontWeight.Bold, lh = 1.25f); T(s.donde, 13.5f * sk.tk, p.muted, lh = 1.35f) }
                 }
             }
         }
     }
 }
 
-// ---------------------------------------------------------------- el sonido
-@Composable
-private fun SoundPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    val p = sk.pal
-    val direct = Mezcla.Aud.direct
-    Panel(sk, glow = true) {
-        HeadRow("Sonido y mezclas", sk) { Toggle("Sonido directo", direct, sk) { Ajustes.set("aDirect", !direct); Player.applyEq(); Player.resync() } }
-        Note(if (direct) "Sonido directo: la música sale tal cual del archivo, sin ecualizador ni mezclas (entre canciones habrá un fundido)."
-            else "Cada canción se analiza la primera vez que suena (ritmo, silencios y volumen) y Órbita lo recuerda para mezclar.", sk)
-        Column(Modifier.graphicsLayer { alpha = if (direct) 0.38f else 1f }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val mix = Mezcla.Aud.mix
-            Eyebrow("Entre canciones", sk)
-            Chips { for (id in Mezcla.MIX_ORDER) Chip(Mezcla.MIX_STYLES[id]!!.first, mix == id, sk) { if (!direct) { Ajustes.set("mixStyle", id); Player.resync() } } }
-            Note(Mezcla.MIX_STYLES[mix]?.second ?: "", sk)
-            if (mix !in listOf("corte", "eco", "golpes", "subida")) {
-                var len by remember { mutableStateOf(-1f) }
-                val lv = if (len >= 0) len else Mezcla.Aud.mixLen.toFloat()
-                Slider("Duración del fundido", "${lv.roundToInt()} s", lv, 2f, 16f, 1f, sk, onChange = { if (!direct) { len = it; Prefs.set("mixLen", it.roundToInt()) } }, onDone = { len = -1f; Player.resync(); Ver.bump() })
-            }
-            // 6.2 · las mezclas largas (de prueba): solo cuando la mezcla puede ser de DJ
-            if (mix == "auto" || mix == "dj") RowWrap {
-                Toggle("Mezclas largas", Mezcla.Aud.long, sk) { if (!direct) Ajustes.set("mixLong", !Mezcla.Aud.long) }
-                Note("De prueba. Si el ritmo encaja, Nova mezcla de 16 a 32 compases y cuadra el ritmo sin cambiar el tono.", sk)
-            }
-            EqPanel(sk, direct)
-            RowWrap {
-                Toggle("Volumen igualado", Mezcla.Aud.level, sk) { if (!direct) { Ajustes.set("aLevel", !Mezcla.Aud.level); Player.current()?.let { Player.applyNorm(Player.slot, it) } } }
-                Note("Sube las canciones que suenan bajito y baja las muy fuertes.", sk)
-            }
-        }
-    }
-}
+// ================================================================ un apartado
+/** Un trozo de un apartado (casi siempre, un recuadro). */
+internal class PanAj(val id: String, val pinta: @Composable (Skin) -> Unit)
+private fun panesDe(sec: String): List<PanAj> = when (sec) { "asp" -> PANES_ASPECTO; "nov" -> PANES_NOVA; "son" -> PANES_SONIDO; "des" -> PANES_DESPERTADOR; "ini" -> PANES_INICIO; "cop" -> PANES_COPIA; else -> PANES_PERMISOS }
+
+/** Los recuadros vuelven a entrar uno detrás de otro (para ver cuánto se mueve todo, al cambiarlo). */
+internal val EntranOtraVez = mutableIntStateOf(0)
 
 @Composable
-private fun EqPanel(sk: Skin, direct: Boolean) {
-    val p = sk.pal
-    val eqOn = Prefs.bool("eqOn", true)
-    val sel = Prefs.str("eq", "plano")
-    @Suppress("UNUSED_VARIABLE") val vv = Ver.n
-    val gains = Mezcla.eqGains()
-    fun apply() { Player.applyEq(); Ver.bump() }
-    fun setBand(i: Int, v0: Int) {
-        val v = v0.coerceIn(-12, 12)
-        if (sel != "custom" || !Prefs.bool("eqOn", true)) {
-            Prefs.set("eqCustom", Mezcla.eqGains().toList()); Prefs.set("eq", "custom")
-            if (!Prefs.bool("eqOn", true)) Prefs.set("eqOn", true)
-        }
-        val cur = Mezcla.eqMigrate(Prefs.get("eqCustom"))
-        if (cur[i] == v) return
-        cur[i] = v; Prefs.set("eqCustom", cur.toList())
-        apply()
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        HeadWith({ Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Eyebrow("Ecualizador", sk)
-            T(if (eqOn) Mezcla.eqName() else "Apagado", 12.48f * sk.tk, p.accent, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
-        } }) { Toggle("Activado", eqOn, sk) { if (!direct) { Prefs.set("eqOn", !eqOn); apply(); Nativo.toast(if (!eqOn) "Ecualizador: ${Mezcla.eqName()}" else "Ecualizador apagado") } } }
-        // las 10 bandas, de arriba (+12) a abajo (−12)
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(vertical = 4.dp).graphicsLayer { alpha = if (eqOn) 1f else 0.45f }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (i in 0 until 10) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val g = gains[i]
-                T((if (g > 0) "+" else "") + g, 11.2f * sk.tk, p.muted, family = Mono, lh = 1.2f, maxLines = 1)
-                Canvas(Modifier.widthIn(max = 44.dp).fillMaxWidth().height(190.dp).pointerInput(i, direct) {
-                    if (direct) return@pointerInput
-                    detectTapGestures(onDoubleTap = { setBand(i, 0) }, onPress = { o -> setBand(i, Math.round(12 - o.y / size.height * 24)) })
-                }.pointerInput(i, direct) {
-                    if (direct) return@pointerInput
-                    detectVerticalDragGestures { ch, _ -> ch.consume(); setBand(i, Math.round(12 - ch.position.y / size.height * 24)) }
-                }) {
-                    val cx = size.width / 2
-                    drawRect(p.line2, Offset(cx - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
-                    drawRect(p.line2, Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx()))
-                    val pp = (12 - g) / 24f
-                    val top = min(0.5f, pp) * size.height; val h = abs(pp - 0.5f) * size.height
-                    val fw = 9.dp.toPx()
-                    if (h > 0) drawRoundRect(p.accent, Offset(cx - fw / 2, top), Size(fw, h), CornerRadius(fw / 2))
-                    val ky = pp * size.height
-                    drawCircle(shadow(0.28f), 7.5.dp.toPx() + 3.dp.toPx(), Offset(cx, ky))
-                    drawCircle(p.accent, 7.5.dp.toPx(), Offset(cx, ky))
-                }
-                T(Mezcla.EQ_LABELS[i], 11.2f * sk.tk, p.muted, family = Mono, lh = 1.2f, maxLines = 1)
+private fun Abierto(sk: Skin, sec: String) {
+    val p = sk.pal; val ro = LocalEsquina.current; val panes = remember { panesDe(sec) }; val sc = remember { ScrollState(0) }; SideEffect { Aj.dentro = sc }
+    val sitio = remember { Aj.sitio }; val hay = remember { mutableIntStateOf(1) }; val reloj = remember { mutableFloatStateOf(if (sitio == null) 0f else 9999f) }; val dentro = remember { arrayOfNulls<LayoutCoordinates>(1) }; val d = LocalDensity.current
+    val gl = UiState.look.glowK; val lado = if (LocalEstrecho.current) 12.dp else 16.dp; val quieto = remember { Mov.nivel() == 0 || Aj.de == Rect.Zero }
+    suspend fun entran() { val lv = Mov.nivel(); if (lv == 0) { reloj.floatValue = 9999f; return }; animate(0f, 800f, animationSpec = tween(800, easing = LinearEasing)) { v, _ -> reloj.floatValue = v }; reloj.floatValue = 9999f }
+    LaunchedEffect(Unit) {
+        // lo que se ve al abrirse, preparado antes (uno en cada fotograma, para que no se pare nada); el resto, cuando ya está abierto
+        while (hay.intValue < panes.size) { withFrameNanos { }; if (sitio == null && sc.maxValue in 1 until Int.MAX_VALUE) break; hay.intValue++ }
+        withFrameNanos { }
+        if (sitio != null) {
+            withFrameNanos { }; val c = dentro[0]; val pan = Anclas.de(sitio.pan)
+            if (c != null && c.isAttached && pan != null) {
+                val yp = c.localPositionOf(pan, Offset.Zero).y; val ye = Anclas.de(sitio.ancla)?.let { c.localPositionOf(it, Offset.Zero).y } ?: yp; val u = d.density
+                sc.scrollTo((if (ye - yp < 330 * u) yp - 4 * u else ye - 134 * u).roundToInt()); withFrameNanos { }
             }
+            Aj.mira = sitio.pan
         }
-        Note("Arrastra cada banda hacia arriba o hacia abajo. Toca dos veces una banda para dejarla a 0.", sk)
-        // las cuatro grandes y los estilos
-        Column(Modifier.widthIn(max = 560.dp).graphicsLayer { alpha = if (eqOn) 1f else 0.45f }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (row in listOf("custom", "graves", "voces", "agudos").chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (id in row) {
-                    val on = sel == id
-                    val shape = sk.r(18f)
-                    Column(Modifier.weight(1f).press { if (!direct) Ajustes.setEq(id) }.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(ink(0.03f)).border(sk.b, p.line2, shape))
-                        .padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(26.dp)) { for (path in EQ_ICON[id]!!) Ico(path, 26f, if (on) p.onAccent else p.muted, sw = 1.8f) }
-                        T(Mezcla.eqPreset(id)!!.name, 15f * sk.tk, if (on) p.onAccent else p.fg, weight = FontWeight.Bold)
-                    }
+        Aj.listo = true; launch { if (sitio == null) entran() }
+        if (quieto) Aj.crece = 1f else animate(0f, 1f, animationSpec = tween(Mov.ms(Mov.nivel(), 430), easing = ABRE)) { v, _ -> if (!Aj.recoge) Aj.crece = v }
+        while (hay.intValue < panes.size) { withFrameNanos { }; hay.intValue++ }
+    }
+    val otra = EntranOtraVez.intValue; val primera = remember { otra }; LaunchedEffect(otra) { if (otra != primera) entran() }
+    LaunchedEffect(Aj.recoge) {
+        if (!Aj.recoge) return@LaunchedEffect
+        // (las tarjetas se ponen al día en el primer fotograma, detrás; en el siguiente empieza a recogerse)
+        withFrameNanos { }; Aj.mideVuelta(d); withFrameNanos { }
+        if (Mov.nivel() > 0 && Aj.de != Rect.Zero && Aj.listo) animate(Aj.crece, 0f, animationSpec = tween(Mov.ms(Mov.nivel(), 330), easing = RECOGE)) { v, _ -> Aj.crece = v }
+        Aj.recogido()
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        alpha = Aj.fuerza(); val e = Aj.crece; if (e < 1f) { clip = true; shape = Recorte(Aj.ahora(size, 22 * ro() * density)) } else { clip = false }
+    }.pointerBlock().drawBehind {
+        // el fondo de la tarjeta de la que sale: se apaga mientras crece, y queda el de la app
+        val e = Aj.crece; if (e >= 1f) return@drawBehind
+        val a = Aj.fondo(); val r = Aj.ahora(size, 22 * ro() * density); val s = Size(r.width, r.height); val c = r.topLeftCornerRadius; val g = 1.5.dp.toPx()
+        translate(r.left, r.top) {
+            if (!p.glass) drawRoundRect(p.panelSolid, size = s, cornerRadius = c, alpha = a)
+            drawRoundRect(cssLinear(135f, s, 0f to p.accent.copy(alpha = .06f + .09f * gl), .52f to p.accent.copy(alpha = 0f), .53f to p.accent2.copy(alpha = 0f), 1f to p.accent2.copy(alpha = .05f + .07f * gl)), size = s, cornerRadius = c, alpha = a)
+            drawRoundRect(cssLinear(130f, s, 0f to p.accent, .34f to ink(.12f), .66f to ink(.12f), 1f to p.accent2), Offset(g / 2, g / 2), Size(s.width - g, s.height - g), CornerRadius(max(0f, c.x - g / 2)), a, Stroke(g))
+        }
+    }) {
+        val lv = Mov.nivel()
+        Column(Modifier.fillMaxSize().verticalScroll(sc).padding(start = lado, end = lado, top = 66.dp, bottom = Tubo.viewBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().onPlaced { dentro[0] = it }) {
+                for (i in 0 until min(hay.intValue, panes.size)) key(panes[i].id) {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 12.dp).graphicsLayer {
+                        if (i > 5 || lv == 0) return@graphicsLayer; val x = ((reloj.floatValue - 70 - i * 55) / 420f).coerceIn(0f, 1f); if (x >= 1f) return@graphicsLayer
+                        val v = (if (lv == 3) BOTAN else CURVA).transform(x); compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = CURVA.transform(x); translationY = (1f - v) * (when (lv) { 1 -> 10; 3 -> 70; else -> 26 }) * density
+                        if (lv == 3) { scaleX = .94f + .06f * v; scaleY = scaleX }
+                    }) { panes[i].pinta(sk) }
                 }
             }
         }
-        Chips(Modifier.graphicsLayer { alpha = if (eqOn) 1f else 0.45f }) {
-            for (e in Mezcla.EQ_PRESETS.filter { it.id !in listOf("custom", "graves", "voces", "agudos") }) Chip(e.name, sel == e.id, sk) { if (!direct) Ajustes.setEq(e.id) }
-            for (m in Mezcla.eqMine()) {
-                val id = "mine-" + Json.s(m["id"]); val on = sel == id
-                val shape = RoundedCornerShape(999.dp)
-                Row(Modifier.clip(shape).then(if (on) Modifier.background(p.grad) else Modifier.background(hole(0.3f)).border(sk.b, p.line2, shape)).padding(start = 15.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.press { if (!direct) Ajustes.setEq(id) }) { T(Json.s(m["name"]), 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1) }
-                    Box(Modifier.size(22.dp).clip(CircleShape).press { Ajustes.delEq(Json.s(m["id"])) }.graphicsLayer { alpha = 0.75f }, contentAlignment = Alignment.Center) {
-                        T("×", 16.8f * sk.tk, if (on) p.onAccent else p.muted, lh = 1f, maxLines = 1)
-                    }
-                }
-            }
-        }
-        if (eqOn && sel == "custom" && Mezcla.eqMigrate(Prefs.get("eqCustom")).any { it != 0 }) {
-            var name by remember { mutableStateOf("") }
-            RowWrap {
-                KeyRow(Modifier.widthIn(max = 420.dp), field = { m -> Field(name, { name = it.take(24) }, sk, m, placeholder = "Nombre para tu ajuste", mono = true, onDone = { if (Ajustes.saveEq(name)) name = "" }) }) {
-                    HBtn("Guardar", sk, primary = true, kind = 1) { if (Ajustes.saveEq(name)) name = "" }
-                }
-                HBtn("Todo a 0", sk, kind = 1) { Prefs.set("eqCustom", List(10) { 0 }); Prefs.set("eq", "custom"); apply() }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- el tema
-@Composable
-private fun ThemePanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    val p = sk.pal
-    val cur = Prefs.str("theme", "auto")
-    val m = Momento.moment()
-    Panel(sk) {
-        H2("Color", sk)
-        Note("Elige el color de la app. «Según la portada» toma el color de la canción que suena y cambia con cada una.", sk)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val cols = max(1, ((maxWidth.value + 10f) / 160f).toInt())
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for ((ri, row) in Momento.THEMES.chunked(cols).withIndex()) Row(Modifier.ajMark("tema-fila-$ri"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (th in row) {
-                        val on = cur == th.id
-                        val shape = sk.r(16f)
-                        Column(Modifier.weight(1f).then(if (on) Modifier.glow(p.glow, (16f * sk.round).dp, 26.dp, 0.dp, (-8).dp) else Modifier).press { Ajustes.setTheme(th.id) }.clip(shape).background(hole(0.3f))
-                            .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(12.dp + sk.b), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Swatch(th, sk, Modifier.fillMaxWidth().height(46.dp).clip(sk.r(10f)))
-                            T(th.name, 14.4f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                            T(if (th.id == "auto") "${th.desc} (ahora: ${m.franja.phrase})" else th.desc, 11.84f * sk.tk, p.muted, lh = 1.3f)
-                        }
-                    }
-                    for (k in row.size until cols) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Swatch(th: Momento.Theme, sk: Skin, modifier: Modifier) {
-    when (th.id) {
-        "auto" -> Box(modifier.background(Brush.horizontalGradient(Momento.FRANJAS.map { hsl(it.hue.toFloat(), 0.9f, 0.6f) })))
-        "cover" -> {
-            val t = Player.current()
-            if (t != null && Lib.coverFile(t) != null) HCover(Inicio.cover(t), sk, modifier, 16.8f)
-            else Box(modifier.background(Brush.sweepGradient(listOf(hsl(0f, .85f, .6f), hsl(120f, .85f, .5f), hsl(240f, .85f, .6f), hsl(360f, .85f, .6f)))))
-        }
-        else -> {
-            val hh = if (th.id == "custom") Prefs.num("customHue", 200.0).toFloat() else th.hue.toFloat()
-            val ss = if (th.id == "custom") Prefs.num("customSat", 0.9).toFloat() else th.sat.toFloat()
-            Box(modifier.background(Brush.linearGradient(0f to hsl(hh, ss * 0.96f, 0.64f), 0.6f to hsl(hh - 45f, ss * 0.92f, 0.6f), 1f to Color(0xFF0D0A18))))
-        }
-    }
-}
-
-// ---------------------------------------------------------------- el aspecto
-@Composable
-private fun LookPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    Panel(sk) {
-        H2("Personaliza Órbita", sk)
-        if (Prefs.str("theme", "auto") == "custom") Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Eyebrow("Tu color", sk)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Slider("Tono", "", Prefs.num("customHue", 200.0).toFloat(), 0f, 359f, 1f, sk, hue = true, onChange = { Prefs.set("customHue", it.roundToInt()); Nativo.look(); Ver.bump() })
-                Slider("Intensidad", "", Prefs.num("customSat", 0.9).toFloat(), 0.15f, 1f, 0.01f, sk, onChange = { Prefs.set("customSat", Math.round(it * 100) / 100.0); Nativo.look(); Ver.bump() })
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((key, label) in listOf("lkBg" to "Fondo", "lkRound" to "Esquinas", "lkText" to "Tamaño del texto", "lkTitles" to "Letra de los títulos", "startView" to "Órbita se abre en")) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Lbl(label, sk)
-                    Seg(LOOK_OPTS[key]!!, Prefs.str(key, LOOK_DEF[key]!!), sk) { v -> Ajustes.setLook(key, v) }
-                }
-            }
-        }
-        var glow by remember { mutableStateOf(-1f) }
-        val gv = if (glow >= 0) glow else Prefs.num("lkGlow", 1.0).toFloat()
-        Slider("Brillo de los efectos", "${Math.round(gv * 100)} %", gv, 0f, 1.6f, 0.05f, sk, Modifier.widthIn(max = 420.dp), onChange = { glow = it; Prefs.set("lkGlow", Math.round(it * 100) / 100.0); Estilos.touched(); Nativo.look() }, onDone = { glow = -1f; Ver.bump() })
-        Eyebrow("En la pantalla Ahora", sk)
-        RowWrap {
-            Toggle("Descubre: canciones nuevas para ti", Prefs.bool("recOn", true), sk) { val on = !Prefs.bool("recOn", true); Ajustes.set("recOn", on); Inicio.mark(); Nativo.toast(if (on) "Descubre encendido: te buscaré canciones nuevas" else "Descubre apagado"); if (on) Recos.refresh(false) }
-            Toggle("Que la DJ me proponga canciones", Prefs.bool("recNova", true), sk) { Ajustes.set("recNova", !Prefs.bool("recNova", true)) }
-        }
-        Note("«Descubre» busca en Deezer artistas parecidos a los que escuchas y te pone muestras de 30 segundos. Solo salen del móvil los nombres de los artistas.", sk)
-        RowWrap {
-            Toggle("Para ti hoy", Prefs.bool("lkForYou", true), sk) { Ajustes.set("lkForYou", !Prefs.bool("lkForYou", true)); Inicio.mark() }
-            Toggle("Mezcla a medida", Prefs.bool("lkMixer", true), sk) { Ajustes.set("lkMixer", !Prefs.bool("lkMixer", true)); Inicio.mark() }
-            Toggle("Cinta de titulares", Prefs.bool("lkTicker", true), sk) { Ajustes.set("lkTicker", !Prefs.bool("lkTicker", true)); Inicio.mark() }
-        }
-        Eyebrow("Detalles", sk)
-        RowWrap {
-            Toggle("Animación al abrir", !Prefs.bool("introOff", false), sk) { val off = !Prefs.bool("introOff", false); Ajustes.set("introOff", off); Nativo.toast(if (!off) "La animación de entrada vuelve la próxima vez que abras Órbita" else "Órbita se abrirá sin animación de entrada") }
-            Toggle("Vibración al tocar", Prefs.bool("haptics", true), sk) { Ajustes.set("haptics", !Prefs.bool("haptics", true)); Nativo.haptic(longArrayOf(0, 12)) }
-        }
-    }
-}
-
-@Composable
-private fun CoversPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    Panel(sk) {
-        H2("Portadas", sk)
-        RowWrap {
-            Lbl("En la pantalla Ahora, mostrar", sk)
-            Seg(listOf("vinyl" to "Vinilo", "art" to "Portada grande", "viz" to "Visualizador"), Prefs.str("heroMode", "vinyl"), sk) { v -> Ajustes.set("heroMode", v); Inicio.mark() }
-        }
-        Note("La portada sale de la imagen que trae la propia canción. Si no la trae y eliges una carpeta, uso la imagen del álbum que haya dentro (cover.jpg, folder.jpg…). También puedes ponerla a mano con el lápiz de cada canción en Biblioteca. Toca la portada del reproductor para verla a pantalla completa.", sk)
-    }
-}
-
-// ---------------------------------------------------------------- la DJ
-@Composable
-private fun DjPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    val p = sk.pal
-    val name = Nova.name()
-    Panel(sk, glow = true) {
-        H2("Tu DJ: cómo se ve, nombre, carácter y voz", sk)
-        // (8.4 beta 13) cómo se ve: la mascota (con cuerpo) o el círculo de siempre, en Inicio, el reproductor, la bienvenida,
-        // el despertador y los remix (antes era «Mascota Nova» en Detalles, y con «Mi voz» o «Por turnos» salía siempre el círculo)
-        Eyebrow("Cómo se ve", sk)
-        RowWrap {
-            Box(Modifier.spot("ajustes-mascota")) {
-                Seg(listOf("mascota" to "Mascota", "circulo" to "Círculo de siempre"), if (Mascota.on()) "mascota" else "circulo", sk) { v ->
-                    val on = v == "mascota"
-                    if (on != Mascota.on()) { Ajustes.set("mascota", on); Nativo.toast(if (on) "$name tiene cuerpo: sale la mascota" else "$name vuelve a ser el círculo de siempre") }
-                }
-            }
-            // (8.4 beta 12) la mascota toma el color de la portada que suena (apagado al principio: azul, como siempre)
-            if (Mascota.on()) Box(Modifier.spot("ajustes-mascota-color")) { Toggle("Mascota del color de la portada", Mascota.colorOn(), sk) { val on = !Mascota.colorOn(); Ajustes.set("mascotaColor", on); Nativo.toast(if (on) "$name se pondrá del color de cada portada" else "$name vuelve a su azul de siempre") } }
-        }
-        Note(if (Mascota.on()) "Sale en Inicio, en el reproductor, en la conversación, en el karaoke, en la bienvenida, en el despertador y mientras hace un remix. Baila según el género de lo que suena. Tócala o acaríciala: reacciona." else "El círculo de antes, con sus barritas cuando habla.", sk)
-        Eyebrow("Tu ciudad", sk)
-        val city = Json.obj(Prefs.get("city"))
-        var cityIn by remember { mutableStateOf("") }
-        KeyRow(Modifier.widthIn(max = 420.dp), field = { m -> Field(cityIn, { cityIn = it.take(60) }, sk, m, placeholder = if (city != null) Json.s(city["name"]) + Json.s(city["country"]).let { if (it.isNotEmpty()) ", $it" else "" } else "Tu ciudad (opcional)", mono = true, onDone = { if (cityIn.isNotBlank()) { Ajustes.setCity(cityIn.trim()); cityIn = "" } }) }) {
-            HBtn("Guardar", sk, kind = 1) { if (cityIn.isNotBlank()) { Ajustes.setCity(cityIn.trim()); cityIn = "" } }
-            if (city != null) HBtn("Borrar", sk, kind = 1) { Prefs.set("city", null); Prefs.set("wx", null); Ver.bump(); Nativo.toast("Ciudad borrada") }
-        }
-        Note(if (city != null) "$name tiene en cuenta el tiempo que hace en ${Json.s(city["name"])} para saludarte y elegir la música." else "Si me dices tu ciudad, $name tendrá en cuenta el tiempo que hace. No uso tu ubicación.", sk)
-        Eyebrow("Nombre", sk)
-        var nm by remember { mutableStateOf(name) }
-        KeyRow(Modifier.widthIn(max = 420.dp), field = { m -> Field(nm, { nm = it.take(20) }, sk, m, placeholder = "Nova", mono = true, onDone = { Ajustes.setDjName(nm) }) }) {
-            HBtn("Cambiar nombre", sk, primary = true, kind = 1) { Ajustes.setDjName(nm) }
-        }
-        Eyebrow("Personalidad", sk)
-        val per = Nova.persona()
-        Chips { for ((id, pp) in Nova.PERSONAS) Chip(pp.name, per == id, sk) { Ajustes.setPersona(id) } }
-        Note((Nova.PERSONAS[per]?.desc ?: "") + ".", sk)
-        RowWrap {
-            Lbl("Presenta", sk)
-            Seg(listOf("siempre" to "Todas las canciones", "aveces" to "Una de cada tres", "inicio" to "Solo al empezar"), Nova.freq(), sk) { v -> Ajustes.set("djFreq", v) }
-        }
-        Eyebrow("Voz propia", sk, Modifier.ajMark("voz-propia"))
-        VozPropiaCard(sk)
-        Eyebrow("Cerebro", sk)
-        ComprensionCard(sk)
-        Eyebrow("Cerebro grande", sk)
-        CerebroGrandeCard(sk)
-        // 7.0 beta 4 · lo que Nova sabe de ti
-        Eyebrow("Lo que sé de ti", sk)
-        RowWrap {
-            HBtn("Ver lo que $name sabe de ti", sk, Modifier.spot("aj-saber"), kind = 1) { Saber.open() }
-            Note("Tu nombre, lo que le cuentas, tus gustos y de qué habéis hablado. Puedes cambiarlo o borrarlo.", sk)
-        }
-        RowWrap {
-            Toggle("Entenderte sin internet", Prefs.bool("sttOffline", false), sk) { val v = !Prefs.bool("sttOffline", false); Ajustes.set("sttOffline", v); Nativo.toast(if (v) "Te escucharé sin internet (con el reconocedor del móvil)" else "Te escucharé como siempre (y sin internet, sin conexión)") }
-            Note("El micrófono usa el reconocimiento de voz del propio móvil, sin conexión: más privado y funciona sin cobertura. Sin internet lo hace siempre. Si no te entiende, descarga el español en la app de Google › Ajustes › Voz › Reconocimiento de voz sin conexión.", sk)
-        }
-        val all = Prefs.bool("allVoices", false)
-        HeadWith({ Eyebrow("Voces del sistema", sk) }) { Toggle("Más idiomas", all, sk) { Ajustes.set("allVoices", !all) } }
-        Note("Las que trae tu móvil, de la más natural a la más robótica. Se usan si no tienes la voz propia o si la desactivas.", sk)
-        val list = Voz.voices(all)
-        if (list.isEmpty()) Note(if (Voz.voices(true).isNotEmpty()) "No hay voces en español en este dispositivo. Activa «Más idiomas» o instala voces de español (mira la nota de abajo)." else "Cargando las voces del dispositivo…", sk)
-        else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val cur = Voz.current()
-            for (vc in list.take(60)) {
-                val on = cur?.name == vc.name
-                val (lb, where) = Voz.labelOf(vc)
-                val shape = sk.r(14f)
-                Row(Modifier.fillMaxWidth().then(if (on) Modifier.glow(p.glow, (14f * sk.round).dp, 26.dp, 0.dp, (-10).dp) else Modifier).clip(shape).background(hole(0.3f))
-                    .border(if (on) sk.b * 2 else sk.b, if (on) p.accent else p.line2, shape).padding(start = 14.dp + sk.b, end = 12.dp + sk.b, top = 12.dp + sk.b, bottom = 12.dp + sk.b),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        T(lb, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                        HFlow(6.dp, 4.dp) {
-                            Pill(if (Voz.isNatural(vc)) "Natural" else "Estándar", sk, accent = Voz.isNatural(vc))
-                            T(where + if (vc.local) "" else " · con internet", 12.16f * sk.tk, p.muted, maxLines = 1)
-                        }
-                    }
-                    HBtn("Probar", sk, kind = 1) { Voz.test("Hola, soy $name. Así sonaría presentando tus canciones en Órbita FM.", vc.name) }
-                    if (on) Pill("En uso", sk, accent = true)
-                    else HBtn("Usar", sk, primary = true, kind = 1) { Voz.use(vc.name); Ver.bump(); Inicio.mark(); Voz.speak("Perfecto. A partir de ahora sonaré así.") }
-                }
-            }
-        }
-        // NOVA Voice Studio · fase A: cómo lo dice (pausas, énfasis) y cómo suena (la cadena de estudio de cada estilo)
-        Eyebrow("Estilo de voz", sk, Modifier.ajMark("voz-estilo"))
-        val ve = VozEstudio.elegido()
-        Chips { for (id in VozEstudio.IDS) Chip(VozEstudio.nombre(id), ve == id, sk, Modifier.spot("ve-$id")) { VozEstudio.elige(id); Ver.bump(); VozEstudio.prueba(id) } }
-        Note(VozEstudio.explica(ve), sk)
-        // (fase B: su firma de sonido)
-        val fo = VozEstudio.firmaOn()
-        Box(Modifier.spot("ve-firma")) { Toggle("Sintonía de $name", fo, sk) { VozEstudio.pon(!fo); Ver.bump() } }
-        Note("Su sintonía con «${name.uppercase()}» al empezar los remix y el modo radio, «Remixed by ${name.uppercase()}» al acabar los remix y una cortinilla cada 4 canciones en la radio.", sk)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val rate = Prefs.num("vRate", 1.0).toFloat(); val pitch = Prefs.num("vPitch", 1.0).toFloat()
-            Slider("Velocidad", "×" + String.format(java.util.Locale.US, "%.2f", rate), rate, 0.75f, 1.3f, 0.01f, sk,
-                onChange = { Prefs.set("vRate", Math.round(it * 100) / 100.0); Prefs.set("vStyle", "custom"); Ver.bump() }, onDone = { Voz.speak("Así suena con este ajuste.") })
-            Slider("Tono", "×" + String.format(java.util.Locale.US, "%.2f", pitch), pitch, 0.7f, 1.3f, 0.01f, sk,
-                onChange = { Prefs.set("vPitch", Math.round(it * 100) / 100.0); Prefs.set("vStyle", "custom"); Ver.bump() }, onDone = { Voz.speak("Así suena con este ajuste.") })
-        }
-        InfoBox("¿Quieres voces más naturales?", " Lo más natural es la voz propia HD de $name (arriba, en «Voz propia» › «Elegir voz»): se descarga una vez y funciona sin internet. Las voces del sistema dependen de lo que tenga tu móvil: en Ajustes de Android, busca «Texto a voz», elige el motor de Google y descarga las voces de español; aparecerán aquí solas.", sk)
-    }
-}
-
-// ---------------------------------------------------------------- rendimiento y almacenamiento
-@Composable
-private fun PerfPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    Panel(sk) {
-        H2("Rendimiento y almacenamiento", sk)
-        RowWrap {
-            Lbl("Animaciones", sk)
-            Seg(Uso.ANIM, Uso.anim(), sk) { v -> Uso.setAnim(v) }
-        }
-        Note("«Ninguna»: todo quieto y sin luces (los botones no rebotan, las canciones cambian sin moverse); va más suave en móviles lentos y gasta menos batería. «Suaves»: sin latir con la música y con el fondo quieto. «Intensas»: además, partículas y ondas en el fondo. Lo mismo que en «Tu forma de usarla».", sk)
-        AnimSistema(sk)
-        RowWrap {
-            Toggle("Luces con la música", Prefs.bool("lights", true), sk) { Ajustes.set("lights", !Prefs.bool("lights", true)) }
-            Note("Un halo con los colores de la portada que late con el bombo, el vinilo que brilla con el ritmo y las letras que se van llenando.", sk)
-        }
-        val (used, free) = Ajustes.storage()
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lbl("Tu música ocupa ${Ajustes.gb(used.toDouble())} de ${Ajustes.gb((used + free).toDouble())} disponibles en este móvil", sk)
-            Meter(if (used + free > 0) used.toFloat() / (used + free) else 0f, sk)
-        }
-        RowWrap { Note("Tus canciones se guardan dentro de la app: Android no las borra. Solo se pierden si desinstalas Órbita o borras sus datos.", sk) }
-    }
-}
-
-// ---------------------------------------------------------------- copias de seguridad
-@Composable
-private fun BackupPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    Panel(sk) {
-        H2("Copia de seguridad", sk)
-        Note("Guarda en un archivo tus favoritas, listas, letras, estadísticas, grabaciones de voz y ajustes, tus remixes y mezclas (con su sonido) y tus proyectos del Estudio. Si cambias de móvil o reinstalas Órbita, restáurala y lo recuperas todo: las canciones se emparejan por título y artista. Los archivos de música no van dentro de la copia; siguen en tu móvil.", sk)
-        val (nrx, brx) = Copia.remixesInfo()
-        if (nrx > 0) Note("${if (nrx == 1) "Tu remix va" else "Tus $nrx remixes van"} dentro de la copia: ocupa${if (nrx == 1) "" else "n"} unos ${max(1L, (brx + 524_288) / 1_048_576)} MB.", sk)
-        RowWrap {
-            HBtn("Hacer copia", sk, primary = true, kind = 1, enabled = !Copia.busy) { Copia.export() }
-            HBtn("Restaurar una copia", sk, kind = 1, enabled = !Copia.busy) { Copia.pickAndRestore() }
-            val last = Prefs.num("lastBackup", 0.0).toLong()
-            Note(if (last > 0) { val c = Calendar.getInstance(); c.timeInMillis = last; "Última copia: ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]} de ${c.get(Calendar.YEAR)}." } else "Aún no has hecho ninguna copia.", sk)
-        }
-    }
-}
-
-// ---------------------------------------------------------------- la app y los permisos
-@Composable
-private fun PermsPanel(sk: Skin) {
-    @Suppress("UNUSED_VARIABLE") val vn = Ver.n   // (6.0 · que se rehaga cuando cambia lo de dentro: si no, Compose se la salta y se queda como estaba)
-    val up = Ajustes.update
-    Panel(sk) {
-        H2("App y permisos", sk)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PermRow("Órbita ${Ajustes.version()}", if (up != null) "Hay una versión nueva (${up.version}). Descárgala e instálala encima: no pierdes nada." else "App nativa: todo funciona dentro del móvil, sin navegador. Las actualizaciones llegan desde tu GitHub.", sk,
-                if (up != null) "no" to "Nueva versión" else "ok" to "Instalada", if (up != null) "Ver" else "Buscar actualización") { if (up != null) { Prefs.set("skipUpdate", ""); Nativo.go("inicio"); Inicio.mark() } else Ajustes.checkUpdate(true) }
-            val mic = Ajustes.micState()
-            PermRow("Micrófono", if (mic == "denied") "Bloqueado. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Micrófono." else "Para grabar tus frases de DJ y tus canciones.", sk,
-                if (mic == "granted") "ok" to "Permitido" else if (mic == "denied") "no" to "Bloqueado" else null, if (mic != "granted" && mic != "denied") "Permitir" else null) { Ajustes.askMic() }
-            PermRow("Widget en la pantalla de inicio", "Mantén pulsado un hueco libre de la pantalla de inicio › Widgets › Órbita. Muestra la canción con su portada y los botones para pausar y saltar.", sk, "ok" to "Disponible")
-            PermRow("Compartir con Órbita", "En YouTube, WhatsApp o el gestor de archivos pulsa Compartir › Órbita: los vídeos se abren aquí dentro y las canciones entran en tu biblioteca.", sk, "ok" to "Activo")
-            PermRow("Voz de ${Nova.name()}", if (Voz.loaded()) "Usa el motor de voz de Android. Para más voces: Ajustes del móvil › «Texto a voz» › motor de Google › instalar datos de voz en español." else "No se ha encontrado el motor de voz del móvil.", sk,
-                if (Voz.loaded()) "ok" to "Activa" else "no" to "No disponible")
-            PermRow("Controles en la pantalla de bloqueo", "Sigue sonando con la pantalla apagada; pausa, salta canciones y ve la portada desde la notificación, la pantalla de bloqueo o los auriculares. Si se corta al bloquear el móvil, quita el ahorro de batería a Órbita.", sk, "ok" to "Activo")
-            val dev = Biblio.devState()
-            PermRow("Música del móvil", if (dev == "granted") "Órbita lee tus canciones directamente del almacenamiento, sin copiarlas. Solo lectura: nunca modifica ni borra tus archivos." else if (dev == "denied") "Bloqueado. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Para reproducir todas las canciones que ya tienes en el móvil.", sk,
-                if (dev == "granted") "ok" to "Permitido" else if (dev == "denied") "no" to "Bloqueado" else null, if (dev == "granted") null else "Permitir") { Biblio.connect() }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Eyebrow("IA de Nova en la app instalada", sk)
-            Note("Dentro de Claude, la IA usa tu cuenta de Claude. En la app instalada necesita una clave de la API de Claude (la creas en la consola de desarrolladores: console.anthropic.com). Sin clave, todo funciona igual y Nova elige al azar. La clave se guarda solo en este dispositivo, y cada mezcla o búsqueda gasta un poco del saldo de tu cuenta de la API.", sk)
-            var key by remember { mutableStateOf("") }
-            val has = Ia.key().isNotEmpty()
-            KeyRow(field = { m -> Field(key, { key = it.trim() }, sk, m, placeholder = if (has) "Clave guardada (escribe otra para cambiarla)" else "sk-ant-…", password = true, onDone = { if (Ajustes.setKey(key)) key = "" }) }) {
-                HBtn("Guardar clave", sk, primary = true, kind = 1) { if (Ajustes.setKey(key)) key = "" }
-                if (has) HBtn("Quitar", sk, kind = 1) { Prefs.set("apiKey", ""); Ver.bump(); Inicio.mark(); Nativo.toast("Clave quitada") }
-            }
-        }
+        CabezaAj(if (sec == "nov") Nova.name() else AjustesMapa.nombre(sec), sk, sc, "Volver a los Ajustes", "aj-atras", { if (!Aj.atras()) Nativo.goBack() })
     }
 }

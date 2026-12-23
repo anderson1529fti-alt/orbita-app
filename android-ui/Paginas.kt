@@ -125,7 +125,7 @@ object Paginas {
         if (ls.isEmpty()) return JSONObject().put("off", 1)
         val cards = ls.map { l ->
             card(l.ids.take(4).map { Lib.byId(it) }, l.name, l.desc, "${l.ids.size} canciones", false,
-                listOf(btn("Escuchar", primary = true, small = true, icon = true) { playNova(l.id) }.put("s", 16)))
+                listOf(btn("Escuchar", primary = true, small = true, icon = true) { playNova(l.id) }.put("s", 16))).put("id", l.id)
         }
         return JSONObject().put("eye", "Hechas por ${Nova.name()} · se actualizan solas").put("cards", arr(cards))
     }
@@ -151,7 +151,7 @@ object Paginas {
                 btn("Escuchar", primary = true, small = true, icon = true) { playList(id, false) }.put("s", 16),
                 JSONObject().put("ic", "pl-shuffle").put("armed", 0).put("t", "").put("l", "Escuchar en aleatorio").put("k", k { playList(id, true) }),
                 JSONObject().put("ic", "pl-del").put("armed", if (isArmed(del)) 1 else 0).put("t", if (isArmed(del)) "¿Borrar?" else "").put("l", "Borrar lista").put("k", k { armOrRun(del) { deleteList(id) } })
-            ))
+            )).put("id", id)
         }
         return JSONObject().put("cards", arr(cards))
     }
@@ -235,11 +235,11 @@ object Paginas {
         recapCard()?.let { blocks.put(it) }
         val streak = Memoria.streakDays()
         val stats = JSONArray()
-            .put(JSONObject().put("b", "${st.plays}").put("s", "canciones escuchadas"))
-            .put(JSONObject().put("b", "${st.artists.size}").put("s", if (st.artists.size == 1) "artista" else "artistas"))
-            .put(JSONObject().put("b", "${st.days}").put("s", if (st.days == 1) "día con música" else "días con música"))
-        if (streak > 1) stats.put(JSONObject().put("b", "$streak").put("s", "días seguidos"))
-        blocks.put(JSONObject().put("e", "hero").put("eye", "Has escuchado $lbl").put("big", Cerebro.fmtLong(st.sec)).put("stats", stats))
+            .put(JSONObject().put("n", st.plays).put("s", "canciones escuchadas"))
+            .put(JSONObject().put("n", st.artists.size).put("s", if (st.artists.size == 1) "artista" else "artistas"))
+            .put(JSONObject().put("n", st.days).put("s", if (st.days == 1) "día con música" else "días con música"))
+        if (streak > 1) stats.put(JSONObject().put("n", streak).put("s", "días seguidos"))
+        blocks.put(JSONObject().put("e", "hero").put("eye", "Has escuchado $lbl").put("sec", st.sec).put("stats", stats))
         val now = Player.current()?.id
         val topT = st.tracks.take(5).mapIndexed { i, x ->
             val t = Lib.byId(x.id)

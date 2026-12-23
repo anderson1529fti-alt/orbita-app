@@ -2,7 +2,6 @@ package __PACKAGE__
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.keyframes
@@ -15,17 +14,19 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,9 +48,11 @@ internal object Espectro {
     @Volatile private var used = 0L
     /** Lo llama quien lee [NovaCore.lastSpec] (en cada fotograma, mientras lo lee). */
     fun use() { used = SystemClock.uptimeMillis() }
+    /** Alguien lo está mirando. */
+    val mirado: Boolean get() = SystemClock.uptimeMillis() - used < 1500
     /** Cada cuarto de segundo (VizCtl.sync): encendido si hay un visualizador o alguien lo ha mirado hace poco. */
     fun sync(viz: Boolean) {
-        val want = viz || SystemClock.uptimeMillis() - used < 1500
+        val want = viz || mirado
         try { NovaCore.engine?.setViz(want) } catch (ignored: Throwable) { }
     }
     /** El último espectro, si es de hace menos de medio segundo. */
@@ -88,6 +91,33 @@ internal object Luces {
         return playing || k > 0.004f || l > 0.004f || slow > 0.004f
     }
     fun rest() { k = 0f; l = 0f; slow = 0f; t = 0 }
+}
+
+// ---------------------------------------------------------------- 9.0 · lo que no para, todo al mismo compás ([Cuadros])
+// (lo que se cambia se cambia DENTRO del fotograma: así se ve en ese mismo, junto con lo demás, y no en el siguiente)
+/** Hace [cosa] en cada fotograma en el que toca moverse: lo que gira, baila o sigue la música. */
+internal suspend fun sinParar(cosa: (Long) -> Unit) { while (true) withFrameNanos { if (Cuadros.toca(it)) cosa(it) } }
+/** A la mitad de ese paso, descansando entre medias: lo pequeño que late. */
+internal suspend fun latiendo(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.medio(it); if (ya) cosa(it); ya }) { }; delay(22) } }
+/** De 10 a 13 veces por segundo: lo que va tan despacio que no se le ven los pasos. */
+internal suspend fun despacio(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.lento(it); if (ya) cosa(it); ya }) { }; delay(70) } }
+/** Espera [ms] antes de volver a mirar algo. Con la app sin verse (la pantalla apagada u otra app delante) no hay fotogramas, y aquí se
+ *  queda hasta que se vuelva a ver: un «delay» solo seguiría despertando al móvil toda la noche. */
+internal suspend fun reposa(ms: Long) { withFrameNanos { }; delay(ms) }
+
+private val PINTA = android.graphics.Paint().apply { color = -1; isFilterBitmap = false }
+private val PUNTO by lazy { android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(-1) } }
+/** Pinta una [Malla] entera, de una vez. (Antes de Android 10, la tarjeta gráfica no coge triángulos sueltos: van como una red, con los nudos repetidos para que no se vea lo de en medio.) */
+internal fun android.graphics.Canvas.malla(m: Malla) {
+    if (m.ni == 0) return
+    if (android.os.Build.VERSION.SDK_INT >= 29 || !isHardwareAccelerated) { drawVertices(android.graphics.Canvas.VertexMode.TRIANGLES, m.nv * 2, m.xy, 0, null, 0, m.col, 0, m.idx, 0, m.ni, PINTA); return }
+    var i = 0
+    while (i < m.ni) {
+        val n = min(m.ni - i, 30_000) / 3; val xy = FloatArray(n * 12); val col = IntArray(n * 6); var q = 0
+        fun v(k: Int) { val j = m.idx[k].toInt() and 0xFFFF; xy[q * 2] = m.xy[j * 2]; xy[q * 2 + 1] = m.xy[j * 2 + 1]; col[q++] = m.col[j] }
+        for (t in 0 until n) { val a = i + t * 3; v(a); v(a); v(a); v(a + 1); v(a + 2); v(a + 2) }
+        drawBitmapMesh(PUNTO, 1, n * 3 - 1, xy, 0, col, 0, PINTA); i += n * 3
+    }
 }
 
 /** La vibración corta de los botones (como la de la web), si está puesta «Vibración al tocar». */
@@ -199,44 +229,27 @@ internal object Cascada {
     fun next(): Int = n++
 }
 
-/** Una fila que entra en cascada: un poco más abajo y transparente, y sube a su sitio (cada una un poco después). */
-internal fun Modifier.cascade(index: Int): Modifier = composed {
-    val lv = remember { Mov.nivel() }
-    val fresh = remember { lv > 0 && index < 14 && SystemClock.uptimeMillis() - Cascada.at < 700 }
-    val v = remember { Animatable(if (fresh) 0f else 1f) }
-    if (fresh) LaunchedEffect(Unit) { delay((if (lv == 3) 34L else 28L) * index); v.animateTo(1f, tween(Mov.ms(lv, 320), easing = CURVA)) }
-    val dy = Mov.dist(lv, 14f)
-    this.graphicsLayer {
-        val x = v.value
-        if (x < 1f) {
-            // (la transparencia, a cada cosa que se dibuja: así el brillo de los recuadros, que sale por fuera, no se corta)
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-            alpha = x; translationY = (1f - x) * dy.dp.toPx()
-            if (lv == 3) { val k = 0.97f + 0.03f * x; scaleX = k; scaleY = k }
-        }
-    }
-}
-
-/** 7.0 · Lo mismo para algo que no sabe su turno (los recuadros de Ajustes, de las páginas y de las ventanas). */
-internal fun Modifier.cascadeNext(): Modifier = composed { val i = remember { Cascada.next() }; this.cascade(i) }
-
 /**
- * 7.0 · La entrada de una pantalla: aparece y sube un poco a su sitio; si se llega desde una pestaña de la barra, entra
- * del lado de esa pestaña (de la derecha si está más a la derecha). Con «suaves», solo aparece; sin animaciones, nada.
+ * 9.0 · El paso de una pantalla a otra, cuando ha pasado [t] (de 0 a 1) de su tiempo: la que llega entra del lado de su pestaña (o
+ * sube, si se va hacia dentro: Ajustes, la conversación…) mientras la de antes ([seVa]) se aparta hacia el otro. [sola]: no hay otra
+ * debajo. Con «suaves», solo se funden; sin animaciones, nada.
  */
-internal fun Modifier.screenIn(at: () -> Float, lv: Int, dir: Float): Modifier = this.graphicsLayer {
-    val v = at()   // (se lee al dibujar: la pantalla no se rehace en cada imagen de la animación)
-    if (v >= 1f || lv == 0) return@graphicsLayer
-    when (lv) {
-        1 -> alpha = 0.3f + 0.7f * v
-        else -> {
-            alpha = 0.3f + 0.7f * v
-            val d = (1f - v)
-            if (dir != 0f) translationX = dir * d * Mov.dist(lv, 18f).dp.toPx() else translationY = d * Mov.dist(lv, 8f).dp.toPx()
-            if (lv == 3) { val k = 0.985f + 0.015f * v; scaleX = k; scaleY = k }
-        }
-    }
+internal fun Modifier.pasoDePantalla(t: () -> Float, lv: Int, r: Rumbo, seVa: Boolean, sola: Boolean): Modifier = this.graphicsLayer {
+    val v = t()   // (se lee al dibujar: la pantalla no se rehace en cada imagen de la animación)
+    if (lv == 0 || (v >= 1f && !seVa)) return@graphicsLayer
+    val k = CURVA.transform(v)
+    alpha = if (seVa) Pila.apaga(v) else if (sola) .3f + .7f * k else Pila.enciende(v)
+    if (lv == 1) return@graphicsLayer
+    if (r.x != 0f) translationX = r.x * (if (seVa) -k else 1f - k) * Mov.dist(lv, 24f).dp.toPx()
+    // (hacia dentro: la nueva sube y la de antes se queda un poco atrás; de vuelta, al revés)
+    else if (seVa == (r.y < 0f)) translationY = (if (seVa) k * Mov.dist(lv, 16f) else (1f - k) * Mov.dist(lv, 14f)).dp.toPx()
+    else { val e = .03f * (if (seVa) k else 1f - k); scaleX = 1f - e; scaleY = 1f - e }
+    if (lv == 3 && !seVa && r.x != 0f) { val e = .985f + .015f * k; scaleX = e; scaleY = e }
 }
+
+/** 9.0 · Lo que se está yendo: se ve un momento más, pero ya no se puede tocar ni lo lee quien no ve. */
+internal fun Modifier.yaNo(): Modifier = this.clearAndSetSemantics { }
+    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 
 /**
  * 7.0 · Mientras Nova trabaja (el remix): unas barras que suben y bajan como un ecualizador, con los colores del tema.
@@ -246,10 +259,9 @@ internal fun Modifier.screenIn(at: () -> Float, lv: Int, dir: Float): Modifier =
 internal fun Trabajando(a: Color, b: Color, modifier: Modifier = Modifier, bars: Int = 24) {
     val lv = remember { Mov.nivel() }
     // (sin animaciones, ni se pone en marcha: no gasta)
-    val ts = if (lv == 0) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "trab")
-        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(if (lv == 1) 3200 else 2000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    val s = pulso()
     androidx.compose.foundation.Canvas(modifier) {
-        val t = ts?.value ?: 0f
+        val t = s() / (if (lv == 1) 3.2f else 2f)
         val w = size.width / bars; val gap = w * 0.32f; val hMax = size.height
         val amp = when (lv) { 0 -> 0f; 1 -> 0.45f; 3 -> 1f; else -> 0.8f }
         for (i in 0 until bars) {

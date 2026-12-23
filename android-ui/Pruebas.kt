@@ -17,6 +17,9 @@ import android.widget.FrameLayout
 import com.getcapacitor.JSObject
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.WeakHashMap
 
 /**
@@ -97,15 +100,53 @@ object Pruebas {
         }
     }
 
+    // ---------------------------------------------------------------- 9.0 · lo que piden las pruebas, y lo que se les cuenta
+    /** Lo que se haría tocando, y apuntar lo que suena (pruebas/emu.mjs). */
+    fun onUi(type: String, o: JSONObject): Boolean {
+        when (type) {
+            "mzPrueba" -> mezcla()
+            "quienPresenta" -> TuVoz.setWho(o.optString("v", "nova"))
+            "entradaPon" -> { Entradas.elige(o.optString("v")); val n = o.optInt("calma", 1); if (n > 1) Prefs.set("entradaCalma", n) else Prefs.del("entradaCalma") }
+            "platoPon" -> Plato.pon(o.optString("v"))
+            "olaLenta" -> Muda.lenta = o.optInt("v", 1).coerceIn(1, 60)
+            "hojaAbre" -> Ventanas.open(o.optString("id"))
+            "fundido" -> { if (o.has("len")) Prefs.set("mixLen", o.optInt("len", 8)); if (o.has("largas")) Prefs.set("mixLong", o.optBoolean("largas")); Ajustes.set("mixStyle", o.optString("v", "auto")) }
+            "sonidoGraba" -> { val s = ShortArray((o.optDouble("seg", 30.0) * 48000).toInt() * 2); NovaAudioIO.AndroidOutput.cintaN = 0; NovaAudioIO.AndroidOutput.cinta = s; grabado = null }
+            "sonidoGuarda" -> guarda(o.optString("name", "sonido"))
+            else -> return false
+        }
+        return true
+    }
+    @Volatile private var grabado: JSONObject? = null
+    /** Lo que ha salido por el altavoz desde «sonidoGraba», a un WAV en la carpeta de las muestras. */
+    private fun guarda(name: String) {
+        val s = NovaAudioIO.AndroidOutput.cinta ?: return; NovaAudioIO.AndroidOutput.cinta = null; val n = NovaAudioIO.AndroidOutput.cintaN; val sr = NovaAudioIO.AndroidOutput.cintaSr
+        Thread {
+            grabado = try {
+                val f = File(File(Nativo.act!!.getExternalFilesDir(null), "muestras").also { it.mkdirs() }, "$name.wav")
+                val b = ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN)
+                b.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(sr).putInt(sr * 4).putShort(4).putShort(16).put("data".toByteArray()).putInt(n * 2)
+                b.asShortBuffer().put(s, 0, n); f.writeBytes(b.array())
+                JSONObject().put("name", name).put("seg", if (sr > 0) n / 2.0 / sr else 0.0).put("sr", sr)
+            } catch (t: Throwable) { JSONObject().put("name", name).put("err", t.toString()) }
+        }.start()
+    }
+    /** Lo de la 9 que no se ve desde fuera. */
+    fun info(): JSONObject = JSONObject().put("dj", MezclaDj.info()).put("canta", Canta.info()).put("grabado", grabado ?: JSONObject()).put("mezclando", NovaCore.engine?.mezclando() == true).put("gira", Nova.spinning)
+        .put("ids", JSONObject().also { o -> Lib.tracks.filter { !it.demo }.take(40).forEach { o.put(it.title, it.id) } })
+        .put("halla", org.json.JSONArray(if (Aj.q.isBlank()) emptyList<String>() else AjustesBusca.busca(Aj.q, AjustesMapa.sitios()).take(4).map { it.sec + ": " + it.nombre }))
+        .put("entrada", Entradas.elegida()).put("plato", Plato.modo()).put("puestas", org.json.JSONArray(Ventanas.puestas.map { if (it.va) it.id + " (se va)" else it.id }))
+
     /** 6.2 · (solo para la prueba) cómo planea Nova el paso entre dos canciones de mentira (120 BPM → otra), con y sin
-     *  «Mezclas largas»: lo lee la prueba en natInfo().mz. */
+     *  «Mezclas largas», y cómo lo recibe el motor: lo lee la prueba en natInfo().mz. */
     @Volatile var mz: JSONObject? = null
     fun mezcla() {
         fun ana(bpm: Double, key: Int) = Mezcla.Ana(mapOf("dur" to 200.0, "introStart" to 0.2, "outroEnd" to 199.5, "fadeStart" to 199.5, "bpm" to bpm,
             "conf" to 4.0, "gridIn" to 0.25, "gridOut" to 180.25, "downIn" to 0.25, "downOut" to 180.25, "barSure" to 0.5, "key" to key, "keyConf" to 0.5, "rms" to -12.0))
         fun f(b: Double, key: Int, long: Boolean): JSONObject {
             val x = Mezcla.fade(ana(120.0, 0), ana(b, key), 200.0, false, "auto", 8.0, false, long)
-            return JSONObject().put("xf", x.xf).put("at", x.at).put("st", x.st).put("style", x.style ?: -1).put("rate", x.rate ?: 1.0).put("swap", x.swap ?: -1.0).put("stretch", x.stretch)
+            val m = Player.delMotor("prueba", x, 1f)
+            return JSONObject().put("xf", m.xf).put("at", m.at).put("st", m.st).put("style", x.style ?: -1).put("rate", m.rate).put("mark", m.mark).put("filas", (m.pts?.size ?: 0) / 6).put("fin", m.fin)
         }
         mz = JSONObject().put("off", f(112.0, 0, false)).put("on", f(112.0, 0, true)).put("lejos", f(150.0, 0, true)).put("choque", f(112.0, 6, true))
         // 6.2 · el orden de las mezclas: 40 canciones de prueba (siempre las mismas) y las canciones que hay en el móvil

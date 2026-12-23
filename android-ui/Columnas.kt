@@ -35,6 +35,9 @@ internal object Dos {
     /** Lo que tapan a cada lado la cámara o los botones del móvil (en horizontal), en dp. */
     var padL by mutableFloatStateOf(0f); private set
     var padR by mutableFloatStateOf(0f); private set
+    /** Lo mismo, también con una columna (lo mira lo que va a pantalla completa: el escenario tumbado). */
+    var cutL by mutableFloatStateOf(0f); private set
+    var cutR by mutableFloatStateOf(0f); private set
     /** El tamaño con el que se ha decidido (dp), para el diagnóstico. */
     private var lastW = 0f; private var lastH = 0f
 
@@ -43,7 +46,7 @@ internal object Dos {
 
     /** Con el tamaño de la pantalla [w]×[h] (sin el teclado) y lo que tapan los lados, en dp. */
     fun update(w: Float, h: Float, l: Float, r: Float) {
-        lastW = w; lastH = h
+        lastW = w; lastH = h; if (abs(cutL - l) > 0.5f) cutL = l; if (abs(cutR - r) > 0.5f) cutR = r
         val want = Nativo.on && w > 1f && h > 1f && wants(w, h)
         val dw = if (want) ((w - l - r) * 0.42f).coerceIn(300f, 440f) + r else 0f
         if (abs(padL - (if (want) l else 0f)) > 0.5f) padL = if (want) l else 0f
@@ -60,7 +63,7 @@ internal object Dos {
     }
 
     /** Lo que ocupa abajo la barra de la canción (en «px» de CSS): nada con dos columnas. */
-    fun playerH(): Float = if (on) 0f else Bar.PLAYER
+    fun playerH(pantalla: String = UiState.screen): Float = if (on) 0f else Bar.cancion(pantalla)
 
     fun info(): JSONObject = JSONObject().put("on", on).put("leftW", leftW.toDouble()).put("rightW", rightW.toDouble())
         .put("padL", padL.toDouble()).put("padR", padR.toDouble()).put("w", lastW.toDouble()).put("h", lastH.toDouble())

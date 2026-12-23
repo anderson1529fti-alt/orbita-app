@@ -2,15 +2,17 @@ package __PACKAGE__
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,46 +32,54 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -84,8 +94,11 @@ import kotlin.math.roundToInt
  * web (las de su CSS en el móvil).
  */
 object Ventanas {
-    /** Las que se ven, de la de abajo a la de arriba. */
-    var stack by mutableStateOf(listOf<String>())
+    /** Las que están abiertas, de la de abajo a la de arriba. */
+    var stack by mutableStateOf(listOf<String>()); private set
+    /** 9.0 · Las que se dibujan: las abiertas y, un momento más, las que se acaban de cerrar, que se van con su animación ([Pila]). */
+    internal var puestas by mutableStateOf(listOf<Puesta>()); private set
+    private var vez = 0
     /** Lo que cambia y hay que volver a pintar (cada ventana mira su número). */
     var gen by mutableIntStateOf(0)
     /** La canción que se edita (y lo que se ha escrito). */
@@ -104,18 +117,21 @@ object Ventanas {
     var vizOn by mutableStateOf(false)
 
     fun open(id: String) {
+        if (id == "np" && Previa.manda()) { open("mezcladj"); return }   // (9.0 · la sesión que se está haciendo, en su hoja)
         if (id == "np" && !Player.has()) { Player.toggle(); return }
         // (6.2 beta 7 · con dos columnas el reproductor ya está a la vista, a la derecha)
         if (id == "np" && Dos.on) return
-        if (id !in stack) stack = stack + id
+        Hojas.olvida(id); if (id == "parati") Inicio.prepara("fy") else if (id == "mezcla") Inicio.prepara("out")
+        puestas = Pila.abre(puestas, id, ++vez); stack = Pila.abiertas(puestas)
         if (id == "np") npOpen = true
         gen++
-        Nativo.ui?.nativoWin(true)
+        Nativo.ui?.nativoWin(true); Nativo.barras()
         if (id == "np") Tubo.place()
     }
 
     fun close(id: String) {
         if (id == "np") { Tapa.fuera(); npOpen = false; Tubo.place(); return }   // (se va con su animación; al acabar, [gone])
+        if (id in Hojas.IDS) { Hojas.fuera(id); return }
         gone(id)
     }
 
@@ -127,10 +143,18 @@ object Ventanas {
     fun gone(id: String) {
         // (8.4 beta 15 · lo de debajo, a la vista antes de quitarla, si sin ella ya no queda tapado del todo)
         if (!Tapa.tapada(stack - id)) Tapa.fuera()
-        stack = stack - id
-        if (id == "karaoke") Karaoke.parar()
+        // (9.0 · se queda un momento, yéndose; el karaoke de su apartado no es una ventana, y tumbado se va con el giro de la pantalla)
+        val anda = id in stack && Pila.tarda(id) > 0 && Mov.nivel() > 0 && Nativo.awake && !Intro.up && !(id == "karaoke" && (Canta.enTab || Karaoke.girada))
+        puestas = Pila.cierra(puestas, id, anda); stack = Pila.abiertas(puestas); Hojas.olvida(id)
+        if (id == "karaoke") { Karaoke.parar(); Canta.enTab = false; Canta.pedida = false }
         if (stack.isEmpty()) Nativo.ui?.nativoWin(false)
+        Nativo.barras()
         if (id == "np") Tubo.place()
+    }
+    /** La que se estaba yendo ya no se ve (sin [n], ninguna de ellas: la capa se hace de nuevo). */
+    fun quita(n: Int = -1) {
+        puestas = if (n < 0) puestas.filter { !it.va } else Pila.fuera(puestas, n)
+        if (puestas.isEmpty()) Nativo.ui?.nativoWin(false, teclado = false)
     }
 
     fun refresh(id: String) {
@@ -175,7 +199,7 @@ object Ventanas {
             Biblio.save(t)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
-                Nativo.libraryChanged(); if (Player.current() === t) { Player.barSync(); Nativo.look(); Nativo.bgSync() }
+                Nativo.libraryChanged(); if (Player.current() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                 Nativo.toast("Guardado")
             }
         }
@@ -205,7 +229,7 @@ object Ventanas {
             "sleep-close" -> gone("sleep")
             "imp-stop" -> Biblio.stopImport()
             // 6.2 · (para las pruebas) cerrar una ventana y la velocidad
-            "win-close" -> gone(o.optString("id"))
+            "win-close" -> close(o.optString("id"))
             "speed" -> MenuCancion.changeSpeed(o.optDouble("v", 1.0).toFloat())
             else -> return false
         }
@@ -219,7 +243,8 @@ object Ventanas {
         if (top == "recap") { RcWin.close(); return true }
         if (top == "onb") { Bienvenida.back(); return true }
         // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
-        if (top == "karaoke" && Karaoke.atras()) return true
+        if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
+        if (top == "mezcladj" && MezclaDj.atras()) return true   // (9.0 · eligiendo canciones: a lo que proponía Nova)
         close(top); return true
     }
 }
@@ -237,14 +262,15 @@ internal object Tapa {
     /** (para las pruebas) cuántas veces se ha escondido, y si se ha apagado para medir cuánto ahorra */
     @Volatile var veces = 0; private set
     @Volatile var apagada = false
-    /** Las ventanas que tapan toda la pantalla, con su fondo sin transparencia. */
-    private val OPACAS = setOf("karaoke", "cabina", "recap", "viz", "onb", "alarm")
     /** Si ahora mismo hay una ventana que lo tapa todo (el reproductor, abierto del todo y sin moverse). */
     fun tapada(st: List<String> = Ventanas.stack): Boolean {
         if (apagada) return false
-        if (st.any { it in OPACAS }) return true
+        // (9.0 · cantando en su apartado, la función va en la propia pantalla: no hay ninguna ventana encima)
+        if (st.any { it in Pila.GRANDES && !(it == "karaoke" && Canta.aqui()) }) return true
         return !Dos.on && "np" in st && Ventanas.npOpen && !NpMove.dragging && !Ventanas.npP.isRunning && Ventanas.npP.value >= 0.9995f
     }
+    /** Hay encima una de las que tapan todo con sus propios colores, siempre a oscuras. */
+    fun opaca(): Boolean = Ventanas.stack.any { it in Pila.GRANDES }
     /** Que se esconda (lo pide la capa de las ventanas cuando ya lleva un rato tapada del todo). */
     fun esconde() { if (!on) { on = true; veces++ }; Nativo.ui?.tapar(true) }
     /** Que se vea otra vez: antes de que la ventana de encima se aparte (al cerrarla o al empezar a moverla). */
@@ -279,7 +305,7 @@ fun NatWindows() {
     if (list.isNotEmpty()) LaunchedEffect(Unit) {
         var desde = 0L
         while (true) {
-            delay(250)
+            reposa(250)
             val now = android.os.SystemClock.uptimeMillis()
             if (Tapa.tapada() && !Intro.up && Intro.drawn != 0L) {
                 if (desde == 0L) desde = now
@@ -288,35 +314,67 @@ fun NatWindows() {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        for (id in list) key(id) {
-            when (id) {
-                "np" -> NpWindow(sk)
-                "sleep" -> SleepWindow(sk)
-                "edit" -> EditWindow(sk)
-                "imp" -> ImportPill(sk, Modifier.align(Alignment.BottomCenter))
-                // (6.2 beta 8 · estas, siempre oscuras: también con el modo claro)
-                "alarm" -> AlarmWindow(remember(sk) { sk.dark() })
-                "viz" -> VizFullWindow(remember(sk) { sk.dark() })
-                "recap" -> RecapWindow(remember(sk) { sk.dark() })
-                "news" -> NewsWindow(sk)
-                "lyedit" -> LyEditWindow(sk)
-                "onb" -> OnbWindow(remember(sk) { sk.dark() })
-                // 6.2 · el menú «⋮» de la canción y lo que abre
-                "more" -> MoreWindow(sk)
-                "addlist" -> AddListWindow(sk)
-                "speed" -> SpeedWindow(sk)
-                "miniviz" -> MiniVizWindow(sk)
-                // 6.2 b4 · los remix de Nova
-                "remix" -> RemixWindow(sk)
-                // 7.0 b2 · la Cabina de DJ
-                "cabina" -> CabinaWindow(sk)
-                // 7.0 b4 · lo que Nova sabe de ti
-                "saber" -> SaberWindow(sk)
-                // 8.3 b3 · el karaoke (siempre oscuro)
-                "karaoke" -> KaraokeWindow(remember(sk) { sk.dark() })
+        for (w in Ventanas.puestas) key(w.n) {
+            // 9.0 · cada una llega y se va con su animación: las que tapan todo, aquí; las pequeñas, en [Modal] (que mira [LocalSale])
+            val lv = remember { Mov.nivel() }; val grande = w.id in Pila.GRANDES
+            val sale = remember { Animatable(0f) }; val llega = remember { Animatable(if (lv == 0 || !grande || w.id == "karaoke" || Intro.up) 1f else 0f) }
+            if (llega.value < 1f) LaunchedEffect(Unit) { llega.animateTo(1f, tween(Mov.ms(lv, 340), easing = CURVA)) }
+            if (w.va) LaunchedEffect(Unit) { sale.animateTo(1f, tween(Mov.ms(lv, Pila.tarda(w.id)), easing = LinearEasing)); Ventanas.quita(w.n) }
+            CompositionLocalProvider(LocalSale provides sale.asState()) {
+                Box(Modifier.fillMaxSize().then(if (grande) Modifier.telaGrande({ llega.value }, { sale.value }, lv) else Modifier).then(if (w.va) Modifier.yaNo() else Modifier), contentAlignment = Alignment.BottomCenter) { Ventana(w.id, sk) }
             }
         }
-        if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
+        // (9.0 · con el reproductor o la bienvenida, los avisos bajan de arriba: donde salían tapaban los botones)
+        if (list.any { it == "np" || it == "onb" }) ToastHost(sk, Modifier.align(Alignment.TopCenter).padding(top = (Nativo.topInset() + 54f).dp), arriba = true)
+        else if (list.any { it != "imp" }) ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = (190f + Bar.inset.toFloat() - 10f).dp))
+    }
+}
+
+/** 9.0 · Cuánto se ha ido ya la ventana en la que se está (de 0, puesta, a 1, ya no se ve). La lee quien dibuja, así que nada se rehace. */
+internal val LocalSale = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+
+/** 9.0 · Una ventana que ocupa toda la pantalla: llega creciendo un poco desde abajo y, al cerrarla, se encoge y se apaga dejando ver lo de detrás. */
+private fun Modifier.telaGrande(llega: () -> Float, sale: () -> Float, lv: Int): Modifier = this.graphicsLayer {
+    val a = llega(); val s = sale(); if (a >= 1f && s <= 0f) return@graphicsLayer
+    alpha = min(1f, a * 1.7f) * Pila.queda(s)
+    if (lv < 2) return@graphicsLayer
+    val f = if (lv == 3) 1.5f else 1f; val e = CURVA.transform(s); val k = 1f - f * (.05f * (1f - a) + .08f * e)
+    scaleX = k; scaleY = k; translationY = f * ((1f - a) * 26f + e * 20f).dp.toPx()
+    shape = RoundedCornerShape(28.dp); clip = true
+}
+
+@Composable
+private fun Ventana(id: String, sk: Skin) {
+    when (id) {
+        "np" -> NpWindow(sk)
+        "sleep" -> SleepWindow(sk)
+        "edit" -> EditWindow(sk)
+        "imp" -> ImportPill(sk)
+        // (6.2 beta 8 · estas, siempre oscuras: también con el modo claro)
+        "alarm" -> AlarmWindow(remember(sk) { sk.dark() })
+        "viz" -> VizFullWindow(remember(sk) { sk.dark() })
+        "recap" -> RecapWindow(remember(sk) { sk.dark() })
+        "news" -> NewsWindow(sk)
+        "lyedit" -> LyEditWindow(sk)
+        "onb" -> OnbWindow(remember(sk) { sk.dark() })
+        // 6.2 · el menú «⋮» de la canción y lo que abre
+        "more" -> MoreWindow(sk)
+        "addlist" -> AddListWindow(sk)
+        "speed" -> SpeedWindow(sk)
+        "miniviz" -> MiniVizWindow(sk)
+        // 6.2 b4 · los remix de Nova
+        "remix" -> RemixWindow(sk)
+        // 7.0 b2 · la Cabina de DJ
+        "cabina" -> CabinaWindow(sk)
+        // 7.0 b4 · lo que Nova sabe de ti
+        "saber" -> SaberWindow(sk)
+        // el karaoke (9.0 · en su apartado va en la propia pantalla)
+        "karaoke" -> if (!Canta.aqui()) CantaVentana(sk)
+        // 9.0 · las hojas de «Ahora»
+        "mezcladj" -> MezclaDjHoja(sk)
+        "mas" -> MasHoja(sk)
+        "parati" -> ParaTiHoja(sk)
+        "mezcla" -> MezclaHoja(sk)
     }
 }
 
@@ -357,6 +415,7 @@ internal object NpMove {
     /** El dedo empieza a subir la barra: el reproductor se pone justo encima de ella, cerrado. */
     fun startDrag(): Boolean {
         if (!Player.has() || Nativo.lite()) return false
+        if (Previa.manda()) { Ventanas.open("mezcladj"); return false }
         dragging = true
         Toque.tick()
         Ventanas.open("np")
@@ -518,24 +577,20 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     }
                     // título, artista y me gusta (al cambiar de canción entran deslizándose, detrás de la portada; o como diga
                     // «Al cambiar de canción»)
-                    val inT = remember { Animatable(1f) }
-                    var seenT by remember { mutableStateOf(t?.id) }
-                    val pendT = !lite && t != null && seenT != null && seenT != t.id
-                    LaunchedEffect(t?.id) {
-                        if (seenT != null && t != null && seenT != t.id && !lite) { inT.snapTo(0f); seenT = t.id; kotlinx.coroutines.delay(40); inT.animateTo(1f, tween(if (paso == "deslizar") 280 else 380, easing = EASE)) }
-                        seenT = t?.id
+                    val entraT = entrante(t); val fuente = if (Uso.info("src")) npSource(cur).uppercase() else ""
+                    @Composable fun Titulos(x: UiTrack?, small: Boolean, m: Modifier) = Column(m) {
+                        if (fuente.isNotEmpty()) T(fuente, 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1, modifier = Modifier.padding(bottom = 5.dp))
+                        val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
+                        T(x?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
+                        Spacer(Modifier.height(4.dp))
+                        T(x?.artist ?: "Gira la ruleta o pídele algo a la DJ", (if (small) 14.4f else 16.8f) * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = if (small) 2 else Int.MAX_VALUE)
                     }
                     @Composable fun Titles(m: Modifier, small: Boolean) {
                         Row(m, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f).graphicsLayer {
-                                val x = if (pendT) 0f else inT.value
-                                if (x < 1f) { if (paso == "deslizar") { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } else pasoIn((1f - x) * Bar.dir, 0f, paso) }
-                            }) {
-                                if (Uso.info("src")) T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
-                                val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
-                                T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
-                                Spacer(Modifier.height(4.dp))
-                                T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", (if (small) 14.4f else 16.8f) * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = if (small) 2 else Int.MAX_VALUE)
+                            // (9.0 · los de antes salen por el otro lado mientras entran los nuevos)
+                            Box(Modifier.weight(1f)) {
+                                if (entraT.anda) entraT.antes?.let { a -> Titulos(a, small, Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { pasoFuera(entraT.k, 24.dp.toPx(), paso) }) }
+                                Titulos(t, small, Modifier.fillMaxWidth().graphicsLayer { pasoIn(entraT.k, 18.dp.toPx(), paso) })
                             }
                             if (t != null && cur?.net != true) Box(Modifier.size(34.dp).press(.85f, feel = true) { Biblio.like(t.id) }
                                 .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
@@ -575,7 +630,10 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     NpSeek(sk, MiniVisual.on() && !lite && mode != 1 && mode != 3)
                     // los botones grandes
                     // (6.2 beta 6 · con «Tamaño de los controles: grande», más grandes)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Uso.sz(16f, 1.4f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    // (9.0 · y a los lados, aleatorio y repetir)
+                    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    NpOpcion(sk, Dib.ALEATORIO, Bar.shuffle, if (Bar.shuffle) "Aleatorio, puesto" else "Aleatorio", "np-aleatorio", 180f) { Player.setShuffle(!Bar.shuffle) }
+                    Row(horizontalArrangement = Arrangement.spacedBy((if (wDp < 385f) min(12f, Uso.sz(16f, 1.4f)) else Uso.sz(16f, 1.4f)).dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.prev() }.semantics { contentDescription = "Anterior" }, contentAlignment = Alignment.Center) { Ico(I_PREV, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                         val pl = Bar.playing
                         // (el icono gira al cambiar, como el de la barra)
@@ -591,6 +649,8 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                         }
                         Box(Modifier.size(Uso.sz(40f, 1.4f).dp).clip(CircleShape).press(feel = true) { Player.next(false) }.semantics { contentDescription = "Siguiente" }, contentAlignment = Alignment.Center) { Ico(I_NEXT, Uso.sz(26f, 1.3f), p.muted, fill = true) }
                     }
+                    NpOpcion(sk, Dib.REPITE, Bar.repeat != "off", when (Bar.repeat) { "all" -> "Repetir, toda la lista"; "one" -> "Repetir, esta canción"; else -> "Repetir" }, "np-repetir", 360f, Bar.repeat == "one") { Player.cycleRepeat() }
+                    }
                     NpChips(sk, cur)
                     NpBrain(sk, cur)
                     NpQueue(sk)
@@ -599,6 +659,21 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
         }
         // la portada que vuela (por encima de todo, fuera de lo que se mueve)
         if (ghost) NpGhost(sk, t, dsn)
+    }
+}
+
+/** 9.0 · Aleatorio o repetir: encendido, con el color de Órbita y un punto debajo ([uno]: solo esta canción). Al tocarlo da una vuelta. */
+@Composable
+private fun NpOpcion(sk: Skin, dib: Dibujo, on: Boolean, dice: String, sitio: String, vuelta: Float, uno: Boolean = false, toca: () -> Unit) {
+    val p = sk.pal; val lv = Mov.nivel(); val x = animateFloatAsState(if (on) 1f else 0f, tween(if (lv == 0) 0 else 260), label = "opcion"); val gira = remember { Animatable(0f) }; var veces by remember { mutableStateOf(0) }
+    LaunchedEffect(veces) { if (veces > 0 && lv > 0) { gira.snapTo(0f); gira.animateTo(vuelta, tween(460, easing = CURVA)); gira.snapTo(0f) } }
+    Box(Modifier.size(44.dp).spot(sitio).press(.88f, feel = true) { veces++; toca() }.semantics { contentDescription = dice; role = Role.Button; selected = on }, contentAlignment = Alignment.Center) {
+        // (aleatorio se da la vuelta como una carta; repetir, como una rueda)
+        Box(Modifier.graphicsLayer { if (vuelta < 360f) { rotationX = gira.value; cameraDistance = 12f * density } else rotationZ = gira.value }, contentAlignment = Alignment.Center) {
+            Dibuja(dib, 23f, androidx.compose.ui.graphics.lerp(p.muted, p.accent, x.value))
+            if (uno) T("1", 9.5f, p.accent, weight = FontWeight.Black, lh = 1f, maxLines = 1)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp).size(4.dp).graphicsLayer { alpha = x.value; scaleX = x.value; scaleY = x.value }.background(p.accent, CircleShape))
     }
 }
 
@@ -663,43 +738,35 @@ private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boole
     val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
     if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
     val soft = if (big != null) remember(big, wDp, hDp) { blurredCover(t!!.id, big, (wDp + 120) * dens, (hDp + 120) * dens, 50f * dens) } else null
-    var shown by remember { mutableStateOf(soft) }
-    var old by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    var oldPh by remember { mutableStateOf(false) }
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(soft) {
-        if (soft === shown) return@LaunchedEffect
-        if (Nativo.lite() || !Ventanas.npFull()) { shown = soft; old = null; oldPh = false; fade.snapTo(0f); return@LaunchedEffect }
-        old = shown; oldPh = shown == null; shown = soft
-        fade.snapTo(1f); fade.animateTo(0f, tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        old = null; oldPh = false
-    }
-    // (6.2 beta 8 · con el modo claro, la portada de fondo aclarada en vez de oscurecida)
-    val cm = remember(p.light) {
-        val m = ColorMatrix(); m.setToSaturation(if (p.light) 1.25f else 1.4f); val b = if (p.light) .4f else .45f; val o = if (p.light) 255f * .58f else 0f
+    // (9.0 · mientras llega la imagen de la canción nueva se queda el fondo de antes: va de una portada a la otra, sin un hueco en medio)
+    val llega = t != null && t.cover && big == null; var harto by remember(t?.id) { mutableStateOf(false) }; val antes = remember { arrayOf(soft) }
+    if (!llega || harto) antes[0] = soft; val shown = antes[0]
+    LaunchedEffect(t?.id, llega) { if (llega) { kotlinx.coroutines.delay(1500); harto = true } }
+    // (6.2 beta 8 · con el modo claro, la portada de fondo aclarada en vez de oscurecida; 6.2 · en «Negro puro», más tenue: el negro
+    // de verdad se ve más)
+    val dim = if (UiState.look.amoled) .55f else 1f
+    val cm = remember(p.light, dim) {
+        val m = ColorMatrix(); m.setToSaturation(if (p.light) 1.25f else 1.4f); val b = if (p.light) .4f else .45f * dim; val o = if (p.light) 255f * .58f else 0f
         m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, o, 0f, b, 0f, 0f, o, 0f, 0f, b, 0f, o, 0f, 0f, 0f, 1f, 0f))); m
     }
     val breathe = art && Luces.on()
-    Box(Modifier.fillMaxSize().background(p.bg))
-    NpBgLayer(sk, shown, cm, breathe, wDp, hDp) { 1f }
-    if (old != null || oldPh) NpBgLayer(sk, old, cm, breathe, wDp, hDp) { fade.value }
+    EnCapas(shown, { if (Nativo.lite() || !Ventanas.npFull()) 0 else 700 }) { img, a -> NpBgLayer(sk, img, cm, dim, breathe, wDp, hDp, a) }
 }
 
 @Composable
-private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
+private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, dim: Float, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
     val p = sk.pal
-    // (6.2 · en «Negro puro», más tenue: el negro de verdad se ve más)
-    val dim = if (UiState.look.amoled) 0.55f else 1f
     if (img != null) Image(img, null, Modifier.fillMaxSize().graphicsLayer {
-        alpha = a() * dim
+        alpha = a()
         val k = if (breathe) 1f + 0.04f * Luces.slow + 0.012f * Luces.k else 1f
         scaleX = 1.1f * k * (wDp + 120) / wDp; scaleY = 1.1f * k * (hDp + 120) / hDp
     }, contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.colorMatrix(cm))
-    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() * dim }) {
+    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() }) {
         val w = size.width; val h = size.height
-        drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f))
+        drawRect(p.bg)
+        drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f), alpha = dim)
         // (la segunda luz, del segundo color del tema: el de siempre es el principal menos 45)
-        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h + UiState.look.d2, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
+        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h + UiState.look.d2, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f), alpha = dim)
     }
 }
 
@@ -734,25 +801,16 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
     val dx = remember { Animatable(0f) }
     // al cambiar de canción: la portada nueva entra (y, al fundirse o con zoom, la de antes se queda debajo mientras tanto)
     val paso = Diseno.paso
-    val slide = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(t) }
-    var prev by remember { mutableStateOf<UiTrack?>(null) }
-    // (el primer fotograma con la canción nueva, antes de que empiece lo de abajo: ya como al principio del paso)
-    val pending = !lite && t != null && seen != null && seen?.id != t.id
-    LaunchedEffect(t?.id) {
-        val was = seen
-        if (was != null && t != null && was.id != t.id && !lite) {
-            prev = was; slide.snapTo(Bar.dir.toFloat()); seen = t
-            slide.animateTo(0f, tween(Diseno.pasoMs(), easing = EASE)); prev = null
-        } else { seen = t; prev = null }
-    }
-    val kNow: () -> Float = if (pending) { { Bar.dir.toFloat() } } else { { slide.value } }
+    // (9.0 · y al deslizarse, la de antes sale por el otro lado desde donde la dejó el dedo)
+    val cambio = entrante(t); val kNow: () -> Float = { cambio.k }; val deja = remember { floatArrayOf(0f, 0f) }
+    if (deja[0] != cambio.n.toFloat()) { deja[0] = cambio.n.toFloat(); deja[1] = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { dx.value } }
+    LaunchedEffect(cambio.n) { if (cambio.n > 0) dx.snapTo(0f) }
     // cuando llega la imagen (con el reproductor ya abierto): aparece con un pequeño zoom («artIn» de la web)
     val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] != null else false
     val appear = remember { Animatable(1f) }
     var hadBig by remember { mutableStateOf(big to t?.id) }
     LaunchedEffect(big, t?.id) {
-        if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npFull()) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
+        if (big && !hadBig.first && hadBig.second == t?.id && !lite && !cambio.anda && Ventanas.npFull()) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
         hadBig = big to t?.id
     }
     // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote). (Ni la de lado a lado ni el disco.)
@@ -772,7 +830,7 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
         Halo.of(c1, c2)
     } else null
     if (lights) LaunchedEffect(Unit) {
-        while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
+        while (true) { val go = androidx.compose.runtime.withFrameNanos { n -> !Cuadros.toca(n) || Luces.step(n / 1_000_000L, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
     }
     // 6.2 beta 6 · lo que hacen los gestos («Tu forma de usarla»)
     val swipeOn = Uso.lados == "cambiar"; val dbl = Uso.doble
@@ -798,10 +856,15 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
                 dstSize = androidx.compose.ui.unit.IntSize((this.size.width + 2 * grow).roundToInt(), (this.size.height + 2 * grow).roundToInt()),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
         }
+        val va = if (cambio.anda) cambio.antes else null
+        if (paso == "deslizar" && va != null) Box(Modifier.fillMaxSize().graphicsLayer {
+            val s = kNow(); val a = 1f - abs(s); val sc = shrink.value * (1f - .05f * a)
+            translationX = deja[1] * .35f - kotlin.math.sign(s) * a * 96f * dens; rotationZ = deja[1] / dens * .02f * (1f - a); alpha = (1f - 1.6f * a).coerceIn(0f, 1f); scaleX = sc; scaleY = sc
+        }.then(frame)) { Face(va) }
         Box(Modifier.fillMaxSize()
             .graphicsLayer {
                 val s = if (paso == "deslizar") kNow() else 0f
-                translationX = dx.value * .35f + s * 48f * dens; rotationZ = dx.value / dens * .02f
+                translationX = dx.value * .35f + s * 72f * dens; rotationZ = dx.value / dens * .02f
                 alpha = (1f - abs(s)) * (if (appear.value < 1f) appear.value else 1f)
                 val sc = (if (appear.value < 1f) .96f + .04f * appear.value else 1f) * shrink.value
                 scaleX = sc; scaleY = sc
@@ -810,8 +873,9 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
                 if (!swipeOn) return@pointerInput
                 detectHorizontalDragGestures(onDragEnd = {
                     val d = dx.value / dens
-                    if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev(); scope.launch { dx.snapTo(0f) } }
-                    else scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                    // (si no hay otra canción, vuelve a su sitio; si la hay, al cambiar sale desde aquí)
+                    if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev() }
+                    scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                 }, onDragCancel = { scope.launch { dx.animateTo(0f, tween(200)) } }) { ch, a -> ch.consume(); scope.launch { dx.snapTo(dx.value + a) } }
             }
             .pointerInput(t?.id, dbl) {
@@ -827,13 +891,12 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
             }
             .then(frame)) {
             // «Fundido» y «Zoom»: la de antes, debajo (con zoom, además, crece un poco mientras se va)
-            val under = if (pending) seen else prev
-            if (paso != "deslizar" && under != null) Box(Modifier.fillMaxSize().graphicsLayer {
+            if (paso != "deslizar" && va != null) Box(Modifier.fillMaxSize().graphicsLayer {
                 val a = abs(kNow()).coerceIn(0f, 1f)
                 if (paso == "zoom") { alpha = a; val s = 1f + 0.08f * (1f - a); scaleX = s; scaleY = s }
                 else alpha = if (a > 0.001f) 1f else 0f
-            }) { Face(under) }
-            Box(Modifier.fillMaxSize().graphicsLayer { if (paso != "deslizar") pasoIn(kNow(), 0f, paso) }) { Face(t) }
+            }) { Face(va) }
+            Box(Modifier.fillMaxSize().graphicsLayer { if (paso != "deslizar") pasoIn(kNow(), 0f, paso) }.then(if (paso == "zoom" && cambio.anda && !still) Modifier.clip(shape) else Modifier)) { Face(t) }
             // el corazón grande de los dos toques: crece con un rebote y se va
             if (burst.value < 1f) Box(Modifier.align(Alignment.Center).graphicsLayer {
                 val x = burst.value
@@ -915,7 +978,7 @@ private fun NpChips(sk: Skin, t: Track?) {
         if (MenuCancion.speed != 1f && t != null && !t.net) Hifi(sk, "VELOCIDAD " + MenuCancion.x(MenuCancion.speed), true) { Ventanas.open("speed") }
         val left = Player.sleepLeft()
         val mins = if (left != null && left > 0) ((left + 59999) / 60000).toInt() else 0
-        Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") }
+        Box(Modifier.spot("np-dormir")) { Hifi(sk, if (mins > 0) "Para en $mins min" else "Dormir", mins > 0, I_MOON) { Ventanas.open("sleep") } }
     }
 }
 
@@ -980,21 +1043,22 @@ internal fun Modal(sk: Skin, label: String, onOutside: () -> Unit, scroll: Scrol
     val p = sk.pal
     // 7.0 · el fondo aparece y la ventana llega desde un poco más abajo y algo más pequeña (según «Tu forma de usarla»:
     // con «suaves» solo aparece; sin animaciones, ya está); lo de dentro entra en cascada
-    val lv = remember { Mov.nivel() }
+    // (9.0 · y al cerrarla se va como vino, más deprisa: baja un poco, encoge y se apaga)
+    val lv = remember { Mov.nivel() }; val sale = LocalSale.current
     val a = remember { Animatable(if (lv == 0) 1f else 0f) }
     LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(Mov.ms(lv, 260), easing = CURVA)) }
     remember { Cascada.enter(); 0 }
     val own = rememberScrollState()
     val sc = scroll ?: own
     // (8.2 beta 4 · aunque sea larga, sin meterse bajo la barra de arriba —la hora, la batería— ni bajo la raya de gestos)
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (a.value * 1.6f).coerceAtMost(1f) * Pila.queda(sale.value) }.background(Color(0xB3040308)).pointerInput(Unit) { detectTapGestures { onOutside() } }
         .padding(start = 16.dp, end = 16.dp, top = maxOf(16f, Nativo.topInset() + 8f).dp, bottom = maxOf(16f, Bar.inset.toFloat() + 8f).dp),
         contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape((20f * sk.round).dp)
         val panel = Modifier.widthIn(max = 440.dp).fillMaxWidth().spot("ventana").semantics { contentDescription = label }
             .graphicsLayer {
-                val v = a.value
-                if (v < 1f && lv >= 2) { translationY = (1f - v) * Mov.dist(lv, 18f).dp.toPx(); val k = (if (lv == 3) 0.9f else 0.95f) + (if (lv == 3) 0.1f else 0.05f) * v; scaleX = k; scaleY = k }
+                val v = a.value; val s = sale.value
+                if ((v < 1f || s > 0f) && lv >= 2) { translationY = ((1f - v) * Mov.dist(lv, 18f) + s * Mov.dist(lv, 14f)).dp.toPx(); val k = 1f - (if (lv == 3) 0.1f else 0.05f) * (1f - v + s); scaleX = k; scaleY = k }
             }
             .glow(p.glow, (20f * sk.round).dp, 50.dp, 0.dp, (-18).dp)
             .clip(shape).background(p.panelSolid)
@@ -1092,9 +1156,9 @@ private fun EditWindow(sk: Skin) {
 @Composable
 private fun NewsWindow(sk: Skin) {
     val p = sk.pal
-    Modal(sk, "Órbita se ha actualizado", { Ventanas.gone("news") }) {
+    Modal(sk, Novedades.titulo, { Ventanas.gone("news") }) {
         Eyebrow(Novedades.ver, sk)
-        H2(sk, "Órbita se ha actualizado")
+        H2(sk, Novedades.titulo)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (x in Novedades.items) Row {
                 T("•", 15f * sk.tk, p.muted, Modifier.width((15f * 1.1f * sk.tk).dp))
@@ -1129,12 +1193,15 @@ private fun LyEditWindow(sk: Skin) {
 
 // ---------------------------------------------------------------- el aviso de la importación (encima de la barra)
 @Composable
-private fun ImportPill(sk: Skin, modifier: Modifier) {
+private fun ImportPill(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
-    val j = Biblio.job ?: return
+    // (9.0 · sube desde la barra y, al acabar, vuelve a ella con lo último que contaba)
+    val fin = remember { arrayOfNulls<Biblio.Job>(1) }; val j = Biblio.job?.also { fin[0] = it } ?: fin[0] ?: return
+    val lv = remember { Mov.nivel() }; val sale = LocalSale.current; val a = remember { Animatable(if (lv == 0) 1f else 0f) }
+    LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(Mov.ms(lv, 320), easing = CURVA)) }
     val shape = sk.r(14f)
-    Row(modifier.padding(bottom = (186f + Bar.inset.toFloat()).dp).widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 16.dp)
+    Row(Modifier.graphicsLayer { val f = (1f - a.value) + sale.value; if (f > 0f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (1f - f).coerceIn(0f, 1f); translationY = f * Mov.dist(lv, 30f).dp.toPx() } }.padding(bottom = (186f + Bar.inset.toFloat()).dp).widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 16.dp)
         .glow(p.glow, (14f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape)
         .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

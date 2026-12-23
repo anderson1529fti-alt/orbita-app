@@ -173,9 +173,9 @@ object Biblio {
                 val folderCol = if (modern) MediaStore.Audio.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Audio.Media.DATA
                 val cols = arrayListOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
                     MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.DISPLAY_NAME,
-                    MediaStore.Audio.Media.DATE_ADDED, folderCol)
+                    MediaStore.Audio.Media.DATE_ADDED, folderCol, MediaStore.Audio.Media.TRACK)
                 if (Build.VERSION.SDK_INT >= 30) cols.add("genre")
-                class F(val id: String, val uri: String, val title: String?, val artist: String?, val album: String?, val dur: Double, val size: Long, val mime: String?, val name: String?, val added: Long, val folder: String, val genre: String?)
+                class F(val id: String, val uri: String, val title: String?, val artist: String?, val album: String?, val dur: Double, val size: Long, val mime: String?, val name: String?, val added: Long, val folder: String, val genre: String?, val pista: Int)
                 val found = ArrayList<F>()
                 a.contentResolver.query(base, cols.toTypedArray(), MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.DATE_ADDED + " DESC")?.use { c ->
                     val iG = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex("genre") else -1
@@ -185,7 +185,7 @@ object Biblio {
                         if (ownExport(c.getString(9))) continue
                         val id = c.getLong(0)
                         found.add(F(id.toString(), ContentUris.withAppendedId(base, id).toString(), c.getString(1), c.getString(2), c.getString(3), dur / 1000.0, c.getLong(5),
-                            c.getString(6), c.getString(7), c.getLong(8) * 1000L, folderName(c.getString(9), modern), if (iG >= 0) c.getString(iG) else null))
+                            c.getString(6), c.getString(7), c.getLong(8) * 1000L, folderName(c.getString(9), modern), if (iG >= 0) c.getString(iG) else null, c.getInt(10)))
                     }
                 }
                 val seen = HashSet<String>(); var added = 0
@@ -206,12 +206,13 @@ object Biblio {
                                 if (t.album != album) { t.album = album; changed = true }
                                 if (genre != null && t.genre != genre) { t.genre = genre; changed = true }
                             }
+                            if (t.pista != f.pista) { t.pista = f.pista; changed = true }
                             if (t.uri != f.uri || t.size != f.size) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; changed = true }
                             if (changed) dirty.add(t)
                         } else {
                             val nt = Track(id)
                             nt.dev = true; nt.uri = f.uri; nt.mime = f.mime ?: ""; nt.title = title; nt.artist = artist; nt.album = album; if (genre != null) nt.genre = genre
-                            nt.duration = f.dur; nt.size = f.size; nt.codec = codecOf(f.mime, f.name); nt.folder = f.folder
+                            nt.duration = f.dur; nt.size = f.size; nt.codec = codecOf(f.mime, f.name); nt.folder = f.folder; nt.pista = f.pista
                             nt.addedAt = (if (f.added > 0) f.added else System.currentTimeMillis()).toDouble()
                             Lib.add(nt); dirty.add(nt); added++
                         }
@@ -298,7 +299,7 @@ object Biblio {
                     if (out != null) {
                         UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
                         Nativo.pushLibrary()
-                        if (Player.current() === t) { Player.barSync(); Nativo.look(); Nativo.bgSync() }
+                        if (Player.oye() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                     }
                     after?.invoke()
                 }
@@ -329,7 +330,7 @@ object Biblio {
         t.liked = !liked(t)
         save(t)
         Nativo.pushLibrary()
-        if (Player.current() === t) Player.barSync()
+        if (Player.oye() === t) Player.barSync()
         Memoria.onLike(t)
         Nativo.toast(if (t.liked) "Añadida a favoritas" else "Quitada de favoritas", 1600)
         Mascota.pasa(if (t.liked) Suceso.ME_GUSTA else Suceso.YA_NO_GUSTA)

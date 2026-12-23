@@ -11,8 +11,6 @@ import android.net.Uri;
 import android.os.Build;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.FloatBuffer;
-import java.nio.ShortBuffer;
 
 /**
  * 4.2 · La parte del motor que habla con el móvil: el decodificador de Android (MediaCodec) y la salida de sonido
@@ -26,16 +24,18 @@ final class NovaAudioIO {
         private final MediaExtractor ex = new MediaExtractor();
         private MediaCodec codec;
         private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        private int sr, ch, enc = AudioFormat.ENCODING_PCM_16BIT;
+        private int sr, ch, enc = AudioFormat.ENCODING_PCM_16BIT, viene = enc;   // (viene: cómo están los números de lo que no va comprimido)
         private long dur;
         private boolean inDone, outDone;
         // lo decodificado que espera (muestras intercaladas)
         private float[] pend = new float[0];
         private int pendPos, pendLen;
         private long skipUntil = -1;
-        /* MP3: el codificador añade silencio al principio y al final (retardo y relleno). Se quita, para que las
-           canciones de un disco vayan pegadas de verdad */
+        /* El codificador añade silencio al principio y al final (retardo y relleno; MP3 y AAC). Se quita, para que las canciones de un
+           disco vayan pegadas de verdad. 9.0 · Android también lo quita si el formato se lo dice, y así se quitaba DOS veces (unos 25 ms
+           de música de menos en cada unión): ahora se le dice que no hay y se quita solo aquí, igual al empezar que al mover la barra. */
         private int skipStart = 0, holdBack = 0;
+        private long delayUs = 0;
 
         AndroidDecoder(Context ctx, String src) throws Exception {
             // el hilo que decodifica, con prioridad de sonido: que Android no lo frene en segundo plano
@@ -57,15 +57,17 @@ final class NovaAudioIO {
                 sr = f.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                 dur = f.containsKey(MediaFormat.KEY_DURATION) ? f.getLong(MediaFormat.KEY_DURATION) : 0;
-                if ("audio/mpeg".equals(mime)) {
-                    try { if (f.containsKey("encoder-delay")) skipStart = Math.max(0, Math.min(sr, f.getInteger("encoder-delay"))); } catch (Throwable ignored) { }
-                    try { if (f.containsKey("encoder-padding")) holdBack = Math.max(0, Math.min(sr, f.getInteger("encoder-padding"))); } catch (Throwable ignored) { }
-                }
+                try { if (f.containsKey("encoder-delay")) skipStart = Math.max(0, Math.min(sr, f.getInteger("encoder-delay"))); } catch (Throwable ignored) { }
+                try { if (f.containsKey("encoder-padding")) holdBack = Math.max(0, Math.min(sr, f.getInteger("encoder-padding"))); } catch (Throwable ignored) { }
+                delayUs = skipStart * 1_000_000L / Math.max(1, sr);
+                sinRelleno(f);
                 codec = MediaCodec.createDecoderByType(mime);
                 boolean configured = false;
-                if (Build.VERSION.SDK_INT >= 24) {
+                if (!NovaAudioEngine.pideDecimales(mime)) { if (f.containsKey("pcm-encoding")) enc = viene = f.getInteger("pcm-encoding"); }
+                else if (Build.VERSION.SDK_INT >= 24) {
                     try {
                         MediaFormat ff = ex.getTrackFormat(track);
+                        sinRelleno(ff);
                         ff.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT);
                         codec.configure(ff, null, null, 0);
                         configured = true;
@@ -82,6 +84,11 @@ final class NovaAudioIO {
                 close();
                 throw e;
             }
+        }
+
+        private static void sinRelleno(MediaFormat f) {
+            if (f.containsKey("encoder-delay")) f.setInteger("encoder-delay", 0);
+            if (f.containsKey("encoder-padding")) f.setInteger("encoder-padding", 0);
         }
 
         public int sampleRate() { return sr; }
@@ -128,7 +135,7 @@ final class NovaAudioIO {
                 MediaFormat of = codec.getOutputFormat();
                 if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-                enc = Build.VERSION.SDK_INT >= 24 && of.containsKey(MediaFormat.KEY_PCM_ENCODING) ? of.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
+                enc = Build.VERSION.SDK_INT >= 24 && of.containsKey(MediaFormat.KEY_PCM_ENCODING) ? of.getInteger(MediaFormat.KEY_PCM_ENCODING) : viene;
                 return;
             }
             if (oi < 0) return;
@@ -141,18 +148,8 @@ final class NovaAudioIO {
                 // lo que aún esperaba se pone al principio y lo nuevo detrás
                 if (pendPos > 0 && pendLen > 0) System.arraycopy(pend, pendPos, pend, 0, pendLen);
                 pendPos = 0;
-                int samples;
-                if (enc == AudioFormat.ENCODING_PCM_FLOAT) {
-                    FloatBuffer fb = ob.asFloatBuffer();
-                    samples = fb.remaining();
-                    ensure(pendLen + samples);
-                    fb.get(pend, pendLen, samples);
-                } else {
-                    ShortBuffer sb = ob.asShortBuffer();
-                    samples = sb.remaining();
-                    ensure(pendLen + samples);
-                    for (int i = 0; i < samples; i++) pend[pendLen + i] = sb.get() / 32768f;
-                }
+                ensure(pendLen + ob.remaining() / NovaAudioEngine.bytesDe(enc));
+                int samples = NovaAudioEngine.aDecimales(ob, enc, pend, pendLen);
                 samples -= samples % c;
                 int newFrom = pendLen;
                 pendLen += samples;
@@ -178,7 +175,9 @@ final class NovaAudioIO {
         private void ensure(int n) { if (pend.length < n) pend = java.util.Arrays.copyOf(pend, Math.max(n, pend.length * 2)); }
 
         public void seekUs(long us) {
-            ex.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            us += delayUs;
+            // (un poco antes: a los primeros trozos de MP3 y AAC les falta lo de los anteriores, y suenan rotos; esos se tiran)
+            ex.seekTo(Math.max(0, us - 100_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             codec.flush();
             inDone = false;
             outDone = false;
@@ -210,6 +209,9 @@ final class NovaAudioIO {
         /* (diagnóstico y pruebas) la velocidad que dice Android que lleva de verdad, y si no la ha querido, por qué */
         static volatile float real = 1f;
         static volatile String speedErr = "";
+        /* 9.0 · (pruebas) lo que sale por el altavoz, apuntado para poder medirlo: mientras haya cinta y hasta que se llene */
+        static volatile short[] cinta;
+        static volatile int cintaN, cintaSr;
         private final android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
 
         AndroidOutput(int sr) {
@@ -236,6 +238,8 @@ final class NovaAudioIO {
                 try { track.setPlaybackParams(new android.media.PlaybackParams().setSpeed(sp).setPitch(1f)); speedErr = ""; } catch (Throwable e) { speedErr = String.valueOf(e); }
                 try { real = track.getPlaybackParams().getSpeed(); } catch (Throwable e) { real = -1f; }
             }
+            short[] c = cinta;
+            if (c != null) { int n = cintaN; for (int i = 0; i < frames * 2 && n < c.length; i++) c[n++] = (short) Math.max(-32768, Math.min(32767, Math.round(st[i] * 32767f))); cintaSr = sr; cintaN = n; }
             track.write(st, 0, frames * 2, AudioTrack.WRITE_BLOCKING);
             written += frames;
             long now = System.nanoTime();

@@ -15,46 +15,36 @@ class PItem {
     var artist = ""
     var album = ""
     var dur = 0.0
-    var xf = 0.0
-    var at = 0.0
-    var st = 0.0
-    var swap = -1.0
-    var rate = 1.0
-    var gridA = 0.0
-    var beatA = 0.0
-    var gridB = 0.0
-    var beatB = 0.0
-    var style = 0
-    /** 6.2 · mezcla larga: velocidad cambiada sin cambiar el tono (ver NovaAudioEngine.Item.stretch). */
-    var stretch = false
+    /** Su volumen igualado (NaN: no se sabe). */
     var g = Float.NaN
+    /** 9.0 · Cómo se pasa a esta desde la de antes: la partitura que escribe Mezcla.fade y toca el motor (null: pegada, sin nada). */
+    var cruce: NovaAudioEngine.Item? = null
     /** Único para cada canción de la cola (la misma canción dos veces son dos): lo usa el aviso de Android. */
     var uid: Long = nextUid()
 
-    fun engineItem(): NovaAudioEngine.Item {
-        val it = NovaAudioEngine.Item(src, xf, at, st, g)
-        it.style = style; it.swap = swap; it.rate = rate
-        it.gridA = gridA; it.beatA = beatA; it.gridB = gridB; it.beatB = beatB; it.stretch = stretch
-        return it
-    }
+    fun engineItem(): NovaAudioEngine.Item = cruce ?: NovaAudioEngine.Item(src, 0.0, 0.0, 0.0, g)
+    /** Por dónde empieza si se pone con un botón: sin el silencio de su principio. */
+    val desde: Double get() = cruce?.let { if (it.sa >= 0) it.sa else it.st } ?: 0.0
 
     /** Otra igual, con su propio uid (para repetir la lista). */
     fun copy(): PItem {
         val o = PItem()
-        o.src = src; o.id = id; o.title = title; o.artist = artist; o.album = album
-        o.dur = dur; o.xf = xf; o.at = at; o.st = st; o.swap = swap; o.rate = rate
-        o.gridA = gridA; o.beatA = beatA; o.gridB = gridB; o.beatB = beatB; o.style = style; o.g = g; o.stretch = stretch
+        o.src = src; o.id = id; o.title = title; o.artist = artist; o.album = album; o.dur = dur; o.g = g; o.cruce = cruce
         return o
     }
 
-    fun toJson(): JSONObject {
+    /** Para guardarla. entera: con su partitura (las que vienen pronto); si no, con un fundido suave en su sitio. */
+    fun toJson(entera: Boolean): JSONObject {
         val o = JSONObject()
-        o.put("src", src); o.put("id", id); o.put("title", title); o.put("artist", artist); o.put("album", album)
-        o.put("dur", dur); o.put("xf", xf); o.put("at", at); o.put("st", st); o.put("style", style)
+        o.put("src", src); o.put("id", id); o.put("title", title); o.put("artist", artist); o.put("album", album); o.put("dur", dur)
         if (!g.isNaN()) o.put("g", g.toDouble())
-        if (style == NovaAudioEngine.Item.DJ || style == NovaAudioEngine.Item.GOLPES) { o.put("swap", swap); o.put("rate", rate); o.put("gridA", gridA); o.put("gridB", gridB); o.put("beatB", beatB) }
-        if (beatA != 0.0) o.put("beatA", beatA)
-        if (stretch) o.put("stretch", true)
+        val c = cruce ?: return o
+        o.put("xf", c.xf); o.put("at", c.at); o.put("st", c.st); o.put("fin", c.fin); o.put("sa", c.sa)
+        val p = c.pts
+        if (!entera || p == null) return o
+        o.put("rate", c.rate); o.put("gridA", c.gridA); o.put("beatA", c.beatA); o.put("gridB", c.gridB); o.put("beatB", c.beatB)
+        o.put("wait", c.wait); o.put("mark", c.mark); o.put("ecoT", c.ecoT); o.put("ecoBeat", c.ecoBeat); o.put("ecoG", c.ecoG)
+        o.put("pts", JSONArray().also { a -> for (v in p) a.put(v.toDouble()) })
         return o
     }
 
@@ -62,21 +52,34 @@ class PItem {
         private var serial = 0L
         @Synchronized private fun nextUid(): Long = ++serial
 
-        /** Lo que manda la app (o lo guardado): mismas reglas y límites que en la 4.1. */
+        /** Lo guardado (también lo de antes de la 9.0: sin partitura, un fundido suave). */
         fun fromJson(j: JSONObject): PItem? {
             val it = PItem()
             it.src = j.optString("src", "")
             if (it.src.isEmpty()) return null
             it.id = j.optString("id", "")
             it.title = j.optString("title", ""); it.artist = j.optString("artist", ""); it.album = j.optString("album", "")
-            it.dur = num(j, "dur", 0.0); it.xf = num(j, "xf", 0.0); it.at = num(j, "at", 0.0); it.st = num(j, "st", 0.0)
+            it.dur = num(j, "dur", 0.0)
             val g = num(j, "g", Double.NaN)
             it.g = if (g.isNaN()) Float.NaN else g.toFloat()
-            it.style = j.optInt("style", 0).coerceIn(0, 5)   // 3 = eco (4.1); 4 = a golpes, 5 = subida (6.2)
-            it.swap = num(j, "swap", -1.0); it.rate = num(j, "rate", 1.0).coerceIn(0.85, 1.15)
-            it.gridA = num(j, "gridA", 0.0); it.beatA = num(j, "beatA", 0.0); it.gridB = num(j, "gridB", 0.0); it.beatB = num(j, "beatB", 0.0)
-            it.stretch = j.optBoolean("stretch", false) && it.style == NovaAudioEngine.Item.DJ
+            val c = NovaAudioEngine.Item(it.src, num(j, "xf", 0.0).coerceIn(0.0, 90.0), num(j, "at", 0.0), num(j, "st", 0.0), it.g)
+            c.fin = num(j, "fin", 0.0); c.sa = num(j, "sa", -1.0)
+            partitura(j.optJSONArray("pts"))?.let { p ->
+                c.pts = p; c.rate = num(j, "rate", 1.0).coerceIn(0.85, 1.15)
+                c.gridA = num(j, "gridA", 0.0); c.beatA = num(j, "beatA", 0.0); c.gridB = num(j, "gridB", 0.0); c.beatB = num(j, "beatB", 0.0)
+                c.wait = num(j, "wait", 0.0); c.mark = num(j, "mark", -1.0); c.ecoT = num(j, "ecoT", -1.0); c.ecoBeat = num(j, "ecoBeat", 0.0); c.ecoG = num(j, "ecoG", 0.0)
+            }
+            if (c.xf > 0 || c.at > 0 || c.st > 0) it.cruce = c
             return it
+        }
+
+        /** Filas de seis con sus segundos en orden (o null, si lo guardado no se entiende). */
+        private fun partitura(a: JSONArray?): FloatArray? {
+            if (a == null || a.length() < 12 || a.length() % 6 != 0) return null
+            val p = FloatArray(a.length()) { a.optDouble(it, Double.NaN).toFloat() }
+            if (p.any { it.isNaN() || it.isInfinite() }) return null
+            for (i in 6 until p.size step 6) if (p[i] < p[i - 6]) return null
+            return p
         }
 
         private fun num(j: JSONObject, k: String, d: Double): Double {
@@ -91,9 +94,10 @@ class NovaQueue {
         const val REP_OFF = 0
         const val REP_ONE = 1
         const val REP_ALL = 2
+        /** 9.0 · De cuántas de las que vienen se guarda la partitura entera (120 enteras serían medio mega cada vez). */
+        private const val GUARDA = 6
         fun repeatOf(s: String?): Int = when (s) { "one" -> REP_ONE; "all" -> REP_ALL; else -> REP_OFF }
         fun repeatName(r: Int): String = when (r) { REP_ONE -> "one"; REP_ALL -> "all"; else -> "off" }
-
 
         /** Lo guardado (null si no hay nada que poner). */
         fun parse(o: JSONObject?): Saved? {
@@ -198,7 +202,7 @@ class NovaQueue {
         o.put("v", 1); o.put("index", index); o.put("slot", slot); o.put("repeat", repeatName(repeat)); o.put("cycle", cycle)
         o.put("pos", pos); o.put("ts", System.currentTimeMillis())
         val a = JSONArray()
-        for (it in items) a.put(it.toJson())
+        for ((i, it) in items.withIndex()) a.put(it.toJson(i in index..index + GUARDA))
         o.put("items", a)
         return o
     }

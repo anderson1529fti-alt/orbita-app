@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import kotlin.math.abs
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -62,6 +61,7 @@ object Nativo {
     fun goBack(): Boolean {
         if (Alarma.active) return true
         if (Ventanas.back()) return true
+        if (UiState.screen == "ajustes" && Aj.atras()) return true
         if (UiState.screen == "chat") { val v = hist.removeLastOrNull() ?: "inicio"; show(v); return true }
         val v = hist.removeLastOrNull() ?: return false
         show(v)
@@ -135,25 +135,25 @@ object Nativo {
                 Ventanas.lyOn = Prefs.bool("lyOn", false); Ventanas.vizOn = Prefs.bool("vizNP", false) && !Ventanas.lyOn
                 val start = Prefs.str("startView", "inicio").let { if (it in VIEWS) it else "inicio" }
                 show(start)
-                Cerebro.bgAnalysis()
+                Estreno.despues(500) { Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
                 ui?.nativoBase(bgNow())
                 Player.barSync()
                 note("listo: ${Lib.tracks.size} canciones")
                 // (lo que se compartió con Órbita o se tocó en el widget para abrirla)
                 try { Recibir.onReady(); act?.intent?.let { Recibir.launch(it) } } catch (t: Throwable) { note("compartido: ${t.message}") }
-                if (Biblio.devState() == "granted") main.postDelayed({ Biblio.syncDevice(false) }, 1500)
+                if (Biblio.devState() == "granted") Estreno.despues(1000) { Biblio.syncDevice(false) }
                 try { Alarma.boot() } catch (t: Throwable) { note("despertador: ${t.message}") }
                 // (al rato: la bienvenida a quien acaba de instalarla; si no, lo que dice Nova al abrir, si no suena el despertador)
                 if (Bienvenida.fresh()) main.postDelayed({ if (!Alarma.busy()) Bienvenida.open(false) }, 450)
                 else {
                     if (!Bienvenida.fresh()) Prefs.set("onboarded", true)
-                    main.postDelayed({ if (!Alarma.busy()) try { Novedades.show() } catch (t: Throwable) { note("novedades: ${t.message}") } }, 700)
+                    Estreno.despues(700) { if (!Alarma.busy()) try { Novedades.show() } catch (t: Throwable) { note("novedades: ${t.message}") } }
                     // sus cerebros, en segundo plano unos segundos después de abrir (el grande, más tarde)
-                    main.postDelayed({ try { if (Comprension.usable()) Comprension.init() } catch (t: Throwable) { note("cerebro: ${t.message}") } }, 8000)
-                    main.postDelayed({ try { if (CerebroGrande.usable() && awake) CerebroGrande.init() } catch (t: Throwable) { note("cerebro grande: ${t.message}") } }, 20000)
-                    main.postDelayed({ if (!Alarma.busy()) try { Recuerdos.openGreeting() } catch (t: Throwable) { note("saludo: ${t.message}") } }, 1200)
+                    Estreno.despues(7000) { try { if (Comprension.usable()) Comprension.init() } catch (t: Throwable) { note("cerebro: ${t.message}") } }
+                    Estreno.despues(18000) { try { if (CerebroGrande.usable() && awake) CerebroGrande.init() } catch (t: Throwable) { note("cerebro grande: ${t.message}") } }
+                    Estreno.despues(1200) { if (!Alarma.busy()) try { Recuerdos.openGreeting() } catch (t: Throwable) { note("saludo: ${t.message}") } }
                 }
-                if (System.currentTimeMillis() - Prefs.num("lastUpdateCheck", 0.0) > 3 * 3600 * 1000) main.postDelayed({ Ajustes.checkUpdate(false) }, 6000)
+                if (System.currentTimeMillis() - Prefs.num("lastUpdateCheck", 0.0) > 3 * 3600 * 1000) Estreno.despues(5000) { Ajustes.checkUpdate(false) }
             }
         }
     }
@@ -164,10 +164,11 @@ object Nativo {
     /** 5.5 · El tamaño de letra del móvil (1 = normal): ya va dentro de «tk»; esto, para las letras que no van con «tk». */
     @Volatile var sysFont = 1f; private set
 
-    fun look() {
+    /** 9.0 · [deCancion]: lo pide la canción que empieza (la ola de los colores sale de su portada, y no de donde se tocó por último). */
+    fun look(deCancion: Boolean = false) {
         val theme = Prefs.str("theme", "auto")
         var (h, s) = if (theme == "tema") Prefs.num("tmHue", 276.0) to Prefs.num("tmSat", 1.0)
-            else Momento.tone(theme, Player.current(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
+            else Momento.tone(theme, Player.oye(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
         // 6.2 · «Tu Órbita»: el segundo color y el tinte de los fondos (los de un tema, o los de siempre)
         var d2 = -45.0; var nh = -1.0; var ns = 1.0
         if (theme == "tema") {
@@ -175,7 +176,11 @@ object Nativo {
             val tint = Prefs.num("tmTint", -1.0); if (tint >= 0) { nh = h; ns = tint.coerceIn(0.0, 1.0) }
         } else if (theme == "cover") {
             // con los dos colores de la portada: el principal y el segundo (si no se parecen), también en la barra y el reproductor
-            Estilos.coverHD(Player.current(), h)?.let { h = it.first; d2 = it.second }
+            // (9.0 · si sus dos colores se están buscando todavía, se les espera un momento: así cambia todo una vez, con los de verdad)
+            val t = Player.oye(); val dos = Estilos.coverHD(t, h)
+            if (dos == null && deCancion && t != null && buscaColores != t.id && VizCtl.buscando(t.id) && Muda.seVe()) { buscaColores = t.id; main.postDelayed({ if (buscaColores == t.id) { look(true); bgSync() } }, 240); return }
+            dos?.let { h = it.first; d2 = it.second }
+            Uso.nextTrack()?.let { VizCtl.coverPal(it.id) }   // (y los de la siguiente, para cuando llegue)
             // 6.2 b4 · el tema «Portada» de «Tu Órbita»: los fondos y los textos, teñidos del color de la portada
             val ct = Prefs.num("cvTint", -1.0); if (ct >= 0) { nh = h; ns = ct.coerceIn(0.0, 1.0) }
         }
@@ -188,9 +193,16 @@ object Nativo {
         val amoled = Prefs.str("lkMode", "oscuro") == "negro"
         // 6.2 beta 8 · el modo claro (con él, el fondo «Negro» es el claro liso)
         val light = Prefs.str("lkMode", "oscuro") == "claro"
-        UiState.look = UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
-            !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light)
-        bars(light)
+        Muda.pon(UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
+            !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light), deCancion)
+        barras()
+    }
+    private var buscaColores = ""
+    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…) y mientras se abre Órbita. */
+    fun barras() {
+        var osc: Boolean? = null
+        for (id in Ventanas.stack.asReversed()) { osc = when (id) { "karaoke", "cabina", "viz" -> true; "np", "recap", "onb", "alarm" -> false; else -> null }; if (osc != null) break }
+        bars(UiState.look.light && !Estreno.oscura && !(osc ?: (UiState.screen == "karaoke" && !Dos.on)))
     }
 
     /** 6.2 beta 8 · Los iconos de arriba (la hora, la batería) y los de abajo: oscuros con el modo claro, claros si no. */
@@ -215,14 +227,14 @@ object Nativo {
         val base = if (l.light) (if (l.nh >= 0) hsl(l.nh, 0.5f * l.ns, 0.955f) else hsl(262f, 0.4f, 0.955f)).toArgb()
             else if (mode == "negro" || l.amoled) 0xFF000000.toInt() else if (l.nh >= 0) hsl(l.nh, 0.375f * l.ns, 0.031f).toArgb() else 0xFF06050B.toInt()
         return Bg(l.h, l.s, mode, base,
-            if (mode == "portada") (Player.current()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0, l.light)
+            if (mode == "portada") (Player.oye()?.id ?: "") else "", mode == "aurora" && !lite, 0.0, android.os.SystemClock.uptimeMillis(), true, l.d2, l.amoled, l.nh >= 0, l.light)
     }
 
     fun pushLibrary() {
         UiState.tracks = Biblio.visible().map { Player.uiTrack(it) }
         UiState.filter = UiState.filter.ifEmpty { "all" }
         UiState.sort = Prefs.str("sort", "recent")
-        UiState.nowId = Player.current()?.id ?: ""
+        UiState.nowId = Player.oye()?.id ?: ""
     }
 
     /** Las portadas que pide la pantalla: del archivo, al tamaño al que se ven (las grandes, de la portada grande). */
@@ -271,11 +283,10 @@ object Nativo {
                 if (o.has("filter")) UiState.filter = o.optString("filter", "all")
                 if (o.has("sort")) { UiState.sort = o.optString("sort", "recent"); Prefs.set("sort", UiState.sort) }
                 // (8.1 · para las pruebas: un ajuste de los de Inicio, como si se tocara en Ajustes)
-                if (o.optString("key") in listOf("lkTicker", "lkForYou", "lkMixer", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
+                if (o.optString("key") in listOf("lkTicker", "lkForYou", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
             }
             // ---- «Ahora»
             "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
-            "hSel" -> Inicio.onSel(o.optString("sel"), o.optString("v"))
             "hAsk" -> Ordenes.run(o.optString("text"))
             // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
             "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
@@ -344,11 +355,10 @@ object Nativo {
                 Thread { for (t in texts) g2pOut.add(try { Fonemas.sentences(t, latam).joinToString("|") { it.joinToString("") } } catch (e: Throwable) { "!" + (e.message ?: "error") }) }.start() }
             "playIds" -> { val a = o.optJSONArray("ids"); val ids = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { Lib.byId(it) != null }; if (ids.isNotEmpty()) Player.playQueue(ids, 0) }
             "playAny" -> { val t = Biblio.visible().firstOrNull { !Biblio.liked(it) && !it.net }; if (t != null) Player.playQueue(listOf(t.id), 0) }
-            "mzPrueba" -> Pruebas.mezcla()
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Pruebas.onUi(type, o) && !Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Aj.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 
@@ -356,19 +366,21 @@ object Nativo {
     fun restart() { if (!on) return; ready = false; UiState.covers.clear(); UiState.asked.clear(); boot() }
 
     /** Las pantallas que ya hace Android. */
-    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat")
+    val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat", "karaoke")
 
     /** Cambiar de pestaña (y apuntarlo, para volver con «atrás»). */
     fun go(view: String) {
-        val v = if (view in listOf("inicio", "buscar", "biblioteca", "listas", "tu", "ajustes", "voz", "chat")) view else "biblioteca"
-        if (v !in VIEWS) { toast("Esta pantalla aún no está en la Órbita nativa."); return }
+        val v = if (view in VIEWS) view else "biblioteca"
         val cur = UiState.screen
-        if (cur == v) { show(v); return }
+        if (cur == v) { Canta.otraVez++; show(v); return }
         if (cur.isNotEmpty() && cur != "chat") { hist.add(cur); if (hist.size > 40) hist.removeAt(0) }
+        if (v == "ajustes") Aj.cierra()   // (por sus tarjetas; al volver con «atrás» desde otra pantalla, por donde se quedó)
         show(v)
     }
 
     private fun show(v: String) {
+        // (se va a otro sitio cantando en el apartado de Karaoke: la función se acaba)
+        if (v != "karaoke" && Canta.enTab && "karaoke" in Ventanas.stack) Ventanas.close("karaoke")
         if (v == "inicio") Inicio.sync(true)
         if (v == "chat") chatSync()
         if (v in Paginas.NAMES) { UiState.screen = v; Paginas.sync(v, true) }
@@ -388,7 +400,7 @@ object Nativo {
         awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
         val now = System.currentTimeMillis()
         if (ready && Biblio.devState() == "granted" && now - lastBack > 60000) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, 800) }
-        if (ready) { Alarma.changed(); Ver.bump() }
+        if (ready) { look(); bgSync(); Alarma.changed(); Ver.bump() }   // (9.0 · y los colores de la hora, si mientras tanto se ha hecho de noche)
     }
 
     fun libraryChanged() { pushLibrary(); Biblio.boxes(); if (Player.has()) Player.barSync() }
@@ -397,8 +409,6 @@ object Nativo {
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
     fun onMemory() { Paginas.mark("tu"); Inicio.mark() }
-    /** (el bocadillo de Nova: mientras se va escribiendo, solo él y el panel de la DJ —si habla—) */
-    fun onNova() { Inicio.mark("bub", "dj") }
     fun onHome() { Inicio.mark() }
     /** Algo nuevo en la conversación: si se está viendo, se enseña. */
     fun onChat() { if (on) main.post { if (UiState.screen == "chat") chatSync() } }
@@ -408,9 +418,10 @@ object Nativo {
     /** (8.4 beta 13) La conversación con Nova, en Android: lo que os habéis dicho, lo que suena y qué se le puede pedir. */
     fun chatSync() {
         UiState.chatName = Nova.name()
-        val t = Player.current()
-        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.playing) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
-        UiState.chatMsgs = Ordenes.log().map { UiMsg(Json.s(it["who"]) == "me", Json.s(it["text"])) }.filter { it.text.isNotEmpty() }
+        val t = Player.oye()
+        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
+        val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
+        UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
         UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
         UiState.chatMic = Oido.available()
     }
@@ -468,5 +479,6 @@ object Nativo {
     fun topInset(): Float = try { val u = ui; val a = act; if (u == null || a == null) 0f else u.topCut() / a.resources.displayMetrics.density } catch (t: Throwable) { 0f }
 
     /** El fondo (con la portada de la que suena, si va con portada). */
-    fun bgSync() { if (ready) ui?.nativoBase(bgNow()) }
+    /** 9.0 · (mientras se prepara un cambio de colores, espera a hacerse a la vez que lo demás; si solo cambia él, se funde: [Muda]) */
+    fun bgSync() { if (!ready) return; val b = bgNow(); if (!Muda.fondo(b)) ui?.nativoBase(b) }
 }

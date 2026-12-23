@@ -7,6 +7,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,19 +33,8 @@ class UiTrack(
 /** Un recuadro con texto y un botón (la música del móvil, las pistas de demostración). */
 class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
 
-/** El aspecto que el usuario ha elegido en «Personaliza Órbita» y el color del momento. */
-/**
- * El aspecto de la app. 6.2 · «Tu Órbita»: [d2] es lo que se aparta del principal el segundo color (−45 de siempre); [nh] y
- * [ns], el tono y la fuerza con que se tiñen los fondos y los textos grises (−1: los violetas de siempre); [glass], los
- * recuadros de cristal; [amoled], el modo «Negro puro».
- */
-class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val round: Float = 1f, val tk: Float = 1f, val titles: String = "", val black: Boolean = false,
-             val d2: Float = -45f, val nh: Float = -1f, val ns: Float = 1f, val glass: Boolean = false, val amoled: Boolean = false,
-             /** 6.2 beta 8 · el modo claro: fondo claro y letras oscuras. */
-             val light: Boolean = false)
-
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
-class UiMsg(val me: Boolean, val text: String)
+class UiMsg(val me: Boolean, val text: String, val id: String)
 
 /** Lo que enseñan las pantallas nativas. Lo escribe la app (por el plugin) y lo lee Compose. */
 object UiState {
@@ -74,6 +64,8 @@ object UiState {
     var chatName by mutableStateOf("Nova")
     var chatNow by mutableStateOf("")
     var chatMsgs by mutableStateOf<List<UiMsg>>(emptyList())
+    /** 9.0 · Nova está pensando lo que va a contestar: sus tres puntos, en la conversación. */
+    var chatPiensa by mutableStateOf(false)
     var chatChips by mutableStateOf<List<String>>(emptyList())
     var chatMic by mutableStateOf(false)
     /** Lo que se está escribiendo (se conserva si la pantalla se aparta un momento). */
@@ -85,14 +77,9 @@ object UiState {
     var hTop by mutableStateOf<JSONObject?>(null)
     var hTick by mutableStateOf<JSONObject?>(null)
     var hDj by mutableStateOf<JSONObject?>(null)
-    var hBub by mutableStateOf<JSONObject?>(null)
-    var hSlot by mutableStateOf<JSONObject?>(null)
     var hFy by mutableStateOf<JSONObject?>(null)
-    var hMixer by mutableStateOf<JSONObject?>(null)
     var hOut by mutableStateOf<JSONObject?>(null)
-    /** El disco: qué suena y por dónde va (y cuándo llegó el dato, para seguir contando desde ahí). */
-    var hVin by mutableStateOf<JSONObject?>(null)
-    @Volatile var hVinAt = 0L
+    /** Lo que se le está escribiendo a Nova en «Ahora» (se conserva al cambiar de pantalla). */
     var homeDraft by mutableStateOf("")
     // ---- 4.6 · las pantallas que siguen («Mis listas»…): cada parte de cada una, con la clave «pantalla.parte»
     val PAGES = setOf("listas", "tu")
@@ -101,7 +88,14 @@ object UiState {
     fun pageScroll(name: String): ScrollState = pageScrolls.getOrPut(name) { ScrollState(0) }
     /** Cada vez que la pantalla nativa se aparta (para que no se quede a la vista nada suyo: una lista desplegada). */
     var hideN by mutableStateOf(0)
-    val homeList = LazyListState()
+    /** 9.0 · «Ahora»: por dónde va, sus fundas («Para ti hoy») y por cuál van. */
+    val homeScroll = ScrollState(0)
+    internal var fundas by mutableStateOf<List<Funda>>(emptyList())
+    val fundasList = LazyListState()
+    /** 9.0 · El teclado está a la vista (la barra de abajo se queda debajo de él, y la pantalla acaba donde él empieza). */
+    var teclado by mutableStateOf(false)
+    /** 9.0 · El alto de la pantalla sin contar el teclado, en dp. */
+    var hostLleno by mutableFloatStateOf(0f)
 
     /** Por dónde va la lista (fuera de la pantalla, para que la app pueda subirla al entrar en «Mi música»). */
     val list = LazyListState()
@@ -220,10 +214,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         activity.runOnUiThread {
             try {
                 Inicio.sync(false)
-                val r = JSObject()
-                r.put("top", UiState.hTop); r.put("dj", UiState.hDj); r.put("mixer", UiState.hMixer); r.put("out", UiState.hOut); r.put("fy", UiState.hFy); r.put("tick", UiState.hTick)
+                val r = JSObject(Inicio.info().toString())
                 r.put("cinta", org.json.JSONObject().put("x", Cinta.x.toDouble()).put("w", Cinta.w))
-                r.put("bub", UiState.hBub); r.put("slot", UiState.hSlot); r.put("vin", UiState.hVin)
                 call.resolve(r)
             } catch (t: Throwable) { call.reject(t.message ?: "error") }
         }
@@ -248,14 +240,14 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val y = call.getDouble("y", 0.0) ?: 0.0
         activity.runOnUiThread {
             try {
-                val st = UiState.pageScroll(name)
+                val st = if (name == "ajustes" && Aj.sec.isNotEmpty()) Aj.dentro ?: Aj.casa else UiState.pageScroll(name)
                 val px = (y * activity.resources.displayMetrics.density).toFloat()
                 st.dispatchRawDelta(px - st.value)
                 val r = JSObject(); r.put("y", st.value / activity.resources.displayMetrics.density); r.put("max", st.maxValue / activity.resources.displayMetrics.density)
                 if (name == "ajustes") {
                     val dm = activity.resources.displayMetrics
                     val vy = st.value / dm.density.toDouble(); val vh = dm.heightPixels / dm.density.toDouble()
-                    r.put("vis", JSArray(AjDbg.visible(vy, vh)))
+                    r.put("vis", JSArray(Aj.alturas(dm.density).filter { it.value >= vy && it.value < vy + vh }.entries.sortedBy { it.value }.map { it.key + "@" + Math.round(it.value) }))
                 }
                 call.resolve(r)
             } catch (t: Throwable) { call.reject(t.message ?: "error") }
@@ -272,7 +264,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun natInfoObj(): JSObject {
         val r = JSObject()
         r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
-        r.put("intro", introState); r.put("introT", Intro.times()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
+        r.put("intro", introState); r.put("introT", Intro.times()); r.put("estreno", Estreno.info()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
             val b = JSObject(); val c = Buscar.cur
@@ -304,19 +296,20 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             r.put("g2p", JSArray(Nativo.g2pOut.toList()))
             r.put("likedN", Lib.tracks.count { Biblio.liked(it) })
             Pruebas.mz?.let { r.put("mz", JSObject(it.toString())) }
+            r.put("nueve", Pruebas.info())
             r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
             r.put("chat", JSArray(chat))
             // (8.4 beta 13) los mensajes que enseña la pantalla de la conversación
             r.put("chatUi", UiState.chatMsgs.size)
-            val ap = JSObject(); for ((k, v) in AjDbg.pos) ap.put(k, v[0].toDouble()); r.put("ajPos", ap)
+            val ap = JSObject(); for ((k, v) in Aj.alturas(activity.resources.displayMetrics.density)) ap.put(k, v); r.put("ajPos", ap); r.put("ajSec", Aj.sec).put("ajListo", Aj.lleno)
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }
         r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
-        r.put("hue", UiState.look.h.toDouble()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
+        r.put("hue", Muda.va().h.toDouble()); r.put("muda", Muda.info()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
         r.put("log", JSArray(synchronized(Nativo) { ArrayList(Nativo.log) }.takeLast(30)))
         r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
         r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
@@ -355,10 +348,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val top = topCut() / dens
         // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), en la de la izquierda y sin la barra de la canción
         cols(dens, inset)
-        dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        h = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
+        dpr = dens; x = if (Dos.on) Dos.padL else 0f; y = if (entera(screen)) 0f else top; w = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
+        h = altoHost(screen, top, inset / dens, dens)
         place()
-        UiState.screen = screen
+        UiState.screen = screen; Nativo.barras()
         host?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
         // 6.1 · (la animación de entrada se va cuando esta pantalla ya se ha dibujado de verdad: sin un rato en negro)
         if (Intro.drawn == 0L && !drawWatch) host?.let { v ->
@@ -388,12 +381,25 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         val top = topCut() / dens
         cols(dens, inset)
-        val nh = maxOf(100f, wv.height / dens - top - (Dos.playerH() + Bar.NAV + inset / dens))
+        val nh = altoHost(UiState.screen, top, inset / dens, dens)
         val nx = if (Dos.on) Dos.padL else 0f
         val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        if (y == top && h == nh && w == nw && x == nx) return
-        x = nx; y = top; w = nw; h = nh
-        place()
+        val ny = if (entera(UiState.screen)) 0f else top
+        if (y == ny && h == nh && w == nw && x == nx) return
+        x = nx; y = ny; w = nw; h = nh
+        place(); Nativo.barras()
+    }
+    /** 9.0 · El Karaoke ocupa la ventana entera: los focos llegan arriba del todo y, al cantar, la barra se va y el escenario crece. */
+    private fun entera(screen: String): Boolean = screen == "karaoke" && !Dos.on
+
+    /** 9.0 · Lo que mide la pantalla [screen], en dp: hasta la barra de abajo o, con el teclado a la vista, hasta donde él empieza. */
+    private fun altoHost(screen: String, top: Float, inset: Float, dens: Float): Float {
+        val wv = stage; val todo = maxOf(wv.height, (wv.parent as? View)?.height ?: 0) / dens
+        val lleno = maxOf(100f, todo - top - Bar.alto(screen) - inset)
+        if (UiState.hostLleno != lleno) UiState.hostLleno = lleno
+        val ancho = wv.width / dens; val tumbado = !Dos.on && ancho > todo && ancho >= 560f; if (Canta.ancha != tumbado) Canta.ancha = tumbado
+        if (entera(screen)) return if (UiState.teclado) maxOf(100f, wv.height / dens) else todo
+        return if (UiState.teclado) maxOf(100f, wv.height / dens - top - inset) else lleno
     }
 
     /** 6.2 beta 7 · Que se vuelva a colocar todo (al elegir una o dos columnas). */
@@ -438,9 +444,11 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
 
     /** Fase 4, parte 2 · La capa de las ventanas nativas (el reproductor, el temporizador…): encima de todo, del tamaño de la web. */
     private var natWinHost: View? = null
-    internal fun nativoWin(show: Boolean) {
+    /** Se ve la capa de las ventanas o ya no. (9.0 · al cerrar la última, el teclado baja ya y la capa espera a que acabe de irse; [teclado]: bajarlo) */
+    internal fun nativoWin(show: Boolean, teclado: Boolean = !show) {
         if (natWinHost == null) {
             if (!show) return
+            Ventanas.quita()
             val cv = ComposeView(activity)
             cv.setContent { NatWindows() }
             cv.translationZ = 50f
@@ -450,11 +458,12 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeNatWin() } catch (ignored: Throwable) { } }
         }
         placeNatWin()
-        natWinHost?.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
+        natWinHost?.visibility = if (show || Ventanas.puestas.isNotEmpty()) View.VISIBLE else View.GONE
+        if (teclado) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
     }
     private fun placeNatWin() {
         val v = natWinHost ?: return
+        if (Ventanas.stack.isEmpty() && Ventanas.puestas.isNotEmpty()) return   // (la que se va no da un salto cuando baja el teclado)
         val wv = stage
         val lp = v.layoutParams
         if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
@@ -468,7 +477,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         Bar.inset = (inset / dens).toDouble()
-        Base.bg = bg; Base.on = true
+        if (Base.bg.copy(at = bg.at) != bg) Base.bg = bg   // (9.0 · igual que estaba: ni se vuelve a pintar)
+        Base.on = true
         baseHost?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         baseHost?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
     }
@@ -487,42 +497,44 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         host?.let { if (it.visibility != View.GONE) it.visibility = vis }
     }
 
-    // ---------------------------------------------------------------- la animación de entrada de siempre (6.1: la dibuja Android)
-    @Volatile private var introUp = false
+    // ---------------------------------------------------------------- la animación con la que se abre (9.0: una de ocho, que acaba en tu Inicio)
+    private var introUp = false
     /** (diagnóstico y pruebas) «» aún nada, «sale», «hecho», «no» (quitada o pantalla vuelta a crear) */
     @Volatile var introState = ""; private set
-    private var introView: IntroView? = null
+    private var introView: IntroView? = null; private var telon: Telon? = null
     /**
-     * La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. 8.1 · [warm]: Órbita
-     * ya estaba en marcha (se vuelve a abrir desde su icono): se pone en esta pantalla cuando la entrada ya ha entrado.
+     * La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. 8.1 · [warm]: Órbita ya estaba
+     * en marcha (se vuelve a abrir desde su icono): se pone en esta pantalla un momento después. Falso si no hay que poner ninguna.
      */
-    private fun introShow(go: () -> Unit, warm: Boolean) {
-        introUp = true; introState = "sale"
-        Intro.reset(warm)
-        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas —salvo que en Ajustes se pida
-        //  animar Órbita igualmente—)
-        val rm = try { Prefs.str("anim", "full") == "lite" || Escala.quitadas() } catch (t: Throwable) { false }
+    private fun introShow(go: () -> Unit, warm: Boolean): Boolean {
+        Nativo.look()   // (los colores con los que va a salir)
+        if (!Estreno.empieza(activity) { introHide() }) return false
+        introUp = true; introState = "sale"; Intro.reset(warm); Nativo.barras()
+        try { if (Mascota.on() && !Estreno.quieta) MascotaGL.prepara() } catch (ignored: Throwable) { }
         val start = { if (warm) Intro.whenCalm { go() } else go() }
-        val v = IntroView(activity, rm, start) { introHide() }
-        v.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
-        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        introView = v
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
-        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; si no avisa de que ha entrado,
-        //  lo de debajo no espera más de 2,5 s; y por si no termina sola)
+        val lp = { ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }; val sitio = stage.parent as ViewGroup
+        // (lo que va por delante de todo, encima de la pantalla nativa, el fondo, la barra y las ventanas; y encima, la capa que tapa)
+        sitio.clipChildren = false   // (Nova salta por encima de la hora, y tu Inicio llega hasta la barra, que aún está subiendo)
+        val t = Telon(activity); t.translationZ = 290f; sitio.addView(t, lp()); telon = t
+        val v = IntroView(activity, start); v.translationZ = 300f; sitio.addView(v, lp()); introView = v
+        Estreno.pon(v, t); Estreno.anda()
+        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; si no avisa, lo de debajo no espera
+        //  más de segundo y medio; y por si no termina sola)
+        val h = android.os.Handler(android.os.Looper.getMainLooper()); val g = Intro.gen
         stage.post { h.postDelayed({ start() }, 300) }
-        val g = Intro.gen
-        h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 2500)
-        h.postDelayed({ introHide() }, 10000)
+        h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 1500)
+        // (si justo entonces se está abriendo, se la deja acabar)
+        h.postDelayed({ if (Intro.gen == g) { if (Estreno.abriendose()) h.postDelayed({ if (Intro.gen == g) introHide() }, 4000L * Estreno.calma) else introHide() } }, 14000L * Estreno.calma)
+        return true
     }
     private fun introHide() {
         if (!introUp) return
-        introUp = false; introState = "hecho"
+        introUp = false; introState = "hecho"; Intro.gone = Intro.now()
         // (8.2 · cómo ha ido, en el registro de Android: así se puede medir también sin la página de las pruebas)
-        try { android.util.Log.i("Orbita", "entrada " + Intro.times()) } catch (ignored: Throwable) { }
-        val v = introView; introView = null
-        if (v != null) try { v.stop(); (v.parent as? ViewGroup)?.removeView(v) } catch (ignored: Throwable) { }
-        Intro.down()
+        try { android.util.Log.i("Orbita", "entrada " + Intro.times() + " " + Estreno.info()) } catch (ignored: Throwable) { }
+        val v = introView; introView = null; val t = telon; telon = null
+        try { (stage.parent as? ViewGroup)?.clipChildren = true; v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
+        Intro.down(); Estreno.acaba()
     }
 
     /** 6.1 · Si Órbita no puede arrancar: lo dice (como la página de arranque de antes), en vez de quedarse en negro. */
@@ -566,7 +578,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
                 try { Nativo.start(activity, this) } catch (t: Throwable) { introHide(); fallo(t) }
             }
         }
-        // la animación de entrada de siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto
+        // la animación al abrir (una de las ocho), si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto
         // se ve. La primera vez en este proceso y (8.1) cada vez que se abre Órbita desde su icono, aunque ya estuviera en
         // marcha (con la música sonando, por ejemplo); no si Android solo ha vuelto a crear la pantalla (al girar el móvil)
         // ni si se abre por otra cosa con Órbita en marcha (la notificación, el despertador, algo compartido)
@@ -575,7 +587,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val intro = (!warm || (fresh && icon)) && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
         // (sin ella, Órbita arranca justo después de verse la pantalla: así no se queda la de inicio de Android más rato)
         if (intro) {
-            try { introShow(go, warm) } catch (t: Throwable) { introState = "no"; Intro.down(); stage.post { go() } }
+            val si = try { introShow(go, warm) } catch (t: Throwable) { Nativo.note("entrada: $t"); introHide(); false }
+            if (!si) { introState = "no"; Intro.down(); stage.post { go() } }
         } else {
             introState = "no"
             Intro.up = false
@@ -695,8 +708,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun placeBase() {
         val v = baseHost ?: return
         val wv = stage
+        // 9.0 · hasta abajo del todo, también con el teclado: el fondo no se encoge y la barra se queda debajo de él
+        val alto = maxOf(1, wv.height, (wv.parent as? View)?.height ?: 0)
         val lp = v.layoutParams
-        if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
+        if (lp.width != wv.width || lp.height != alto) { lp.width = maxOf(1, wv.width); lp.height = alto; v.layoutParams = lp }
         v.x = wv.x; v.y = wv.y
     }
 

@@ -48,21 +48,21 @@ object Anfitrion {
             @Suppress("DEPRECATION") win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         } catch (ignored: Throwable) { }
         // (8.4 beta 16 · la mascota Nova sigue tu dedo con los ojos, toques donde toques; no se queda con nada: solo mira)
-        val root = object : FrameLayout(a) {
-            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { try { Mascota.dedo(ev) } catch (ignored: Throwable) { }; return super.dispatchTouchEvent(ev) }
-        }
+        // (9.0 · y de donde tocas sale la ola de los colores nuevos: [Muda])
+        val root = Raiz(a)
         root.setBackgroundColor(0xFF06050B.toInt())
         val stage = View(a)
         stage.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         stage.isFocusable = false
         root.addView(stage, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         a.setContentView(root)
-        // el teclado: «stage» acaba donde empieza (la barra de abajo de Órbita queda justo encima del teclado)
+        // el teclado: «stage» acaba donde empieza (9.0 · y la pantalla también; la barra de abajo se queda debajo de él)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, ins ->
             try {
                 val ime = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom
                 val nav = ins.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
                 val m = if (ime > nav) ime - nav else 0
+                val fuera = m > 0; if (UiState.teclado != fuera) UiState.teclado = fuera
                 val lp = stage.layoutParams as FrameLayout.LayoutParams
                 if (lp.bottomMargin != m) { lp.bottomMargin = m; stage.layoutParams = lp }
             } catch (ignored: Throwable) { }

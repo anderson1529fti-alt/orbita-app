@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,12 +25,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -225,12 +229,19 @@ private fun spotName(icon: String): String = when (icon) {
 private fun MenuItem(sk: Skin, icon: String, text: String, tag: String = "", danger: Boolean = false, onClick: () -> Unit) {
     val p = sk.pal
     val c = if (danger) p.bad else p.fg
-    Row(Modifier.fillMaxWidth().clip(sk.r(12f)).press(0.97f, feel = true, onClick = onClick).spot("menu-" + spotName(icon)).semantics { contentDescription = text }.padding(horizontal = 8.dp, vertical = 11.dp),
+    Row(Modifier.cascadeNext(15).fillMaxWidth().clip(sk.r(12f)).press(0.97f, feel = true, onClick = onClick).spot("menu-" + spotName(icon)).semantics { contentDescription = text }.padding(horizontal = 8.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Ico(icon, 20f, if (danger) p.bad else p.muted, sw = 2f)
         T(text, 15.5f * sk.tk, c, Modifier.weight(1f), weight = FontWeight.Bold, maxLines = 1)
         if (tag.isNotEmpty()) T(tag, 12.5f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+/** La canción del menú. (9.0 · si se acaba de borrar, la última que hubo: su ventana se está yendo y aún se ve) */
+@Composable
+private fun laDelMenu(ventana: String): Track? {
+    val ult = remember { arrayOfNulls<Track>(1) }; val t = MenuCancion.track(); if (t != null) ult[0] = t else LaunchedEffect(Unit) { Ventanas.gone(ventana) }
+    return ult[0]
 }
 
 /** El menú «⋮». */
@@ -239,8 +250,7 @@ internal fun MoreWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
     @Suppress("UNUSED_VARIABLE") val vn = Ver.n
-    val t = MenuCancion.track()
-    if (t == null) { LaunchedEffect(Unit) { Ventanas.gone("more") }; return }
+    val t = laDelMenu("more") ?: return
     Modal(sk, "Opciones de la canción", { Ventanas.gone("more") }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(Player.uiTrack(t), sk, 52f, 10f)
@@ -282,8 +292,7 @@ internal fun MoreWindow(sk: Skin) {
 internal fun AddListWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
-    val t = MenuCancion.track()
-    if (t == null) { LaunchedEffect(Unit) { Ventanas.gone("addlist") }; return }
+    val t = laDelMenu("addlist") ?: return
     val lists = Listas.all().toList()
     Modal(sk, "Añadir a una lista", { Ventanas.gone("addlist") }) {
         H2("Añadir a una lista", sk)
@@ -293,17 +302,17 @@ internal fun AddListWindow(sk: Skin) {
             val ids = (Json.list(pl["trackIds"]) ?: emptyList()).map { Json.s(it) }
             val has = t.id in ids
             val shape = sk.r(12f)
-            Row(Modifier.fillMaxWidth().clip(shape).background(hole(.28f)).border(sk.b, if (has) p.accent else p.line, shape)
+            Row(Modifier.cascadeNext().fillMaxWidth().clip(shape).background(hole(.28f)).border(sk.b, if (has) p.accent else p.line, shape)
                 .press(0.97f, feel = true) { MenuCancion.addTo(pl) }.padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 T(name, 15f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.Bold, maxLines = 1)
                 T(if (has) "ya está" else "${ids.size} ${if (ids.size == 1) "canción" else "canciones"}", 12.5f * sk.tk, if (has) p.accent else p.muted, maxLines = 1)
             }
         }
-        val shape = sk.r(11f)
-        Box(Modifier.fillMaxWidth().clip(shape).background(hole(.4f)).border(sk.b, p.line2, shape).padding(horizontal = 13.dp, vertical = 11.dp)) {
+        var foco by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth().caja(foco, sk, 11f, hole(.4f)).padding(horizontal = 13.dp, vertical = 11.dp)) {
             if (MenuCancion.newName.isEmpty()) T("Nombre de una lista nueva", 15f * sk.tk, p.faint, maxLines = 1)
-            BasicTextField(MenuCancion.newName, { MenuCancion.newName = it.take(60) }, Modifier.fillMaxWidth().semantics { contentDescription = "Nombre de la lista nueva" },
+            BasicTextField(MenuCancion.newName, { MenuCancion.newName = it.take(60) }, Modifier.fillMaxWidth().onFocusChanged { foco = it.isFocused }.semantics { contentDescription = "Nombre de la lista nueva" },
                 textStyle = style(15f * sk.tk, p.fg), singleLine = true, cursorBrush = SolidColor(p.accent))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -322,7 +331,7 @@ internal fun SpeedWindow(sk: Skin) {
         Note("Cambia la velocidad sin cambiar el tono. Al cerrar Órbita vuelve a la normal.", sk)
         Chips { for (v in MenuCancion.SPEEDS) Chip(MenuCancion.x(v), MenuCancion.speed == v, sk) { MenuCancion.changeSpeed(v) } }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            if (MenuCancion.speed != 1f) SmallBtn(sk, "Normal") { MenuCancion.changeSpeed(1f) }
+            if (MenuCancion.speed != 1f) Box(Modifier.asoma(1f)) { SmallBtn(sk, "Normal") { MenuCancion.changeSpeed(1f) } }
             SmallBtn(sk, "Listo", primary = true) { Ventanas.gone("speed") }
         }
     }
@@ -342,14 +351,14 @@ internal fun MiniVizWindow(sk: Skin) {
         Note("La barra de reproducción se mueve con lo que suena, y lo que ya ha sonado va con tus colores. Toca el estilo que más te guste (apagado, vuelve la línea de siempre):", sk)
         for (row in MiniVisual.STYLES.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((id, label) in row) {
-                val sel = on && id == cur
+                val sel = on && id == cur; val k by animateFloatAsState(if (sel) 1f else 0f, tween(Mov.ms(Mov.nivel(), 200), easing = CURVA), label = "estilo")
                 val shape = sk.r(14f)
-                Column(Modifier.weight(1f).clip(shape).background(hole(.3f)).border(if (sel) sk.b * 2 else sk.b, if (sel) p.accent else p.line2, shape)
+                Column(Modifier.cascadeNext().weight(1f).clip(shape).background(hole(.3f)).border(sk.b * (1f + k), lerp(p.line2, p.accent, k), shape)
                     .press(0.96f, feel = true) { MiniVisual.pick(id) }.spot("miniviz-$id").semantics { contentDescription = "Estilo $label" }.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     VisualSeek(sk, id, 0.42f, false, Modifier.fillMaxWidth().height(38.dp), demo = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (sel) Box(Modifier.size(7.dp).clip(CircleShape).background(p.accent))
+                        if (sel) Box(Modifier.asoma(de = .2f).size(7.dp).clip(CircleShape).background(p.accent))
                         T(label, 13.6f * sk.tk, if (sel) p.fg else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
                     }
                 }
