@@ -164,8 +164,29 @@ private fun reglas() {
     check("sin número de pista, sin artista o de otro disco, se mezclan", !p("el disco", "el disco", "ana", "ana", "musica", 0, 0) && !p("el disco", "el disco", "", "", "musica", 1, 2) && !p("el disco", "otro", "ana", "ana", "musica", 1, 2), "")
 }
 
+/** Un WAV llega tal cual, con sus números como estén (de 8, 16, 24 o 32 bits, o ya con decimales): tienen que salir los mismos y ser los mismos. */
+private fun sinComprimir() {
+    val x = FloatArray(960) { (0.7 * sin(2 * PI * 440 * it / SR)).toFloat() }
+    fun trozo(enc: Int): java.nio.ByteBuffer {
+        val b = java.nio.ByteBuffer.allocate(4 * x.size + 6).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.position(6)   // (Android los da empezando donde le parece)
+        for (v in x) when (enc) {
+            3 -> b.put((v * 127 + 128).toInt().toByte()); 2 -> b.putShort((v * 32767).toInt().toShort()); 4 -> b.putFloat(v); 22 -> b.putInt((v * 2147483000.0).toInt())
+            else -> { val i = (v * 8388607).toInt(); b.put(i.toByte()); b.put((i shr 8).toByte()); b.put((i shr 16).toByte()) }
+        }
+        b.limit(b.position()); b.position(6); return b
+    }
+    val mal = ArrayList<String>()
+    for ((enc, tope) in listOf(3 to .02, 2 to 1e-4, 21 to 1e-6, 22 to 1e-6, 4 to 0.0)) {
+        val d = FloatArray(x.size + 20); val n = NovaAudioEngine.aDecimales(trozo(enc), enc, d, 10); var peor = 0.0
+        for (i in x.indices) peor = max(peor, abs(d[10 + i] - x[i]).toDouble())
+        if (n != x.size || peor > tope || d[9] != 0f || d[10 + x.size] != 0f) mal.add("$enc: $n de ${x.size}, se aparta %.5f".format(peor))
+    }
+    check("un WAV suena como es, venga con los números que venga", mal.isEmpty(), mal.joinToString(" · "))
+    check("y no se le piden decimales a lo que ya viene sin comprimir (duraba la mitad y sonaba a ruido)", !NovaAudioEngine.pideDecimales("audio/raw") && NovaAudioEngine.pideDecimales("audio/mpeg") && NovaAudioEngine.pideDecimales("audio/flac") && NovaAudioEngine.pideDecimales("audio/mp4a-latm"))
+}
+
 private fun motor() {
-    reglas()
+    reglas(); sinComprimir()
     val ex = Executors.newFixedThreadPool(4)
     listOf(::barraPasada, ::acabaAntes, ::abreLenta, ::gananciaDeOtra, ::gananciaTarde, ::colaReenviada, ::noAbre, ::aMano, ::moverBarra, ::sinAnalisis, ::otraVez, ::aunVolviendo).map { f -> ex.submit(Callable { try { f() } catch (t: Throwable) { check(f.name, false, "error: $t") } }) }.forEach { it.get() }
     ex.shutdown(); muchasSeguidas()

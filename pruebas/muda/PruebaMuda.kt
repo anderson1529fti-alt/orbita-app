@@ -1,4 +1,4 @@
-// 9.0 · Prueba en el ordenador del cambio de colores (Ola.kt): qué cambia de un aspecto a otro, cómo se pasa según tus
+// 9.0 · Prueba en el ordenador del cambio de colores (Ola, en Cuentas.kt): qué cambia de un aspecto a otro, cómo se pasa según tus
 // animaciones, y que la ola de luz empiece donde tocas, llegue a todas las esquinas y acabe sin dejar rastro.
 // Uso: pruebas/muda/muda.sh
 package prueba

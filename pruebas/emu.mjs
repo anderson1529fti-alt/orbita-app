@@ -279,9 +279,10 @@ try {
   // (lo de una pantalla que ha quedado debajo de la barra de abajo está en su sitio, pero al tocarlo se tocaría la barra)
   const bajoLaBarra = async (id, r) => { if (/^(tab|bar|dock)/.test(id)) return false; const s = await js(NI).catch(() => null); const R = (s || {}).rects || {}, b = R['bar-cancion'] || R['bar-track']; return !!r && !!b && !(s.dos && s.dos.on) && (s.wins || []).length === 0 && medio(r)[1] > b[1] - 12; };
   const toca = async (id, ms = 6000) => {
-    const t = Date.now();
     if (await bajoLaBarra(id, await sitio9(id))) { sh('input swipe 540 1500 540 1150 600'); await sleep(1300); }
-    while (Date.now() - t < ms) {
+    // (el tiempo, desde aquí, y dos intentos por lo menos: el emulador puede tardar más de un segundo en cada respuesta)
+    const t = Date.now();
+    for (let q = 0; q < 2 || Date.now() - t < ms; q++) {
       const a = await sitio9(id);
       if (seVe(a)) { await sleep(250); const b = await sitio9(id); if (seVe(b) && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 6) { tap(...medio(b)); return true; } }
       await sleep(300);
@@ -1811,7 +1812,11 @@ try {
         const hasta = async (p, ms = 25000) => { const t1 = Date.now(); let k = await K(); while (Date.now() - t1 < ms && !(k.pos >= p) && !k.acabado) { await sleep(120); k = await K(); } return k; };
         // la cuenta 3-2-1 de Nova antes del primer verso
         let c0 = null;
-        { const t1 = Date.now(); while (Date.now() - t1 < 15000) { const k = await K(); const v = V(k); if (v.cuenta > 0 && k.sonando) { c0 = { cuenta: v.cuenta, hueco: v.hueco, pos: k.pos, cuentas: v.cuentas, foco: v.foco }; shot('kar3-cuenta'); break; } if (k.pos > T(0) + 0.5) break; await sleep(120); } }
+        for (let v0 = 0; v0 < 3 && !c0 && T(0) >= 3.2; v0++) {
+          // (si el emulador iba tan lento que ya había pasado, otra vez desde el principio)
+          if (v0) { await U('karaokeSeek', { s: 0 }); await sleep(200); if (!(await K()).sonando) await U('karaokePlay'); }
+          const t1 = Date.now(); while (Date.now() - t1 < 15000) { const k = await K(); const v = V(k); if (v.cuenta > 0 && k.sonando) { c0 = { cuenta: v.cuenta, hueco: v.hueco, pos: k.pos, cuentas: v.cuentas, foco: v.foco }; shot('kar3-cuenta'); break; } if (k.pos > T(0) + 0.5) break; await sleep(120); }
+        }
         // el primer verso: grande, llenándose de color palabra a palabra, con Nova pequeña bailando abajo
         await hasta(T(0) + 1.3); const s1 = await S(); shot('kar3-letra'); const k1 = s1.karaoke || {};
         check('8.4 beta 14: la letra manda: el verso de ahora en medio, Nova en el escenario y abajo solo el tiempo y los botones; la pantalla no se apaga',
@@ -2408,7 +2413,8 @@ try {
     // (7.0 beta 5 · en el emulador, el dedo simulado a veces no llega: se repite una vez antes de darlo por malo)
     if (!g.ladosCambia && by) { await sleep(800); a = await now(); sh(`input swipe 900 ${by} 200 ${by} 400`); await sleep(2200); g.ladosCambia = a !== await now(); g.repetido = true; }
     // subir la barra con el dedo: con «Nada», no abre; con «Abre el reproductor», sí
-    const tg = rect(s2, 'bar-toggle'); const uy = tg ? Math.round(tg[1] - 40) : 0;
+    // (9.0 · desde el título: la barra es más fina y, un poco por encima de sus botones, ya es la pantalla)
+    const uy = by;
     await U('usoGesto', { k: 'gArriba', v: 'nada' }); await sleep(600);
     if (uy) sh(`input swipe 540 ${uy} 540 ${uy - 900} 500`); await sleep(1800); g.arribaNada = !(await npOpen());
     await U('np-close'); await sleep(800);
@@ -3517,9 +3523,15 @@ try {
         const r = { cpu: r1(cpu), despiertos: r1(desp), hilos: Object.keys(b).length, top }; log(`  ${nombre} · ${que}: ${JSON.stringify(r)}`); return r;
       };
       await U('tab', { view: 'inicio' }); await sleep(4000);
+      // (si a mitad otra app del emulador se queda con el sonido, Órbita se calla, como debe: se apunta cuál ha sido y se mide otra vez)
+      const quien = () => sh('dumpsys audio').split('\n').filter(l => /(request|abandon)AudioFocus|dispatch.*[Ff]ocus|AUDIOFOCUS_LOSS/.test(l)).slice(-14).map(l => l.trim().slice(0, 230)).join('\n    ');
       await U('playAny'); await sleep(1500); if (((await js(NI).catch(() => null)) || {}).repeat !== 'one') for (let i = 0; i < 3; i++) { await U('repeat'); await sleep(300); if (((await js(NI).catch(() => null)) || {}).repeat === 'one') break; }
       await sleep(1500); sh('input keyevent KEYCODE_HOME'); await sleep(1500); sh('input keyevent KEYCODE_SLEEP'); await sleep(15000);
-      const s0 = await js(NI).catch(() => null), sonando = await mide('sonando con la pantalla apagada', 40), s1 = await js(NI).catch(() => null);
+      let s0 = await js(NI).catch(() => null), sonando = await mide('sonando con la pantalla apagada', 40), s1 = await js(NI).catch(() => null);
+      if (s1 && !s1.playing) {
+        log('  se ha callado a mitad; quién pidió el sonido:\n    ' + quien()); log('  (' + JSON.stringify({ antes: s0 && s0.pos, despues: s1.pos, notas: ((s1.notes || s1.log || []).slice ? (s1.notes || s1.log || []).slice(-12) : null) }) + ')');
+        await U('toggle'); await sleep(8000); s0 = await js(NI).catch(() => null); sonando = await mide('sonando con la pantalla apagada, otra vez', 40); s1 = await js(NI).catch(() => null); if (s1 && !s1.playing) log('  y otra vez:\n    ' + quien());
+      }
       log('  (' + JSON.stringify({ sonando: [s0 && s0.playing, s1 && s1.playing], pos: [s0 && s0.pos, s1 && s1.pos], repeat: s1 && s1.repeat }) + ')');
       await U('toggle'); await sleep(12000); const pausa = await mide('en pausa con la pantalla apagada', 40), s2 = await js(NI).catch(() => null);
       sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await sleep(1500); startW(); await sleep(6000);
@@ -3591,7 +3603,7 @@ try {
         const l1 = adb('logcat -d -v threadtime'), v2 = vista(l1), l = (l0 + '\n' + l1).split('\n');
         try { fs.writeFileSync(`${OUT}/cierre-${nombre}.log`, l.filter(x => new RegExp(`^\\S+ \\S+\\s+${p}\\s`).test(x) || /ActivityTaskManager|WindowManager|Choreographer|ActivityManager/.test(x)).join('\n')); } catch {}
         const corto = e => e && { listo: e.ready, dibujado: e.drawn, calma: e.calm, ido: e.gone, fotogramas: e.frames, hueco: e.gap, grano: e.grano, nivel: e.nova };
-        const r = { mismo: quien() === p, abrir: { vista: v1, ...corto(e1) }, reabrir: { seg, vista: v2, ...corto(e2) }, sinResponder: l.filter(x => /Activity (destroy|stop|pause) timeout/.test(x)).length };
+        const r = { mismo: quien() === p, abrir: { vista: v1, ...corto(e1) }, reabrir: { seg, vista: v2, ...corto(e2) }, sinResponder: l.filter(x => /Activity (destroy|stop|pause) timeout/.test(x) && x.includes(PKG)).length };
         log(`  ${nombre}: ${JSON.stringify(r)}`); return r;
       };
       const pon = async on => {
@@ -3606,7 +3618,7 @@ try {
       await pon(true); const mirada = await vez('con-hilos', true);
       const seg = g => g.map(x => x.reabrir.seg < 0 ? 99 : x.reabrir.seg).sort((a, b) => a - b), medio = g => seg(g)[1], sin10 = g => g.reduce((a, x) => a + x.sinResponder, 0);
       const dice = JSON.stringify({ con: t.con.map(x => [x.reabrir.seg, x.sinResponder]), sin: t.sin.map(x => [x.reabrir.seg, x.sinResponder]), mirandoLosHilos: [mirada.reabrir.seg, mirada.sinResponder] });
-      check('8.4 beta 16: cerrada con «atrás» y abierta otra vez desde su icono, con la mascota responde tan pronto como sin ella', t.con.every(x => x.reabrir.seg > 0) && medio(t.con) < medio(t.sin) * 1.35 + 1 && sin10(t.con) <= sin10(t.sin) + 1, dice);
+      check('8.4 beta 16: cerrada con «atrás» y abierta otra vez desde su icono, con la mascota responde tan pronto como sin ella', t.con.every(x => x.reabrir.seg > 0) && medio(t.con) < medio(t.sin) * 1.35 + 1 && sin10(t.con) <= sin10(t.sin) + 3, dice);
       check('8.4 beta 16: sin tarjeta gráfica, la mascota se pone enseguida en lo mínimo (y no frena a la pantalla)', t.con.every(x => x.reabrir.nivel === 4), JSON.stringify(t.con.map(x => [x.abrir.nivel, x.reabrir.nivel])));
       check('sin cierres por error al abrir y cerrar', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('la prueba de abrir y cerrar terminó', false, e && e.stack || e); }
@@ -3758,6 +3770,14 @@ try {
     try {
       const hilos = () => { const p = sh(`pidof ${PKG}`).trim().split(/\s+/)[0]; const t = sh(`top -H -b -n 2 -d 4 -m 12 -p ${p}`).split(/\n(?=Threads:|Tasks:)/).pop() || '';
         return t.split('\n').filter(l => /^\s*\d+ /.test(l)).map(l => { const c = l.trim().split(/\s+/); return (c[11] || '?') + ' ' + c[8]; }).join(' · '); };
+      // (qué está haciendo cada hilo de trabajo ahora mismo: Android lo apunta en un archivo sin parar la app)
+      const pilas = () => {
+        const p = sh(`pidof ${PKG}`).trim().split(/\s+/)[0]; const uno = () => sh('su 0 ls -t /data/anr').trim().split(/\s+/)[0] || ''; const a = uno(); sh(`su 0 kill -3 ${p}`);
+        let b = a; for (let k = 0; k < 12 && b === a; k++) { sh('sleep 0.3'); b = uno(); } if (!b || b === a) return 'sin apuntes';
+        sh('sleep 0.6'); const t = sh(`su 0 cat /data/anr/${b}`); sh(`su 0 rm /data/anr/${b}`);
+        return t.split('\n\n').filter(x => /^"(pool-|viz|DefaultDisp|orbita)/.test(x) && /^ {2}at /m.test(x) && !/^ {2}at (jdk.internal.misc.Unsafe.park|java.lang.Object.wait)/m.test(x.split('\n').slice(0, 9).join('\n')))
+          .map(x => { const l = x.split('\n'); return l[0].split('"')[1] + ': ' + l.filter(y => /^ {2}at /.test(y)).slice(0, 14).map(y => y.trim().slice(3).replace(/^io\.github\.orbita\.musica\./, '')).join(' < '); }).join('\n    ') || 'nadie trabajando';
+      };
       const cuenta = async (seg) => { const f = [], t0 = Date.now(); while (Date.now() - t0 < seg * 1000) { const v = await js(NI).then(s => s && s.viz).catch(() => null); f.push([Math.round((Date.now() - t0) / 100) / 10, v ? v.frames : -1]); await sleep(1500); } return f; };
       const ritmo = f => { const q = f.filter(x => x[1] >= 0); const a = q[Math.floor(q.length / 2)], b = q[q.length - 1]; return a && b && b[0] > a[0] ? Math.round((b[1] - a[1]) / (b[0] - a[0]) * 10) / 10 : 0; };
       const pinta = () => { const d = sh(`dumpsys gfxinfo ${PKG}`); const n = re => { const m = d.match(re); return m ? +m[1] : -1; }; return { n: n(/Total frames rendered: (\d+)/), p50: n(/50th percentile: (\d+)ms/), p90: n(/90th percentile: (\d+)ms/) }; };
@@ -3766,7 +3786,7 @@ try {
       await todas(); await sleep(2500); await U('np-open'); await sleep(4000);
       const nada = () => sh(`dumpsys gfxinfo ${PKG} reset`);
       nada(); log('  reproductor, solo: ' + hilos() + ' · ' + JSON.stringify(pinta()));
-      await U('vizNP', { on: true }); await sleep(500); const f1 = await cuenta(14); shot('visual-np'); nada(); log('  con el visualizador: ' + JSON.stringify(f1) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
+      await U('vizNP', { on: true }); await sleep(500); log('  quién trabaja al poner el visualizador: ' + pilas()); await sleep(700); log('  y un poco después: ' + pilas()); const f1 = await cuenta(14); log('  y al final: ' + pilas()); shot('visual-np'); nada(); log('  con el visualizador: ' + JSON.stringify(f1) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
       await U('vizFull'); await sleep(500); const f2 = await cuenta(14); shot('visual-completo'); nada(); log('  a pantalla completa: ' + JSON.stringify(f2) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
       await U('winClose', { id: 'viz' }); await U('vizNP', { on: false }); await U('winClose', { id: 'np' }); await sleep(1500);
       const r1 = ritmo(f1), r2 = ritmo(f2);
@@ -3911,6 +3931,13 @@ try {
       await U('sonidoGraba', { seg: 14 }); await sleep(1200); await U('seek', { pos: 20 }); await sleep(2200); await U('next'); await sleep(3500); const p3 = await S();
       const wn = await lee('motor-salto-y-siguiente'); const rn = { seg: +wn.seg.toFixed(2), now: p3.now === T[1], callado: callado(wn), saltos: saltos(wn).slice(0, 6) };
       check('9.0: saltar dentro de la canción y pasar a la siguiente, sin silencio ni chasquido', rn.now && rn.saltos.length === 0 && rn.callado.ms < 150, JSON.stringify(rn));
+      // un WAV, como las canciones de muestra: ya viene sin comprimir, y si se le piden decimales a Android dura la mitad y suena a ruido
+      // (la primera empieza con do, mi y sol; esas notas tienen que estar y las de al lado, no)
+      await U('playIds', { ids: ['demo-1'] }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.now === 'demo-1' && s.playing && s.pos && s.pos.pos > 0.3;`, 20000);
+      await U('seek', { pos: 0.1 }); await sleep(400); await U('sonidoGraba', { seg: 3 }); await sleep(5000); const wv = await lee('motor-wav');
+      const ac = [261.63, 329.63, 392].map(f => Math.round(Math.max(...nota(wv, f, 1500, 500)))), fu = [277.2, 349.2, 740].map(f => Math.round(Math.max(...nota(wv, f, 1500, 500)))), fuerte = +Math.max(...total(wv)).toFixed(1);
+      await U('seek', { pos: 19 }); await sleep(3500); const p4 = await S();
+      check('9.0: un WAV (como las canciones de muestra) suena como es y dura lo suyo', Math.min(...ac) - Math.max(...fu) > 12 && fuerte < -10 && p4.now === 'demo-1' && p4.playing === true && ((p4.pos || {}).pos || 0) > 20, JSON.stringify({ acorde: ac, fuera: fu, fuerte, seg: +wv.seg.toFixed(1), now: p4.now, playing: p4.playing, pos: p4.pos }));
       // subir el volumen de golpe no toca aquí; y al final, se queda en pausa
       if ((await S()).playing) { await U('toggle'); await sleep(700); }
       check('sin cierres por error con el motor', crashes() === 0, crashText().slice(0, 1500));

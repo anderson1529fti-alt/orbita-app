@@ -15,6 +15,7 @@ La música y el fundido
 - Los discos que van pegados (una canción sigue a la otra sin parar) suenan pegados, también en MP3.
 - Al pausar y seguir, la música baja y sube suave.
 - Aleatorio y repetir, a la vista en el reproductor.
+- Arreglado: los archivos WAV podían durar la mitad y sonar a ruido. Ahora se oyen enteros y limpios.
 
 Mezcla de DJ
 - En Inicio, «Mezcla DJ»: Nova propone hasta cinco canciones tuyas que casan y te dice cómo une cada una. Toca una para cambiarla, «Otras» para otra sesión o «Elegir yo».

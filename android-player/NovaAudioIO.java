@@ -11,8 +11,6 @@ import android.net.Uri;
 import android.os.Build;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.FloatBuffer;
-import java.nio.ShortBuffer;
 
 /**
  * 4.2 · La parte del motor que habla con el móvil: el decodificador de Android (MediaCodec) y la salida de sonido
@@ -26,7 +24,7 @@ final class NovaAudioIO {
         private final MediaExtractor ex = new MediaExtractor();
         private MediaCodec codec;
         private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        private int sr, ch, enc = AudioFormat.ENCODING_PCM_16BIT;
+        private int sr, ch, enc = AudioFormat.ENCODING_PCM_16BIT, viene = enc;   // (viene: cómo están los números de lo que no va comprimido)
         private long dur;
         private boolean inDone, outDone;
         // lo decodificado que espera (muestras intercaladas)
@@ -65,7 +63,8 @@ final class NovaAudioIO {
                 sinRelleno(f);
                 codec = MediaCodec.createDecoderByType(mime);
                 boolean configured = false;
-                if (Build.VERSION.SDK_INT >= 24) {
+                if (!NovaAudioEngine.pideDecimales(mime)) { if (f.containsKey("pcm-encoding")) enc = viene = f.getInteger("pcm-encoding"); }
+                else if (Build.VERSION.SDK_INT >= 24) {
                     try {
                         MediaFormat ff = ex.getTrackFormat(track);
                         sinRelleno(ff);
@@ -136,7 +135,7 @@ final class NovaAudioIO {
                 MediaFormat of = codec.getOutputFormat();
                 if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sr = of.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-                enc = Build.VERSION.SDK_INT >= 24 && of.containsKey(MediaFormat.KEY_PCM_ENCODING) ? of.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
+                enc = Build.VERSION.SDK_INT >= 24 && of.containsKey(MediaFormat.KEY_PCM_ENCODING) ? of.getInteger(MediaFormat.KEY_PCM_ENCODING) : viene;
                 return;
             }
             if (oi < 0) return;
@@ -149,18 +148,8 @@ final class NovaAudioIO {
                 // lo que aún esperaba se pone al principio y lo nuevo detrás
                 if (pendPos > 0 && pendLen > 0) System.arraycopy(pend, pendPos, pend, 0, pendLen);
                 pendPos = 0;
-                int samples;
-                if (enc == AudioFormat.ENCODING_PCM_FLOAT) {
-                    FloatBuffer fb = ob.asFloatBuffer();
-                    samples = fb.remaining();
-                    ensure(pendLen + samples);
-                    fb.get(pend, pendLen, samples);
-                } else {
-                    ShortBuffer sb = ob.asShortBuffer();
-                    samples = sb.remaining();
-                    ensure(pendLen + samples);
-                    for (int i = 0; i < samples; i++) pend[pendLen + i] = sb.get() / 32768f;
-                }
+                ensure(pendLen + ob.remaining() / NovaAudioEngine.bytesDe(enc));
+                int samples = NovaAudioEngine.aDecimales(ob, enc, pend, pendLen);
                 samples -= samples % c;
                 int newFrom = pendLen;
                 pendLen += samples;

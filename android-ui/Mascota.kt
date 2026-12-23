@@ -552,7 +552,7 @@ private class MascotaSt { var t = 0f; var prev = 0L; var think = 0f; var sleep =
 @Composable
 private fun MascotaSencilla(modifier: Modifier, activa: () -> Boolean) {
     val st = remember { MascotaSt() }; var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { if (activa()) withFrameNanos { tick = it / 1_000_000L } else st.prev = 0L; delay(if (activa()) 50 else 400) } }
+    LaunchedEffect(Unit) { while (true) if (activa()) { withFrameNanos { tick = it / 1_000_000L }; delay(50) } else { st.prev = 0L; reposa(400) } }
     Canvas(modifier) {
         val now = tick; if (now == 0L) return@Canvas
         val dt = if (st.prev == 0L) 0f else ((now - st.prev).coerceIn(0L, 500L)) / 1000f; st.prev = now; st.t += dt

@@ -35,7 +35,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
@@ -378,7 +377,7 @@ internal fun AlarmWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = Alarma.ver
     var now by androidx.compose.runtime.remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(5000); now = System.currentTimeMillis() } }
+    LaunchedEffect(Unit) { while (true) { reposa(5000); now = System.currentTimeMillis() } }
     val c = Calendar.getInstance().apply { timeInMillis = now }
     Box(Modifier.fillMaxSize().background(Color(0xFF06050B)).pointerBlock()) {
         FloatBg(sk, 30f)

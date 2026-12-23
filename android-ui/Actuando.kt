@@ -77,7 +77,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -269,7 +268,7 @@ internal fun Modifier.seDesvanece(sc: ScrollState, m: Float) = graphicsLayer { c
 @Composable
 private fun Entera(sk: Skin, pl: Planta) {
     val k = Karaoke; val sc = rememberScrollState(); val mia by sc.interactionSource.collectIsDraggedAsState(); val tuya = remember { longArrayOf(0L) }; if (mia) tuya[0] = System.currentTimeMillis()
-    LaunchedEffect(k.id) { while (true) { delay(900); if (mia || System.currentTimeMillis() - tuya[0] < 6000 || !k.sonando) continue; sc.animateScrollTo((sc.maxValue * (k.pos() / max(1.0, k.dur)).coerceIn(0.0, 1.0)).roundToInt(), tween(900, easing = LinearEasing)) } }
+    LaunchedEffect(k.id) { while (true) { reposa(900); if (mia || System.currentTimeMillis() - tuya[0] < 6000 || !k.sonando) continue; sc.animateScrollTo((sc.maxValue * (k.pos() / max(1.0, k.dur)).coerceIn(0.0, 1.0)).roundToInt(), tween(900, easing = LinearEasing)) } }
     Column(Modifier.fillMaxSize().spot("kar-letra").seDesvanece(sc, 26f).verticalScroll(sc).padding(horizontal = 24.dp, vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Texto(sk, "Letra sin tiempos: sube sola, a ojo."); Spacer(Modifier.height(10.dp)); Sacar(sk, true); Spacer(Modifier.height(18.dp))
         T(k.plain, (if (pl.ancha) 25f else 21f) * sk.tk, sk.pal.fg, weight = FontWeight.Bold, lh = 1.5f, align = TextAlign.Center)

@@ -69,7 +69,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.delay
 
 /**
  * 4.5 · Fase 2, paso 2: «Ahora» (la pantalla principal), dibujada por Android (Kotlin y Compose) con las medidas de la
@@ -443,9 +442,9 @@ internal fun Ticker(o: JSONObject, sk: Skin) {
     if (!still) LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
-            if ((!Dos.on && Ventanas.npP.value >= 0.999f) || Tapa.on) { last = 0L; delay(400); continue }
+            if ((!Dos.on && Ventanas.npP.value >= 0.999f) || Tapa.on) { last = 0L; reposa(400); continue }
             // (y mientras la animación de entrada está encima: empieza a moverse cuando se ve)
-            if (Intro.up) { last = 0L; delay(120); continue }
+            if (Intro.up) { last = 0L; reposa(120); continue }
             withFrameNanos { n ->
                 if (!Cuadros.toca(n)) return@withFrameNanos
                 val w = half

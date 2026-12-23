@@ -305,7 +305,7 @@ fun NatWindows() {
     if (list.isNotEmpty()) LaunchedEffect(Unit) {
         var desde = 0L
         while (true) {
-            delay(250)
+            reposa(250)
             val now = android.os.SystemClock.uptimeMillis()
             if (Tapa.tapada() && !Intro.up && Intro.drawn != 0L) {
                 if (desde == 0L) desde = now

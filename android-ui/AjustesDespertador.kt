@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -93,7 +94,7 @@ private fun PanHora(sk: Skin) {
     Recuadro("hora", "Hora", sk, derecha = { Palanca(c.on, sk, "Despertador", ancla = "hora.on") { DespertadorAj.enciende(!c.on) } }) { _ -> Ver.mira()
         // (mientras giran, lo que falta va con ellas; se guarda al pararse)
         var h by remember(c.h) { mutableIntStateOf(c.h) }; var m by remember(c.m) { mutableIntStateOf(c.m) }; var gira by remember { mutableStateOf(false) }
-        var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(v) { while (true) { ahora = System.currentTimeMillis(); delay(60_050 - ahora % 60_000) } }
+        var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(v) { while (true) { withFrameNanos { ahora = System.currentTimeMillis() }; delay(60_050 - ahora % 60_000) } }
         fun guarda() { gira = false; DespertadorAj.cambia(false) { it.h = h; it.m = m; it.on = true } }
         val ro = LocalEsquina.current; val t = 46 * sk.tk
         Box(Modifier.fillMaxWidth().height(186.dp).ancla("hora.ruedas").drawBehind { val y = 62.dp.toPx(); val x = 8.dp.toPx(); drawRoundRect(ink(.07f), Offset(x, y), Size(size.width - 2 * x, size.height - 2 * y), CornerRadius(20 * ro() * density)) }, contentAlignment = Alignment.Center) {

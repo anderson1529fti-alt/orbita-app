@@ -50,7 +50,7 @@ internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor
         var last = 0L
         while (true) {
             // (8.4 beta 15 · [debajo]: las del fondo, quietas mientras una ventana lo tapa todo)
-            if (debajo && Tapa.on) { last = 0L; kotlinx.coroutines.delay(300); continue }
+            if (debajo && Tapa.on) { last = 0L; reposa(300); continue }
             withFrameNanos { ns ->
                 if (!Cuadros.toca(ns)) return@withFrameNanos
                 val ms = ns / 1_000_000L; val dt = if (last == 0L) .016f else min(.05f, (ms - last) / 1000f); last = ms

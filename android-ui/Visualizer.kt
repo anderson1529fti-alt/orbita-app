@@ -45,7 +45,6 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -1171,7 +1170,7 @@ internal fun VizBox(cid: String, modifier: Modifier, gestures: Boolean = false) 
         while (true) {
             val a = Viz.art
             if (a.isNotEmpty() && UiState.covers["$a|L"] == null) needArt(a, 220, dens)
-            delay(600)
+            reposa(600)
         }
     }
     Box(modifier) {

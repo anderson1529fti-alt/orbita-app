@@ -522,6 +522,9 @@ internal object Remix {
     /** Las que pueden ir en un remix: las tuyas de 15 s a 12 min (no las de internet ni los remix ya hechos). */
     fun usable(t: Track): Boolean = !t.net && t.kind != "yt" && !t.srcKey.startsWith("remix|") && (t.duration <= 0 || t.duration in 15.0..720.0)
 
+    /** 9.0 · Con su ventana delante ya se ve que está listo: el aviso taparía lo que dice. */
+    private fun aLaVista() = Ventanas.stack.lastOrNull() == "remix"
+
     /** Abrir la ventana (con una canción ya elegida, si se dice). */
     fun open(withId: String? = null, nova: Boolean = false) {
         if (busy && mezcla) { Ventanas.open("mezcladj"); return }
@@ -884,7 +887,7 @@ internal object Remix {
                     busy = false; result = id; warn = emptyList(); step = ""; prog = 1f; lastIds = ids; lastSeed = 0L; lastPlan = null; lastMash = plan; segunda = null
                     rprog = 1f
                     Nativo.libraryChanged()
-                    Nativo.toast("Tu mashup está listo: ya está en tu biblioteca", 4200)
+                    if (!aLaVista()) Nativo.toast("Tu mashup está listo: ya está en tu biblioteca", 4200)
                     try { Nova.bubble("¡Mashup listo! La voz de «${corto(ts[0].title)}» sobre «${corto(ts[1].title)}». Dale al play.") } catch (ignored: Throwable) { }
                     Ver.bump()
                 }
@@ -1215,7 +1218,7 @@ internal object Remix {
                     proyecto = pj; linea = qj; rprog = 1f; if (rt != null) { retocado = dichoNuevo; antesId = antes?.getOrNull(0) ?: "" }
                     conv = if (plan.convierte) gen else ""
                     Nativo.libraryChanged()
-                    Nativo.toast("Tu remix está listo: ya está en tu biblioteca", 4200)
+                    if (!aLaVista()) Nativo.toast("Tu remix está listo: ya está en tu biblioteca", 4200)
                     try { Nova.bubble(if (rt != null) "¡Retocado! $dichoNuevo. Lo demás, igual que estaba." else if (plan.convierte && gen.isNotEmpty()) "¡Listo! «${spokenTitle(plan.order[0].title)}» ya suena a $gen, con mi banda. Dale al play." else plan.order.distinctBy { it.id }.size.let { k -> if (k <= 1) "¡Remix listo! Dale al play y que empiece la fiesta." else "¡Remix listo! $k canciones al mismo ritmo. Dale al play y que empiece la fiesta." }) } catch (ignored: Throwable) { }
                     Ver.bump()
                 }
@@ -1907,7 +1910,7 @@ private fun RemixPie(sk: Skin, fase: Int) {
             Box(Modifier.fillMaxWidth().spot("mashup-crear")) { Btn("Crear mashup", sk, Modifier.fillMaxWidth(), primary = true, enabled = n == 2, icon = I_REMIX) { Remix.startMashup() } }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                T(if (n == 0) "Ninguna elegida" else if (n == 1) "1 elegida" else "$n elegidas", Tipo.DATO * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+                T(if (n == 1) "1 elegida" else "$n elegidas", Tipo.DATO * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
                 SmallBtn(sk, "Cerrar") { Ventanas.gone("remix") }
                 // 7.0 beta 2 · o hacerlo tú, en el Estudio
                 Box(Modifier.spot("remix-cabina")) { SmallBtn(sk, "Abrir el Estudio", enabled = n >= Cabina.MIN) { Cabina.open(Remix.picked.toList()) } }
@@ -2402,7 +2405,7 @@ private fun PreviaBox(sk: Skin) {
     val e = Previa.estado
     if (e != "lista" && e != "sonando" && e != "esperando" && e != "pausa") return
     var seg by remember { mutableStateOf(0.0) }
-    LaunchedEffect(e) { while (e == "sonando" || e == "esperando") { seg = Previa.segundos(); kotlinx.coroutines.delay(250) }; seg = Previa.segundos() }
+    LaunchedEffect(e) { while (e == "sonando" || e == "esperando") { seg = Previa.segundos(); reposa(250) }; seg = Previa.segundos() }
     val shape = sk.r(14f)
     Row(Modifier.fillMaxWidth().clip(shape).background(hole(.18f)).border(sk.b, p.line, shape).padding(12.dp).spot("mezcla-previa"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

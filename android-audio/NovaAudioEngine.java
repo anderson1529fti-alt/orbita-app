@@ -26,6 +26,22 @@ public final class NovaAudioEngine {
 
     public interface DecoderFactory { Decoder open(String src) throws Exception; }
 
+    /** 9.0 · ¿Se le pueden pedir decimales a Android? A lo que ya viene sin comprimir (un WAV), no: les cambia el nombre a los números
+        sin cambiarlos, y la canción duraba la mitad y sonaba a ruido. Se deja como viene y se pasa aquí. */
+    public static boolean pideDecimales(String mime) { return !"audio/raw".equalsIgnoreCase(mime); }
+    /** Lo que ocupa cada número, según cómo vengan ([enc], los de AudioFormat: 3 de 8 bits, 2 de 16, 21 de 24, 22 de 32 y 4 con decimales). */
+    public static int bytesDe(int enc) { return enc == 3 ? 1 : enc == 21 ? 3 : enc == 22 || enc == 4 ? 4 : 2; }
+    /** Pasa a decimales lo que trae [b] (de su posición a su límite) y lo deja en [d] desde [at], donde tiene que caber. Devuelve cuántos son. */
+    public static int aDecimales(java.nio.ByteBuffer b, int enc, float[] d, int at) {
+        int n = b.remaining() / bytesDe(enc), p = b.position();
+        if (enc == 4) b.asFloatBuffer().get(d, at, n);
+        else if (enc == 3) for (int i = 0; i < n; i++) d[at + i] = ((b.get(p + i) & 255) - 128) / 128f;
+        else if (enc == 21) for (int i = 0, q = p; i < n; i++, q += 3) d[at + i] = ((b.get(q) & 255) | (b.get(q + 1) & 255) << 8 | b.get(q + 2) << 16) / 8388608f;
+        else if (enc == 22) { java.nio.IntBuffer s = b.asIntBuffer(); for (int i = 0; i < n; i++) d[at + i] = s.get() / 2147483648f; }
+        else { java.nio.ShortBuffer s = b.asShortBuffer(); for (int i = 0; i < n; i++) d[at + i] = s.get() / 32768f; }
+        return n;
+    }
+
     /** La salida de sonido (estéreo). write() espera hasta que cabe: es lo que marca el ritmo. */
     public interface Output {
         int sampleRate();

@@ -1,4 +1,4 @@
-// 9.0 · Prueba en el ordenador de las líneas y rellenos hechos de triángulos (Malla.kt): que tapan lo mismo que taparía un trazo, con
+// 9.0 · Prueba en el ordenador de las líneas y rellenos hechos de triángulos (Malla, en Cuentas.kt): que tapan lo mismo que taparía un trazo, con
 // los bordes suaves, sin huecos ni trozos pintados dos veces. Se pintan aquí punto a punto, como haría la tarjeta gráfica.
 // Uso: pruebas/muda/muda.sh
 package prueba

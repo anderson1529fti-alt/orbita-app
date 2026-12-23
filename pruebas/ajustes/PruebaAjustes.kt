@@ -1,4 +1,4 @@
-// 9.0 · Prueba en el ordenador de los Ajustes nuevos: el buscador (AjustesBusca.kt), que cada cosa que encuentra tiene su
+// 9.0 · Prueba en el ordenador de los Ajustes nuevos: el buscador (AjustesBusca, en Cuentas.kt), que cada cosa que encuentra tiene su
 // mando en la pantalla, y que ninguno de los ajustes de antes se ha quedado fuera.
 // Uso: pruebas/ajustes/ajustes.sh
 import AjustesBusca.Mando
@@ -57,7 +57,7 @@ fun codigo(f: File): String = f.readText().replace(Regex("/\\*.*?\\*/", RegexOpt
 
 /** Cada mando del mapa del buscador ([AjustesMapa.kt]) está en su pantalla con el mismo nombre de sitio, y al revés. */
 fun mapa(dir: File) {
-    val m = codigo(File(dir, "AjustesMapa.kt")); val pantallas = dir.listFiles()!!.filter { it.name.startsWith("Ajustes") && it.name.endsWith(".kt") && it.name !in listOf("AjustesMapa.kt", "AjustesBusca.kt", "AjustesMandos.kt", "AjustesScreen.kt", "Ajustes.kt") }
+    val m = codigo(File(dir, "AjustesMapa.kt")); val pantallas = dir.listFiles()!!.filter { it.name.startsWith("Ajustes") && it.name.endsWith(".kt") && it.name !in listOf("AjustesMapa.kt", "AjustesMandos.kt", "AjustesScreen.kt", "Ajustes.kt") }
     val c = pantallas.joinToString("\n") { codigo(it) }
     val mandos = Regex("Mando\\(\"([^\"]+)\"").findAll(m).map { it.groupValues[1] }.toList(); val panes = Regex("Pan\\(\"([^\"]+)\"").findAll(m).map { it.groupValues[1] }.toList()
     val enMandos = Regex("ancla(?: = |\\()\"([a-z]+\\.[a-z]+)\"").findAll(c).map { it.groupValues[1] }.toList(); val enPanes = Regex("Recuadro\\(\"([^\"]+)\"").findAll(c).map { it.groupValues[1] }.toList()

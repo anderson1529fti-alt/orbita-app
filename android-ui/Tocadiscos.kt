@@ -279,7 +279,7 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
     LaunchedEffect(girando) { if (girando) for (x in Nova.giroIds.distinct()) if (Lib.byId(x)?.let { Lib.coverFile(it) } != null) needArt(x, 60, d) }
     LaunchedEffect(modo, limpia) {
         while (true) {
-            if (Tapa.on || !Nativo.awake || !ve()) { mem.ant = 0L; delay(260); continue }
+            if (Tapa.on || !Nativo.awake || !ve()) { mem.ant = 0L; reposa(260); continue }
             withFrameNanos { n ->
                 // (como mucho unas 72 por segundo: en un móvil de 144 no se nota la diferencia y gasta la mitad. En pausa, con las barras
                 //  respirando nada más, al paso lento de la aurora: las dos se pintan a la vez, unas 12 por segundo)

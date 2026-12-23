@@ -361,7 +361,7 @@ private fun RecBtn(target: String, idle: String, primary: Boolean, small: Boolea
         // el punto (grabando, parpadea)
         // (8.3 · lo que parpadea se lee en su capa: no se rehace el botón entero en cada fotograma)
         val luce = remember { mutableStateOf(true) }
-        if (on && !Nativo.reduceMotion()) LaunchedEffect(Unit) { try { while (true) { delay(400); luce.value = !luce.value } } finally { luce.value = true } }
+        if (on && !Nativo.reduceMotion()) LaunchedEffect(Unit) { try { while (true) { reposa(400); luce.value = !luce.value } } finally { luce.value = true } }
         Box(Modifier.size(10.dp).graphicsLayer { alpha = if (luce.value) 1f else 0f }.clip(CircleShape).background(fg))
         T(if (on) "Detener · ${Cerebro.fmt(R!!.secs)}" else idle, fs, fg, weight = FontWeight.ExtraBold, maxLines = 1)
     }

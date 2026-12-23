@@ -101,6 +101,9 @@ internal suspend fun sinParar(cosa: (Long) -> Unit) { while (true) withFrameNano
 internal suspend fun latiendo(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.medio(it); if (ya) cosa(it); ya }) { }; delay(22) } }
 /** De 10 a 13 veces por segundo: lo que va tan despacio que no se le ven los pasos. */
 internal suspend fun despacio(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.lento(it); if (ya) cosa(it); ya }) { }; delay(70) } }
+/** Espera [ms] antes de volver a mirar algo. Con la app sin verse (la pantalla apagada u otra app delante) no hay fotogramas, y aquí se
+ *  queda hasta que se vuelva a ver: un «delay» solo seguiría despertando al móvil toda la noche. */
+internal suspend fun reposa(ms: Long) { withFrameNanos { }; delay(ms) }
 
 private val PINTA = android.graphics.Paint().apply { color = -1; isFilterBitmap = false }
 private val PUNTO by lazy { android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(-1) } }

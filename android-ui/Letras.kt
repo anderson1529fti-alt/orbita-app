@@ -419,7 +419,7 @@ private fun LySynced(r: Map<String, Any?>, sk: Skin) {
                     fillD = (min(12.0, max(0.6, (nx?.t ?: (ln.t + 4)) - time))).toFloat(); fillT0 = System.currentTimeMillis()
                 } else fillD = 0f
             }
-            kotlinx.coroutines.delay(100)
+            reposa(100)
         }
     }
     val scroll = rememberScrollState()
