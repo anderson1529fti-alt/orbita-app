@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,6 +67,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -72,15 +75,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 9.0 · El apartado de Karaoke: Nova en su escenario, con un trozo de la letra en la pared; debajo, la canción que toca (se
@@ -348,4 +352,30 @@ private fun PortadaVolando(v: VueloPortada, sk: Skin, llega: () -> Unit, fin: ()
         val esq = r * (.4f * sk.round + (1 - .4f * sk.round) * u)
         drawIntoCanvas { l -> val c = l.nativeCanvas; c.save(); c.concat(m); pt.shader = sh; pt.alpha = (al * 255).roundToInt().coerceIn(0, 255); rc.set(-r, -r, r, r); c.drawRoundRect(rc, esq, esq, pt); pt.shader = null; c.restore() }
     })
+}
+
+// ================================================================ en su ventana
+/**
+ * 9.0 · El Karaoke en su ventana: cuando se canta desde otro sitio de la app (el reproductor, el menú de una canción), con dos
+ * columnas o con el móvil tumbado, que ahí el escenario va a la izquierda y la letra, a la derecha. La función es la misma que
+ * en su apartado ([CantaScreen]); los colores, los de la canción que se canta.
+ */
+@Composable
+internal fun CantaVentana(base: Skin) {
+    val d = LocalDensity.current.density; val ctx = LocalContext.current; val k = Karaoke; val lv = remember { Mov.nivel() }
+    val t = remember(k.id) { Lib.byId(k.id) }; val col = coloresDe(t); val sk = pielCanta(base, col.first, col.second)
+    val f = remember(d, base.titles) { Funcion(d, letraDe(ctx, base.titles), letraDe(ctx, "texto")).also { it.e.m = 1f } }; f.tk = min(1.25f, base.tk)
+    remember(f, t, col) { f.cancion(t, col.first, col.second, 0); 0 }
+    val ve = remember { Animatable(if (lv == 0) 1f else 0f) }; LaunchedEffect(Unit) { ve.animateTo(1f, tween(Mov.ms(lv, 300), easing = CURVA)) }
+    EnEscena()
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = ve.value }.background(NOCHE).pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = "Karaoke" }) {
+        val arriba = Nativo.topInset().toFloat(); val abajo = Bar.inset.toFloat(); val l = Dos.cutL; val r = Dos.cutR
+        val w = maxWidth.value - l - r; val h = maxHeight.value - arriba - abajo; val pl = remember(w, h) { Planta(w, h) }
+        Box(Modifier.offset(x = l.dp).width(w.dp).fillMaxHeight()) {
+            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) { Tablado(f.e, sk, pl, arriba, abajo, lados = max(l, r), cadaCuadro = { f.cuadro(it, true) }) { f.pinta(it) } }
+            Cabeza(sk, t?.title ?: "Karaoke", arriba, { 0f }) { DeCantar(f) }
+            Actuando(f, sk, pl, arriba, abajo, true)
+        }
+        HojaOpciones(sk); HojaDetalles(sk)
+    }
 }

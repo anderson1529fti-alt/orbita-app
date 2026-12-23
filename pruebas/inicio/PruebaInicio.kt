@@ -1,5 +1,5 @@
-// 9.0 · Prueba en el ordenador de lo que se calcula en la Inicio nueva: la ruleta del tocadiscos (Giro.kt), qué animación
-// sale al abrir (Baraja.kt) y cuánto se pide al pedir una mezcla con palabras (Pedido.kt).
+// 9.0 · Prueba en el ordenador de lo que se calcula en la Inicio nueva: la ruleta del tocadiscos (Giro, en Cuentas.kt), qué animación
+// sale al abrir (Baraja) y cuánto se pide al pedir una mezcla con palabras (Pedido).
 // Uso: pruebas/inicio/inicio.sh
 import kotlin.math.abs
 import kotlin.random.Random

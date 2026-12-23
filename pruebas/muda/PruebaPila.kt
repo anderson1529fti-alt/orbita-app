@@ -1,4 +1,4 @@
-// 9.0 · Prueba en el ordenador de lo que se va con su animación (Pila.kt): las ventanas que se cierran se quedan un momento
+// 9.0 · Prueba en el ordenador de lo que se va con su animación (Pila, en Cuentas.kt): las ventanas que se cierran se quedan un momento
 // yéndose, sin contar ya como abiertas, y al cambiar de pestaña la de antes se aparta hacia el lado bueno mientras llega la nueva.
 // Uso: pruebas/muda/muda.sh
 package prueba

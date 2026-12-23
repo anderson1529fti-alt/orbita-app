@@ -1,6 +1,6 @@
 // 9.0 · Prueba en el ordenador de los números que cuentan, las barras que crecen, los puntos de «está pensando» (Cuentas.kt) y las
 // listas de las que se quitan cosas (Pila.mezcla): lo quitado se queda en su sitio mientras se va, y lo demás no se mueve de orden.
-// Y el compás al que se mueve todo lo que no para (Metronomo.kt).
+// Y el compás al que se mueve todo lo que no para (Metronomo, también en Cuentas.kt).
 // Uso: pruebas/muda/muda.sh
 package prueba
 

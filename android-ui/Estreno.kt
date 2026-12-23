@@ -50,13 +50,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
-import kotlinx.coroutines.delay
-import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
-
+import kotlinx.coroutines.delay
+import org.json.JSONObject
 
 /** Lo que tapa tu Inicio mientras Órbita arranca (la capa de la entrada, [IntroView]). */
 internal interface Capa {
@@ -367,4 +366,17 @@ internal fun DiaGrande(texto: String, tope: Float, sitio: Float, sk: Skin) {
                 c.restore()
             }
         })
+}
+
+// ================================================================ cuál sale
+/**
+ * 9.0 · Las ocho animaciones con las que se abre Órbita. Cada vez sale una distinta: al azar, sin repetir ninguna hasta que
+ * han salido todas ([Baraja]); o siempre la misma, si se elige una en Ajustes › Aspecto; o ninguna.
+ */
+internal object Entradas {
+    val TODAS = listOf("gota" to "Gota", "luz" to "Luz", "funda" to "Funda", "letras" to "Letras", "planeta" to "Planeta", "onda" to "Onda", "barras" to "Barras", "amanecer" to "Amanecer")
+    val OPCIONES = listOf("azar" to "Al azar") + TODAS + listOf("no" to "Ninguna")
+    /** Lo elegido: «azar», una de ellas o «no». */
+    fun elegida(): String = if (Prefs.bool("introOff", false)) "no" else Prefs.str("entrada", "azar").let { v -> if (TODAS.any { it.first == v }) v else "azar" }
+    fun elige(v: String) { if (OPCIONES.none { it.first == v }) return; Prefs.set("introOff", v == "no"); if (v != "no") Prefs.set("entrada", v); Ver.bump() }
 }

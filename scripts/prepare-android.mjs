@@ -360,7 +360,12 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
   }
   const propsPath = path.join(root, 'android', 'gradle.properties');
   let props = fs.existsSync(propsPath) ? fs.readFileSync(propsPath, 'utf8') : '';
-  if (!props.includes('kotlin.jvm.target.validation.mode')) fs.writeFileSync(propsPath, props.replace(/\n*$/, '\n') + 'kotlin.jvm.target.validation.mode=warning\n');
+  // (9.0 · más memoria para compilar: con los 1,5 GB que pone Capacitor, al empaquetar la app optimizada a veces no llegaba y la
+  //  compilación fallaba)
+  if (/^org\.gradle\.jvmargs=/m.test(props)) props = props.replace(/^org\.gradle\.jvmargs=.*$/m, 'org.gradle.jvmargs=-Xmx4g');
+  else props = props.replace(/\n*$/, '\n') + 'org.gradle.jvmargs=-Xmx4g\n';
+  if (!props.includes('kotlin.jvm.target.validation.mode')) props = props.replace(/\n*$/, '\n') + 'kotlin.jvm.target.validation.mode=warning\n';
+  fs.writeFileSync(propsPath, props);
   console.log('Reproductor de Kotlin: Kotlin 2.2.20 y Media3 1.9.4');
   // 4.3 · Compose para las pantallas nativas
   if (nativeUi && !gradle.includes('compose-bom')) {

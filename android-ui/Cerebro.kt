@@ -289,7 +289,7 @@ object Cerebro {
         if (Regex("favorit|las que me gustan|mis preferidas").containsMatchIn(q)) o.liked = true
         if (Regex("nuev|no he escuchado|descubr|sin escuchar|recien").containsMatchIn(q)) o.fresh = true
         if (Regex("olvidad|antigu|hace tiempo|viejas|clasicos mios|redescubr").containsMatchIn(q)) o.forgotten = true
-        // 9.0 · «una hora», «20 canciones», «veinte temas», «hora y media»… (Pedido.kt)
+        // 9.0 · «una hora», «20 canciones», «veinte temas», «hora y media»… (Pedido, en Cuentas.kt)
         Pedido.cuanto(text).let { o.count = it.canciones; o.minutes = it.minutos }
         val artists = pool.map { it.artist }.filter { Biblio.artistKey(it).length >= 3 }.distinct()
         for (a in artists) {
