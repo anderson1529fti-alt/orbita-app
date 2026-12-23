@@ -19,12 +19,16 @@ on:
         description: '8.4 beta 15 · compilar optimizada (R8, como la que se publica): «no» para medir sin ella'
         required: false
         default: 'si'
+      app:
+        description: '9.0 · la app de otro commit con la prueba de ahora (para comparar la versión de antes con la nueva)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 concurrency:
-  group: pruebas-fase2${{ inputs.solo == 'compilar' && '-compilar' || '' }}${{ inputs.secciones && format('-partes-{0}', inputs.secciones) || '' }}
+  group: pruebas-fase2${{ inputs.solo == 'compilar' && '-compilar' || '' }}${{ inputs.secciones && format('-partes-{0}', inputs.secciones) || '' }}${{ inputs.app && '-otra' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -157,6 +161,17 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
+      # (9.0 · la app de otro commit con la prueba de ahora: la misma medida, en la versión de antes y en la nueva)
+      - name: La app de otro commit
+        if: inputs.app != ''
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          D="android-audio android-player android-ui android-src android-extras android-alarm android-brain scripts"
+          git fetch --depth 1 origin "$APP"
+          rm -rf $D
+          git checkout FETCH_HEAD -- $D package.json NOVEDADES.txt
+          git log -1 --format='%h %s' FETCH_HEAD
       # (las piezas para compilar, guardadas de una vez para otra: menos descargas, y no depender de que Maven Central
       # conteste —a veces dice «demasiadas peticiones»—)
       - uses: actions/cache@v4

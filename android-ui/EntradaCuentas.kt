@@ -484,14 +484,16 @@ internal object Oberturas {
 internal class Marcha(val o: Obertura) {
     var suelta = false; private set
     var fin = false; private set
-    private var prisa = false; private var i = 0
+    private var prisa = false; private var i = 0; private var debe = 0f
     fun suelta() { if (suelta) return; suelta = true; o.pon(o.suelta(o.v), o.v) }
     /** La han tocado: lo que queda, deprisa (si aún se estaba preparando, en cuanto esté lista se ve ya tu Inicio). */
     fun deprisa() { prisa = true; if (!suelta) i = -1 }
+    /** Lo que corre en un fotograma de [dt] segundos: si el móvil se atasca una vez, no salta; si va siempre despacio (ya debe más de un segundo), se pone a su hora en vez de abrirse a cámara lenta. */
+    private fun tramo(dt: Float): Float { val h = min(dt, if (debe < 1f) .05f else .5f); debe += min(dt, 1f) - h; return h }
     fun paso(dt: Float, haz: (Marca) -> Unit) {
         if (fin) return
         if (!suelta) { o.pon(o.t, o.v + dt); return }
-        val h = min(dt, .05f) * (if (prisa) 5f else 1f); val t = if (i < 0) o.dura else min(o.dura, o.t + h); o.pon(t, o.v + h)
+        val h = tramo(dt) * (if (prisa) 5f else 1f); val t = if (i < 0) o.dura else min(o.dura, o.t + h); o.pon(t, o.v + h)
         if (i < 0) for (m in o.guion) { if (m.que == Que.FRASE || m.cual == "SALUDA") haz(m) } else while (i < o.guion.size && o.guion[i].t <= t) haz(o.guion[i++])
         fin = t >= o.dura
     }
@@ -537,7 +539,8 @@ internal class Relevo(val o: Obertura, private val quieta: Boolean = false, priv
                     velo = quieta || tocada || !revela || !lista; ensayo = 0; pasa(if (velo) Fase.PULSO else Fase.ENSAYO, ns)
                 }
             }
-            Fase.ENSAYO -> if (++ensayo >= ensayos) pasa(Fase.PULSO, ns)
+            // (en un móvil muy lento, los que quepan en un segundo y pico)
+            Fase.ENSAYO -> if (++ensayo >= ensayos || lleva(ns) > 1.2f) pasa(Fase.PULSO, ns)
             Fase.PULSO -> {
                 if (tocada) velo = true
                 buenos = if (dt < .04f) buenos + 1 else 0

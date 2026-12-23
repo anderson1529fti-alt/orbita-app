@@ -148,11 +148,13 @@ private fun reloj() {
         val o = Oberturas.de(id) ?: continue; o.prepara(SITIOS.values.first()); val m = Marcha(o); val hecho = ArrayList<Marca>(); var malo = ""
         repeat(30) { m.paso(.016f) { hecho.add(it) }; if (o.t != o.t0) malo = "corre sin soltarla" }
         if (hecho.isNotEmpty()) malo = "hace cosas sin soltarla"; if (abs(o.v - .48f) > .001f) malo = "lleva ${o.v}"
-        m.suelta(); var n = 0; var ant = o.t; val dts = floatArrayOf(.0083f, .0167f, .033f, .4f)
-        while (!m.fin && n < 5000) { val dt = dts[r.nextInt(4)]; m.paso(dt) { hecho.add(it) }; n++; if (o.t - ant > .0501f) malo = "ha corrido ${o.t - ant} de golpe"; ant = o.t }
+        m.suelta(); var n = 0; var ant = o.t; val dts = floatArrayOf(.0083f, .0167f, .033f)
+        while (!m.fin && n < 5000) { val dt = if (n == 9 || n == 31) .4f else dts[r.nextInt(3)]; m.paso(dt) { hecho.add(it) }; n++; if (o.t - ant > .0501f) malo = "ha corrido ${o.t - ant} de golpe"; ant = o.t }
         mira("$id: el reloj espera, no salta y acaba", malo.isEmpty() && m.fin && o.t == o.dura, "$malo ${m.fin} ${o.t}")
         mira("$id: cada cosa pasa una vez y en su orden", hecho == o.guion.toList(), hecho.map { it.t })
     }
+    // (y con un parón muy largo en medio —se ha ido a otra app—, al volver sigue por donde iba)
+    run { val o = Oberturas.de("gota")!!; o.prepara(SITIOS.values.first()); val m = Marcha(o); m.suelta(); repeat(40) { m.paso(.0167f) {} }; val a = o.t; m.paso(9f) {}; val b = o.t; m.paso(.0167f) {}; mira("tras un parón muy largo, sigue por donde iba", b - a < .051f && o.t - b < .017f, "$a $b ${o.t}") }
     // un toque: lo que queda, deprisa; y si aún se está preparando, se recuerda
     val o = Oberturas.de("planeta")!!; o.prepara(SITIOS.values.first()); val m = Marcha(o); val h = ArrayList<Marca>(); repeat(20) { m.paso(.016f) { h.add(it) } }; m.suelta(); repeat(30) { m.paso(.016f) { h.add(it) } }
     m.deprisa(); var s = 0f; var paso = 0f; while (!m.fin && s < 9f) { val a = o.t; m.paso(.0083f) { h.add(it) }; paso = max(paso, o.t - a); s += .0083f }
@@ -199,6 +201,9 @@ private fun relevo() {
     run { val (o, r) = nuevo("barras"); val m = Movil9(o, r, lista = .2f, nova = .2f); m.corre(12f) { if (r.fase == C && o.t > 1f) r.toca() }; mira("tocarla mientras se abre: lo que queda, deprisa", m.cuando[F]!! - m.cuando[C]!! < o.dura - o.t0 - .8f && m.marcas == o.guion.toList(), "${m.cuando[F]!! - m.cuando[C]!!}") }
     run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f, capa = false); m.corre(12f); mira("si la capa de encima no contesta, sigue igual", m.fases.last() == F && m.cuando[C]!! - m.cuando[Q]!! in .4f.. .7f, "${m.cuando[C]!! - m.cuando[Q]!!}") }
     run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f, ms = 90f); m.corre(20f); mira("en un móvil lento tampoco se queda esperando el paso", m.fases.last() == F && m.cuando[Q]!! - m.cuando[P]!! < .85f, "${m.cuando[Q]!! - m.cuando[P]!!}") }
+    // (el emulador, sin tarjeta gráfica: un fotograma cada 0,35 s; a cámara lenta, abrirse le costaba 17 segundos)
+    for (id in OCHO) { val (o, r) = nuevo(id); val m = Movil9(o, r, lista = .4f, nova = .5f, ms = 350f); m.corre(40f); val ensaya = (m.cuando[P] ?: 99f) - (m.cuando[N] ?: 0f); val abre = (m.cuando[F] ?: 99f) - (m.cuando[C] ?: 0f)
+        mira("$id: en un móvil muy lento ni el ensayo ni el estreno se eternizan", ensaya <= 1.6f && abre <= o.dura - o.t0 + 2f && m.marcas == o.guion.toList(), "ensaya $ensaya, abre $abre de ${o.dura - o.t0}, ${m.marcas.size}") }
     run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f); m.corre(1.2f); r.acaba(); mira("si algo se abre encima, se acaba ahí", r.fase == F && r.paso(2_000_000_000L, 2f, true, true, true) {} == F) }
     run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = .2f, revela = false); val us = ArrayList<Float>(); m.corre(12f) { if (r.fase == V) us.add(r.u) }; mira("se desvanece poco a poco, de 0 a 1", us.size > 20 && us.first() < .1f && us.last() > .9f && us.zipWithNext().all { it.second > it.first }, us) }
 }

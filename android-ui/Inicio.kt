@@ -94,7 +94,7 @@ object Inicio {
         val m = Momento.moment()
         val ban = JSONArray()
         Ajustes.banner()?.let { u ->
-            ban.put(JSONObject().put("b", "Nueva versión de Órbita: ${u.version}").put("t", u.notes.ifEmpty { "Descárgala e instálala encima: tus canciones y ajustes se conservan." })
+            ban.put(JSONObject().put("fino", 1).put("b", "Nueva versión de Órbita: ${u.version}").put("t", u.notes.ifEmpty { "Descárgala e instálala encima: tus canciones y ajustes se conservan." })
                 .put("btns", JSONArray().put(btn("Descargar", primary = true, small = true) { Nativo.openExternal(u.url) })
                     .put(btn("Luego", small = true) { Prefs.set("skipUpdate", u.version); mark() })))
         }
@@ -104,7 +104,7 @@ object Inicio {
                     .put(btn("Luego", small = true) { Prefs.set("devWelcomeDone", true); mark() })))
         }
         Recap.hint()?.let { (head, text) ->
-            ban.put(JSONObject().put("b", head).put("t", text)
+            ban.put(JSONObject().put("fino", 1).put("b", head).put("t", text)
                 .put("btns", JSONArray().put(btn("Verlo", primary = true, small = true) { Recap.open(0) })
                     .put(btn("Luego", small = true) { Prefs.set("recapHintOff", Recap.year()); mark() })))
         }

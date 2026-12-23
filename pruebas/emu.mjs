@@ -642,7 +642,7 @@ try {
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !s.speaking;`, 15000); await sleep(1500);
     const tR = Date.now();
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'hTap', o: { k: '#btnRoulette' } }); return 1;`).catch(() => null);
-    const rl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.source === 'radio';`, 20000);
+    const rl = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.source === 'radio' && !(s.nueve || {}).gira;`, 20000);
     const rlMs = Date.now() - tR;
     await sleep(1200); shot('nativa-ruleta');
     check('«Girar la ruleta» en «Ahora»: sale una canción y suena la radio', rl, JSON.stringify(await js(NI).then(s => s && { ms: rlMs, playing: s.playing, source: s.source, now: s.now, home: s.home, log: s.log.slice(-4) })));
@@ -1051,8 +1051,8 @@ try {
     // (y abierta por otra cosa —aquí, sin «desde el icono»— con Órbita en marcha, no sale: se ve enseguida)
     for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
     sh(`am start -n ${PKG}/.MainActivity`); await sleep(3500); await cdpConnect();
-    { const sx = await js(NI).catch(() => null);
-      check('abierta por otra cosa con Órbita en marcha (no desde su icono), sin animación de entrada', !!sx && sx.intro === 'no' && sx.ready && sx.shown, JSON.stringify({ intro: sx && sx.intro, screen: sx && sx.screen })); }
+    { let sx = null; for (let q = 0; q < 4 && !(sx && sx.intro); q++) { if (q) await sleep(1500); sx = await js(NI).catch(() => null); }
+      check('abierta por otra cosa con Órbita en marcha (no desde su icono), sin animación de entrada', !!sx && sx.intro === 'no' && sx.ready && sx.shown, JSON.stringify({ intro: sx && sx.intro, screen: sx && sx.screen, err: sx && sx.__err })); }
     // Android cierra la pantalla de Órbita (con la app en segundo plano y la música sonando: pasa en móviles con poca
     // memoria) y luego se vuelve a abrir: se ve como estaba y la música sigue
     const s0 = await js(NI).catch(() => null); const scr0 = s0 && s0.screen;
@@ -1546,6 +1546,8 @@ try {
   };
 
   // ================= 7.0 beta 2 · la Cabina de DJ =================
+  // (tres de las canciones de prueba que van a 120: con «Domingo», que va a 108, Nova solo deja pasos cortos)
+  const tresA120 = async () => { const m = (((await js(NI).catch(() => null)) || {}).nueve || {}).ids || {}, l = ['Faros', 'Pulso', 'Marea lenta'].map(t => m[t]).filter(Boolean); return l.length === 3 ? l : ((before && before.ids) || []).slice(0, 3); };
   const cabina = async () => {
     log('\n== Cabina de DJ');
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
@@ -1564,8 +1566,8 @@ try {
       return true;
     };
     const pj = (c) => (c && c.plan) || {};
-    const ids = ((before && before.ids) || []).slice(0, 3);
-    // desde «Crear un remix»: tres canciones y «Abrir la Cabina» (las del remix de antes ya están escuchadas)
+    const ids = await tresA120();
+    // desde «Crear un remix»: tres canciones y «Abrir la Cabina»
     await U('remixAgain'); await U('remixOpen'); await sleep(900);
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
     await sinTeclado('en «Crear un remix»');
@@ -1576,7 +1578,8 @@ try {
     let up = await until(upQ, 150000);
     // (8.2 beta 2 · y si al abrirse el Estudio está el teclado, se cierra; si con eso se cerrase el Estudio, se vuelve a abrir)
     if (await sinTeclado('al abrir el Estudio')) { await sleep(600); if (!(await until(upQ, 1500))) { await U('cabOpen'); up = await until(upQ, 150000); } }
-    await sleep(1500); shot('cabina-arriba');
+    // (de partida, en el orden de Nova)
+    await U('cabAuto'); await sleep(1500); shot('cabina-arriba');
     const c0 = await C(); const p0 = pj(c0);
     log('  cabina: ' + JSON.stringify(c0 && { ids: c0.ids, marks: c0.marks, total: c0.total, trozos: c0.trozos, err: c0.err, plan: (JSON.stringify(c0.plan) || '').slice(0, 900) }));
     check('«Abrir la Cabina» enseña las canciones con su ritmo, su tono, lo que dura y si casan (verde, amarilla o roja)',
@@ -2028,7 +2031,7 @@ try {
     const V = async () => (await all()).voces;
     const C = async () => (await all()).cabina;
     const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
-    const ids = ((before && before.ids) || []).slice(0, 3);
+    const ids = await tresA120();
     // (en la ventana del remix solo se desliza hacia arriba: hacia abajo se cierra)
     const seeUp = async (n, top = 700) => {
       for (let k = 0; k < 3; k++) {
@@ -2655,8 +2658,8 @@ try {
     //  su icono. Si solo se sale al inicio del móvil, Órbita vuelve tal cual, sin la animación, como las demás apps)
     for (let q = 0; q < 8; q++) { sh('input keyevent KEYCODE_BACK'); await sleep(2000); if (!sh('dumpsys activity activities | grep -m1 topResumedActivity').includes(PKG + '/')) break; }
     await sleep(1000); adb('logcat -c');
-    sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`); await sleep(12000);
-    const et = entradaLog();
+    sh(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`); let et = null;
+    for (let q = 0; q < 14 && !et; q++) { await sleep(2000); et = entradaLog(); }
     const verE = e => e ? `${e.frames} fotogramas, ${e.f1} en su primer segundo, el hueco más largo ${e.gap} ms, lo de debajo a los ${e.calm} ms, se fue a los ${e.gone} ms · cada fotograma: ${JSON.stringify(e.coste)}` : 'sin datos';
     log('  la entrada en la compilada como la que se publica, sin la página de las pruebas ni fotos: desde cero ' + verE(ef) + ' · otra vez desde su icono ' + verE(et));
     m.entrada = { fria: ef && [ef.frames, ef.f1, ef.gap], icono: et && [et.frames, et.f1, et.gap] };
@@ -3748,11 +3751,35 @@ try {
       check('sin cierres por error en Ajustes', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('la prueba de Ajustes (9.0) terminó', false, e && e.stack || e); }
   };
+  // 9.0 · los visualizadores: cuántos fotogramas dibujan (en «Ahora suena» y a pantalla completa) y qué hilos trabajan mientras
+  // (vale también con la app de antes, para comparar: «app» en pruebas.yml)
+  const visual = async () => {
+    log('\n== Los visualizadores');
+    try {
+      const hilos = () => { const p = sh(`pidof ${PKG}`).trim().split(/\s+/)[0]; const t = sh(`top -H -b -n 2 -d 4 -m 12 -p ${p}`).split(/\n(?=Threads:|Tasks:)/).pop() || '';
+        return t.split('\n').filter(l => /^\s*\d+ /.test(l)).map(l => { const c = l.trim().split(/\s+/); return (c[11] || '?') + ' ' + c[8]; }).join(' · '); };
+      const cuenta = async (seg) => { const f = [], t0 = Date.now(); while (Date.now() - t0 < seg * 1000) { const v = await js(NI).then(s => s && s.viz).catch(() => null); f.push([Math.round((Date.now() - t0) / 100) / 10, v ? v.frames : -1]); await sleep(1500); } return f; };
+      const ritmo = f => { const q = f.filter(x => x[1] >= 0); const a = q[Math.floor(q.length / 2)], b = q[q.length - 1]; return a && b && b[0] > a[0] ? Math.round((b[1] - a[1]) / (b[0] - a[0]) * 10) / 10 : 0; };
+      const pinta = () => { const d = sh(`dumpsys gfxinfo ${PKG}`); const n = re => { const m = d.match(re); return m ? +m[1] : -1; }; return { n: n(/Total frames rendered: (\d+)/), p50: n(/50th percentile: (\d+)ms/), p90: n(/90th percentile: (\d+)ms/) }; };
+      await despeja(); await U('tab', { view: 'inicio' }); await sleep(1500);
+      const todas = async () => { const a = Object.values((((await js(NI).catch(() => null)) || {}).nueve || {}).ids || {}); if (a.length) await U('playIds', { ids: a }); else await U('playAny'); await U('repeat'); };
+      await todas(); await sleep(2500); await U('np-open'); await sleep(4000);
+      const nada = () => sh(`dumpsys gfxinfo ${PKG} reset`);
+      nada(); log('  reproductor, solo: ' + hilos() + ' · ' + JSON.stringify(pinta()));
+      await U('vizNP', { on: true }); await sleep(500); const f1 = await cuenta(14); shot('visual-np'); nada(); log('  con el visualizador: ' + JSON.stringify(f1) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
+      await U('vizFull'); await sleep(500); const f2 = await cuenta(14); shot('visual-completo'); nada(); log('  a pantalla completa: ' + JSON.stringify(f2) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
+      await U('winClose', { id: 'viz' }); await U('vizNP', { on: false }); await U('winClose', { id: 'np' }); await sleep(1500);
+      const r1 = ritmo(f1), r2 = ritmo(f2);
+      check('los visualizadores se dibujan seguido, en «Ahora suena» y a pantalla completa (sin tarjeta gráfica: más de uno por segundo)', r1 > 1 && r2 > 1, JSON.stringify({ np: r1, completo: r2 }));
+    } catch (e) { check('la prueba de los visualizadores terminó', false, e && e.stack || e); }
+  };
   // 9.0 · el apartado de karaoke: el escenario, el cancionero, los filtros y la fiesta por turnos
   const canta = async () => {
     log('\n== El apartado de karaoke');
     const C = async () => (((await js(NI).catch(() => null)) || {}).nueve || {}).canta || {};
     try {
+      // (con el micrófono dado: al empezar la fiesta se pide, y la pregunta de Android tapaba lo que venía después)
+      sh(`pm grant ${PKG} android.permission.RECORD_AUDIO`);
       await despeja(); await U('mascota', { on: true }); await U('tab', { view: 'karaoke' });
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'karaoke' && s.nueve.canta.canciones > 0;`, 15000); await sleep(2500);
       const c0 = await C(); shot('canta-escenario');
@@ -3924,7 +3951,7 @@ try {
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }

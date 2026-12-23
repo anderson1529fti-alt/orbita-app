@@ -284,6 +284,8 @@ internal object Estreno {
         val e = visible ?: return; val r = rel ?: return
         c.save(); c.scale(d, d); try { if (r.velo) { c.drawColor(FONDO); e.detras(c); e.medio(c) }; e.delante(c) } catch (ignored: Throwable) { }; c.restore()
     }
+    /** Si ya se está abriendo sobre tu Inicio. */
+    fun abriendose(): Boolean = viva && rel?.fase == Relevo.Fase.CORRE
     /** Un dedo en la pantalla: lo que quede, deprisa. Falso: que lo reciba lo de debajo (cuando ya casi está). */
     fun toque(): Boolean { val r = rel ?: return false; val ob = o; if (r.fase == Relevo.Fase.VELO || (r.fase == Relevo.Fase.CORRE && ob != null && ob.t > .72f * ob.dura)) return false; r.toca(); return true }
 

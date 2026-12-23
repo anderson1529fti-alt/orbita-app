@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +105,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import kotlinx.coroutines.delay
@@ -116,6 +119,22 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private const val I_X = "M6 6l12 12M18 6L6 18"
+/** Un aviso de arriba. Los que pueden esperar (el resumen del año, una versión nueva), en una sola línea, para que Inicio se quede como estaba: su botón y una equis, que lo recoge. */
+@Composable
+private fun AvisoDeArriba(o: JSONObject, sk: Skin, arriba: Dp) {
+    if (!o.on("fino")) { Box(Modifier.padding(top = arriba, bottom = 14.dp)) { Banner(o, sk) }; return }
+    val p = sk.pal; val forma = sk.r(16f); val btns = o.arr("btns"); val cs = rememberCoroutineScope(); var va by remember { mutableStateOf(true) }
+    Abre(va) {
+        Row(Modifier.padding(top = arriba, bottom = 12.dp).fillMaxWidth().clip(forma).background(Brush.horizontalGradient(listOf(p.wash, hole(.35f)))).border(sk.b, p.line2, forma).padding(start = 15.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(o.str("b"), 14.5f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.ExtraBold, lh = 1.25f, maxLines = 2)
+            btns.getOrNull(0)?.let { JBtn(it, sk, 1) }
+            btns.getOrNull(1)?.let { b -> Box(Modifier.size(38.dp).press { if (va) { va = false; cs.launch { delay(Mov.ms(Mov.nivel(), 280).toLong()); tap(b) } } }.semantics { contentDescription = b.str("t"); role = Role.Button }, contentAlignment = Alignment.Center) { Ico(I_X, 16f, p.muted, sw = 2.4f) } }
+        }
+    }
+}
 
 /**
  * 9.0 · «Ahora», la pantalla principal nueva. De arriba abajo: el día; Nova sobre su tocadiscos ([Tocadiscos]) y lo que dice; una
@@ -179,7 +198,7 @@ internal fun InicioNueva(sk: Skin) {
             Column(Modifier.fillMaxSize().holgada().verticalScroll(rollo).holgura().pointerInput(Unit) { detectTapGestures { foco.clearFocus(); elige = false } }) {
                 Spacer(Modifier.height(if (limpia) 14.dp else 52.dp))   // (la cabecera va encima, quieta)
                 val avisos = top.arr("ban")
-                if (avisos.isNotEmpty()) Column(Modifier.pieza().fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (limpia) 46.dp else 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (b in avisos) Banner(b, sk) }
+                if (avisos.isNotEmpty()) Column(Modifier.pieza().fillMaxWidth().padding(horizontal = 20.dp)) { for ((i, b) in avisos.withIndex()) key(b.str("b")) { AvisoDeArriba(b, sk, if (i > 0) 0.dp else if (limpia) 46.dp else 4.dp) } }
                 Titulo(sk, top, ancho, alto, limpia, s, pid)
                 Tocadiscos(sk, ancho, e0, limpia, Modifier.padding(top = if (limpia) 0.dp else 10.dp), escena, baja, { rollo.value < hasta * d }) { elige = !elige; eligeN++ }
                 if (limpia) PlayGrande(sk, pid, baja)
