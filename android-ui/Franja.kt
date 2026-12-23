@@ -71,7 +71,9 @@ internal class Franja(private val tf: Typeface?, tb: Typeface?) {
 
     fun pinta(c: android.graphics.Canvas, e: Escena, tk: Float) {
         if (ve <= 0f) return
-        val q = e.pl; val an = q.an; val alto = q.alto1(true); val x0 = an * .3f; val vp = an * .29f; val cen = alto * .63f; val arr = alto * .24f; val aba = alto - 2
+        val q = e.pl; val an = q.an; val alto = q.alto1(true); val x0 = an * .3f; val vp = an * .29f; val base = if (q.ancha) 11f else 12f; val aba = alto - 2
+        // (las notas, siempre por debajo de lo que se dice arriba)
+        val cen = alto * (if (q.ancha) .63f else .655f); val arr = if (q.ancha) alto * .24f else base + 13.5f
         val a1 = e.a().toArgb(); val a2 = e.b().toArgb(); fun y(s: Float) = (cen - s * paso).coerceIn(arr, aba)
         c.save(); c.translate(q.x0, 52f); if (q.ancha) c.clipRect(0f, -12f, an + 400, alto + 12)
         // las notas
@@ -90,12 +92,11 @@ internal class Franja(private val tf: Typeface?, tb: Typeface?) {
         // tu voz: el rastro y, en la línea de ahora, el punto
         if (!medio.isNaN()) voz(c, e, x0, vp, ::y)
         // arriba: las seguidas, a la derecha; a la izquierda, qué te toca hacer
-        val base = if (q.ancha) 11f else 18f
         if (rachaAnt > 3) { val s = 1 + .32f * exp(-9 * rachaT); pn.textSize = 15f * tk; pn.color = e.a(.74f).toArgb(); pn.alpha = (ve * 255).roundToInt(); c.save(); c.scale(s, s, an - 60, base - 5); c.drawText("$rachaAnt seguidas", an - 20, base, pn); c.restore() }
         if (dice != 0 && diceVe > 0f) {
-            pt.textSize = 14.5f * tk; pt.color = blanco(.86f * ve * diceVe); var x = 20f
-            if (dice != CASCOS) { pl.color = pt.color; pl.strokeWidth = 2.2f; c.save(); c.translate(25f, base - 5); if (dice == 2) c.rotate(180f); c.drawPath(flecha, pl); c.restore(); x = 36f }
-            c.drawText(if (dice == 3) "Sube un poco" else if (dice == 2) "Baja un poco" else "Con auriculares te oigo mejor", x, base, pt)
+            pt.textSize = 14.5f * tk; pt.color = blanco(.86f * ve * diceVe); var x = 20f; val b1 = if (q.ancha) base - 7 else base
+            if (dice != CASCOS) { pl.color = pt.color; pl.strokeWidth = 2.2f; c.save(); c.translate(25f, b1 - 5); if (dice == 2) c.rotate(180f); c.drawPath(flecha, pl); c.restore(); x = 36f }
+            c.drawText(if (dice == 3) "Sube un poco" else if (dice == 2) "Baja un poco" else "Con auriculares te oigo mejor", x, b1, pt)
         }
         c.restore()
     }

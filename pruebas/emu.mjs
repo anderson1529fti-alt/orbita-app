@@ -213,6 +213,8 @@ const pngLee = (file) => {
       px[dst + x] = v & 255; } }
   return { w, h, at: (x, y) => { const i = y * st + x * bpp; return [px[i], px[i + 1], px[i + 2]]; } };
 };
+// (9.0) la hora grande de la franja de y0 a y1: sus cifras, de izquierda a derecha. Entera si la última es tan alta como las demás (cortada acaba en «…»: tres puntos abajo)
+const horaEntera = (file, y0, y1) => { try { const p = pngLee(file), g = []; let c = null; for (let x = 0; x < p.w; x++) { let a = -1, b = -1; for (let y = Math.round(y0); y < Math.min(p.h, y1); y++) { const [r, v, z] = p.at(x, y); if (Math.min(r, v, z) > 215) { if (a < 0) a = y; b = y; } } if (a >= 0) { if (!c) g.push(c = { x0: x, a, b }); c.x1 = x; c.a = Math.min(c.a, a); c.b = Math.max(c.b, b); } else c = null; } const alto = g.map(k => k.b - k.a + 1), mx = Math.max(...alto); return { ok: g.length >= 3 && alto[alto.length - 1] > mx * 0.75 && g[0].x0 > 20 && g[g.length - 1].x1 < p.w - 20, alto, de: g[0].x0, a: g[g.length - 1].x1 }; } catch (e) { return { ok: false, err: String(e.message || e) }; } };
 // (8.4 beta 15) lo que varía una franja de la pantalla (de y0 a y1, en px): un color liso da casi 0
 const variaFranja = (file, y0, y1) => { try { const p = pngLee(file); let n = 0, m = 0, m2 = 0; for (let y = Math.max(0, Math.round(y0)); y < Math.min(p.h, y1); y += 2) for (let x = 0; x < p.w; x += 2) { const [r, g, b] = p.at(x, y); const v = (r + g + b) / 3; n++; m += v; m2 += v * v; } if (!n) return -1; m /= n; return Math.round(Math.sqrt(Math.max(0, m2 / n - m * m)) * 10) / 10; } catch (e) { return -2; } };
 async function tapText(text, wait = 1200) { const n = find(ui(), text); if (!n) { log('  (no encuentro en pantalla: ' + text + ')'); return false; } tap(...center(n)); await sleep(wait); return true; }
@@ -3294,6 +3296,7 @@ try {
         await sleep(1500); await dibuja(3, 12000);
         const { r, m } = await sitio('nova-grande'); const f = shot('mascota84-' + id);
         grande[id] = { r, azul: r ? azul(f, r) : -1, ...corto(m), despierta: dm.ultimos };
+        if (id === 'despertador' && r) { const hora = horaEntera(f, r[1] + r[3] + 100, r[1] + r[3] + 400); check('9.0: la hora grande del despertador se ve entera, también con dos cifras', hora.ok, JSON.stringify(hora)); }
         await U('mascotaSitio', { id: '' }); await sleep(id === 'despertador' ? 3500 : 1200);
       }
       // (con tres canciones de verdad: con menos no empieza, y las de muestra no valen)

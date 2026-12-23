@@ -104,7 +104,8 @@ object RcWin {
     private fun equiv(sec: Double): String = when {
         sec >= 86400 * 1.5 -> "Eso son ${(Math.round(sec / 8640) / 10.0).let { if (it == Math.floor(it)) it.toLong().toString() else it.toString().replace('.', ',') }} días enteros sin parar."
         sec >= 86400 -> "Eso es más de un día entero sin parar."
-        sec >= 7200 -> "Como ver ${Recap.nES(sec / 6600)} películas seguidas."
+        sec >= 13200 -> "Como ver ${Recap.nES(sec / 6600)} películas seguidas."
+        sec >= 7200 -> "Más que una película entera."
         else -> "Y esto no ha hecho más que empezar."
     }
     fun artistOk(a: String?) = !a.isNullOrEmpty() && a != "Artista desconocido"

@@ -387,9 +387,9 @@ internal fun AlarmWindow(sk: Skin) {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                 Box(Modifier.padding(bottom = 8.dp)) { BigAvatar(sk, 96f) }
                 Eyebrow("${Cerebro.cap(Momento.DAYS[c.get(Calendar.DAY_OF_WEEK) - 1])}, ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]}", sk)
-                // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Ahora encoge lo justo)
-                val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val fs = min(min(max(80f * sk.tk, vw * 0.28f), 144f * sk.tk), (vw - 52f) / ancho9(hm, sk.display, sk.displayWeight, -0.05f))
-                T(hm, fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 0.9f, ls = -0.05f, maxLines = 1, align = TextAlign.Center)
+                // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Ahora encoge lo justo, con las cifras de ancho fijo: las mismas con las que se mide, y así no cambia de tamaño a cada minuto)
+                val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val fs = min(min(max(80f * sk.tk, vw * 0.28f), 144f * sk.tk), (vw - 52f) / ancho9(hm, sk.display, sk.displayWeight, -0.02f))
+                T(hm, fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 0.9f, ls = -0.02f, maxLines = 1, align = TextAlign.Center, num = true)
                 val w = Online.weatherNow()
                 Box(Modifier.heightIn(min = (15f * sk.tk * 1.4f).dp)) { T(if (w != null) "${Json.s(w["city"])} · ${Json.s(w["temp"])} °C · ${Online.wxDesc(Json.l(w["code"]).toInt()).first}" else "", 15f * sk.tk, p.muted, weight = FontWeight.Bold, align = TextAlign.Center) }
                 val t = Player.current()
