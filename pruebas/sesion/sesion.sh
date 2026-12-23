@@ -3,7 +3,7 @@
 # Necesita kotlinc (KOTLINC=/ruta/a/kotlinc si no está en el PATH)
 set -e
 K=${KOTLINC:-kotlinc}; D=$(mktemp -d); R=$(cd "$(dirname "$0")/../.." && pwd); mkdir "$D/j" "$D/k"
-for f in android-audio/NovaAudioEngine android-player/NovaRemix android-player/NovaFx android-player/NovaSynth android-player/NovaMaster android-player/NovaVozStudio android-player/NovaFirma android-player/NovaEscucha android-player/NovaBanda android-player/NovaQC; do
+for f in android-audio/NovaAudioEngine android-player/NovaRemix android-player/NovaDj android-player/NovaFx android-player/NovaSynth android-player/NovaMaster android-player/NovaVozStudio android-player/NovaFirma android-player/NovaEscucha android-player/NovaBanda android-player/NovaQC; do
   sed '1s/^package .*;$//' "$R/$f.java" > "$D/j/$(basename $f).java"
 done
 javac -nowarn -d "$D/c" "$D"/j/*.java 2>&1 | grep -v "^Picked up\|^Note:" || true

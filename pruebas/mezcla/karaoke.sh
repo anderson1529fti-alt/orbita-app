@@ -2,7 +2,7 @@
 # 8.3 beta 3 · compila el karaoke (NovaKaraoke) con el motor de sonido y el remix (sin su paquete) y corre su prueba.
 set -e
 D=$(mktemp -d); R=$(cd "$(dirname "$0")/../.." && pwd)
-for f in android-audio/NovaAudioEngine android-player/NovaRemix android-player/NovaFx android-player/NovaSynth android-player/NovaMaster android-player/NovaVozStudio android-player/NovaFirma android-player/NovaEscucha android-player/NovaBanda android-player/NovaQC android-player/NovaKaraoke; do
+for f in android-audio/NovaAudioEngine android-player/NovaRemix android-player/NovaDj android-player/NovaFx android-player/NovaSynth android-player/NovaMaster android-player/NovaVozStudio android-player/NovaFirma android-player/NovaEscucha android-player/NovaBanda android-player/NovaQC android-player/NovaKaraoke; do
   sed '1s/^package .*;$//' "$R/$f.java" > "$D/$(basename $f).java"
 done
 cp "$R/pruebas/mezcla/PruebaKaraoke.java" "$D/"

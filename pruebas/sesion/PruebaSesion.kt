@@ -27,19 +27,19 @@ fun uniones() {
     // (9.0 beta 2 · la rueda del ritmo no tiene borde: 140 y 142 son casi iguales, no una el doble de la otra)
     for ((x, y) in listOf(140.0 to 142.0, 142.0 to 140.0, 139.0 to 71.0, 69.0 to 141.0)) une(can(x), can(y)).let { mira("$x y $y son el mismo ritmo: se funden", it.como == C["FUNDE"] && it.texto == "Mismo ritmo y mismo tono", it.dice()) }
     une(can(100.0), can(107.0, SOL)).let { mira("un 7 % más rápida: ritmos parecidos, se funden", it.como == C["FUNDE"] && it.texto == "Ritmos parecidos y tonos vecinos", it.dice()) }
-    une(can(100.0), can(114.0, SOL)).let { mira("un 14 % más rápida: el ritmo sube poco a poco", it.como == C["RAMPA"] && it.texto == "El ritmo sube poco a poco, sin que se note", it.dice()) }
-    une(can(114.0), can(100.0, SOL)).let { mira("un 14 % más lenta: el ritmo baja poco a poco", it.como == C["RAMPA"] && it.texto == "El ritmo baja poco a poco, sin que se note", it.dice()) }
-    une(can(90.0), can(125.0)).let { mira("ritmos muy distintos: un eco y su intro", it.como == C["ECO"] && it.texto == "Un eco, y la nueva entra con su intro", it.dice()) }
+    une(can(100.0), can(114.0, SOL)).let { mira("un 14 % más rápida: lo dice", it.como == C["RAMPA"] && it.texto == "Un poco más rápida que la de antes", it.dice()) }
+    une(can(114.0), can(100.0, SOL)).let { mira("un 14 % más lenta: también", it.como == C["RAMPA"] && it.texto == "Un poco más lenta que la de antes", it.dice()) }
+    une(can(90.0), can(125.0)).let { mira("ritmos muy distintos: no sonarán juntas", it.como == C["APARTE"] && it.texto == "Cambia mucho de ritmo: una acaba y entra otra", it.dice()) }
     // (de Do a Fa sostenido no hay medio tono que lo arregle… hacia Fa o Sol, sí)
     une(can(100.0, DO), can(100.0, FAS)).let { mira("tonos que casan moviendo la nueva medio tono: lo hace y lo dice", it.como == C["FUNDE"] && it.sube != 0 && it.texto.startsWith("La nueva ${if (it.sube > 0) "sube" else "baja"} medio tono"), it.dice()) }
     val malos = (0 until 24).filter { k -> Mezcla.keyCompat(DO, k) < .5 && (-1..1).all { d -> Mezcla.keyCompat(DO, Mezcla.mueve(k, d)) < .5 } }
     mira("hay tonos que no casan ni moviéndolos medio tono", malos.isNotEmpty())
     val m = malos.firstOrNull() ?: RE
-    une(can(100.0, DO), can(100.0, m)).let { mira("mismo ritmo pero tonos que chocan, sin separar pistas: corte limpio", it.como == C["GOLPE"] && it.texto == "Corte limpio en el primer golpe", it.dice()) }
-    une(can(100.0, DO), can(100.0, m), true).let { mira("mismo ritmo y tonos que chocan, separando pistas: entra primero la batería", it.como == C["PISTAS"] && it.texto == "Primero entra su batería, y luego lo demás", it.dice()) }
-    une(can(100.0, DO), can(114.0, m)).let { mira("otro ritmo y tonos que chocan, sin separar pistas: un eco", it.como == C["ECO"], it.dice()) }
+    une(can(100.0, DO), can(100.0, m)).let { mira("mismo ritmo pero tonos que chocan, sin separar pistas: lo dice", it.como == C["CHOCA"] && it.texto == "Mismo ritmo, pero sus tonos chocan", it.dice()) }
+    une(can(100.0, DO), can(100.0, m), true).let { mira("mismo ritmo y tonos que chocan, separando pistas: se pueden unir por partes", it.como == C["PISTAS"] && it.texto == "Mismo ritmo, aunque cambia el tono", it.dice()) }
+    une(can(100.0, DO), can(114.0, m)).let { mira("otro ritmo y tonos que chocan, sin separar pistas: aparte", it.como == C["APARTE"], it.dice()) }
     une(can(100.0), can(100.0, medida = false)).let { mira("sin medir: no inventa cómo se unen", it.como == C["NOSE"] && it.texto == "La escucharé antes de unirlas", it.dice()) }
-    une(can(100.0), can(100.0, conf = .6)).let { mira("medida, pero sin un ritmo claro: un eco", it.como == C["ECO"], it.dice()) }
+    une(can(100.0), can(100.0, conf = .6)).let { mira("medida, pero sin un ritmo claro: aparte, y dice por qué", it.como == C["APARTE"] && it.texto == "Sin un ritmo claro: entra al acabar la otra", it.dice()) }
     // (tres y cuatro seguidas que casan igual: que no diga siempre lo mismo ni haga siempre lo mismo)
     val j = Sesion.juntas(List(5) { can(100.0, if (it % 2 == 0) DO else SOL) })
     mira("cinco que casan: nunca dos uniones seguidas con el mismo texto", j.zipWithNext().all { (a, b) -> a.texto != b.texto }, j.map { it.dice() })
@@ -47,50 +47,58 @@ fun uniones() {
     mira("una sola canción no tiene uniones", Sesion.juntas(listOf(can(100.0))).isEmpty() && Sesion.juntas(emptyList()).isEmpty())
 }
 
-/** Una canción para el planificador de verdad: 8 compases de intro floja (16 si va muy deprisa, que la contará a la mitad) y después fuerte, a su ritmo exacto. */
+/** Una canción para el planificador de verdad: 8 compases de intro floja (16 si va muy deprisa, que la contará a la mitad) y después fuerte y cantando, a su ritmo exacto. */
 fun paraElMotor(c: Sesion.Cancion, bpm: Double): NovaRemix.Song {
     val s = NovaRemix.Song(c.id, c.id, c.titulo); val bar = 240 / bpm; val n = (c.dura / bar).toInt()
     s.dur = c.dura; s.bpm = bpm; s.key = c.tono; s.keyOut = c.tono; s.grid = true; s.conf = 3.0; s.energy = c.energia; s.loud = -10.0
     s.barT = DoubleArray(n + 1) { it * bar }; s.barE = FloatArray(n) { val floja = if (bpm > 130) 16 else 8; if (it < floja) -22f else -10f }
     s.beats = DoubleArray(n * 4) { it * bar / 4 }; s.fps = 20.0; val floja = (if (bpm > 130) 16 else 8) * bar
     s.ms = FloatArray((c.dura * 20).toInt()) { if (it / 20.0 < floja) 0.0063f else 0.1f }
+    // (y canta por frases que respiran; una de cada tres, casi sin parar)
+    val z = Random(c.id.hashCode()); val seguida = z.nextInt(3) == 0; val v = ArrayList<Int>(); var t = floja + z.nextInt(2) * bar / 4
+    while (t < c.dura - 4 * bar) { val hasta = t + (if (seguida) 14 else 1 + z.nextInt(5)) * bar - bar * .2 * z.nextInt(3); v.add((t * 10).toInt()); v.add((hasta * 10).toInt()); t = hasta + bar * (if (seguida) .15 else .25 + .25 * z.nextInt(5)) }
+    s.vt = NovaEscucha.deTramos(v.toIntArray(), c.dura)
     return s
 }
 fun igualQueElMotor() {
     mira("los límites de ritmo son los del motor", Sesion.ESTIRA == NovaRemix.MEZ_ESTIRA && Sesion.RAMPA == NovaRemix.MEZ_RAMPA && Sesion.MAX == NovaRemix.MEZ_MAX, "${NovaRemix.MEZ_ESTIRA} ${NovaRemix.MEZ_RAMPA} ${NovaRemix.MEZ_MAX}")
-    val r = Random(7); var mal = 0; var total = 0; var ej = ""; val vistos = HashSet<String>()
+    val r = Random(7); var mal = 0; var total = 0; var ej = ""; var juntas = 0; var iguales = 0; val vistos = HashSet<String>(); val dichos = HashSet<String>(); val hace = HashSet<String>()
     for (v in 0 until 600) {
         val n = r.nextInt(2, 6); val base = 80 + r.nextDouble() * 50; val pistas = v % 2 == 0
         // (de todos los ritmos, también cerca de 70 y de 140, y al doble o a la mitad)
         val bp = List(n) { val x = base * (1 + (r.nextDouble() - .5) * (if (v % 3 == 0) .1 else .5)); (if (v % 4 == 1) x * 1.3 else x) * (if (v % 5 == 2 && r.nextInt(3) == 0) 2.0 else 1.0) }.map { it.coerceIn(58.0, 205.0) }
         val ses = bp.map { can(it, r.nextInt(24), r.nextDouble()) }
-        val op = NovaRemix.Opts(); op.seed = 0L; op.stems = true; op.pistas = pistas; op.style = NovaRemix.FIESTA; op.order = IntArray(n) { it }
-        val p = NovaRemix.mezcla(ses.mapIndexed { i, c -> paraElMotor(c, bp[i]) }, op)
+        val op = NovaRemix.Opts(); op.seed = v.toLong(); op.stems = v % 4 < 3; op.pistas = pistas; op.style = NovaRemix.FIESTA; op.order = IntArray(n) { it }
+        val p = NovaRemix.mezcla(ses.mapIndexed { i, c -> paraElMotor(c, bp[i]).also { it.aire = v % 5 } }, op)
         val j = Sesion.juntas(ses, pistas)
         for (i in 0 until n - 1) {
             total++
-            val a = p.order[i]; val b = p.order[i + 1]; val otro = abs(b.tc / a.tc - 1) > 1e-9
-            val real = when { p.trans[i] == NovaRemix.CORTES -> "CORTES"; p.trans[i] == NovaRemix.DROP -> if (p.xBars[i] >= 2) "ECO" else "GOLPE"; otro -> "RAMPA"; p.pt[i] == 1 -> "PISTAS"; else -> "FUNDE" }
-            vistos.add(real)
-            if (real != j[i].como.name || b.shift != j[i].sube || Sesion.juntas(p)[i].dice() != j[i].dice()) { mal++; if (ej.isEmpty()) ej = "sesión $v, unión $i: el motor $real ${b.shift}; la hoja ${j[i].dice()} · ${bp.map { it.toInt() }} ${ses.map { it.tono }} pistas=$pistas" }
+            val real = Sesion.juntas(p)[i]; val u = p.union[i]; hace.add(NovaDj.NOMBRE[u.truco] + (if (u.pistas) " por partes" else if (u.acaba) " al acabar" else ""))
+            if (real.como != j[i].como || real.sube != j[i].sube || p.order[i + 1].shift != j[i].sube) { mal++; if (ej.isEmpty()) ej = "sesión $v, unión $i: el motor ${real.dice()}; la hoja ${j[i].dice()} · ${bp.map { it.toInt() }} ${ses.map { it.tono }} pistas=$pistas" }
+            // (las que no pueden sonar juntas, no suenan juntas)
+            if (j[i].como == Sesion.Como.APARTE && u.x > 0) juntas++
+            vistos.add(real.como.name); dichos.add(real.texto); if (i > 0 && Sesion.juntas(p)[i - 1].texto == real.texto) iguales++
         }
     }
-    mira("en 600 sesiones, la hoja dice lo mismo que hará el motor ($total uniones)", mal == 0, "$mal distintas · $ej")
-    mira("y en ellas salen todas las formas de unirse", vistos.containsAll(listOf("FUNDE", "PISTAS", "RAMPA", "CORTES", "GOLPE", "ECO")), vistos)
+    mira("en 600 sesiones, la hoja dice lo que se encuentra el motor ($total uniones)", mal == 0, "$mal distintas · $ej")
+    mira("si dice que una acaba y entra otra, no suenan juntas", juntas == 0, juntas)
+    mira("y en ellas salen todas las formas de casar", vistos.containsAll(listOf("FUNDE", "PISTAS", "RAMPA", "CHOCA", "APARTE")), vistos)
+    mira("ya planeada, dice lo que hace: con sus palabras cada truco, sin repetirse", iguales == 0 && dichos.size >= 12 && hace.size >= 8, "$iguales iguales · $hace · $dichos")
+    mira("y todo cabe en un renglón", dichos.all { it.length <= 45 }, dichos.filter { it.length > 45 })
 }
 
 /** Una biblioteca de mentira: [buenas] que casan entre ellas (sobre 98) y [sueltas] cada una de su padre y de su madre. */
 fun biblio(buenas: Int, sueltas: Int, r: Random, gustoBuenas: Double = .7): List<Sesion.Cancion> =
     List(buenas) { can(96 + r.nextDouble() * 5, listOf(DO, SOL, FA, LAm)[it % 4], .4 + r.nextDouble() * .3, gustoBuenas, "Buena ${it % 9}") } +
         List(sueltas) { can(72 + r.nextDouble() * 66, r.nextInt(24), r.nextDouble(), r.nextDouble() * .7, "Suelta $it") }
-val FEAS = setOf("ECO", "GOLPE", "NOSE")
+val FEAS = setOf("CHOCA", "APARTE", "NOSE")
 
 fun proponer() {
     val r = Random(3); val bib = biblio(12, 60, r).shuffled(r)
     val ses = List(40) { Sesion.propone(bib, Random(it)) }
     mira("propone cinco", ses.all { it.size == 5 }, ses.map { it.size })
     mira("sin repetir ninguna", ses.all { s -> s.map { it.id }.toSet().size == s.size })
-    mira("y casan: ni un corte ni un eco si hay de sobra que se funden", ses.all { s -> Sesion.juntas(s).none { it.como.name in FEAS } }, ses.map { s -> Sesion.juntas(s).map { it.como.name } }.firstOrNull { l -> l.any { it in FEAS } })
+    mira("y casan: ninguna que choque ni que cambie mucho de ritmo, si hay de sobra", ses.all { s -> Sesion.juntas(s).none { it.como.name in FEAS } }, ses.map { s -> Sesion.juntas(s).map { it.como.name } }.firstOrNull { l -> l.any { it in FEAS } })
     mira("nunca dos seguidas del mismo artista", ses.all { s -> s.zipWithNext().all { (a, b) -> a.artista != b.artista } })
     mira("ni más de dos suyas en la misma sesión", ses.all { s -> s.groupBy { it.artista }.values.all { it.size <= 2 } })
     mira("la energía no cae de golpe de una a otra", ses.all { s -> s.zipWithNext().all { (a, b) -> a.energia - b.energia <= .25 } }, ses.map { s -> s.map { "%.2f".format(it.energia) } }.firstOrNull())
@@ -112,7 +120,7 @@ fun proponer() {
     val st = List(12) { Sesion.propone(tres, Random(it)) }
     mira("si solo casan tres, propone esas tres: antes corta que mal unida", st.all { s -> s.size == 3 && s.all { it.id in setOf("c2000", "c2001", "c2002") } }, st.map { s -> s.map { it.id } })
     nId = 3000; val nada = List(6) { can(listOf(72.0, 92.0, 117.0)[it % 3], listOf(0, 1, 6, 3, 4, 9)[it]) }
-    mira("si no casa ninguna, propone igual (al menos dos): Nova las une con un eco", List(8) { Sesion.propone(nada, Random(it)) }.all { it.size in 2..3 }, List(8) { Sesion.propone(nada, Random(it)).size })
+    mira("si no casa ninguna, propone igual (al menos dos): Nova las une sin juntarlas", List(8) { Sesion.propone(nada, Random(it)) }.all { it.size in 2..3 }, List(8) { Sesion.propone(nada, Random(it)).size })
     // (la misma canción en dos versiones)
     nId = 4000; val dos = List(4) { can(100.0, DO, titulo = "Noche", artista = "Uno") } + listOf(can(100.0, DO, titulo = "Noche (Remix)", artista = "Uno"), can(100.0, DO, titulo = "NOCHE - Remastered 2011", artista = "Uno"), can(100.0, SOL, titulo = "Otra", artista = "Dos"), can(100.0, FA, titulo = "Más", artista = "Tres"))
     val sd = List(10) { Sesion.propone(dos, Random(it)) }

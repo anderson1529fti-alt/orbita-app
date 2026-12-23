@@ -48,6 +48,8 @@ object Mezcla {
         val vocal: Double by lazy { val v = voz; if (v == null || dur <= 0) Double.NaN else min(1.0, v.indices.step(2).sumOf { v[it + 1] - v[it] } / 10.0 / dur) }
         /** 9.0 beta 2 · dónde canta: empieza, acaba, empieza, acaba… en décimas de segundo; vacío, no canta; null, no se sabe. */
         val voz: IntArray? = (l.m["voz"] as? List<*>)?.let { x -> IntArray(x.size / 2 * 2) { (x[it] as? Number)?.toInt() ?: 0 } }
+        /** 9.0 beta 2 · lo sabe de verdad: por su voz separada en el karaoke, no de oído. */
+        val separada = l.has("sepa")
         fun canta(t: Double): Boolean { val v = voz ?: return false; val x = (t * 10).toInt(); var i = 0; while (i < v.size && v[i + 1] <= x) i += 2; return i < v.size && v[i] <= x }
         /** Cuántos segundos canta entre dos momentos. */
         fun cantado(de: Double, hasta: Double): Double { val v = voz ?: return 0.0; var s = 0.0; for (i in v.indices step 2) s += max(0.0, min(hasta, v[i + 1] / 10.0) - max(de, v[i] / 10.0)); return s }
