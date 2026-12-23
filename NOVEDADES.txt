@@ -1,3 +1,28 @@
+Órbita 9.0 beta 2: las mezclas. Va encima de la 9.0 beta 1.
+
+Nova oye mejor
+- Ahora sabe cuándo canta alguien, dónde está el estribillo, dónde acaba de verdad cada canción y cómo suena.
+- Escucha tu música mientras el móvil carga, también con Órbita cerrada. Con esta versión la vuelve a oír entera, así que estos días los cambios irán a mejor.
+
+Entre canciones
+- Busca que no canten dos a la vez: acorta el cambio, espera a que acabe la frase o usa un truco.
+- Tres trucos nuevos: «A trocitos», «Freno» y «Rebobinar». «Automática» elige el que pega con cada música (reguetón, electrónica, latina, pop o tranquila) y no repite el mismo dos veces seguidas. Si prefieres uno fijo, está en Ajustes › Sonido › Entre canciones.
+
+Mezcla de DJ
+- Cada unión está pensada: prueba todas las salidas, todas las entradas y ocho trucos, y se queda con lo que mejor queda. Casi nunca corta a quien canta, no entra a media frase y ninguna canción se va antes de su último estribillo.
+- En su hoja, Nova te dice cómo casan las canciones (ritmo y tono) y qué va a hacer en cada unión.
+- Con las voces separadas, cada una calla y entra donde toca.
+
+Lo que viene después
+- La radio, la ruleta, «Más como esta», las mezclas y «Todas mis canciones» eligen la siguiente también por su ritmo, su tono y cómo suena. Tus listas siguen en tu orden.
+
+Lo que le pides
+- «Salta al estribillo», «otra vez el coro» o «ponme el estribillo de…» con el nombre de una canción tuya. Escrito o hablando.
+
+Arreglado
+- Los WAV de 24 bits se analizaban como si fueran ruido, y no casaban con nada.
+- 140 y 142 pulsaciones por minuto (o 139 y 71) ya no cuentan como ritmos muy distintos.
+
 Órbita 9.0 beta 1: la gran actualización. Va encima de la 8.4 beta 16.
 
 Inicio
