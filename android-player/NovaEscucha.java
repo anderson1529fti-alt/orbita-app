@@ -383,14 +383,22 @@ final class NovaEscucha {
         }
     }
 
-    /** Dónde canta una canción, en tramos (ver [tramos]): lo que oye la red y, si las dos voces de los lados dejan sacar la del centro, lo que dice esa también cuenta. */
-    static int[] canta(Red red, float[] l, float[] r, int sr) {
+    /** Dónde canta una canción, en tramos (ver [tramos]). */
+    static int[] canta(Red red, float[] l, float[] r, int sr) { return tramos(oido(red, l, r, sr)); }
+    /** Cuánto cree que canta (más de 0, que sí), cada [Red.CADA] segundos: lo que oye la red y, si las dos voces de los lados dejan sacar la del centro, lo que dice esa también cuenta. */
+    static float[] oido(Red red, float[] l, float[] r, int sr) {
         int n = r == null ? l.length : Math.min(l.length, r.length); float[] m = new float[n]; for (int i = 0; i < n; i++) m[i] = r == null ? l[i] : (l[i] + r[i]) / 2;
         float[] s = red.oye(m), v = voz(l, r, sr);
         if (v != null) for (int i = 0; i < s.length; i++) s[i] += v[Math.min(v.length - 1, (int) ((i + 0.5) * Red.CADA / PASO))] > 0 ? CENTRO : -CENTRO;
-        return tramos(s);
+        return s;
     }
     static final float CENTRO = 1.5f;
+    /** Lo seguro que es que canta (de 0 a 1), de lo que ha oído: medido con canciones de verdad, por debajo de -3 casi siempre es un respiro y por encima de 2 casi nunca. */
+    static float[] seguro(float[] oido) { float[] p = new float[oido.length]; for (int i = 0; i < p.length; i++) p[i] = (float) (1 / (1 + Math.exp(-(oido[i] + 0.6) / 0.9))); return p; }
+    /** Lo mismo, para guardarlo con su análisis: una letra por medida, de la A (seguro que no) a la P (seguro que sí). */
+    static String letras(float[] p) { StringBuilder b = new StringBuilder(p.length); for (float v : p) b.append((char) ('A' + Math.max(0, Math.min(15, Math.round(v * 15))))); return b.toString(); }
+    /** (null: no se sabe) */
+    static float[] deLetras(String s) { if (s == null || s.isEmpty()) return null; float[] p = new float[s.length()]; for (int i = 0; i < p.length; i++) p[i] = Math.max(0, Math.min(15, s.charAt(i) - 'A')) / 15f; return p; }
     /** Un mapa de medidas cada PASO segundos (como el de [voz]), en tramos. */
     static int[] deMapa(float[] v) {
         int[] t = new int[v.length + 1]; int k = 0;

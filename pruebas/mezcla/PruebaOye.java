@@ -46,6 +46,14 @@ public class PruebaOye {
         check("los tramos: donde se juntan dos canciones, la duda cuenta como voz; en medio, no", q.length == 6 && Math.abs(q[1] / 10.0 - 61 * c) < .06 && Math.abs(q[3] / 10.0 - 260 * c) < .06 && Math.abs(q[5] / 10.0 - 581 * c) < .06, Arrays.toString(q));
         int[] ida = { 10, 45, 80, 200, 215, 300 }; int[] vuelta = NovaEscucha.deMapa(NovaEscucha.deTramos(ida, 40)); boolean igual = vuelta.length == ida.length; for (int i = 0; igual && i < ida.length; i++) igual = Math.abs(ida[i] - vuelta[i]) <= 2;
         check("de tramos a mapa y vuelta", igual, Arrays.toString(vuelta));
+
+        // lo seguro que está de cada medida (para la Mezcla de DJ, que mira los respiros de una frase) y guardado en letras, con el análisis
+        float[] o = NovaEscucha.oido(red, g, g, 11025); check("lo oído, medida a medida, da los mismos tramos", Arrays.equals(NovaEscucha.tramos(o), NovaEscucha.canta(red, g, g, 11025)), o.length + " medidas");
+        float[] du2 = { -6, -4, -2, -0.6f, 0.5f, 2, 5 }, p = NovaEscucha.seguro(du2); boolean sube = true; for (int i = 1; i < p.length; i++) sube &= p[i] > p[i - 1];
+        check("cuanto más cree que canta, más seguro, de 0 a 1", sube && p[1] < 0.05 && Math.abs(p[3] - 0.5) < 0.01 && p[5] > 0.9 && p[6] <= 1, Arrays.toString(p));
+        String le = NovaEscucha.letras(p); float[] vu = NovaEscucha.deLetras(le); peor = 0; for (int i = 0; i < p.length; i++) peor = Math.max(peor, Math.abs(vu[i] - p[i]));
+        check("en letras (una por medida) y vuelta", le.length() == p.length && peor <= 1 / 30.0 + 1e-6 && le.matches("[A-P]+"), le);
+        check("nada en letras es nada", NovaEscucha.letras(new float[0]).isEmpty() && NovaEscucha.deLetras("") == null && NovaEscucha.deLetras(null) == null, "");
         System.out.println(fails == 0 ? "TODO BIEN" : fails + " MAL"); if (fails > 0) System.exit(1);
     }
 }
