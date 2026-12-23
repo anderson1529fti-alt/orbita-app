@@ -1,60 +1,74 @@
 package __PACKAGE__
 
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Fase 4, parte 2 · La memoria de lo que escuchas (lo de «Listening memory» y «Nova's memory» de la parte web): cada
- * escucha (cuánto sonó, si se saltó, a qué hora, de dónde venía) se guarda igual que en la web, y de ahí salen «Tú»,
- * «Tu año» y lo que Nova aprende.
+ * escucha (cuánto sonó, si se saltó, a qué hora, de dónde venía) se guarda, y de ahí salen «Tú», «Tu año» y lo que Nova aprende.
+ * 9.0 beta 3 · Sin límite: se guardan todas y se cuenta con todas ([Historial]: las últimas, de una en una; las de antes, por meses).
  */
 object Memoria {
-    /** Una escucha (los mismos campos que «makeEvent»). */
-    class Ev(val ts: Long, val id: String, val sec: Double, val pct: Double, val skip: Boolean, val hour: Int, val dow: Int, val src: String,
-             val title: String, val artist: String, val net: Boolean) {
-        fun toMap(): Map<String, Any?> = linkedMapOf("ts" to ts, "id" to id, "sec" to Math.round(sec), "pct" to pct, "skip" to skip, "hour" to hour, "dow" to dow,
-            "src" to src, "title" to title, "artist" to artist, "net" to net)
-        companion object {
-            fun from(m: Map<String, Any?>): Ev? {
-                val ts = Json.l(m["ts"]); val id = Json.s(m["id"]); if (ts == 0L || id.isEmpty()) return null
-                return Ev(ts, id, Json.d(m["sec"]), Json.d(m["pct"]), Json.b(m["skip"]), Json.l(m["hour"]).toInt(), Json.l(m["dow"]).toInt(), Json.s(m["src"]),
-                    Json.s(m["title"]), Json.s(m["artist"]), Json.b(m["net"]))
-            }
-        }
+    /** Lo guardado, en la base del móvil. */
+    private val base = object : Archivo {
+        override fun escuchas(a: Long, b: Long) = Store.evEntre(a, b)
+        override fun antesDe(t: Long) = Store.evAntes(t)
+        override fun primera(desde: Long) = Store.evPrimera(desde)
+        override fun haceK(k: Int) = Store.evHaceK(k)
+        override fun cuantas() = Store.evCount()
+        override fun apunta(v: String, ts: Long) { try { Store.addEvent(v, null, ts) } catch (ignored: Throwable) { } }
+        override fun quita(a: Long, b: Long): Int = if (a == Long.MIN_VALUE && b == Long.MAX_VALUE) { Store.clearEvents(); cuantas } else Store.evQuita(a, b)
+        override fun resumenes() = Store.recs("mes")
+        override fun resumen(k: String, v: String?) { if (v == null) Store.delRec("mes", k) else Store.putRec("mes", k, v) }
     }
+    /** (hasta que se carga, sin nada) */
+    private object Nada : Archivo {
+        override fun escuchas(a: Long, b: Long) = emptyList<String>(); override fun antesDe(t: Long): String? = null; override fun primera(desde: Long) = 0L; override fun haceK(k: Int) = 0L; override fun cuantas() = 0
+        override fun apunta(v: String, ts: Long) {}; override fun quita(a: Long, b: Long) = 0; override fun resumenes() = emptyList<Pair<String, String>>(); override fun resumen(k: String, v: String?) {}
+    }
+    private fun nuevo(a: Archivo, tz: TimeZone) = Historial(a, tz, { System.currentTimeMillis() }, { Biblio.artistKey(it) })
+    @Volatile private var h = nuevo(Nada, TimeZone.getDefault()).also { it.carga() }
 
-    val events = ArrayList<Ev>()
-    @Volatile var gen = 0; private set
     fun on(): Boolean = Prefs.bool("memOn", true)
+    /** Cambia cada vez que cambia algo de lo escuchado. */
+    val gen: Int get() = h.gen
+    /** Todas las escuchas guardadas. */
+    val cuantas: Int get() = h.cuantas
 
-    /** «loadMemory»: todas las escuchas guardadas, de la más antigua a la más nueva. */
+    /** «loadMemory»: lo último que has escuchado (rápido: se hace al abrir). Lo de los meses de antes, [abre]. */
     @Synchronized fun load() {
-        events.clear()
-        for ((_, v) in Store.events()) { val e = Json.obj(Json.parseOr(v, null))?.let { Ev.from(it) } ?: continue; events.add(e) }
-        events.sortBy { it.ts }
-        if (events.size > 30000) events.subList(0, events.size - 25000).clear()
-        gen++
+        val g = Prefs.str("memTz", "").split("|"); val hoy = System.currentTimeMillis()
+        val z = Zona.elige(g[0], g.getOrElse(1) { "" }, g.getOrElse(2) { "" }.toLongOrNull() ?: 0L, TimeZone.getDefault().id, hoy)
+        val x = nuevo(base, TimeZone.getTimeZone(z.id))
+        if (z.id != g[0] && g[0].isNotEmpty()) x.rehaz() else x.carga()   // (te has mudado: los días y los meses, con la hora de allí)
+        val t = "${z.id}|${z.otra}|${z.desde}"; if (t != g.joinToString("|")) Prefs.set("memTz", t)
+        h = x
     }
+    /** Lo de los meses de antes (en segundo plano: la primera vez hay que resumirlos). */
+    fun abre() { if (h.abre()) Nativo.onMemory() }
+    /** Se ha recuperado una copia: se vuelve a contar todo. */
+    fun rehaz() { h.rehaz(); h.abre() }
 
-    /** «makeEvent». */
-    fun makeEvent(id: String, acc: Double, manual: Boolean, title: String, artist: String, dur: Double, net: Boolean, src: String, ts: Long): Ev {
+    /** «makeEvent». [con]: con qué se oía; [el]: la elegiste tú. */
+    fun makeEvent(id: String, acc: Double, manual: Boolean, title: String, artist: String, dur: Double, net: Boolean, src: String, ts: Long, con: String = "", el: Boolean = false): Escucha {
         val c = Calendar.getInstance(); c.timeInMillis = ts
         val pct = if (dur > 0) minOf(1.0, acc / dur) else 0.0
-        return Ev(ts, id, Math.round(acc).toDouble(), Math.round(pct * 100) / 100.0, manual && !net && pct < 0.4 && acc < 60, c.get(Calendar.HOUR_OF_DAY),
-            c.get(Calendar.DAY_OF_WEEK) - 1, src, title, artist, net)
+        return Escucha(ts, id, Math.round(acc).toDouble(), Math.round(pct * 100) / 100.0, manual && !net && pct < 0.4 && acc < 60, c.get(Calendar.HOUR_OF_DAY),
+            c.get(Calendar.DAY_OF_WEEK) - 1, src, title, artist, net, con, el)
     }
 
     /** «recordEvent»: se guarda, se suma a la canción y se lo cuenta a Nova. */
-    fun record(ev: Ev) {
+    fun record(ev: Escucha) {
         if (!on()) return
-        synchronized(this) { events.add(ev); if (events.size > 30000) events.subList(0, events.size - 25000).clear(); gen++ }
-        try { Store.addEvent(Json.str(ev.toMap())) } catch (ignored: Throwable) { }
+        h.suma(ev)
         val t = Lib.byId(ev.id)
         if (t != null && !t.net) {
             t.listenSec += ev.sec
             if (ev.skip) t.skips += 1
-            if (ev.sec >= 30) { val h = if (t.hours?.size == 24) t.hours!! else MutableList(24) { 0.0 }; h[ev.hour] = h[ev.hour] + 1; t.hours = h }
+            if (ev.sec >= 30) { val hs = if (t.hours?.size == 24) t.hours!! else MutableList(24) { 0.0 }; hs[ev.hour] = hs[ev.hour] + 1; t.hours = hs }
             Biblio.save(t)
         }
+        if (!h.completo) Nativo.bg.execute { abre() }   // (llegó tarde, de un mes ya cerrado)
         Nativo.onMemory()
         Nova.onListen(ev)
     }
@@ -63,53 +77,35 @@ object Memoria {
 
     /** «Borrar mi historial»: todas las escuchas, y lo que cada canción sabía de ellas (las favoritas y las listas, igual). */
     fun forget() {
-        synchronized(this) { events.clear(); statCache.clear(); gen++ }
-        try { Store.clearEvents() } catch (ignored: Throwable) { }
+        try { h.olvidaTodo() } catch (ignored: Throwable) { }
         for (t in Lib.tracks) if (t.listenSec != 0.0 || t.skips != 0 || t.hours != null) { t.listenSec = 0.0; t.skips = 0; t.hours = null; Biblio.save(t) }
-        Nativo.onMemory()
+        Cerebro.olvida(); Nativo.onMemory()
     }
+    /** «Olvida lo de anoche»: las escuchas de ese rato. Devuelve cuántas eran. */
+    fun olvida(a: Long, b: Long): Int { val n = h.olvida(a, b); if (n > 0) { if (!h.completo) Nativo.bg.execute { abre() }; Nativo.onMemory() }; return n }
 
-    // ---------------------------------------------------------------- lo que se cuenta («memStats»)
+    // ---------------------------------------------------------------- lo que se cuenta
     fun dayKey(ts: Long = System.currentTimeMillis()): String { val c = Calendar.getInstance(); c.timeInMillis = ts; return "${c.get(Calendar.YEAR)}-${Momento.pad(c.get(Calendar.MONTH) + 1)}-${Momento.pad(c.get(Calendar.DAY_OF_MONTH))}" }
 
-    class TrackStat(val id: String, val title: String, val artist: String) { var sec = 0.0; var plays = 0; var skips = 0; var last = 0L }
-    class ArtistStat(val key: String, val name: String) { var sec = 0.0; var plays = 0; val songs = HashSet<String>() }
-    class Stats(val n: Int, val sec: Double, val plays: Int, val skips: Int, val radioSec: Double, val tracks: List<TrackStat>, val artists: List<ArtistStat>,
-                val hours: DoubleArray, val dows: DoubleArray, val days: Int, val first: Long, val all: List<TrackStat>)
-
-    private val statCache = HashMap<String, Stats>()
-    @Synchronized fun stats(days: Int): Stats {
-        val ck = "$days:${events.size}:$gen"
-        statCache[ck]?.let { return it }
-        if (statCache.size > 20) statCache.clear()
-        val from = if (days > 0) System.currentTimeMillis() - days * 864e5.toLong() else 0L
-        val tr = LinkedHashMap<String, TrackStat>(); val ar = LinkedHashMap<String, ArtistStat>()
-        val hours = DoubleArray(24); val dows = DoubleArray(7); val dset = HashSet<String>()
-        var sec = 0.0; var plays = 0; var skips = 0; var n = 0; var radioSec = 0.0; var first = System.currentTimeMillis()
-        for (i in events.indices.reversed()) {
-            val e = events[i]; if (e.ts < from) break
-            n++; sec += e.sec; hours[e.hour] += e.sec; dows[e.dow] += e.sec; dset.add(dayKey(e.ts)); first = e.ts
-            if (e.net) { radioSec += e.sec; continue }
-            val full = e.sec >= 30 || e.pct >= 0.5; if (full) plays++; if (e.skip) skips++
-            val r = tr.getOrPut(e.id) { TrackStat(e.id, e.title, e.artist).also { it.last = e.ts } }
-            r.sec += e.sec; if (full) r.plays++; if (e.skip) r.skips++
-            val k = Biblio.artistKey(e.artist)
-            if (k.isNotEmpty()) { val a = ar.getOrPut(k) { ArtistStat(k, e.artist) }; a.sec += e.sec; if (full) a.plays++; a.songs.add(e.id) }
-        }
-        val tracks = tr.values.filter { it.plays > 0 || it.sec >= 10 }.sortedWith(compareByDescending<TrackStat> { it.plays }.thenByDescending { it.sec })
-        val artists = ar.values.sortedByDescending { it.sec }
-        val out = Stats(n, sec, plays, skips, radioSec, tracks, artists, hours, dows, dset.size, first, tr.values.toList())
-        statCache[ck] = out
-        return out
-    }
-
-    @Synchronized fun streakDays(): Int {
-        val days = events.map { dayKey(it.ts) }.toHashSet()
-        val c = Calendar.getInstance(); var n = 0
-        if (dayKey(c.timeInMillis) !in days) c.add(Calendar.DAY_OF_MONTH, -1)
-        while (dayKey(c.timeInMillis) in days) { n++; c.add(Calendar.DAY_OF_MONTH, -1) }
-        return n
-    }
+    /** «memStats»: lo de los últimos [days] días (0: desde siempre). */
+    fun stats(days: Int): Cuenta = h.cuenta(days)
+    /** Las tres mil últimas escuchas, como poco (o todas, si no hay tantas). */
+    fun vivas(): List<Escucha> = h.vivas()
+    /** Las escuchas, una por una, desde un momento. */
+    fun ultimas(desde: Long): List<Escucha> = h.ultimas(desde)
+    /** Cuánta música llevas seguida (en segundos): la de la última hora y media. */
+    fun sesion(): Double = ultimas(System.currentTimeMillis() - 90 * 60000).sumOf { it.sec }
+    /** Las de un rato: «en verano», «los domingos», «en el coche»… */
+    fun en(r: Rato): List<Escucha> = h.en(r)
+    fun anio(y: Int): Anual = h.anio(y)
+    fun mes(c: String): Mes? = h.mes(c)
+    fun meses(): List<String> = h.meses()
+    fun streakDays(): Int = h.racha()
+    /** La primera canción tuya que sonó. */
+    fun estreno(): Escucha? = h.estreno()
+    fun detras(a: String, b: String): Double = h.detras(a, b)
+    fun tras(a: String): List<Pair<String, Double>> = h.tras(a)
+    fun mejorPar(): Triple<String, String, Double>? = h.mejorPar()
 
     fun skipProne(t: Track): Boolean = t.skips >= 2 && t.skips > t.plays * 0.5
 }

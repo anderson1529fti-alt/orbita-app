@@ -92,6 +92,17 @@ class Mes(val clave: String, val a: Long, val b: Long, private val tz: TimeZone 
         Meses.par(antes, e)?.let { (k, v) -> pares[k] = (pares[k] ?: 0.0) + v }
     }
 
+    /** Suma otro mes entero (para juntar años; las parejas van aparte, en [Detras]). */
+    fun junta(o: Mes) {
+        if (o.n == 0) return
+        n += o.n; sec += o.sec; plays += o.plays; skips += o.skips; netSec += o.netSec; ytSec += o.ytSec; ytPlays += o.ytPlays; novaSec += o.novaSec
+        for (i in 0 until 24) hours[i] += o.hours[i]; for (i in 0 until 7) dows[i] += o.dows[i]
+        for ((k, d) in o.dias) { val x = dias[k]; if (x == null) dias[k] = Dia(d.ts).also { it.sec = d.sec } else x.sec += d.sec }
+        for (c in o.canciones.values) canciones.getOrPut(c.id) { DeCancion(c.id, c.title, c.artist, c.net) }.junta(c)
+        if (first == 0L || o.first < first) first = o.first
+        o.primera?.let { p -> if (primera.let { it == null || p.ts < it.ts }) primera = p }; o.estreno?.let { p -> if (estreno.let { it == null || p.ts < it.ts }) estreno = p }
+    }
+
     fun guarda(): Map<String, Any?> {
         val ix = HashMap<String, Int>(); for (id in canciones.keys) ix[id] = ix.size
         fun c1(x: Double) = Math.round(x * 100) / 100.0
@@ -134,6 +145,40 @@ class Mes(val clave: String, val a: Long, val b: Long, private val tz: TimeZone 
     }
 }
 
+/** Días seguidos con música: cuántos, y el primero y el último. */
+class Racha(val n: Int, val from: Long, val to: Long)
+
+/** «Tu año»: lo de un año entero, también los vídeos de YouTube. [months]: segundos de cada mes; [obs]: la que más veces sonó en un día (tres como poco). */
+class Anual(val sec: Double, val plays: Int, val radioSec: Double, val novaSec: Double, val tracks: List<DeCancion>, val artists: List<DeArtista>, val months: DoubleArray,
+            val hours: DoubleArray, val dows: DoubleArray, val nDays: Int, val racha: Racha, val bigDay: Mes.Dia?, val obs: DeCancion?, val first: Escucha?)
+
+/** Lo que pones detrás de cada canción, en poco sitio (son miles de parejas): cada una es dos números y lo bien que van. */
+class Detras {
+    private val num = HashMap<String, Int>(); private val ids = ArrayList<String>()
+    private var k = LongArray(256); private var v = FloatArray(256); private var n = 0; private var lista = true
+    private fun de(id: String): Int = num.getOrPut(id) { ids.add(id); ids.size - 1 }
+    fun mete(pares: Map<String, Double>) {
+        for ((x, y) in pares) {
+            val i = x.indexOf('>'); if (i <= 0) continue
+            if (n == k.size) { k = k.copyOf(n * 2); v = v.copyOf(n * 2) }
+            k[n] = (de(x.substring(0, i)).toLong() shl 32) or de(x.substring(i + 1)).toLong(); v[n] = y.toFloat(); n++
+        }
+        lista = false
+    }
+    /** Ordenadas y sin repetir (la misma pareja sale en varios meses). */
+    private fun ordena() {
+        if (lista) return
+        val o = (0 until n).sortedBy { k[it] }; val k2 = LongArray(n); val v2 = FloatArray(n); var m = 0
+        for (i in o) { if (m > 0 && k2[m - 1] == k[i]) v2[m - 1] += v[i] else { k2[m] = k[i]; v2[m] = v[i]; m++ } }
+        k = k2.copyOf(maxOf(1, m)); v = v2.copyOf(maxOf(1, m)); n = m; lista = true
+    }
+    private fun lugar(x: Long): Int { val i = java.util.Arrays.binarySearch(k, 0, n, x); return if (i < 0) -i - 1 else i }
+    @Synchronized fun valor(a: String, b: String): Double { ordena(); val x = num[a] ?: return 0.0; val y = num[b] ?: return 0.0; val q = (x.toLong() shl 32) or y.toLong(); val i = lugar(q); return if (i < n && k[i] == q) v[i].toDouble() else 0.0 }
+    @Synchronized fun tras(a: String): Map<String, Double> { ordena(); val x = num[a] ?: return emptyMap(); var i = lugar(x.toLong() shl 32); val m = HashMap<String, Double>(); while (i < n && (k[i] shr 32).toInt() == x) { m[ids[(k[i] and 0xffffffffL).toInt()]] = v[i].toDouble(); i++ }; return m }
+    /** La que mejor va, y con cuánto. */
+    @Synchronized fun mejor(): Triple<String, String, Double>? { ordena(); val i = (0 until n).maxByOrNull { v[it] } ?: return null; return Triple(ids[(k[i] shr 32).toInt()], ids[(k[i] and 0xffffffffL).toInt()], v[i].toDouble()) }
+}
+
 object Meses {
     /** De dónde viene lo que elige Nova. */
     val DE_NOVA = setOf("daily", "mix", "ai", "nova", "radio")
@@ -145,6 +190,8 @@ object Meses {
         val y = clave.substringBefore('-').toInt(); val m = clave.substringAfter('-').toInt() - 1; val c = Calendar.getInstance(tz)
         c.clear(); c.set(y, m, 1); val a = c.timeInMillis; c.add(Calendar.MONTH, 1); return a to c.timeInMillis
     }
+    /** El mes que va [n] después (o antes, si es negativo). */
+    fun mas(clave: String, n: Int): String { val t = clave.substringBefore('-').toInt() * 12 + clave.substringAfter('-').toInt() - 1 + n; val m = t % 12 + 1; return "${t / 12}-${if (m < 10) "0" else ""}$m" }
     /** El número del día de un momento (los días seguidos van de uno en uno). */
     fun dia(ts: Long, c: Calendar): Long {
         c.timeInMillis = ts; c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
@@ -174,5 +221,22 @@ object Meses {
         val todas = tr.values.sortedByDescending { it.last }
         return Cuenta(n, sec, plays, skips, net, todas.filter { it.plays > 0 || it.sec >= 10 }.sortedWith(compareByDescending<DeCancion> { it.plays }.thenByDescending { it.sec }),
             ar.values.sortedByDescending { it.sec }, hours, dows, days, if (first == 0L) System.currentTimeMillis() else first, todas)
+    }
+
+    /** Lo de un año, sumando sus meses (en orden). [suma]: los meses juntos que ya se tengan; [segs]: los segundos de cada mes, por su clave. */
+    fun anual(ms: Iterable<Mes>, segs: (Int) -> Double, clave: (String) -> String): Anual {
+        val m = Mes("", 0, 0); for (x in ms) m.junta(x)
+        val ar = LinkedHashMap<String, DeArtista>()
+        for (c in m.canciones.values) { val k = clave(c.artist); if (k.isNotEmpty()) { val x = ar.getOrPut(k) { DeArtista(k, c.artist) }; x.sec += c.sec; x.plays += c.plays; x.songs.add(c.id) } }
+        var gran: Mes.Dia? = null; for (d in m.dias.values) if (gran == null || d.sec > gran.sec) gran = d
+        var obs: DeCancion? = null; for (c in m.canciones.values) if (c.tope >= 3 && obs.let { it == null || c.tope > it.tope || (c.tope == it.tope && c.topeTs < it.topeTs) }) obs = c
+        return Anual(m.sec, m.plays + m.ytPlays, m.netSec - m.ytSec, m.novaSec, m.canciones.values.filter { it.plays > 0 }.sortedWith(compareByDescending<DeCancion> { it.plays }.thenByDescending { it.sec }),
+            ar.values.filter { it.plays > 0 }.sortedByDescending { it.sec }, DoubleArray(12) { segs(it) }, m.hours, m.dows, m.dias.size, racha(m.dias), gran, obs, m.primera)
+    }
+    /** Los días seguidos más largos. */
+    fun racha(dias: TreeMap<Long, Mes.Dia>): Racha {
+        var mejor = Racha(0, 0, 0); var n = 0; var ini = 0L; var ant = Long.MIN_VALUE
+        for ((k, d) in dias) { if (n > 0 && k == ant + 1) n++ else { n = 1; ini = d.ts }; ant = k; if (n > mejor.n) mejor = Racha(n, ini, d.ts) }
+        return mejor
     }
 }

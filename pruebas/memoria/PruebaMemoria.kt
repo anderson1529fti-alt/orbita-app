@@ -94,6 +94,6 @@ fun meses() {
 }
 
 fun main() {
-    meses(); pruebaCuando(); pruebaPregunta(); pruebaAparatos(); pruebaPartes(); pruebaCitas()
+    meses(); pruebaHistorial(); pruebaCuando(); pruebaPregunta(); pruebaAparatos(); pruebaPartes(); pruebaCitas()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

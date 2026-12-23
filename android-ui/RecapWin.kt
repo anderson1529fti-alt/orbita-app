@@ -109,7 +109,7 @@ object RcWin {
         else -> "Y esto no ha hecho más que empezar."
     }
     fun artistOk(a: String?) = !a.isNullOrEmpty() && a != "Artista desconocido"
-    fun song(r: Memoria.TrackStat, mid: Boolean = false) = if (artistOk(r.artist)) "«${r.title}», de ${r.artist}${if (mid) "," else ""}" else "«${r.title}»"
+    fun song(r: DeCancion, mid: Boolean = false) = if (artistOk(r.artist)) "«${r.title}», de ${r.artist}${if (mid) "," else ""}" else "«${r.title}»"
     fun veces(n: Int) = if (n == 1) "una vez" else "${Recap.nES(n.toDouble())} veces"
     private fun fmtLong(s0: Double): String { val s = Math.round(s0); if (s < 60) return "$s s"; val h = s / 3600; val m = Math.round((s % 3600) / 60.0); return if (h > 0) "$h h${if (m > 0) " $m min" else ""}" else "$m min" }
     private fun spokenDur(s: Double): String { val h = Math.floor(s / 3600).toInt(); val m = Math.round((s % 3600) / 60).toInt(); return if (h > 0) "$h ${if (h == 1) "hora" else "horas"}${if (m > 0) " y $m minutos" else ""}" else "${max(1, m)} minutos" }
@@ -142,7 +142,7 @@ object RcWin {
         val recSay = ArrayList<String>()
         if (s.streak.n >= 2) recSay.add("Tu mejor racha fue de ${s.streak.n} días seguidos con música.")
         val bd = s.bigDay; if (bd != null && bd.sec >= 1800) recSay.add("Y el ${Recap.fmtDia(bd.ts)} fue tu gran día: ${spokenDur(bd.sec)} de música.")
-        val ob = s.obs; if (ob != null) s.tracks.firstOrNull { it.id == ob.id }?.let { r -> recSay.add("El ${Recap.fmtDia(ob.ts)} pusiste ${song(r, true)} ${ob.n} veces. Te entiendo.") }
+        val ob = s.obs; if (ob != null) s.tracks.firstOrNull { it.id == ob.id }?.let { r -> recSay.add("El ${Recap.fmtDia(ob.topeTs)} pusiste ${song(r, true)} ${ob.tope} veces. Te entiendo.") }
         if (recSay.isNotEmpty()) out.add(Slide("records", 310, recSay.joinToString(" ")))
         if (s.novaSec / (if (s.sec > 0) s.sec else 1.0) >= 0.1) out.add(Slide("nova", 330, "Una cosa más: el ${Math.round(s.novaSec / s.sec * 100)} por ciento de lo que sonó lo elegí yo. Me lo pasé genial pinchando para ti."))
         val (tl, td) = type(s)
@@ -552,7 +552,7 @@ private fun RcSlide(sl: RcWin.Slide, s: Recap.Stats, sk: Skin, vw: Float, vh: Fl
                 val items = ArrayList<Triple<String, String, String>>()
                 if (s.streak.n >= 2) items.add(Triple("Tu mejor racha", "${Recap.nES(s.streak.n.toDouble())} días seguidos", "del ${Recap.fmtDia(s.streak.from)} al ${Recap.fmtDia(s.streak.to)}"))
                 val bd = s.bigDay; if (bd != null && bd.sec >= 1800) items.add(Triple("Tu gran día", Cerebro.cap(Recap.fmtDia(bd.ts)), "${fmtLongPub(bd.sec)} de música"))
-                val ob = s.obs; if (ob != null) s.tracks.firstOrNull { it.id == ob.id }?.let { r -> items.add(Triple("En bucle", "«${r.title}»", "${Recap.nES(ob.n.toDouble())} veces el ${Recap.fmtDia(ob.ts)}")) }
+                val ob = s.obs; if (ob != null) s.tracks.firstOrNull { it.id == ob.id }?.let { r -> items.add(Triple("En bucle", "«${r.title}»", "${Recap.nES(ob.tope.toDouble())} veces el ${Recap.fmtDia(ob.topeTs)}")) }
                 Eyebrow("Tus récords", sk); Facts(items)
             }
             "nova" -> {
@@ -586,7 +586,7 @@ private fun fmtLongPub(s0: Double): String { val s = Math.round(s0); if (s < 60)
 
 /** Una portada del resumen («rc-cover»): la de la canción, o su inicial sobre su color. */
 @Composable
-private fun RcCover(r: Memoria.TrackStat, sk: Skin, side: Float, rad: Float, big: Boolean = false) {
+private fun RcCover(r: DeCancion, sk: Skin, side: Float, rad: Float, big: Boolean = false) {
     val t = Lib.byId(r.id)
     val dens = androidx.compose.ui.platform.LocalDensity.current.density
     val bigBmp = if (big && t != null) UiState.covers["${t.id}|L"] else null

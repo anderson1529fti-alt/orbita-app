@@ -96,9 +96,8 @@ object Paginas {
     class NovaList(val id: String, val name: String, val desc: String, val ids: List<String>)
 
     fun novaLists(): List<NovaList> {
-        val now = System.currentTimeMillis()
-        val ev = synchronized(Memoria) { Memoria.events.filter { !it.net && now - it.ts < 120 * 864e5 } }
-        fun count(pred: (Memoria.Ev) -> Boolean): List<String> {
+        val ev = Memoria.ultimas(System.currentTimeMillis() - 120 * 864e5.toLong()).filter { !it.net }
+        fun count(pred: (Escucha) -> Boolean): List<String> {
             val m = LinkedHashMap<String, Int>()
             for (e in ev) if (!e.skip && (e.pct >= 0.5 || e.sec >= 60) && pred(e)) m[e.id] = (m[e.id] ?: 0) + 1
             return m.entries.sortedByDescending { it.value }.map { it.key }.filter { Lib.byId(it) != null && it !in Cerebro.ban }
@@ -178,8 +177,7 @@ object Paginas {
         val r = range()
         val seg = JSONArray()
         for ((v, t) in listOf(7 to "Semana", 30 to "Mes", 0 to "Siempre")) seg.put(JSONObject().put("t", t).put("on", if (r == v) 1 else 0).put("k", k { Prefs.set("tuRange", v); mark("tu") }))
-        val all = Memoria.stats(0)
-        return JSONObject().put("title", "Tú").put("meta", if (Memoria.events.isNotEmpty()) "${all.n} escuchas guardadas" else "").put("range", seg)
+        return JSONObject().put("title", "Tú").put("meta", if (Memoria.cuantas > 0) "${Recap.nES(Memoria.cuantas.toDouble())} escuchas guardadas" else "").put("range", seg)
     }
 
     private fun h2(t: String) = JSONObject().put("e", "h2").put("t", t)

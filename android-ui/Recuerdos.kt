@@ -211,24 +211,22 @@ object Recuerdos {
     class Mem(val kind: String, val id: String?, val text: String)
 
     fun memories(): List<Mem> {
-        val out = ArrayList<Mem>(); val now = System.currentTimeMillis()
-        val ev = synchronized(Memoria) { Memoria.events.toList() }
-        val yr = ev.filter { !it.net && !it.skip && Math.abs((now - it.ts) / DAY - 365) <= 10 }
+        val out = ArrayList<Mem>(); val now = System.currentTimeMillis(); val todo = Memoria.stats(0)
+        val yr = Memoria.en(Rato(now - 375 * DAY.toLong(), now - 355 * DAY.toLong(), "hace un año")).filter { !it.net && !it.skip }
         if (yr.size >= 3) {
             val m = LinkedHashMap<String, Int>(); for (e in yr) m[e.id] = (m[e.id] ?: 0) + 1
             val top = m.entries.sortedByDescending { it.value }.first(); val t = Lib.byId(top.key)
             if (t != null && top.value >= 2 && (t.lastPlayed <= 0 || now - t.lastPlayed > 60 * DAY))
                 out.add(Mem("year", top.key, "Hace un año no parabas de escuchar «${t.title}»${if (Biblio.artistKey(t.artist).isNotEmpty()) " de " + t.artist else ""}."))
         }
-        val fav = Memoria.stats(0).artists.firstOrNull()
+        val fav = todo.artists.firstOrNull()
         if (fav != null && fav.plays >= 8) {
-            var last = 0L
-            for (i in ev.indices.reversed()) { val e = ev[i]; if (!e.net && Biblio.artistKey(e.artist) == fav.key) { last = e.ts; break } }
+            val last = todo.all.filter { it.id in fav.songs }.maxOfOrNull { it.last } ?: 0L
             if (last > 0 && now - last > 30 * DAY) out.add(Mem("artist", null, "Hace ${Math.round((now - last) / DAY)} días que no pones a ${fav.name}, tu artista de siempre."))
         }
         val forgot = Lib.tracks.filter { !it.demo && !it.net && Biblio.liked(it) && it.lastPlayed > 0 && now - it.lastPlayed > 45 * DAY }.minByOrNull { it.lastPlayed }
         if (forgot != null) out.add(Mem("fav", forgot.id, "Tienes olvidada una favorita: «${forgot.title}». Hace ${Math.round((now - forgot.lastPlayed) / DAY)} días que no suena."))
-        val first = ev.firstOrNull { !it.net }
+        val first = Memoria.estreno()
         if (first != null && now - first.ts > 30 * DAY) { val t = Lib.byId(first.id); if (t != null) out.add(Mem("first", t.id, "La primera canción que escuchaste conmigo fue «${t.title}», el ${Recap.fmtDia(first.ts)}.")) }
         return out
     }
@@ -236,8 +234,7 @@ object Recuerdos {
     /** «weekSummary»: tu semana en música ("" si aún es poco). */
     fun weekSummary(): String {
         val st = Memoria.stats(7); if (st.n == 0 || st.sec < 600) return ""
-        val now = System.currentTimeMillis(); val seen = HashSet<String>(); val news = HashSet<String>()
-        synchronized(Memoria) { for (e in Memoria.events) { if (e.net) continue; if (now - e.ts > 7 * DAY) seen.add(e.id) else if (e.id !in seen) news.add(e.id) } }
+        val desde = System.currentTimeMillis() - 7 * DAY; val news = Memoria.stats(0).all.filter { it.first >= desde }   // (las que sonaron por primera vez esta semana)
         return "Tu semana en música: ${Cerebro.fmtLong(st.sec)}." + (st.artists.firstOrNull()?.let { " Tu artista fue ${it.name}" } ?: "") +
             (st.tracks.firstOrNull()?.let { " y la canción que más pusiste, «${it.title}»" } ?: "") + "." +
             (if (news.isNotEmpty()) " Descubriste ${news.size} ${if (news.size == 1) "canción nueva" else "canciones nuevas"}." else "")

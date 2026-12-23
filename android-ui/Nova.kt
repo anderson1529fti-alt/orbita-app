@@ -120,7 +120,7 @@ object Nova {
         }, 7000)
     }
 
-    fun onListen(ev: Memoria.Ev) { Cerebro.onListen(ev) }
+    fun onListen(ev: Escucha) { Cerebro.onListen(ev) }
     fun onLike(t: Track) {}
 
     /** «djTalk»: con su voz (o con tus grabaciones, si toca), o solo escrito si la voz está apagada. */

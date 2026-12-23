@@ -15,7 +15,8 @@ import java.security.MessageDigest
  * wishlist, analysis, events, lyrics), aquí: una base SQLite y archivos.
  *  - kv:  los ajustes (clave → el mismo texto JSON que había en localStorage)
  *  - rec: los registros de cada almacén (almacén + clave → JSON)
- *  - ev:  las escuchas, en orden (con su número de siempre)
+ *  - ev:  las escuchas, todas y para siempre, en orden (con su número de siempre) y con su fecha aparte ([ts], 9.0 beta 3): así las de
+ *         un rato se leen sin mirar las demás
  * Un Blob de la web (el audio de una canción importada, una portada, una grabación de «Tu voz») es aquí un archivo;
  * en el JSON queda en su sitio {"$blob": ruta relativa, "type", "size", "name"}.
  */
@@ -100,10 +101,12 @@ object Store {
     }
 
     // ---------------------------------------------------------------- escuchas
-    fun addEvent(v: String, n: Long? = null): Long {
-        val cv = ContentValues().apply { if (n != null) put("n", n); put("v", v) }
+    fun addEvent(v: String, n: Long? = null, ts: Long = fecha(v)): Long {
+        val cv = ContentValues().apply { if (n != null) put("n", n); put("v", v); put("ts", ts) }
         return db.insertWithOnConflict("ev", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
+    /** La fecha de una escucha guardada (0 si no se entiende). */
+    private fun fecha(v: String): Long = Json.l(Json.obj(Json.parseOr(v, null))?.get("ts"))
 
     fun events(after: Long = 0, limit: Int = 100000): List<Pair<Long, String>> {
         val out = ArrayList<Pair<Long, String>>()
@@ -112,6 +115,26 @@ object Store {
     }
 
     fun evCount(): Int = db.rawQuery("SELECT COUNT(*) FROM ev", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    // (9.0 beta 3 · por fecha, de la más antigua a la más nueva)
+    /** Las de [a] a [b], sin contar el final. */
+    fun evEntre(a: Long, b: Long): List<String> {
+        val out = ArrayList<String>()
+        db.rawQuery("SELECT v FROM ev WHERE ts >= ? AND ts < ? ORDER BY ts, n", arrayOf(a.toString(), b.toString())).use { while (it.moveToNext()) out.add(it.getString(0)) }
+        return out
+    }
+    /** La última antes de [t]. */
+    fun evAntes(t: Long): String? = db.rawQuery("SELECT v FROM ev WHERE ts < ? ORDER BY ts DESC, n DESC LIMIT 1", arrayOf(t.toString())).use { if (it.moveToFirst()) it.getString(0) else null }
+    private fun numero(q: String, vararg a: String): Long = db.rawQuery(q, a).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L }
+    /** La fecha de la primera, a partir de [desde] (0: no hay). */
+    fun evPrimera(desde: Long): Long = numero("SELECT MIN(ts) FROM ev WHERE ts >= ?", desde.toString())
+    /** La fecha de la que hace [k] contando desde la última (0: no hay tantas). */
+    fun evHaceK(k: Int): Long = numero("SELECT ts FROM ev ORDER BY ts DESC LIMIT 1 OFFSET ?", (k - 1).toString())
+    fun evQuita(a: Long, b: Long): Int = db.delete("ev", "ts >= ? AND ts < ?", arrayOf(a.toString(), b.toString()))
+    /** Todas, una por una y sin juntarlas en memoria (para la copia). */
+    fun evCada(f: (String) -> Unit) { db.rawQuery("SELECT v FROM ev ORDER BY ts, n", null).use { while (it.moveToNext()) f(it.getString(0)) } }
+    /** Las que hay de un momento exacto (para no repetir una al recuperar una copia). */
+    fun evDe(ts: Long): List<String> = db.rawQuery("SELECT v FROM ev WHERE ts = ?", arrayOf(ts.toString())).use { val l = ArrayList<String>(); while (it.moveToNext()) l.add(it.getString(0)); l }
 
     // ---------------------------------------------------------------- archivos
     /** Dónde va el archivo de un Blob: el almacén, su clave y dónde estaba dentro del registro ("" = el registro entero). */
@@ -188,13 +211,26 @@ object Store {
         return hex(md.digest())
     }
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "orbita.db", null, 1) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, "orbita.db", null, 2) {
         override fun onCreate(d: SQLiteDatabase) {
             d.execSQL("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
             d.execSQL("CREATE TABLE rec (s TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, PRIMARY KEY (s, k))")
             d.execSQL("CREATE TABLE ev (n INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT NOT NULL)")
+            conFecha(d)
         }
-        override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) {}
+        override fun onUpgrade(d: SQLiteDatabase, old: Int, new: Int) { if (old < 2) conFecha(d) }
+        /** (volver a una versión de antes: lo que sobra no le estorba) */
+        override fun onDowngrade(d: SQLiteDatabase, old: Int, new: Int) {}
+        /** 9.0 beta 3 · Cada escucha, con su fecha en su casilla (la que lleva escrita al principio: {"ts":1797912535123,…). */
+        private fun conFecha(d: SQLiteDatabase) {
+            d.execSQL("ALTER TABLE ev ADD COLUMN ts INTEGER NOT NULL DEFAULT 0")
+            d.execSQL("UPDATE ev SET ts = CAST(substr(v, 7, 13) AS INTEGER) WHERE v LIKE '{\"ts\":%'")
+            // (alguna que venga escrita en otro orden, leyéndola entera)
+            val raras = ArrayList<Pair<Long, Long>>()
+            d.rawQuery("SELECT n, v FROM ev WHERE ts < 1000000000000", null).use { while (it.moveToNext()) raras.add(it.getLong(0) to fecha(it.getString(1))) }
+            for ((n, t) in raras) d.execSQL("UPDATE ev SET ts = ? WHERE n = ?", arrayOf<Any>(t, n))
+            d.execSQL("CREATE INDEX IF NOT EXISTS ev_ts ON ev (ts)")
+        }
         // (8.4 beta 16 · con el diario —WAL— no hace falta esperar al disco en cada cosa que se apunta: un «me gusta» o un ajuste no
         //  frenan la pantalla. Si Órbita se cierra de golpe no se pierde nada; si se apaga el móvil de golpe, como mucho lo último)
         override fun onConfigure(d: SQLiteDatabase) {

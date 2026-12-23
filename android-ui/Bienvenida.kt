@@ -56,7 +56,7 @@ object Bienvenida {
     private var gen = 0
 
     /** Alguien que acaba de instalarla: nada escuchado, nada guardado y sin haber visto las novedades de una versión. */
-    fun fresh(): Boolean = !Prefs.bool("onboarded", false) && Prefs.str("newsSeen", "").isEmpty() && Memoria.events.isEmpty() && Lib.tracks.none { !it.demo }
+    fun fresh(): Boolean = !Prefs.bool("onboarded", false) && Prefs.str("newsSeen", "").isEmpty() && Memoria.cuantas == 0 && Lib.tracks.none { !it.demo }
 
     fun open(again0: Boolean) {
         step = 0; again = again0; energy = ""
