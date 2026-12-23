@@ -68,7 +68,10 @@ const sh = c => adb(`shell "${c.replace(/"/g, '\\"')}"`);
 const shTal = c => adb(`shell '${c.replace(/'/g, `'\\''`)}'`);
 let shotN = 0;
 const shot = name => { const f = `${OUT}/${String(++shotN).padStart(2, '0')}-${name}.png`; const r = spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }); if (r.stdout && r.stdout.length > 1000) fs.writeFileSync(f, r.stdout); return f; };
-const check = (name, ok, info = '') => { res.push({ name, ok: !!ok, info: String(info).slice(0, 600) }); log((ok ? 'ok    ' : 'FALLA ') + '· ' + name + (info !== '' ? ' · ' + String(info).slice(0, 600) : '')); };
+// (alguna vez el emulador se reinicia solo a mitad —prueba 383—: lo que falle después no es de la app, y se dice al lado)
+let encendido = '';
+const arranque = () => { const m = String(sh('cat /proc/sys/kernel/random/boot_id')).trim(); return /^[0-9a-f-]{36}$/.test(m) ? m : ''; };
+const check = (name, ok, info = '') => { if (ok) encendido ||= arranque(); else if (encendido && arranque() !== encendido) info = '(OJO: el emulador se ha reiniciado solo o no contesta) ' + info; res.push({ name, ok: !!ok, info: String(info).slice(0, 600) }); log((ok ? 'ok    ' : 'FALLA ') + '· ' + name + (info !== '' ? ' · ' + String(info).slice(0, 600) : '')); };
 // (8.2 beta 2 · si el teclado de Android se ha quedado abierto, se apunta de quién es y se cierra con «atrás» —con el
 //  teclado abierto, «atrás» solo cierra el teclado—. En la prueba 182 tapaba la mitad de abajo del Estudio y sus toques
 //  caían en él; Órbita no lo había pedido)
@@ -3959,7 +3962,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 2: si queda música por escuchar, Órbita pide a Android que avise cuando el móvil esté cargando', s0.faltan >= 4 && pedido(), JSON.stringify(s0) + ' ' + sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche|CHARGING/.test(x)).slice(0, 4).join(' | '));
       // cerrada del todo (sin fuerza: a la fuerza, Android quita también lo pedido)
       if (playing()) { sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(1500); }
-      sh('input keyevent KEYCODE_HOME'); await sleep(2500); for (let k = 0; k < 6 && alive(); k++) { sh(`am kill ${PKG}`); await sleep(2500); } const cerrada = !alive();
+      sh('input keyevent KEYCODE_HOME'); await sleep(2500); for (let k = 0; k < 6 && alive(); k++) { sh(`am ${k < 2 ? 'kill' : 'stop-app'} ${PKG}`); await sleep(2500); } const cerrada = !alive();   // (si acaba de sonar algo, su servicio la tiene viva: «stop-app» lo para y deja lo pedido)
       sh('dumpsys battery set ac 1'); sh('dumpsys battery set status 2'); sh('dumpsys battery set level 95'); await sleep(1500); const r = sh(`cmd jobscheduler run -f ${PKG} ${ID}`).trim(); await sleep(4000); const sola = alive() && corre();
       const t0 = Date.now(); while (Date.now() - t0 < 240000 && corre()) await sleep(4000); const sg = Math.round((Date.now() - t0) / 1000);
       sh(`am start -n ${PKG}/.MainActivity`); await sleep(6000); await cdpConnect(); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000); const s1 = await S();
@@ -3981,7 +3984,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       if (!id) { check('9.0 beta 2: la canción del estribillo llega a Órbita', false, JSON.stringify(((await S()).nueve || {}).ids)); return; }
       const ids = ((await S()).nueve || {}).ids || {}; await U('playIds', { ids: [id] }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.pos && s.pos.pos > 0.4;`, 20000);
       const pide = async (text, a, b, ms = 60000, cual = id) => { await U('chatSend', { text }); const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.now === ${JSON.stringify(cual)} && s.pos && s.pos.pos >= ${a} && s.pos.pos <= ${b};`, ms); const s = await S(); return { ok, pos: (s.pos || {}).pos, now: s.now === cual }; };
-      await U('chatSend', { text: 'salta al estribillo' }); await sleep(1200); await U('chatSend', { text: 'salta al coro' });
+      await U('chatSend', { text: 'salta al estribillo' }); await sleep(1200); await U('chatSend', { text: 'salta al coro' }); await sleep(300);
+      if (((await S()).pos || {}).pos < 20) await U('toggle');   // (en pausa mientras la escucha: con lo que tarda el emulador, el primero ya habría pasado y saltaría, bien hecho, al segundo)
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.globo === 'Al estribillo.';`, 90000); await sleep(400); const s1 = await S(), r1 = { ok: s1.now === id && s1.pos.pos >= 28.5 && s1.pos.pos <= 34, pos: (s1.pos || {}).pos, chat: (s1.chat || []).slice(-4).map(m => m.text) };
       const r2 = await pide('salta al estribillo', 68, 73, 9000); const r3 = await pide('otra vez el coro', 68, 71, 9000);
       check('9.0 beta 2: «salta al estribillo» va al primero (la escucha entera si hace falta), otra vez al siguiente, y «otra vez el coro» lo repite', r1.ok && r2.ok && r3.ok, JSON.stringify({ r1, r2, r3 }));
@@ -4032,12 +4036,14 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       const suena = async (l) => { await U('playIds', { ids: l }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.pos && s.pos.pos > 0.4 && s.pos.dur > 30;`, 20000); };
       // (que las haya escuchado antes: así planea el cambio con su ritmo, como en el móvil)
       await suena(T); await sleep(9000);
-      const r = {};
+      // («Pulso» casa con «Luz de las siete» y a Nova no le parece que nadie cante: van juntas lo que se le pide, la haya escuchado ya o no.
+      //  «Faros» choca de tono, y sus dos notas le parecen una voz: ahí, con «Automática», un eco. De «Pulso» se mira su quinta, que «Luz» no tiene)
+      const r = {}, CON = { suave: 'Pulso', auto: 'Faros', dj: 'Pulso', corte: 'Faros' }, NOTA = { Pulso: HZ.Pulso * 1.5, Faros: HZ.Faros };
       for (const [v, len] of [['suave', 8], ['auto', 8], ['dj', 8], ['corte', 0]]) {
-        await U('fundido', { v, len: len || 8, largas: false }); await suena(T); await U('seek', { pos: 24 }); await sleep(1200);
+        const otra = ids[CON[v]]; await U('fundido', { v, len: len || 8, largas: false }); await suena([T[0], otra, T[2]]); await U('seek', { pos: 24 }); await sleep(1200);
         await U('sonidoGraba', { seg: 40 }); const de = ((await S()).pos || {}).pos;
-        await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.now === ${JSON.stringify(T[1])} && s.pos && s.pos.pos > 9;`, 45000); const s = await S();
-        const w = await lee('motor-' + v); r[v] = { de, seg: +w.seg.toFixed(1), sr: w.sr, now: s.now === T[1], pos: (s.pos || {}).pos, ...paso(w, HZ['Luz de las siete'], HZ.Faros) };
+        await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.now === ${JSON.stringify(otra)} && s.pos && s.pos.pos > 9;`, 45000); const s = await S();
+        const w = await lee('motor-' + v); r[v] = { de, seg: +w.seg.toFixed(1), sr: w.sr, now: s.now === otra, pos: (s.pos || {}).pos, ...paso(w, HZ['Luz de las siete'], NOTA[CON[v]]) };
         log(`  fundido «${v}»: ` + JSON.stringify(r[v]));
       }
       check('9.0: el fundido «suave», escuchado: las dos canciones suenan juntas unos segundos, sin hueco y sin chasquidos', r.suave.now && r.suave.juntas > 1.5 && r.suave.bajo > -9 && r.suave.saltos.length === 0 && r.suave.callado.ms < 60, JSON.stringify(r.suave));
