@@ -1,0 +1,103 @@
+package __PACKAGE__
+
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.abs
+
+/*
+ * 9.0 beta 3 · Lo que le pides a Nova, lo que buscas y lo que haces con ella. Cada cosa se guarda una sola vez, con cuántas veces, a qué
+ * horas y las últimas fechas: así no hay límite y no pesa. Sin nada de Android: pruebas/memoria.
+ */
+
+/** Una cosa que has pedido o buscado: [k], sin tildes ni mayúsculas; [t], como la dijiste la última vez. */
+class Apunte(val k: String, var t: String) {
+    var n = 0; var ult = 0L
+    /** Cuántas veces a cada hora del día. */
+    val horas = IntArray(24)
+    /** Las últimas fechas ([FECHAS] como mucho), de la más antigua a la más nueva. */
+    val fechas = ArrayList<Long>()
+
+    fun guarda(): String = Json.str(linkedMapOf("t" to t, "n" to n, "h" to horas.toList(), "f" to fechas))
+    companion object {
+        const val FECHAS = 12
+        fun lee(k: String, v: String): Apunte? {
+            val m = Json.obj(Json.parseOr(v, null)) ?: return null
+            return Apunte(k, Json.s(m["t"]).ifEmpty { k }).also { a ->
+                a.n = Json.l(m["n"]).toInt(); Json.list(m["h"])?.let { l -> for (i in 0 until minOf(24, l.size)) a.horas[i] = Json.l(l[i]).toInt() }
+                for (x in Json.list(m["f"]) ?: emptyList()) a.fechas.add(Json.l(x)); a.ult = a.fechas.lastOrNull() ?: 0L
+            }
+        }
+    }
+}
+
+/** Todas las de una clase (peticiones o búsquedas). [guarda]: apunta en la base la de esa clave (null: la borra). */
+class Apuntes(private val tz: TimeZone, private val guarda: (String, String?) -> Unit) {
+    private val todas = HashMap<String, Apunte>()
+    private fun hora(ts: Long): Int = Calendar.getInstance(tz).let { it.timeInMillis = ts; it.get(Calendar.HOUR_OF_DAY) }
+
+    /** Las guardadas (clave y texto). */
+    @Synchronized fun lee(l: List<Pair<String, String>>) { todas.clear(); for ((k, v) in l) Apunte.lee(k, v)?.let { todas[k] = it } }
+    @Synchronized fun apunta(k: String, texto: String, ts: Long) {
+        if (k.isEmpty()) return
+        val a = todas.getOrPut(k) { Apunte(k, texto) }; a.t = texto; a.n++; a.horas[hora(ts)]++
+        a.fechas.add(ts); if (a.fechas.size > 1 && ts < a.fechas[a.fechas.size - 2]) a.fechas.sort(); while (a.fechas.size > Apunte.FECHAS) a.fechas.removeAt(0); a.ult = a.fechas.last()
+        guarda(k, a.guarda())
+    }
+    @Synchronized fun de(k: String): Apunte? = todas[k]
+    val vacio: Boolean @Synchronized get() = todas.isEmpty()
+    @Synchronized fun cuantas(): Int = todas.values.sumOf { it.n }
+    /** Las [n] últimas, de la más nueva a la más antigua. */
+    @Synchronized fun ultimas(n: Int): List<Apunte> = todas.values.sortedByDescending { it.ult }.take(n)
+    /** Las que más (dos veces o más). */
+    @Synchronized fun masVeces(n: Int): List<Apunte> = todas.values.filter { it.n >= 2 }.sortedWith(compareByDescending<Apunte> { it.n }.thenByDescending { it.ult }).take(n)
+    /** Las de costumbre a esta hora: tres días distintos o más, una hora arriba o abajo, y que no lleves meses sin pedirlas. */
+    @Synchronized fun aEstaHora(ahora: Long, n: Int): List<Apunte> {
+        val h = hora(ahora); fun cerca(x: Int) = abs(x - h).let { minOf(it, 24 - it) } <= 1
+        fun fuerza(a: Apunte): Double {
+            if (ahora - a.ult > 120 * DIA) return 0.0
+            val dias = a.fechas.filter { cerca(hora(it)) }.map { it / DIA }.distinct().size; val veces = (0..23).filter { cerca(it) }.sumOf { a.horas[it] }
+            // (si la pides mucho y a todas horas, las últimas fechas no bastan para verlo: se mira también cuántas han sido a esta)
+            return if (dias >= 3 || a.fechas.size == Apunte.FECHAS && veces >= 6 && veces * 4 >= a.n) veces.toDouble() else 0.0
+        }
+        return todas.values.map { it to fuerza(it) }.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<Apunte, Double>> { it.second }.thenByDescending { it.first.ult }).take(n).map { it.first }
+    }
+    /** Las de un rato, por orden (de cada cosa se guardan las últimas fechas). */
+    @Synchronized fun entre(a: Long, b: Long): List<Pair<Long, Apunte>> = todas.values.flatMap { x -> x.fechas.filter { it >= a && it < b }.map { it to x } }.sortedBy { it.first }
+
+    @Synchronized fun olvida(k: String) { if (todas.remove(k) != null) guarda(k, null) }
+    /** Olvida las de un rato; devuelve cuántas cosas eran. */
+    @Synchronized fun olvida(a: Long, b: Long): Int {
+        var c = 0
+        for (x in todas.values.toList()) {
+            val q = x.fechas.filter { it >= a && it < b }; if (q.isEmpty()) continue
+            c++; x.fechas.removeAll(q.toSet()); x.n -= q.size; for (t in q) hora(t).let { if (x.horas[it] > 0) x.horas[it]-- }
+            if (x.n <= 0 || x.fechas.isEmpty()) { todas.remove(x.k); guarda(x.k, null) } else { x.ult = x.fechas.last(); guarda(x.k, x.guarda()) }
+        }
+        return c
+    }
+    @Synchronized fun olvidaTodo() { for (k in todas.keys) guarda(k, null); todas.clear() }
+
+    companion object {
+        private const val DIA = 86_400_000L
+        private val MANDO = Regex("^(?:pausa|pausala|para|parala|deten|detente|stop|silencio|calla|callate|sigue|continua|reanuda|play|dale|siguiente|la siguiente|pasa|pasala|salta|saltala|otra|otra cancion|cambia|cambiala|next|anterior|la anterior|atras|vuelve atras|sube|baja|subele|bajale|mas alto|mas bajo|(?:sube|baja|pon|deja) ?(?:el )?volumen.*|volumen .*|me gusta.*|no me gusta.*|me encanta.*|like|favorita|ayuda|que puedes hacer|que sabes hacer|que hora es|que suena|que es esto|quien canta.*|por que.*|mas movida|mas tranquila)$")
+        private val HABLA = Regex("^(?:si|no|vale|ok|okey|claro|venga|gracias|muchas gracias|hola|buenas|buenos dias|buenas (?:tardes|noches)|adios|hasta luego|que tal|como estas|jaja.*|te quiero|perfecto|genial|bien|mal)$")
+        private val MIO = Regex("^(?:me llamo|mi nombre|llamame|vivo en|soy|trabajo|estudio|tengo \\d+ anos|mi cumple|recuerda|recuerdame|apunta|apuntate|memoriza|acuerdate|olvida|olvidate|borra|estoy|me siento|manana (?:tengo|es))(?: |$)")
+        /** ¿Es algo que se le pide y vale la pena recordar? No lo son los mandos («pausa»), saludar, contarle cosas tuyas ni preguntarle por lo que recuerda. [q], sin tildes ni mayúsculas. */
+        fun vale(q: String): Boolean {
+            if (q.length < 3 || q.length > 160 || MANDO.matches(q) || HABLA.matches(q) || MIO.containsMatchIn(q)) return false
+            val p = Pregunta.lee(q) { Cuando.busca(it) }; return p == null || p.que == Pregunta.Que.PON
+        }
+    }
+}
+
+/** Algo que has hecho con Nova: [que], karaoke, remix, mezcla (de DJ) o mashup; [ids], sus canciones; [nota], la del karaoke. */
+class Obra(val ts: Long, val que: String, val titulo: String, val ids: List<String>, val nota: Double = -1.0) {
+    val clave: String get() = ts.toString().padStart(13, '0') + "-" + que
+    fun guarda(): String = Json.str(linkedMapOf<String, Any?>("t" to titulo, "ids" to ids).also { if (nota >= 0) it["nota"] = nota })
+    companion object {
+        fun lee(k: String, v: String): Obra? {
+            val m = Json.obj(Json.parseOr(v, null)) ?: return null; val ts = k.substringBefore('-').toLongOrNull() ?: return null
+            return Obra(ts, k.substringAfter('-'), Json.s(m["t"]), (Json.list(m["ids"]) ?: emptyList()).map { Json.s(it) }, if (m["nota"] == null) -1.0 else Json.d(m["nota"]))
+        }
+    }
+}
