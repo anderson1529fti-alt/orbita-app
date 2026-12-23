@@ -71,6 +71,15 @@ public class PruebaDj {
     static Paso une(NovaRemix.Song a, NovaRemix.Song b) { NovaRemix.Plan p = plan(0, false, a, b); return mide(p, NovaQC.mide(p), 0); }
     static String di(Paso q) { return NovaRemix.TNAME[q.t] + " de " + q.x + " · sale en " + n(q.sale) + (q.corta > .3 ? " CORTA " + n(q.corta) : "") + " · entra en " + n(q.entra) + (q.medias > .3 ? " A MEDIAS " + n(q.medias) : "") + " · dos voces " + n(q.dos) + " · hueco " + n(q.hueco); }
 
+    /** Un respiro y, detrás, su último estribillo: ese respiro invita a irse, pero sin el estribillo la canción se queda a medias. */
+    static void estribillo() {
+        for (boolean aparte : new boolean[] { false, true }) for (double bpm : new double[] { 100, 124 }) {
+            double bar = 240 / bpm; NovaRemix.Song a = hace("a", bpm, 9, junta(igual(48, 0), igual(4, -14), igual(8, 0)), 8, 24, 24.5, 47, 52, 59.9); a.coro = new int[] { (int) (160 * bar), (int) (240 * bar), (int) (520 * bar), (int) (600 * bar) };
+            NovaRemix.Plan p = plan(0, aparte, a, hace("b", bpm, 9, junta(igual(8, -6), igual(56, 0)), 12, 28, 32, 60)); Paso q = mide(p, NovaQC.mide(p), 0);
+            mira("no se va antes de su último estribillo" + (aparte ? ", tampoco con las voces aparte" : "") + ", a " + n(bpm), q.sale / bar > 59, di(q) + " · compás " + n(q.sale / bar) + " de 60");
+        }
+    }
+
     // ---------------------------------------------------------------- una a una
     static void sueltas() {
         // (120 pulsaciones: un compás, 2 segundos)
@@ -193,7 +202,7 @@ public class PruebaDj {
     }
 
     public static void main(String[] a) throws Exception {
-        sueltas(); suenan(); muchas(false, 0); muchas(true, 1); aires();
+        sueltas(); estribillo(); suenan(); muchas(false, 0); muchas(true, 1); aires();
         // la misma semilla, la misma mezcla; otra, otra
         Random r = new Random(9); NovaRemix.Song[] l = new NovaRemix.Song[5]; for (int i = 0; i < 5; i++) l[i] = una(r, i, 100 + i, 0); Set<String> vistas = new HashSet<>();
         for (int v = 0; v < 8; v++) { String x = firma(plan(v, false, l)); if (!x.equals(firma(plan(v, false, l)))) mal++; vistas.add(x); }

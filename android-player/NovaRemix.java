@@ -219,6 +219,8 @@ public final class NovaRemix {
          * que en vt no se ven (null: solo se sabe lo de vt).
          */
         float[] vp;
+        /** 9.0 beta 2 · Las veces que suena su estribillo (NovaEscucha.coro): empieza, acaba, empieza… en décimas de segundo (null: no se sabe). */
+        int[] coro;
         double[] acT = new double[0];
         byte[] acK = new byte[0];
         // (8.2 beta 1 · el remix por secciones: de qué canción de tu lista es (su índice) y qué vez suena en el remix)
@@ -235,7 +237,7 @@ public final class NovaRemix {
             c.barT = barT.clone(); c.barE = barE.clone(); c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf;
             c.ms = ms; c.fps = fps; c.keyOut = key;
             c.secT = secT.clone(); c.secK = secK.clone(); c.phase16 = phase16; c.phT = phT;
-            c.vt = vt; c.vp = vp; c.acT = acT; c.acK = acK; c.idx = idx; c.aire = aire;
+            c.vt = vt; c.vp = vp; c.coro = coro; c.acT = acT; c.acK = acK; c.idx = idx; c.aire = aire;
             return c;
         }
         /** 7.0 beta 2 · Una copia tal como está en el plan (para escuchar un paso suelto con otro trozo). */
@@ -245,7 +247,7 @@ public final class NovaRemix {
             c.loud = loud; c.grid = grid; c.phase8 = phase8; c.conf = conf; c.ms = ms; c.fps = fps; c.m = m; c.fit = fit; c.ratio = ratio;
             c.body = body; c.len = len; c.pre = pre; c.gain = gain; c.shift = shift; c.keyOut = keyOut; c.inst = inst; c.lv = lv;
             c.secT = secT; c.secK = secK; c.phase16 = phase16; c.phT = phT;
-            c.vt = vt; c.vp = vp; c.acT = acT; c.acK = acK; c.idx = idx; c.vez = vez; c.tc = tc; c.aire = aire;
+            c.vt = vt; c.vp = vp; c.coro = coro; c.acT = acT; c.acK = acK; c.idx = idx; c.vez = vez; c.tc = tc; c.aire = aire;
             return c;
         }
         int bars() { return Math.max(0, barT.length - 1); }

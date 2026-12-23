@@ -51,6 +51,8 @@ final class NovaDj {
     private static final double DOS = 1.4, CORTA = 2.4, MEDIAS = 1.9;
     /** Y hacerlo donde solo se coge aire (con seis décimas callada, ya es que acabó la frase). */
     private static final double JUSTO = 0.4, FRASE = 0.6;
+    /** Y un segundo de estribillo que ya no se oye porque se ha ido antes. */
+    private static final double CORO = 0.04;
     /** Y un segundo de voz que no se oye, con la voz aparte: de la nueva y de la que se va. */
     private static final double MUDA = 0.28, CALLADA = 0.05;
     /** Si la que se va suena hasta el final del todo, lo que puede esperar la nueva después de su último compás (cuartos de golpe). */
@@ -152,7 +154,12 @@ final class NovaDj {
             double c = k >= seco ? Math.min(0.3, frase(k)) : frase(k);
             if (k < nb && corte[k]) c -= 0.35;
             c -= 0.08 * Math.max(-4, Math.min(6, media(k - 4, k) - media(k, k + 4)));
-            return c + 0.014 * Math.max(0, s.dur - t(G * k)) + 4 * Math.max(0, 0.62 - k / (double) nb);
+            return c + 0.014 * Math.max(0, s.dur - t(G * k)) + 4 * Math.max(0, 0.62 - k / (double) nb) + sinCoro(t(G * k));
+        }
+        /** Lo que cuesta que se vaya en el segundo x por los estribillos que ya no se oyen; si es a mitad de uno, más. */
+        private double sinCoro(double x) {
+            double c = 0; if (s.coro != null) for (int i = 0; i + 1 < s.coro.length; i += 2) { double a = s.coro[i] / 10.0, z = s.coro[i + 1] / 10.0; c += CORO * Math.max(0, z - Math.max(a, x)); if (x > a + 2 && x < z - 4) c += 0.5; }
+            return c;
         }
         /** Lo que cuesta que mande desde el compás k: su frase y si ahí arranca (lo que se pierde de antes, aparte: [pierde]). */
         double manda(int k) { return k == 0 ? 0 : 0.8 * frase(k) - 0.04 * Math.max(0, Math.min(8, media(k, k + 4) - media(Math.max(0, k - 4), k))); }

@@ -938,8 +938,8 @@ internal object Remix {
         val src = Lib.fuente(t) ?: throw IllegalStateException("No encuentro el archivo de «${t.title}»")
         // (ya escuchada: su análisis, tal cual)
         val known = synchronized(heard) { heard[id]?.takeIf { it.src == src } }
-        if (known != null) return known.copy()
         val a = Analizador.get(t)
+        if (known != null) return known.copy().also { if (it.coro == null) it.coro = a?.coro }
         // (8.0 fase 3) ya escuchada otro día: su análisis guardado (ritmo, compases, partes y frases), sin escucharla otra vez
         val f = try { anaFile(id, src) } catch (e: Throwable) { null }
         val saved = if (f != null) NovaRemix.Song.read(f, t.id, src, t.title, Mezcla.anaKey(a), a?.energy ?: 0.5) else null
@@ -947,7 +947,7 @@ internal object Remix {
             try { f?.setLastModified(System.currentTimeMillis()) } catch (e: Throwable) {}
             // (8.4 beta 3 · si la has cantado en karaoke, dónde canta lo sabe de verdad, por su voz separada)
             (vozDeVerdad(t, src) ?: a?.takeIf { it.separada }?.voz?.let { NovaEscucha.deTramos(it, saved.dur) })?.let { saved.vt = it; saved.vp = null }
-            anaHits++
+            saved.coro = a?.coro; anaHits++
             synchronized(heard) { heard.remove(id); heard[id] = saved.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
             return saved
         }
@@ -962,7 +962,7 @@ internal object Remix {
         val o = if (a?.voz != null) null else Analizador.oye(t, src, l, r)
         an.vt = (a?.voz ?: o?.tramos)?.let { NovaEscucha.deTramos(it, l.size / Analizador.SR.toDouble()) }
         an.vp = if (o != null) NovaEscucha.deLetras(o.letras) else Analizador.seguro(t.id)
-        vozDeVerdad(t, src)?.let { an.vt = it; an.vp = null }
+        vozDeVerdad(t, src)?.let { an.vt = it; an.vp = null }; an.coro = a?.coro ?: o?.coro
         Nativo.note("remix: «${t.title}»: ${an.entiende()} · voz: ${NovaEscucha.ultima}")
         if (f != null) try { an.write(f); anaPrune() } catch (e: Throwable) { Nativo.note("remix: el análisis no se guarda: ${e.message}") }
         synchronized(heard) { heard.remove(id); heard[id] = an.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
