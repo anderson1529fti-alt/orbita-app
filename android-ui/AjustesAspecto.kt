@@ -51,7 +51,7 @@ private object ElTuyo {
     fun guarda() { if (Prefs.str("theme", "auto") != "tema") return; for ((a, b) in listOf("tmHue" to "customHue", "tmSat" to "customSat", "tmD2" to "customD2", "tmTint" to "customTint")) Prefs.set(b, Prefs.num(a, 0.0)) }
 }
 @Composable
-private fun PanColor(sk: Skin) = Recuadro("color", "Color", sk) { _ ->
+private fun PanColor(sk: Skin) = Recuadro("color", "Color", sk) { _ -> Ver.mira()
     val th = Prefs.str("theme", "auto"); val tuyo = ElTuyo.es(); val oye = Player.oye()
     val l = AjustesMapa.COLOR.map { (id, n) -> Redondel(id, n) { m -> UnColor(id, oye, sk, m) } }
     Redondeles(l, if (tuyo) "custom" else th, sk, "Color", ancla = "color.lista") { if (it == "custom") ElTuyo.pon() else Ajustes.setTheme(it) }
@@ -83,7 +83,7 @@ private fun UnColor(id: String, oye: Track?, sk: Skin, m: Modifier) {
 
 // ================================================================ la forma y la letra
 @Composable
-private fun PanForma(sk: Skin) = Recuadro("forma", "Forma y letra", sk) { _ ->
+private fun PanForma(sk: Skin) = Recuadro("forma", "Forma y letra", sk) { _ -> Ver.mira()
     val p = sk.pal; val gl = Prefs.num("lkGlow", 1.0).toFloat(); val glass = Prefs.bool("lkGlass", false)
     Rotulo("Esquinas", sk, primero = true)
     Dibujitos(AjustesMapa.ESQUINAS.map { (id, n) -> Opcion9(id, n) { Esquina(when (id) { "suave" -> 9f; "recto" -> 1f; else -> 18f }, p.accent) } }, Prefs.str("lkRound", "redondo"), sk, "Esquinas", ancla = "forma.esquinas") { Ajustes.setLook("lkRound", it) }
@@ -103,7 +103,7 @@ private fun Esquina(radio: Float, c: Color) = Canvas(Modifier.size(32.dp, 28.dp)
 
 // ================================================================ el movimiento
 @Composable
-private fun PanMueve(sk: Skin) = Recuadro("mueve", "Movimiento", sk) { _ ->
+private fun PanMueve(sk: Skin) = Recuadro("mueve", "Movimiento", sk) { _ -> Ver.mira()
     val luces = Prefs.bool("lights", true); val vibra = Prefs.bool("haptics", true)
     Rotulo("Animaciones", sk, primero = true); Tira(Uso.ANIM, Uso.anim(), sk, "Animaciones", ancla = "mueve.anim") { Uso.setAnim(it); EntranOtraVez.intValue++ }
     Parrafo(when (Uso.anim()) { "lite" -> "Todo quieto y sin luces. Va mejor en móviles lentos y gasta menos batería."; "soft" -> "Se mueve lo que tocas, pero nada late con la música."; "intense" -> "Todo se mueve más, con partículas y ondas en el fondo."; else -> "Lo que tocas se mueve y las luces laten con la música." }, sk, Modifier.padding(top = 10.dp))
@@ -120,7 +120,7 @@ private fun PanMueve(sk: Skin) = Recuadro("mueve", "Movimiento", sk) { _ ->
 
 // ================================================================ el reproductor
 @Composable
-private fun PanRepro(sk: Skin) = Recuadro("repro", "Reproductor", sk, derecha = { if (Player.oye() != null) BotonAj("Verlo", sk) { Ventanas.open("np") } }) { _ ->
+private fun PanRepro(sk: Skin) = Recuadro("repro", "Reproductor", sk, derecha = { if (Player.oye() != null) BotonAj("Verlo", sk) { Ventanas.open("np") } }) { _ -> Ver.mira()
     Dibujitos(AjustesMapa.REPRO.map { (id, n) -> Opcion9(id, n) { Box(Modifier.fillMaxWidth(min(1f, .82f))) { Movilito(id, sk, Modifier.fillMaxWidth().aspectRatio(56f / 104f)) } } }, Diseno.np, sk, "Diseño del reproductor", ancla = "repro.diseno") { Diseno.setNp(it) }
     Rotulo("Al cambiar de canción", sk); Tira(Diseno.PASO, Diseno.paso, sk, "Al cambiar de canción", ancla = "repro.paso") { Diseno.setPaso(it) }
     Rotulo("Qué se ve", sk); Pares(Modifier.ancla("repro.ve")) { for ((k, t) in Uso.INFO) { val on = Uso.info(k); Tecla(t, on, sk) { Uso.setInfo(k, !on) } } }

@@ -11,7 +11,7 @@ fun mira(que: String, ok: Boolean, dato: Any? = "") { van++; if (!ok) fallos++; 
 
 internal val MAPA = listOf(
     Seccion("son", "Sonido", "", listOf(
-        Pan("entre", "Entre canciones", "fundido transición crossfade", listOf(Mando("entre.estilo", "") { listOf("Automática", "DJ", "Fundido", "Eco") }, Mando("entre.dura", "Duración del cruce", "segundos largo corto"), Mando("entre.largas", "Mezclas largas"))),
+        Pan("entre", "Entre canciones", "fundido transición crossfade", listOf(Mando("entre.estilo", "", "mezcla fundido transicion") { listOf("Automática", "DJ", "Fundido", "Eco") }, Mando("entre.dura", "Duración del cruce", "segundos largo corto"), Mando("entre.largas", "Mezclas largas"))),
         Pan("eq", "Ecualizador", "graves agudos bajos", listOf(Mando("eq.ajuste", "") { listOf("Normal", "Más graves", "Más voz", "Altavoz del móvil") })),
         Pan("vol", "Volumen", "", listOf(Mando("vol.igual", "Volumen igualado"), Mando("vol.directo", "Sonido directo"))))),
     Seccion("nov", "Nova", "dj", listOf(
@@ -42,6 +42,9 @@ fun busca() {
     mira("si sobra sitio, sale también lo que hay dentro de ese apartado", nombres("nova").let { it.first() == "Nova" && "Su voz" in it && "Cuándo presenta" in it }, nombres("nova"))
     val otro = AjustesBusca.sitios(listOf(Seccion("app", "Permisos", "", listOf(Pan("fuera", "Fuera de Órbita", "", listOf(Mando("fuera.voz", "Voz del móvil"))))), Seccion("nov", "Nova", "", listOf(Pan("voz", "Su voz", "", emptyList())))))
     mira("«voz» es «Su voz» antes que «Voz del móvil»", AjustesBusca.busca("voz", otro).map { it.nombre } == listOf("Su voz", "Voz del móvil"), AjustesBusca.busca("voz", otro).map { it.nombre })
+    // (dos opciones que se llaman igual: el «Fundido» entre canciones y el de la portada al pasar de una a otra)
+    val dos = AjustesBusca.sitios(listOf(Seccion("asp", "Aspecto", "", listOf(Pan("repro", "Reproductor", "", listOf(Mando("repro.paso", "Al cambiar de canción", "transicion de la portada") { listOf("Deslizar", "Fundido") }))))) + MAPA)
+    mira("si dos se llaman igual, antes la que también se busca por esa palabra", AjustesBusca.busca("fundido", dos).take(2).map { it.sec } == listOf("son", "asp"), AjustesBusca.busca("fundido", dos).map { it.sec + ": " + it.nombre })
     mira("da igual el género, el plural o cómo vaya el verbo", primero("voz más rápido")?.ancla == "voz.vel" && primero("despertar")?.sec == "des" && primero("hable")?.pan == "habla", listOf(nombres("voz más rápido"), nombres("despertar"), nombres("hable")))
     mira("se puede escribir como se habla", primero("que no hable")?.pan == "habla" && primero("no quiero que hable")?.pan == "habla" && primero("quitar los agudos")?.pan == "eq" && primero("cambiar el volumen")?.nombre == "Volumen", listOf(nombres("que no hable"), nombres("no quiero que hable"), nombres("quitar los agudos"), nombres("cambiar el volumen")))
     mira("lo que solo se le parece va detrás de lo que encaja", nombres("largas").let { it.first() == "Mezclas largas" && it.last() == "Duración del cruce" && it.size == 2 }, nombres("largas"))

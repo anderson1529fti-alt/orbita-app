@@ -90,7 +90,7 @@ internal object DespertadorAj {
 @Composable
 private fun PanHora(sk: Skin) {
     val v = Alarma.ver; val c = remember(v, Ver.n) { Alarma.cfg() }
-    Recuadro("hora", "Hora", sk, derecha = { Palanca(c.on, sk, "Despertador", ancla = "hora.on") { DespertadorAj.enciende(!c.on) } }) { _ ->
+    Recuadro("hora", "Hora", sk, derecha = { Palanca(c.on, sk, "Despertador", ancla = "hora.on") { DespertadorAj.enciende(!c.on) } }) { _ -> Ver.mira()
         // (mientras giran, lo que falta va con ellas; se guarda al pararse)
         var h by remember(c.h) { mutableIntStateOf(c.h) }; var m by remember(c.m) { mutableIntStateOf(c.m) }; var gira by remember { mutableStateOf(false) }
         var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(v) { while (true) { ahora = System.currentTimeMillis(); delay(60_050 - ahora % 60_000) } }
@@ -178,7 +178,7 @@ private fun Rueda(valor: Int, cuantos: Int, dosCifras: Boolean, dice: String, ta
 @Composable
 private fun PanSuena(sk: Skin) {
     val v = Alarma.ver; val c = remember(v, Ver.n) { Alarma.cfg() }; val listas = remember(v, Ver.n) { Lib.playlists.filter { (Json.list(it["trackIds"]) ?: emptyList()).isNotEmpty() }.map { Json.s(it["id"]) to Json.s(it["name"]) } }
-    Recuadro("suena", "Con qué te despierta", sk) { _ ->
+    Recuadro("suena", "Con qué te despierta", sk) { _ -> Ver.mira()
         val lista = c.music.startsWith("list:"); var vol by remember(c.vol) { mutableFloatStateOf(c.vol.toFloat()) }
         Fichas(AjustesMapa.SUENA.filter { it.first != "list" || listas.isNotEmpty() }, if (lista) "list" else c.music, sk, "Música para despertarte", ancla = "suena.musica") { q -> DespertadorAj.cambia(true) { it.music = if (q == "list") (if (lista) c.music else "list:" + listas[0].first) else q } }
         Pliega(lista && listas.isNotEmpty()) { Column { Rotulo("Qué lista", sk); Fichas(listas, c.music.removePrefix("list:"), sk, "Qué lista", lado = true) { q -> DespertadorAj.cambia(true) { it.music = "list:$q" } } } }

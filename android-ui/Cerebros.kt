@@ -62,7 +62,7 @@ internal fun SuVoz(sk: Skin, ancla: String) {
     }
     val dl = VozPropia.dl; val baja = remember { mutableStateOf(dl) }; if (dl != null) baja.value = dl
     Column { Pliega(dl != null) { baja.value?.let { BajaYPara("Bajando ${llano(it.opt?.label ?: "la voz")}", it.done, it.total, "Dejar de bajarla", sk) { VozPropia.cancel() } } } }
-    Column { Pliega(abre) { Column(Modifier.fillMaxWidth()) { LasSuyas(sk, n); LasDelMovil(sk, n, suya) } } }
+    Column { Pliega(abre) { Column(Modifier.fillMaxWidth()) { LasSuyas(sk); LasDelMovil(sk, n, suya) } } }
 }
 
 /** Un renglón de una voz: cómo se llama, cómo es y, a la derecha, oírla y elegirla. */
@@ -79,8 +79,8 @@ private fun UnaVoz(nombre: String, nota: String, primero: Boolean, sk: Skin, oye
     }
 }
 @Composable
-private fun LasSuyas(sk: Skin, n: Int) {
-    var todas by remember { mutableStateOf(false) }; val l = VozPropia.list; val st = VozPropia.st(); val baja = VozPropia.dl != null; val usa = VozPropia.usable()
+private fun LasSuyas(sk: Skin) {
+    VozPropia.ver; Ver.mira(); var todas by remember { mutableStateOf(false) }; val l = VozPropia.list; val st = VozPropia.st(); val baja = VozPropia.dl != null; val usa = VozPropia.usable()
     fun es(o: VozPropia.Opt) = st != null && Json.s(st["key"]) == o.key && Json.d(st["speaker"]).toInt() == o.speaker
     Rotulo("Voces de ${Nova.name()}", sk)
     Parrafo("Se bajan una vez y suenan sin internet. Al bajar otra, se borra la de ahora.", sk, Modifier.padding(bottom = 4.dp))

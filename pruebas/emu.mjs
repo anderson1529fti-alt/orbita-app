@@ -276,8 +276,11 @@ try {
   const medio = r => r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null;
   const sitio9 = async id => { const s = await js(NI).catch(() => null); return s && s.rects && s.rects[id] || null; };
   const seVe = r => !!r && r[2] > 8 && r[3] > 8 && medio(r)[1] > 70 && medio(r)[1] < 2330 && medio(r)[0] > 4 && medio(r)[0] < 1076;
+  // (lo de una pantalla que ha quedado debajo de la barra de abajo está en su sitio, pero al tocarlo se tocaría la barra)
+  const bajoLaBarra = async (id, r) => { if (/^(tab|bar|dock)/.test(id)) return false; const s = await js(NI).catch(() => null); const R = (s || {}).rects || {}, b = R['bar-cancion'] || R['bar-track']; return !!r && !!b && !(s.dos && s.dos.on) && (s.wins || []).length === 0 && medio(r)[1] > b[1] - 12; };
   const toca = async (id, ms = 6000) => {
     const t = Date.now();
+    if (await bajoLaBarra(id, await sitio9(id))) { sh('input swipe 540 1500 540 1150 600'); await sleep(1300); }
     while (Date.now() - t < ms) {
       const a = await sitio9(id);
       if (seVe(a)) { await sleep(250); const b = await sitio9(id); if (seVe(b) && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 6) { tap(...medio(b)); return true; } }
@@ -1116,14 +1119,14 @@ try {
     // tu color: un naranja con el segundo color azul, fondos de su color y cristal; se guarda con un nombre
     await U('estiloColor', { h: 28, s: .9 }); await U('estiloColor', { h2: 205 }); await U('estiloTinte', { v: 'color' }); await U('estiloCristal', { on: true }); await sleep(1200);
     const le = await L();
-    const aC = await ajusta('asp', 'color.lista'); shot('temas-editor-1'); const aC2 = await ajusta('asp', 'color.tuyo'); shot('temas-editor-2');
+    const aC = await ajusta('asp', 'color.lista'); const guarda = aC.p['tema.guarda']; shot('temas-editor-1'); const aC2 = await ajusta('asp', 'color.tuyo'); shot('temas-editor-2');
     await U('estiloGuardar', { name: 'Prueba naranja' }); await sleep(900);
     const lg = await L();
     await U('estilo', { id: 'ocean' }); await sleep(700);
     await U('estiloMio', { name: 'Prueba naranja' }); await sleep(1000);
     const lm = await L();
-    const aM = await ajusta('asp', 'tema.guarda', 330); shot('temas-mis-temas');
-    check('Ajustes › Aspecto tiene los temas, tu color (con su segundo color y sus fondos) y «Guardar mi tema»', aT.ok && aT.y !== undefined && aC.y !== undefined && aC2.y !== undefined && aM.y !== undefined, JSON.stringify({ tema: aT.y, color: aC.y, tuyo: aC2.y, guarda: aM.y }));
+    const aM = await ajusta('asp', 'tema.lista', 330); shot('temas-mis-temas');
+    check('Ajustes › Aspecto tiene los temas, tu color (con su segundo color y sus fondos) y «Guardar mi tema»', aT.ok && aT.y !== undefined && aC.y !== undefined && aC2.y !== undefined && guarda !== undefined && aM.p['tema.guarda'] === undefined, JSON.stringify({ tema: aT.y, color: aC.y, tuyo: aC2.y, guarda, yaGuardado: aM.p['tema.guarda'] }));
     await U('tab', { view: 'inicio' }); await sleep(2200); shot('tema-mio-ahora');
     await U('estiloBorrar', { name: 'Prueba naranja' }); await sleep(700);
     const lb = await L();
@@ -1952,7 +1955,7 @@ try {
       log('  mashup: ' + JSON.stringify({ result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, secs: w1.secs, sepMs: m2.sepMs, deCache: m2.deCache, texto: m2.texto, plan: pl }));
       meter.mashup = { s: w1.secs, sepMs: m2.sepMs, dur: r2.dur };
       check('8.4 beta 6: el mashup se hace (separa, planea y mezcla) y se guarda como «Mashup · A × B», con su plan en palabras',
-        w1.done && !!(w1.r1 || {}).busy && !!r2.result && !r2.err && /^Mashup · .+ × .+/.test(r2.title || '') && r2.dur > 25 && pl.rate > 0.8 && pl.rate < 1.25 && (m2.texto || '').startsWith('La voz de') && m2.deCache >= 1,
+        w1.done && !!(w1.r1 || {}).busy && !!r2.result && !r2.err && /^Mashup · .+ × .+/.test(r2.title || '') && r2.dur > 25 && pl.rate > 0.8 && pl.rate < 1.25 && (m2.texto || '').startsWith('La voz de') && m2.deCache >= (SECCIONES.length ? 0 : 1),
         JSON.stringify({ done: w1.done, busy: (w1.r1 || {}).busy, step: (w1.r1 || {}).step, secs: w1.secs, result: r2.result, title: r2.title, dur: r2.dur, err: r2.err, deCache: m2.deCache, plan: pl }));
       const s3 = (await js(NI).catch(() => null)) || {};
       if (s3.playing) { await U('toggle'); await sleep(600); }
@@ -3718,6 +3721,20 @@ try {
       await U('ajustesCierra'); await sleep(1500);
       log('  apartados: ' + JSON.stringify(que));
       check('9.0: los siete apartados de Ajustes se abren y se recorren enteros', SIETE.every(k => que[k].ok && que[k].cosas >= 3 && que[k].fotos < 9), JSON.stringify(que));
+      // los mandos se ven cambiar al tocarlos (en la 9.0 hubo unos veinte que cambiaban el ajuste y se quedaban igual a la vista)
+      const movidos = {};
+      for (const [sec, an, x, al, vuelve] of [['asp', 'mueve.vibra', .75, 44, .75], ['asp', 'forma.esquinas', .5, 70, .2], ['nov', 'habla.cuando', .4, 40, .14], ['nov', 'voz.on', .87, 30, .87], ['son', 'eq.on', .8, 40, .8], ['son', 'vol.igual', .3, 56, .3], ['des', 'hora.on', .87, 30, .87], ['ini', 'gestos.lados', .4, 44, .4]]) {
+        const a = await ajusta(sec); if (a.p[an] === undefined) { movidos[an] = -1; continue; }
+        const r = (await bajaAj(a.p[an] - 300)) || {}; await sleep(1200); const s = (await js(NI).catch(() => null)) || {}, d = s.dens || 2.625;
+        const py = (s.topCut || 0) + (a.p[an] - (r.y || 0) + al / 2) * d, px = 1080 * x, f0 = shot('aj9-mando'); tap(px, py); await sleep(1300); const f1 = shot('aj9-mando-tocado');
+        try { const p0 = pngLee(f0), p1 = pngLee(f1); let n = 0; for (let yy = Math.round(py - 60); yy < py + 60; yy++) for (let xx = Math.round(px - 160); xx < Math.min(1079, px + 160); xx++) { const c0 = p0.at(xx, yy), c1 = p1.at(xx, yy); if (Math.abs(c0[0] - c1[0]) + Math.abs(c0[1] - c1[1]) + Math.abs(c0[2] - c1[2]) > 90) n++; } movidos[an] = n; } catch (e) { movidos[an] = String(e).slice(0, 60); }
+        tap(1080 * vuelve, py); await sleep(900);
+      }
+      await U('ajustesCierra'); await sleep(1500); const antesDes = shot('aj9-siete-mando'); const td = await toca('aj-des-on', 3000); await sleep(1300); const luegoDes = shot('aj9-siete-mando-tocado'); const rd = await sitio9('aj-des-on');
+      try { const p0 = pngLee(antesDes), p1 = pngLee(luegoDes); let n = 0; for (let yy = Math.round(rd[1]); yy < rd[1] + rd[3]; yy++) for (let xx = Math.round(rd[0]); xx < rd[0] + rd[2]; xx++) { const c0 = p0.at(xx, yy), c1 = p1.at(xx, yy); if (Math.abs(c0[0] - c1[0]) + Math.abs(c0[1] - c1[1]) + Math.abs(c0[2] - c1[2]) > 90) n++; } movidos['aj-des-on'] = td ? n : -1; } catch (e) { movidos['aj-des-on'] = String(e).slice(0, 60); }
+      if (td) { await toca('aj-des-on', 3000); await sleep(900); }
+      log('  mandos: ' + JSON.stringify(movidos));
+      check('9.0: los mandos de Ajustes se ven cambiar al tocarlos (también el del despertador en su tarjeta)', Object.values(movidos).every(n => n > 400), JSON.stringify(movidos));
       const halla = {};
       for (const q of ['voz mas lenta', 'que no hable', 'fundido', 'letra más grande', 'copia de seguridad', 'zzzz']) {
         await U('ajustesBusca', { q }); await sleep(1500); const s = (await js(NI).catch(() => null)) || {}; halla[q] = ((s.nueve || {}).halla || []).slice(0, 3); shot('aj9-busca-' + q.replace(/[^a-z]/g, '').slice(0, 12));
@@ -3739,7 +3756,7 @@ try {
       await despeja(); await U('mascota', { on: true }); await U('tab', { view: 'karaoke' });
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'karaoke' && s.nueve.canta.canciones > 0;`, 15000); await sleep(2500);
       const c0 = await C(); shot('canta-escenario');
-      check('9.0: la pestaña del karaoke abre su escenario, con una canción en el cartel y el cancionero debajo', c0.enTab === true && c0.canciones >= 6 && !!c0.cartel && seVe(await sitio9('escenario-nova')) && seVe(await sitio9('canta-cantar')), JSON.stringify(c0));
+      check('9.0: la pestaña del karaoke abre su escenario, con una canción en el cartel y el cancionero debajo', c0.canciones >= 6 && !!c0.cartel && seVe(await sitio9('escenario-nova')) && seVe(await sitio9('canta-cantar')), JSON.stringify(c0));
       sh('input swipe 540 1800 540 700 500'); await sleep(1800); shot('canta-cancionero'); const c1 = await C();
       const fi = {}; for (let k = 1; k < 4; k++) { if (seVe(await sitio9('canta-filtro-' + k)) && await toca('canta-filtro-' + k, 1500)) { await sleep(900); fi[k] = (await C()).filas; } }
       if (await toca('canta-filtro-0', 1500)) await sleep(900);

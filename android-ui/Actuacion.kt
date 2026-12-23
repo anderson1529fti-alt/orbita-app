@@ -136,7 +136,9 @@ internal object Actuacion {
             u.id = n.id; guardadaId = n.id
             if (Json.d(n.extra["karNota"], -1.0).toInt() != u.nota) { n.extra["karNota"] = u.nota; Lib.save(n) }
             Nativo.libraryChanged(); Canta.refresca(); Ver.bump()
-            Nativo.toast("Tu versión, guardada en «Tus grabaciones»")
+            // (9.0 · si estás viendo cómo te ha ido, lo dice ahí mismo: el aviso solo taparía a Nova)
+            val loVe = ultima === u && Karaoke.acabado && (!Karaoke.nota || Karaoke.mejorMomento == null) && ("karaoke" in Ventanas.stack || UiState.screen == "karaoke")
+            if (!loVe) Nativo.toast("Tu versión, guardada en «Tus grabaciones»")
             Nativo.haptic(longArrayOf(0, 12))
         } else Nativo.toast("No he podido guardar tu grabación de «${u.de.title}»")
         if (ultima === u) { estado = if (n != null) "guardada" else "error"; prog = 1f; ver++ }

@@ -50,7 +50,7 @@ import kotlinx.coroutines.delay
 internal val PANES_INICIO = listOf(PanAj("dis") { PanDis(it) }, PanAj("plato") { PanPlato(it) }, PanAj("tabs") { PanTabs(it) }, PanAj("ve") { PanVe(it) }, PanAj("gestos") { PanGestos(it) })
 
 @Composable
-private fun PanDis(sk: Skin) = Recuadro("dis", "Diseño", sk) { _ ->
+private fun PanDis(sk: Skin) = Recuadro("dis", "Diseño", sk) { _ -> Ver.mira()
     Dibujitos(AjustesMapa.INICIO.map { (id, n) -> Opcion9(id, n) { Movilito(id, sk, Modifier.size(52.dp, 97.dp)) } }, Diseno.home, sk, "Diseño de Inicio", ancla = "dis.diseno") { Diseno.setHome(it) }
 }
 
@@ -92,7 +92,7 @@ private fun Flecha(sube: Boolean, dice: String, activa: Boolean, p: Pal, toca: (
 
 // ================================================================ lo que se ve
 @Composable
-private fun PanVe(sk: Skin) = Recuadro("ve", "Qué se ve en Inicio", sk) { _ ->
+private fun PanVe(sk: Skin) = Recuadro("ve", "Qué se ve en Inicio", sk) { _ -> Ver.mira()
     val descubre = Prefs.bool("recOn", true)
     fun cambia(k: String, de: Boolean) { Ajustes.set(k, !Prefs.bool(k, de)); Inicio.mark() }
     Pares(Modifier.ancla("ve.que")) {
@@ -107,7 +107,7 @@ private fun PanVe(sk: Skin) = Recuadro("ve", "Qué se ve en Inicio", sk) { _ ->
 }
 
 @Composable
-private fun PanGestos(sk: Skin) = Recuadro("gestos", "Gestos y tamaño", sk) { _ ->
+private fun PanGestos(sk: Skin) = Recuadro("gestos", "Gestos y tamaño", sk) { _ -> Ver.mira()
     val lados = Uso.lados == "cambiar"; val arriba = Uso.arriba == "abrir"; val abajo = Uso.abajo == "cerrar"
     Pares(una = true) {
         Tecla("Deslizar para cambiar de canción", lados, sk, ancla = "gestos.lados") { Uso.setGesto("gLados", if (lados) "nada" else "cambiar") }
@@ -231,7 +231,7 @@ private fun PanPerm(sk: Skin) = Recuadro("perm", "Permisos", sk) { n ->
 
 // ================================================================ fuera de la app
 @Composable
-private fun PanFuera(sk: Skin) = Recuadro("fuera", "Fuera de Órbita", sk) { _ ->
+private fun PanFuera(sk: Skin) = Recuadro("fuera", "Fuera de Órbita", sk) { _ -> Ver.mira()
     var abierto by remember { mutableStateOf("") }; var sinWidget by remember { mutableStateOf(false) }
     fun abre(k: String) { abierto = if (abierto == k) "" else k }
     RenglonAbre(Dib.CASA, "Widget", "Lo que suena, en la pantalla de inicio del móvil", sk, abierto == "widget", { abre("widget") }, ancla = "fuera.widget", primero = true, derecha = { BotonAj("Poner", sk) { if (!PermisosAj.ponWidget()) { sinWidget = true; abierto = "widget" } } }) {
@@ -248,7 +248,7 @@ private fun PanFuera(sk: Skin) = Recuadro("fuera", "Fuera de Órbita", sk) { _ -
 
 // ================================================================ la clave de la IA y la versión
 @Composable
-private fun PanClave(sk: Skin) = Recuadro("clave", "Clave de la IA", sk) { _ ->
+private fun PanClave(sk: Skin) = Recuadro("clave", "Clave de la IA", sk) { _ -> Ver.mira()
     val hay = Ia.key().isNotEmpty(); var vez by remember { mutableIntStateOf(0) }
     Parrafo("Es opcional. Sin ella todo funciona, pero ${Nova.name()} conversa con frases más sencillas.", sk)
     // (al guardarla, el campo se queda vacío: la clave no se vuelve a enseñar)
@@ -260,7 +260,7 @@ private fun PanClave(sk: Skin) = Recuadro("clave", "Clave de la IA", sk) { _ ->
 @Composable
 private fun PanVer(sk: Skin) {
     val u = Ajustes.update
-    Recuadro("ver", "Órbita ${Ajustes.version()}", sk, derecha = { if (u == null) Pastillita("Al día", sk) }) { _ ->
+    Recuadro("ver", "Órbita ${Ajustes.version()}", sk, derecha = { if (u == null) Pastillita("Al día", sk) }) { _ -> Ver.mira()
         if (u != null) Column {
             Parrafo("Ya puedes instalar la ${u.version}. " + u.notes.ifEmpty { "Se instala encima: tus canciones y tus ajustes se quedan como están." }, sk, Modifier.padding(bottom = 14.dp))
             BotonAj("Descargar la ${u.version}", sk, Modifier.fillMaxWidth().padding(bottom = 9.dp), principal = true) { Nativo.openExternal(u.url) }

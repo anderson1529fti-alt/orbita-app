@@ -101,7 +101,7 @@ private fun ondas(s: Size, d: Float, estilo: String, dura: Float, arriba: Boolea
 }
 
 @Composable
-private fun PanEntre(sk: Skin) = Recuadro("entre", "Entre canciones", sk) { _ ->
+private fun PanEntre(sk: Skin) = Recuadro("entre", "Entre canciones", sk) { _ -> Ver.mira()
     val p = sk.pal; val directo = Mezcla.Aud.direct; val mix = Mezcla.Aud.mix; val fija = duraFija(mix); val dura = fija ?: Mezcla.Aud.mixLen.toFloat(); val estilo = if (mix == "auto") "dj" else mix
     // las dos canciones de verdad: la que suena y la que va detrás (o dos cualesquiera)
     val a = Player.oye(); val b = Uso.nextTrack(); val par = remember(a?.id, b?.id) { val l = if (a == null || b == null) Biblio.visible().take(3) else emptyList(); val x = a ?: l.firstOrNull(); x to (b ?: l.firstOrNull { it.id != x?.id }) }
@@ -147,7 +147,7 @@ private fun bandas(cambia: (IntArray) -> Unit) {
 }
 @Composable
 private fun PanEq(sk: Skin) {
-    val on = Prefs.bool("eqOn", true); val directo = Mezcla.Aud.direct
+    Ver.mira(); val on = Prefs.bool("eqOn", true); val directo = Mezcla.Aud.direct
     Recuadro("eq", "Ecualizador", sk, derecha = { Tecla("Activado", on, sk, ancla = "eq.on", arriba = true, activo = !directo) { Prefs.set("eqOn", !on); Player.applyEq(); Ver.bump() } }) { n ->
         val cur = Prefs.str("eq", "plano"); val mio = Mezcla.eqMine().firstOrNull { "mine-" + Json.s(it["id"]) == cur }
         SinDirecto(directo) {
@@ -209,7 +209,7 @@ private fun Diez(g: IntArray, on: Boolean, sk: Skin, n: Int, modifier: Modifier)
 
 // ================================================================ el volumen
 @Composable
-private fun PanVol(sk: Skin) = Recuadro("vol", "Volumen", sk) { _ ->
+private fun PanVol(sk: Skin) = Recuadro("vol", "Volumen", sk) { _ -> Ver.mira()
     val igual = Mezcla.Aud.level; val directo = Mezcla.Aud.direct
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Tecla("Volumen igualado", igual, sk, nota = "Sube las canciones que suenan bajito y baja las muy fuertes.", ancla = "vol.igual", activo = !directo) { Ajustes.set("aLevel", !igual); Player.current()?.let { Player.applyNorm(Player.slot, it) } }

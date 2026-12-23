@@ -84,7 +84,7 @@ private fun LaEscena(sk: Skin) {
 
 // ================================================================ cómo es
 @Composable
-private fun PanComo(sk: Skin) = Recuadro("como", "Cómo es", sk) { _ ->
+private fun PanComo(sk: Skin) = Recuadro("como", "Cómo es", sk) { _ -> Ver.mira()
     val mascota = Mascota.on()
     Fichas(Nova.PERSONAS.map { it.key to it.value.name }, Nova.persona(), sk, "Personalidad", ancla = "como.caracter") { Ajustes.setPersona(it); presentate(it, Nova.voiceOn()) }
     Rotulo("Cuerpo", sk)
@@ -122,7 +122,7 @@ private fun PanVoz(sk: Skin) {
     val on = Ver.n.let { Nova.voiceOn() }
     Recuadro("voz", "Su voz", sk, derecha = {
         Palanca(on, sk, "Que ${Nova.name()} hable en voz alta", ancla = "voz.on") { Ajustes.set("voiceOn", !on); if (on) { Voz.stop(); EnEscena.di("Lo que diga saldrá escrito, sin voz.", gesto = Gesto.TIMIDA) } else EnEscena.di("Ya me oyes otra vez.", true, Gesto.SALUDA, Cara.FELIZ) }
-    }) { _ ->
+    }) { _ -> Ver.mira()
         val estilo = VozEstudio.elegido(); val vel = Prefs.num("vRate", 1.0).toFloat(); val tono = Prefs.num("vPitch", 1.0).toFloat(); val firma = VozEstudio.firmaOn(); val cs = rememberCoroutineScope()
         fun ajusta(k: String, x: Float) { Prefs.set(k, (x * 100).roundToInt() / 100.0); Prefs.set("vStyle", "custom"); Ver.bump() }
         SuVoz(sk, ancla = "voz.cual")

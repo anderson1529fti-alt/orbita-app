@@ -379,7 +379,7 @@ private fun LaSesion(sk: Skin, lv: Int) {
         Dice(sk, dice, lv)
         if (Remix.err.isNotEmpty() && Remix.mezcla && fase == "propone") T(Remix.err, 14f * sk.tk, p.bad, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold)
         if (m.pocas) { Spacer(Modifier.height(18.dp)); return@Column }
-        Platos(sk, lv, ids, cols, fase, une.size)
+        Platos(sk, lv, ids, cols, fase)
         val va = vaPor(fase)
         for (k in 0 until n) key(k) {
             Fila(sk, lv, ts[k], k, fase, va == k)
@@ -440,7 +440,7 @@ private class OndaDj(id: String, a: Mezcla.Ana?) {
  * donde se unen. Mientras se mezclan están apagadas y se van encendiendo; cuando suena, una aguja dice por dónde va.
  */
 @Composable
-private fun Platos(sk: Skin, lv: Int, ids: List<String>, cols: List<Color>, fase: String, juntas: Int) {
+private fun Platos(sk: Skin, lv: Int, ids: List<String>, cols: List<Color>, fase: String) {
     val p = sk.pal; val m = MezclaDj; val n = ids.size; val medidas = Remix.medidas; val formas = remember(ids, medidas) { ids.map { OndaDj(it, Analizador.get(Lib.byId(it))) } }
     val movil = UiState.hostLleno + Bar.alto("inicio"); val alto = (movil * .11f).coerceIn(54f, 88f); val hueco = (movil * .018f).coerceIn(8f, 16f)
     // cuándo nació cada una (al proponer otras, todas; al cambiar una, solo ella)

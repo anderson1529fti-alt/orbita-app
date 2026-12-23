@@ -65,11 +65,11 @@ internal object AjustesBusca {
     }
 
     private const val NADA = 9f
-    /** 0 se llama igual, 1 empieza así, 2 una de sus palabras, 3 lo lleva dentro, 4 se busca también así, 5 todas las palabras están en su nombre o en su sitio. */
+    /** 0 se llama igual (y antes, si además se busca por esa palabra), 1 empieza así, 2 una de sus palabras, 3 lo lleva dentro, 4 se busca también así, 5 todas las palabras están en su nombre o en su sitio. */
     private fun puntos(q: String, pals: List<String>, s: Sitio, como: (String) -> String): Float {
         val n = como(s.n); val p = como(s.p); val peso = s.peso * .1f
         fun empieza(t: String, x: String) = t.startsWith(x) || t.contains(" $x")
-        if (n == q) return peso
+        if (n == q) return if (empieza(p, q)) peso - .05f else peso
         if (como(s.corto) == q) return .5f + peso
         if (n.startsWith(q)) return 1f + peso
         if (n.contains(" $q")) return 2f + peso

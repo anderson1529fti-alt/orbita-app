@@ -245,10 +245,10 @@ internal fun Tarjetas(sk: Skin, n: Int, reloj: () -> Float) {
     LaunchedEffect(Unit) { Peso.mide() }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(11.dp)) {
         DeAspecto(sk, n, reloj)
-        Dos9 { m -> DeNova(sk, n, m, reloj); DeSonido(sk, n, m, reloj) }
-        DeDespertador(sk, n, reloj)
-        Dos9 { m -> DeInicio(sk, n, m, reloj); DeCopia(sk, n, m, reloj) }
-        DePermisos(sk, n, reloj)
+        Dos9 { m -> DeNova(sk, m, reloj); DeSonido(sk, n, m, reloj) }
+        DeDespertador(sk, reloj)
+        Dos9 { m -> DeInicio(sk, m, reloj); DeCopia(sk, m, reloj) }
+        DePermisos(sk, reloj)
     }
 }
 /** Dos tarjetas, una al lado de la otra e igual de altas. */
@@ -300,7 +300,8 @@ private fun DeAspecto(sk: Skin, n: Int, reloj: () -> Float) {
 }
 
 @Composable
-private fun DeNova(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
+private fun DeNova(sk: Skin, modifier: Modifier, reloj: () -> Float) {
+    Ver.mira()
     val per = Nova.PERSONAS[Nova.persona()]?.name ?: ""
     val nota = "$per, " + if (!Nova.voiceOn()) "con la voz apagada" else if (!Nova.intros()) "sin presentar" else when (Nova.freq()) { "aveces" -> "presenta una de cada 3"; "inicio" -> "saluda al empezar"; else -> "presenta todas" }
     ConDibujo("nov", 1, Nova.name(), nota, sk, modifier, reloj) {
@@ -327,8 +328,8 @@ private fun DeSonido(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
 internal val SIN_SEGUNDOS = setOf("corte", "eco", "golpes", "subida")
 
 @Composable
-private fun DeDespertador(sk: Skin, n: Int, reloj: () -> Float) {
-    val p = sk.pal; val c = Alarma.cfg(); val x = animateFloatAsState(if (c.on) 1f else 0f, tween(Mov.ms(Mov.nivel(), 250), easing = CURVA), label = "despertador")
+private fun DeDespertador(sk: Skin, reloj: () -> Float) {
+    Ver.mira(); val p = sk.pal; val c = Alarma.cfg(); val x = animateFloatAsState(if (c.on) 1f else 0f, tween(Mov.ms(Mov.nivel(), 250), easing = CURVA), label = "despertador")
     Tarjeta("des", 3, "Despertador, ${Alarma.hm(c.h, c.m)}, ${if (c.on) Alarma.daysText(c.days) else "apagado"}", sk, reloj, Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // (los siete días y el nombre se ven siempre enteros: con «10:30», en un móvil estrecho o con la letra grande, la hora encoge lo justo)
@@ -349,14 +350,14 @@ private fun DeDespertador(sk: Skin, n: Int, reloj: () -> Float) {
 }
 
 @Composable
-private fun DeInicio(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
-    val t = Uso.tabs().size; val nota = (Plato.MODOS.firstOrNull { it.first == Plato.modo() }?.second ?: "") + ", $t pestaña" + (if (t == 1) "" else "s")
+private fun DeInicio(sk: Skin, modifier: Modifier, reloj: () -> Float) {
+    Ver.mira(); val t = Uso.tabs().size; val nota = (Plato.MODOS.firstOrNull { it.first == Plato.modo() }?.second ?: "") + ", $t pestaña" + (if (t == 1) "" else "s")
     ConDibujo("ini", 4, "Inicio", nota, sk, modifier, reloj) { Movilito(Diseno.home, sk, Modifier.align(Alignment.TopCenter).padding(top = 14.dp).requiredSize(80.77.dp, 150.dp).offset(y = 24.dp)) }
 }
 
 @Composable
-private fun DeCopia(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
-    val p = sk.pal; val l = Peso.partes; val k = remember { mutableFloatStateOf(0f) }; val hay = l.isNotEmpty()
+private fun DeCopia(sk: Skin, modifier: Modifier, reloj: () -> Float) {
+    Ver.mira(); val p = sk.pal; val l = Peso.partes; val k = remember { mutableFloatStateOf(0f) }; val hay = l.isNotEmpty()
     LaunchedEffect(hay) { if (hay && k.floatValue < 1f) animate(0f, 1f, animationSpec = tween(Mov.ms(Mov.nivel(), 700), easing = CURVA)) { v, _ -> k.floatValue = v } }
     ConDibujo("cop", 5, "Copia", CopiaAj.hace(), sk, modifier, reloj) {
         Box(Modifier.align(Alignment.Center).padding(top = 12.dp).size(86.dp), Alignment.Center) {
@@ -372,8 +373,8 @@ private fun DeCopia(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
 }
 
 @Composable
-private fun DePermisos(sk: Skin, n: Int, reloj: () -> Float) {
-    val falta = PermisosAj.falta(); val nota = "Órbita ${Ajustes.version()}".trim() + ", " + if (Ajustes.update != null) "hay una versión nueva" else "al día"
+private fun DePermisos(sk: Skin, reloj: () -> Float) {
+    Ver.mira(); val falta = PermisosAj.falta(); val nota = "Órbita ${Ajustes.version()}".trim() + ", " + if (Ajustes.update != null) "hay una versión nueva" else "al día"
     Tarjeta("app", 6, "Permisos. $nota. ${if (falta == 0) "Todo en orden" else "Falta algo por permitir"}", sk, reloj, Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.5.dp, end = 16.5.dp, top = 12.5.dp, bottom = 12.5.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Titulo9("Permisos", sk); Chico9(nota, sk, Modifier.padding(top = 3.dp)) }

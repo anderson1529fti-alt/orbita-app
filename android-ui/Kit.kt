@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 object Ver {
     var n by androidx.compose.runtime.mutableIntStateOf(0); private set
     fun bump() { android.os.Handler(android.os.Looper.getMainLooper()).post { n++ } }
+    /** 9.0 · Quien lo llama se vuelve a pintar con cada cambio de los ajustes o del despertador (recibir el número sin usarlo no vale: Compose se lo salta). */
+    fun mira(): Int = n + Alarma.ver
 }
 
 /** (que lo que está debajo no se toque) */
