@@ -5,6 +5,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
@@ -29,6 +30,14 @@ class Sirena(id: String, seg: Double) : Cancion(id) {
     override val n = (seg * SR).toInt()
     override fun lee(i: Int, dst: FloatArray, k: Int) { for (j in 0 until k) { val t = (i + j) / SR.toDouble(); val v = (0.2 * sin(2 * PI * (400 * t + 5 * t * t))).toFloat(); dst[2 * j] = v; dst[2 * j + 1] = v } }
 }
+/** Una de golpes: uno en cada medio pulso, que se apaga enseguida, y cada uno con su nota (van de ocho en ocho): se oye cuál es y cuándo empieza. */
+class Golpes(id: String, private val pulso: Double, seg: Double) : Cancion(id) {
+    override val n = (seg * SR).toInt()
+    fun nota(k: Int) = 600.0 + 150 * Math.floorMod(k, 8)
+    override fun lee(i: Int, dst: FloatArray, k: Int) {
+        for (j in 0 until k) { val t = (i + j) / SR.toDouble() + 1e-9; val q = Math.floor(t / (pulso / 2)).toInt(); val s = t - q * pulso / 2; val v = (0.3 * exp(-s / 0.02) * min(1.0, s / 0.001) * sin(2 * PI * nota(q) * s)).toFloat(); dst[2 * j] = v; dst[2 * j + 1] = v }
+    }
+}
 /** Un motor con sus canciones: la primera suena por la izquierda y las demás por la derecha. */
 private class Mesa(val cs: List<Cancion>, seg: Double, val ritmo: Double = 8.0, private val abre: (String) -> Dec) {
     val out = Salida((seg * SR).toInt(), ritmo); val ev = java.util.Collections.synchronizedList(ArrayList<Triple<Double, String, String>>())
@@ -45,6 +54,16 @@ private class Mesa(val cs: List<Cancion>, seg: Double, val ritmo: Double = 8.0, 
     /** La amplitud de un lado entre a y b (s). */
     fun amp(lado: Int, a: Double, b: Double): Double { var s = 0.0; val i0 = (a * SR).toInt().coerceIn(0, out.n); val i1 = (b * SR).toInt().coerceIn(i0, out.n); for (i in i0 until i1) { val v = out.x[2 * i + lado].toDouble(); s += v * v }; return sqrt(2 * s / max(1, i1 - i0)) }
     fun db(lado: Int, a: Double, b: Double, ref: Double = 0.2) = 20 * log10(amp(lado, a, b) / ref + 1e-6)
+    /** Las vueltas que da la onda de un lado entre a y b (s): lo que se ha movido por la canción, si se sabe su tono. */
+    fun vueltas(lado: Int, a: Double, b: Double): Double {
+        var k0 = -1.0; var k1 = 0.0; var c = 0; for (i in (a * SR).toInt() until min(out.n - 1, (b * SR).toInt())) { val x = out.x[2 * i + lado]; val y = out.x[2 * i + 2 + lado]; if (x < 0 && y >= 0) { val z = i + x / (x - y).toDouble(); if (k0 < 0) k0 = z else c++; k1 = z } }
+        return if (c < 1) 0.0 else c * (b - a) * SR / (k1 - k0)
+    }
+    /** Cuándo empieza cada golpe de un lado, entre a y b: donde la fuerza sube de golpe (en trocitos de 2 ms). */
+    fun ataques(lado: Int, a: Double, b: Double): List<Double> {
+        val r = ArrayList<Double>(); var t = a; while (t < b) { if (amp(lado, t, t + 0.004) > 0.02 && amp(lado, t, t + 0.004) > 2.2 * amp(lado, t - 0.008, t - 0.001) && (r.isEmpty() || t - r.last() > 0.025)) r.add(t); t += 0.001 }
+        return r
+    }
     fun suma(a: Double, b: Double, ref: Double = 0.2) = 10 * log10((amp(0, a, b).let { it * it } + amp(1, a, b).let { it * it }) / (ref * ref) + 1e-9)
     /** El rato más largo (s) con la suma por debajo de lim dB, entre a y b. */
     fun hueco(a: Double, b: Double, lim: Double = -9.0): Double { var m = 0; var s = 0; var t = a; while (t < b) { if (suma(t, t + 0.01) < lim) { s++; m = max(m, s) } else s = 0; t += 0.01 }; return m * 0.01 }
@@ -156,6 +175,50 @@ private fun aunVolviendo() {
     check("dos mezclas seguidas, con la segunda canción aún volviendo a su velocidad: los golpes siguen a la vez", t2 > t1 + 5 && abs(d) < 0.025, "entran a los %.1f y %.1f s · desfase %.0f ms".format(t1, t2, d * 1000))
 }
 
+// ---------------------------------------------------------------- 9.0 beta 2 · los trucos con que se despide la que se va
+/** Un cambio con truco: empieza en el segundo r de la que se va, dura d, y la nueva entra justo después. s: desde dónde lee el rodillo. */
+private fun conTruco(b: String, cual: Int, r: Double, d: Double, pulso: Double, s: Double = 0.0, antes: Double = 5.0): NovaAudioEngine.Item {
+    val f = Mezcla.Fade(antes + d + 0.2, r - antes, 0.0, 6).also { it.fin = r + d; it.sa = 0.0; it.wait = antes + d; it.mark = antes + d; it.truco = cual; it.trT = antes; it.trD = d; it.trP = pulso; it.trS = s - (r - antes) }
+    val g = antes.toFloat(); val h = (antes + d).toFloat(); val x = (antes + d + 0.2).toFloat()
+    f.pts = floatArrayOf(0f, 1f, 0f, 16f, 20000f, 16f, g, 1f, 0f, 16f, 20000f, 16f, g + 0.01f, 0f, 0f, 16f, 20000f, 16f, h, 0f, 0f, 16f, 20000f, 16f, h + 0.005f, 0f, 1f, 16f, 20000f, 16f, x, 0f, 1f, 16f, 20000f, 16f)
+    return Motor.item(b, f, 1f)
+}
+/** En qué segundo de lo que se oye empieza el truco (la barra de la que se va, contada hacia atrás desde que entra la nueva). */
+private fun Mesa.empieza(d: Double) = cuando("gapless", "b").let { v -> val i0 = (((v - 1.0) * SR).toInt()).coerceAtLeast(0); var i = i0; while (i < out.n && abs(out.x[2 * i + 1]) < 0.01f) i++; i / SR.toDouble() - d }
+private fun rodillo() {
+    val a = Golpes("a", 0.6, 30.0); val cs = listOf(a, Tono("b", 2000.0, 20.0)); val m = Mesa(cs, 16.0) { lados(cs, it) }
+    // tres pulsos: medio, medio · cuatro cuartos · ocho octavos, siempre el principio del último pulso (el golpe 58)
+    m.e.start(); Motor.carga(m.e, "a", 10.0, 0.0); m.e.setItems(0, listOf(conTruco("b", 1, 18.0, 1.8, 0.6, 17.4))); m.fin()
+    val t0 = m.empieza(1.8); val toca = listOf(0.0, 0.3, 0.6, 0.75, 0.9, 1.05) + List(8) { 1.2 + it * 0.075 }; val sale = m.ataques(0, t0 - 0.02, t0 + 1.79).map { it - t0 }
+    check("el rodillo repite su último golpe a trocitos cada vez más cortos, a tiempo", sale.size == toca.size && sale.zip(toca).all { (x, y) -> abs(x - y) < 0.008 }, "salen ${sale.size} de ${toca.size}: " + sale.joinToString(" ") { "%.3f".format(it) })
+    val notas = listOf(0.004, 0.304).map { m.vueltas(0, t0 + it, t0 + it + 0.04) / 0.04 }
+    check("y es ese golpe, no otro", notas.all { abs(it - a.nota(58)) < 25 }, "suena a " + notas.joinToString(" y ") { "%.0f".format(it) } + " Hz (toca ${a.nota(58)})")
+    check("la nueva entra al acabar, sin hueco y sin que quede nada de la otra", m.db(1, t0 + 1.83, t0 + 3) > -0.5 && m.db(0, t0 + 1.83, t0 + 3) < -50, "la nueva %.1f dB, la otra %.0f dB".format(m.db(1, t0 + 1.83, t0 + 3), m.db(0, t0 + 1.83, t0 + 3)))
+}
+/** Lo que avanza el plato (s de la canción) en un truco de d segundos, cuando ha pasado u (0…1) de él. */
+private fun frena(u: Double, d: Double) = d * (u - 0.325 * u * u - 0.35 / 3 * u * u * u)
+private fun rebobina(u: Double, d: Double) = d * 3.2 * (if (u < 0.08) u * u / 0.16 else 0.04 + 0.92 / 2.6 * (1 - Math.pow((1 - u) / 0.92, 2.6)))
+private fun gira(x: Double, y: Double) = abs(400 * (y - x) + 5 * (y * y - x * x))   // (las vueltas de la Sirena entre dos segundos suyos)
+private fun frenoYRebobina() {
+    for ((cual, nombre) in listOf(2 to "el freno", 3 to "rebobinar")) {
+        val d = 1.2; val r = 40.0; val cs = listOf(Sirena("a", 60.0), Tono("b", 2000.0, 20.0)); val m = Mesa(cs, 16.0) { lados(cs, it) }
+        m.e.start(); Motor.carga(m.e, "a", 32.0, 0.0); m.e.setItems(0, listOf(conTruco("b", cual, r, d, 0.6))); m.fin(); val t0 = m.empieza(d); val mal = ArrayList<String>(); var sale = ""
+        for (u in listOf(0.12, 0.25, 0.4, 0.55)) {
+            val v = u + 0.1; val quiere = if (cual == 2) gira(r + frena(u, d), r + frena(v, d)) else gira(r - rebobina(u, d), r - rebobina(v, d)); val hay = m.vueltas(0, t0 + u * d, t0 + v * d)
+            sale += " %.0f/%.0f".format(hay, quiere); if (abs(hay - quiere) > 1.3) mal.add("%.2f".format(u))
+        }
+        check("$nombre: el plato va por donde tiene que ir y a su velocidad", mal.isEmpty(), "vueltas de la onda, las que da / las que tocan:$sale")
+        val fuerte = m.db(0, t0 + 0.2 * d, t0 + 0.5 * d); var paso = 0.0; for (i in (SR * 1) until m.out.n - 1) paso = max(paso, abs(m.out.x[2 * i + 2] - m.out.x[2 * i]).toDouble()); val propio = 0.2 * 2 * PI * 800 / SR * (if (cual == 3) 3.2 else 1.0)
+        check("$nombre: suena fuerte, se va del todo y no da chasquidos", fuerte > -6 && m.db(0, t0 + d + 0.03, t0 + d + 1) < -50 && m.db(1, t0 + d + 0.03, t0 + d + 1) > -0.5 && paso < propio * 1.6, "%.1f dB, después %.0f; la nueva %.1f dB; el mayor escalón %.1f veces el de su onda".format(fuerte, m.db(0, t0 + d + 0.03, t0 + d + 1), m.db(1, t0 + d + 0.03, t0 + d + 1), paso / propio))
+    }
+}
+private fun trucoSinFinal() {
+    // dice que dura 60 s pero se acaba en el 39, un segundo antes del truco: no hay nada que repetir
+    val cs = listOf(Tono("a", 440.0, 60.0), Tono("b", 660.0, 40.0)); val m = Mesa(cs, 16.0, 0.0) { if (it == "a") lados(cs, it, acaba = 39.0, dice = 60.0) else lados(cs, it) }
+    m.e.start(); Motor.carga(m.e, "a", 32.0, 0.0); m.e.setItems(0, listOf(conTruco("b", 1, 40.0, 1.8, 0.6, 39.4))); m.fin()
+    check("un truco en una canción que se acaba antes de tiempo: entra la nueva y ya está", m.hueco(1.0, 15.0) < 0.12 && m.db(1, 8.0, 10.0) > -0.5 && m.db(0, 8.0, 10.0) < -50, "hueco %.2f s, la nueva %.1f dB, la otra %.0f dB".format(m.hueco(1.0, 15.0), m.db(1, 8.0, 10.0), m.db(0, 8.0, 10.0)))
+}
+
 private fun reglas() {
     fun p(disco: String, disco2: String, artista: String, artista2: String, carpeta: String, n: Int, m: Int) = Mezcla.pegadas(disco, disco2, artista, artista2, carpeta, n, m)
     check("dos pistas seguidas de un disco van pegadas, como en el disco", p("el disco", "el disco", "ana", "ana", "musica", 3, 4) && p("el disco", "el disco", "ana", "ana", "musica", 1003, 1004), "")
@@ -185,10 +248,40 @@ private fun sinComprimir() {
     check("y no se le piden decimales a lo que ya viene sin comprimir (duraba la mitad y sonaba a ruido)", !NovaAudioEngine.pideDecimales("audio/raw") && NovaAudioEngine.pideDecimales("audio/mpeg") && NovaAudioEngine.pideDecimales("audio/flac") && NovaAudioEngine.pideDecimales("audio/mp4a-latm"))
 }
 
+/** Dónde acaba lo fuerte de una canción (el sitio de los trucos): en las inventadas se sabe el segundo exacto de cada compás. */
+private fun remates(temas: List<Tema>) {
+    val mal = ArrayList<String>(); val sale = ArrayList<String>()
+    for (t in temas) {
+        // (el final del último compás fuerte: si detrás hay compases flojos, eso ya es irse)
+        val pulso = 60 / t.bpm; val u = t.niveles.indexOfLast { it > -7 }; val ultima = u == t.niveles.size - 1; val fin = t.calla0 + (u + 1) * 4 * pulso; val r = t.ana.remate
+        // sin batería no hay pulso que valga; las que se apagan, en cuanto han bajado un poco; las demás, en su último golpe (el que se queda sonando)
+        val ok = if (!t.ritmo) r == null || r <= t.dur else if (r == null) false else if (t.apaga > 0 && ultima) r in fin - t.apaga - 2 * pulso..fin + 0.9 - t.apaga * 0.45 else r in fin - 0.05..fin + (if (ultima) 1.05 else 0.55) * pulso
+        if (!ok) mal.add(t.id); sale.add("${t.id} %.1f (acaba en %.1f)".format(r ?: -1.0, fin))
+    }
+    check("dónde acaba lo fuerte de cada canción", mal.isEmpty(), sale.joinToString(" · ") + if (mal.isEmpty()) "" else " <<< $mal")
+}
+/** 9.0 beta 2 · La onda de la canción (para la barra del reproductor) y la forma de su sonido (para encontrar las que se parecen). */
+private fun retratos(temas: List<Tema>) {
+    val mal = ArrayList<String>()
+    for (t in temas) {
+        val o = t.ana.onda; if (o.size != Analisis.ONDA || o.any { it !in 0..35 }) { mal.add("${t.id}: ${o.size} trozos"); continue }
+        // (en el centro de cada compás, lo alto que está: los flojos por debajo de los fuertes, y callada donde calla)
+        fun en(s: Double) = o[(s / t.dur * o.size).toInt().coerceIn(0, o.size - 1)]
+        val c = 240 / t.bpm; val llega = t.calla0 + t.niveles.size * c - t.apaga; val fuertes = t.niveles.indices.filter { t.niveles[it] == t.niveles.max() && t.calla0 + (it + 1) * c < llega }.map { en(t.calla0 + (it + 0.5) * c) }; val flojos = t.niveles.indices.filter { t.niveles[it] < t.niveles.max() - 7 && t.calla0 + (it + 1) * c < llega }.map { en(t.calla0 + (it + 0.5) * c) }
+        if (fuertes.min() < 25 || flojos.isNotEmpty() && flojos.max() > fuertes.min() - 4 || t.calla0 > 1 && en(0.5) != 0) mal.add("${t.id}: fuertes ${fuertes.min()}, flojos ${flojos.maxOrNull()}, al principio ${en(0.5)}")
+    }
+    check("la onda de cada canción enseña dónde va fuerte, dónde floja y dónde calla", mal.isEmpty(), mal.joinToString(" · "))
+    fun de(id: String) = temas.first { it.id == id }.ana
+    val igual = Mezcla.parecen(de("reg90"), de("reg96")); val batería = Mezcla.parecen(de("pop120"), de("corta")); val piano = Mezcla.parecen(de("pop120"), de("piano"))
+    val (l, r) = temas.first { it.id == "pop124" }.once(); val baja = Mezcla.Ana(Analisis.analyze(FloatArray(l.size) { l[it] * 0.3f }, FloatArray(r.size) { r[it] * 0.3f }, 11025)); val misma = Mezcla.parecen(de("pop124"), baja)
+    // (más baja tiene menos energía, pero la forma es la misma)
+    check("la forma del sonido no cambia con el volumen", baja.forma != null && baja.forma!!.indices.all { abs(baja.forma!![it] - de("pop124").forma!![it]) <= 1 }, "${baja.forma?.toList()} y ${de("pop124").forma?.toList()}")
+    check("una canción se parece a sí misma, una con batería a otra con batería, y un piano a ninguna de ellas", misma > 0.6 && igual > 0.6 && batería > piano + 0.2 && piano < 0.2, "la misma más baja %.2f · dos de reguetón %.2f · dos con batería %.2f · con un piano %.2f".format(misma, igual, batería, piano))
+}
 private fun motor() {
     reglas(); sinComprimir()
     val ex = Executors.newFixedThreadPool(4)
-    listOf(::barraPasada, ::acabaAntes, ::abreLenta, ::gananciaDeOtra, ::gananciaTarde, ::colaReenviada, ::noAbre, ::aMano, ::moverBarra, ::sinAnalisis, ::otraVez, ::aunVolviendo).map { f -> ex.submit(Callable { try { f() } catch (t: Throwable) { check(f.name, false, "error: $t") } }) }.forEach { it.get() }
+    listOf(::barraPasada, ::acabaAntes, ::abreLenta, ::gananciaDeOtra, ::gananciaTarde, ::colaReenviada, ::noAbre, ::aMano, ::moverBarra, ::sinAnalisis, ::otraVez, ::aunVolviendo, ::rodillo, ::frenoYRebobina, ::trucoSinFinal).map { f -> ex.submit(Callable { try { f() } catch (t: Throwable) { check(f.name, false, "error: $t") } }) }.forEach { it.get() }
     ex.shutdown(); muchasSeguidas()
 }
 
@@ -196,15 +289,17 @@ private fun resume(nombre: String, ms: List<Medida>, ver: Boolean) {
     if (ver) for (m in ms) println(fila(m)) else for (m in ms) if (m.mal.isNotEmpty()) println(fila(m))
     fun cuenta(que: String) = ms.count { m -> m.mal.any { it.startsWith(que) } }
     val malos = ms.count { it.mal.isNotEmpty() }
-    check("$nombre: ${ms.size} cambios", malos == 0, if (malos == 0) "" else "$malos mal · " + listOf("hueco", "salto", "perdida", "saltada", "choque", "desritmo", "silencio", "después", "aviso", "sin aviso", "desfase", "el motor").map { it to cuenta(it) }.filter { it.second > 0 }.joinToString(" · ") { "${it.first} ${it.second}" })
+    println("      ${ms.groupingBy { estilo(it.p.f) }.eachCount().toList().sortedByDescending { it.second }.joinToString(" · ") { "${it.first} ${it.second}" }}" + ms.filter { it.voces > 0 }.let { v -> if (v.isEmpty()) "" else " · dos voces a la vez en ${v.size}, %.1f s en total, la que más %.1f s".format(v.sumOf { it.voces }, v.maxOf { it.voces }) })
+    check("$nombre: ${ms.size} cambios", malos == 0, if (malos == 0) "" else "$malos mal · " + listOf("hueco", "salto", "perdida", "saltada", "choque", "desritmo", "silencio", "después", "aviso", "sin aviso", "desfase", "dos voces", "truco", "el motor").map { it to cuenta(it) }.filter { it.second > 0 }.joinToString(" · ") { "${it.first} ${it.second}" })
 }
 
 fun main(a: Array<String>) {
     val ver = System.getProperty("ver") != null; val partes = (System.getProperty("partes") ?: "motor,temas,estilos,disco").split(","); val carpeta = a.firstOrNull()
     if ("motor" in partes) motor()
     val temas = if ("temas" in partes || "estilos" in partes) Tema.todas() else emptyList()
+    if ("temas" in partes) { remates(temas); retratos(temas) }
     if ("temas" in partes) resume("automática, entre las ocho inventadas", banco(temas, "auto", 8.0), ver)
-    if ("estilos" in partes) for (e in listOf("dj", "suave", "eco", "subida", "golpes", "filtro")) {
+    if ("estilos" in partes) for (e in listOf("dj", "suave", "eco", "subida", "golpes", "filtro", "rodillo", "freno", "rebobina")) {
         val pares = temas.flatMap { x -> temas.filter { it !== x }.map { "${x.id}>${it.id}" } }.filterIndexed { i, _ -> i % 4 == e.length % 4 }.toSet()
         resume("«$e» elegida a mano", banco(temas, e, 8.0, solo = pares), ver)
     }

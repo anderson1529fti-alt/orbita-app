@@ -274,4 +274,146 @@ final class NovaEscucha {
         for (int j = n - 1; j >= 0; j--) { out[j] = (byte) (chroma[j] == null ? -1 : c); c = from[j][c]; }
         return out;
     }
+
+    // ------------------------------------------------------------------ 9.0 · la red que oye si canta
+    /**
+     * 9.0 · Dónde canta, también en las canciones en mono o casi (mucho reguetón, trap o grabaciones de antes), donde [voz]
+     * no tiene dos lados que comparar: una red pequeña que ha aprendido a oír voces con trozos de música de licencia libre
+     * (dónde cantaba cada uno se lo dijo su voz separada, con el mismo modelo del karaoke) y con voces de unos puestas sobre
+     * la música de otros. Oye la canción en un solo canal a 11 025 Hz, en unas bandas como las del oído, cada 46 ms, y dice
+     * cada [CADA] segundos cuánto cree que canta (más de 0, que sí). Lo que sabe va aparte (res/raw/nova_canta.bin): cada
+     * tabla, su tamaño de paso y sus números de 16 bits.
+     */
+    static final class Red {
+        static final int SR = 11025, N = 1024, HOP = 512;
+        static final double CADA = 4.0 * HOP / SR;
+        private static final int TROZO = 1280, ORILLA = 128;   // (se oye por trozos de un minuto, con lo de al lado: lo mismo que de una vez y sin gastar memoria)
+        private final int B, D, K, F3; private final int[] c = new int[3], dil;
+        private final float[] ban, w1, b1, w2, b2, w3, b3, wd, bd, sal; private final float[][] ta, tb, to;
+        private final int[] de; private final float[][] mel; private final double[] win = new double[N];
+
+        Red(java.io.InputStream en) throws java.io.IOException {
+            java.io.DataInputStream d = new java.io.DataInputStream(new java.io.BufferedInputStream(en));
+            if (d.readInt() != 0x4E434131) throw new java.io.IOException("no es la red");
+            B = d.readInt(); for (int i = 0; i < 3; i++) c[i] = d.readInt(); D = d.readInt(); K = d.readInt(); dil = new int[d.readInt()]; for (int i = 0; i < dil.length; i++) dil[i] = d.readInt();
+            double lo = d.readInt(), hi = d.readInt(); int f = B; for (int i = 0; i < 3; i++) f = (f + 1) / 2; F3 = f;
+            ban = tabla(d, B); w1 = tabla(d, 15 * c[0]); b1 = tabla(d, c[0]); w2 = tabla(d, 9 * c[0] * c[1]); b2 = tabla(d, c[1]); w3 = tabla(d, 9 * c[1] * c[2]); b3 = tabla(d, c[2]);
+            wd = tabla(d, F3 * c[2] * D); bd = tabla(d, D); ta = new float[dil.length][]; tb = new float[dil.length][]; to = new float[dil.length][];
+            for (int i = 0; i < dil.length; i++) { ta[i] = tabla(d, K * D); tb[i] = tabla(d, D * D); to[i] = tabla(d, D); }
+            sal = tabla(d, D + 1);
+            // (las bandas: triángulos repartidos como oye el oído, cada uno suma 1)
+            for (int i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+            double a = 2595 * Math.log10(1 + lo / 700), z = 2595 * Math.log10(1 + hi / 700); double[] e = new double[B + 2];
+            for (int i = 0; i < B + 2; i++) e[i] = 700 * (Math.pow(10, (a + (z - a) * i / (B + 1)) / 2595) - 1);
+            de = new int[B]; mel = new float[B][];
+            for (int b = 0; b < B; b++) {
+                double[] w = new double[N / 2 + 1]; double s = 0; int p = -1, u = -1;
+                for (int k = 0; k <= N / 2; k++) { double fr = (double) k * SR / N, v = Math.max(0, Math.min((fr - e[b]) / (e[b + 1] - e[b]), (e[b + 2] - fr) / (e[b + 2] - e[b + 1]))); w[k] = v; s += v; }
+                if (s < 1e-6) { w[(int) Math.rint(e[b + 1] * N / SR)] = 1; s = 1; for (int k = 0; k <= N / 2; k++) if (w[k] < 1) w[k] = 0; }
+                for (int k = 0; k <= N / 2; k++) if (w[k] > 0) { if (p < 0) p = k; u = k; }
+                de[b] = p; mel[b] = new float[u - p + 1]; for (int k = p; k <= u; k++) mel[b][k - p] = (float) (w[k] / s);
+            }
+        }
+
+        private static float[] tabla(java.io.DataInputStream d, int n) throws java.io.IOException {
+            if (d.readInt() != n) throw new java.io.IOException("la red no encaja"); float paso = d.readFloat(); float[] x = new float[n]; for (int i = 0; i < n; i++) x[i] = d.readShort() * paso; return x;
+        }
+
+        /** Las bandas de cada 46 ms (en logaritmo), T × B. */
+        private float[] bandas(float[] x, int T) {
+            float[] o = new float[T * B]; double[] re = new double[N], im = new double[N], p = new double[N / 2 + 1];
+            // (dos trozos en cada transformada: uno por la parte real y otro por la imaginaria)
+            for (int t = 0; t < T; t += 2) {
+                int a = t * HOP, b = a + HOP; boolean dos = t + 1 < T;
+                for (int i = 0; i < N; i++) { re[i] = x[a + i] * win[i]; im[i] = dos ? x[b + i] * win[i] : 0; }
+                NovaRemix.fft(re, im);
+                for (int q = 0; q < (dos ? 2 : 1); q++) {
+                    for (int k = 0; k <= N / 2; k++) {
+                        int j = (N - k) % N; double r, s;
+                        if (q == 0) { r = (re[k] + re[j]) / 2; s = (im[k] - im[j]) / 2; } else { r = (im[k] + im[j]) / 2; s = (re[j] - re[k]) / 2; }
+                        p[k] = r * r + s * s;
+                    }
+                    for (int y = 0; y < B; y++) { double s = 1e-5; float[] m = mel[y]; for (int k = 0; k < m.length; k++) s += m[k] * p[de[y] + k]; o[(t + q) * B + y] = (float) Math.log(s); }
+                }
+            }
+            return o;
+        }
+
+        private static float[] conv(float[] x, int T, int F, int C, float[] w, int kt, int kf, int O, float[] b, int st, int sf) {
+            int To = (T + st - 1) / st, Fo = (F + sf - 1) / sf, pt = Math.max(0, (To - 1) * st + kt - T) / 2, pf = Math.max(0, (Fo - 1) * sf + kf - F) / 2;
+            float[] y = new float[To * Fo * O], a = new float[O];
+            for (int t = 0, q = 0; t < To; t++) for (int f = 0; f < Fo; f++, q += O) {
+                System.arraycopy(b, 0, a, 0, O);
+                for (int i = 0; i < kt; i++) {
+                    int u = t * st - pt + i; if (u < 0 || u >= T) continue;
+                    for (int j = 0; j < kf; j++) {
+                        int v = f * sf - pf + j; if (v < 0 || v >= F) continue;
+                        int p = (u * F + v) * C, r = (i * kf + j) * C * O;
+                        for (int k = 0; k < C; k++, r += O) { float z = x[p + k]; if (z == 0) continue; for (int m = 0; m < O; m++) a[m] += z * w[r + m]; }
+                    }
+                }
+                for (int m = 0; m < O; m++) y[q + m] = a[m] > 0 ? a[m] : 0;
+            }
+            return y;
+        }
+
+        /** y = x · w + b, y nada por debajo de 0 (x: T × I, w: I × O). */
+        private static float[] junta(float[] x, int T, int I, float[] w, int O, float[] b) { return conv(x, T, 1, I, w, 1, 1, O, b, 1, 1); }
+
+        /** Cuánto cree que canta (más de 0, que sí), cada [CADA] segundos. x: un canal, a 11 025 Hz. */
+        float[] oye(float[] x) {
+            int T = (x.length - N) / HOP + 1; if (x.length < N || T < 8) return new float[0];
+            int S = (T + 3) / 4; float[] o = bandas(x, T); double med = 0; for (float v : o) med += v; float m = (float) (med / o.length); float[] y = new float[S];
+            for (int a = 0; a < 4 * S; a += TROZO) {
+                int i0 = Math.max(0, a - ORILLA), i1 = Math.min(4 * S, a + TROZO + ORILLA), t = i1 - i0; float[] z = new float[t * B];
+                // (al final, si faltan trocitos para un paso entero, se repite el último)
+                for (int i = 0; i < t; i++) { int f = Math.min(T - 1, i0 + i) * B; for (int b = 0; b < B; b++) z[i * B + b] = (o[f + b] - m) * 0.5f + ban[b]; }
+                z = conv(z, t, B, 1, w1, 3, 5, c[0], b1, 1, 2); int f = (B + 1) / 2;
+                z = conv(z, t, f, c[0], w2, 3, 3, c[1], b2, 2, 2); t = (t + 1) / 2; f = (f + 1) / 2;
+                z = conv(z, t, f, c[1], w3, 3, 3, c[2], b3, 2, 2); t = (t + 1) / 2;
+                z = junta(z, t, F3 * c[2], wd, D, bd); float[] h = new float[t * D];
+                for (int q = 0; q < dil.length; q++) {
+                    float[] w = ta[q]; Arrays.fill(h, 0);
+                    for (int k = 0; k < K; k++) { int s = (k - K / 2) * dil[q]; for (int i = Math.max(0, -s); i < Math.min(t, t - s); i++) for (int j = 0; j < D; j++) h[i * D + j] += z[(i + s) * D + j] * w[k * D + j]; }
+                    float[] g = junta(h, t, D, tb[q], D, to[q]); for (int i = 0; i < g.length; i++) z[i] += g[i];
+                }
+                for (int i = a / 4; i < Math.min(S, (a + TROZO) / 4); i++) { float s = sal[D]; for (int j = 0; j < D; j++) s += z[(i - i0 / 4) * D + j] * sal[j]; y[i] = s; }
+            }
+            return y;
+        }
+    }
+
+    /** Dónde canta una canción, en tramos (ver [tramos]): lo que oye la red y, si las dos voces de los lados dejan sacar la del centro, lo que dice esa también cuenta. */
+    static int[] canta(Red red, float[] l, float[] r, int sr) {
+        int n = r == null ? l.length : Math.min(l.length, r.length); float[] m = new float[n]; for (int i = 0; i < n; i++) m[i] = r == null ? l[i] : (l[i] + r[i]) / 2;
+        float[] s = red.oye(m), v = voz(l, r, sr);
+        if (v != null) for (int i = 0; i < s.length; i++) s[i] += v[Math.min(v.length - 1, (int) ((i + 0.5) * Red.CADA / PASO))] > 0 ? CENTRO : -CENTRO;
+        return tramos(s);
+    }
+    static final float CENTRO = 1.5f;
+    /** Un mapa de medidas cada PASO segundos (como el de [voz]), en tramos. */
+    static int[] deMapa(float[] v) {
+        int[] t = new int[v.length + 1]; int k = 0;
+        for (int i = 0; i < v.length; ) { if (v[i] <= 0) { i++; continue; } int j = i; while (j < v.length && v[j] > 0) j++; t[k++] = (int) Math.round(i * PASO * 10); t[k++] = (int) Math.round(j * PASO * 10); i = j; }
+        return Arrays.copyOf(t, k);
+    }
+    /** Lo que ha oído la red, en tramos: empieza, acaba, empieza, acaba… en décimas de segundo (vacío: no canta en ningún sitio). */
+    static int[] tramos(float[] oye) {
+        int n = oye.length; if (n == 0) return new int[0];
+        // (para empezar a cantar hace falta estar seguro; para seguir, no tanto. Y un respiro dentro de una frase no es callarse, ni un golpe suelto cantar)
+        float[] v = new float[n]; boolean on = false;
+        for (int i = 0; i < n; i++) { if (!on && oye[i] > EMPIEZA) on = true; else if (on && oye[i] < SIGUE) on = false; v[i] = on ? 1 : 0; }
+        rellena(v, 0, 3); rellena(v, 1, 2);
+        int[] t = new int[n + 1]; int k = 0;
+        for (int i = 0; i < n; ) { if (v[i] == 0) { i++; continue; } int j = i; while (j < n && v[j] > 0) j++; t[k++] = (int) Math.round(i * Red.CADA * 10); t[k++] = (int) Math.round(j * Red.CADA * 10); i = j; }
+        return Arrays.copyOf(t, k);
+    }
+    static final float EMPIEZA = 0.3f, SIGUE = -0.6f;
+    /** Los tramos, como los quiere el remix: una medida cada PASO segundos, 1 donde canta y 0 donde no. */
+    static float[] deTramos(int[] t, double dur) {
+        float[] v = new float[Math.max(1, (int) (dur / PASO))];
+        for (int i = 0; i + 1 < t.length; i += 2) for (int w = Math.max(0, (int) Math.round(t[i] / 10.0 / PASO)); w < Math.min(v.length, (int) Math.round(t[i + 1] / 10.0 / PASO)); w++) v[w] = 1;
+        int nv = 0; for (float x : v) if (x > 0) nv++;
+        ultima = String.format(java.util.Locale.US, "canta %.0f %% (oído)", 100.0 * nv / v.length); return v;
+    }
 }

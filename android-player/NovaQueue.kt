@@ -19,6 +19,8 @@ class PItem {
     var g = Float.NaN
     /** 9.0 · Cómo se pasa a esta desde la de antes: la partitura que escribe Mezcla.fade y toca el motor (null: pegada, sin nada). */
     var cruce: NovaAudioEngine.Item? = null
+    /** 9.0 beta 2 · Qué cambio es (Mezcla.Fade.style) y si se ha pensado con las dos canciones ya escuchadas (no se guardan). */
+    var estilo = 0; var pensado = false
     /** Único para cada canción de la cola (la misma canción dos veces son dos): lo usa el aviso de Android. */
     var uid: Long = nextUid()
 
@@ -44,6 +46,7 @@ class PItem {
         if (!entera || p == null) return o
         o.put("rate", c.rate); o.put("gridA", c.gridA); o.put("beatA", c.beatA); o.put("gridB", c.gridB); o.put("beatB", c.beatB)
         o.put("wait", c.wait); o.put("mark", c.mark); o.put("ecoT", c.ecoT); o.put("ecoBeat", c.ecoBeat); o.put("ecoG", c.ecoG)
+        if (c.truco > 0) { o.put("truco", c.truco); o.put("trT", c.trT); o.put("trD", c.trD); o.put("trP", c.trP); o.put("trS", c.trS) }
         o.put("pts", JSONArray().also { a -> for (v in p) a.put(v.toDouble()) })
         return o
     }
@@ -68,6 +71,7 @@ class PItem {
                 c.pts = p; c.rate = num(j, "rate", 1.0).coerceIn(0.85, 1.15)
                 c.gridA = num(j, "gridA", 0.0); c.beatA = num(j, "beatA", 0.0); c.gridB = num(j, "gridB", 0.0); c.beatB = num(j, "beatB", 0.0)
                 c.wait = num(j, "wait", 0.0); c.mark = num(j, "mark", -1.0); c.ecoT = num(j, "ecoT", -1.0); c.ecoBeat = num(j, "ecoBeat", 0.0); c.ecoG = num(j, "ecoG", 0.0)
+                val tr = j.optInt("truco", 0); if (tr in 1..3) { c.truco = tr; c.trT = num(j, "trT", -1.0); c.trD = num(j, "trD", 0.0).coerceIn(0.0, 4.0); c.trP = num(j, "trP", 0.0); c.trS = num(j, "trS", 0.0) }
             }
             if (c.xf > 0 || c.at > 0 || c.st > 0) it.cruce = c
             return it

@@ -35,6 +35,18 @@ object Mezcla {
         val eOutT = if (has("eOutT")) d("eOutT", 0.0) else Double.NaN
         val eLoud = d("eLoud", -99.0)
         private fun ints(v: Any?): IntArray? = (v as? List<*>)?.let { l -> IntArray(l.size) { (l[it] as? Number)?.toInt() ?: -99 } }?.takeIf { it.size >= 8 }
+        /** 9.0 beta 2 · dónde acaba lo fuerte (detrás solo queda la cola de su último golpe, o que se va apagando); null, no se sabe. */
+        val remate: Double? = if (has("remate")) d("remate", 0.0) else null
+        /** 9.0 beta 2 · la onda: lo alta que está en cada trozo (0…35); vacía, si no se sabe. Y la forma de su sonido: lo que pesa cada banda y cuánto se mueve (dB). */
+        val onda: IntArray = (m["onda"] as? String)?.let { s -> IntArray(s.length) { max(0, Character.digit(s[it], 36)) } } ?: IntArray(0)
+        val forma: IntArray? = (m["forma"] as? List<*>)?.let { l -> IntArray(l.size) { (l[it] as? Number)?.toInt() ?: 0 } }?.takeIf { it.size == 20 }
+        /** Qué parte de la canción es cantada (0…1); NaN, no se sabe. */
+        val vocal: Double by lazy { val v = voz; if (v == null || dur <= 0) Double.NaN else min(1.0, v.indices.step(2).sumOf { v[it + 1] - v[it] } / 10.0 / dur) }
+        /** 9.0 beta 2 · dónde canta: empieza, acaba, empieza, acaba… en décimas de segundo; vacío, no canta; null, no se sabe. */
+        val voz: IntArray? = (m["voz"] as? List<*>)?.let { l -> IntArray(l.size / 2 * 2) { (l[it] as? Number)?.toInt() ?: 0 } }
+        fun canta(t: Double): Boolean { val v = voz ?: return false; val x = (t * 10).toInt(); var i = 0; while (i < v.size && v[i + 1] <= x) i += 2; return i < v.size && v[i] <= x }
+        /** Cuántos segundos canta entre dos momentos. */
+        fun cantado(de: Double, hasta: Double): Double { val v = voz ?: return 0.0; var s = 0.0; for (i in v.indices step 2) s += max(0.0, min(hasta, v[i + 1] / 10.0) - max(de, v[i] / 10.0)); return s }
     }
 
     /** Los ajustes de sonido (los de la web: «aDirect», «eq», «mixStyle», «mixLen»…). */
@@ -64,6 +76,21 @@ object Mezcla {
         return if (am == bm) when (d) { 0 -> 1.0; 1 -> 0.85; 2 -> 0.35; else -> 0.0 } else when (d) { 0 -> 0.85; 1 -> 0.5; else -> 0.0 }
     }
 
+    // ---------------------------------------------------------------- 9.0 beta 2 · lo que se parecen
+    /**
+     * Cuánto se parecen dos canciones por cómo suenan (1, la misma; 0,6, como dos de un mismo artista; menos de 0,3, dos cualesquiera):
+     * su energía, su brillo, sus golpes, la forma de su sonido y cuánto cantan. Lo que cuenta cada cosa se ha medido buscando, entre
+     * 529 trozos de música, cuáles eran del mismo artista. Si de alguna no se sabe la forma, con lo demás.
+     */
+    fun parecen(a: Ana, b: Ana): Double {
+        fun d(x: Double, y: Double, s: Double) = (x - y) / s * ((x - y) / s)
+        var s = 4 * d(a.energy, b.energy, 0.13) + 0.5 * d(a.bright, b.bright, 0.2) + 0.5 * d(a.rate, b.rate, 2.4); var n = 5.0
+        val x = a.forma; val y = b.forma
+        if (x != null && y != null) { for (k in 0 until 10) s += d(x[k].toDouble(), y[k].toDouble(), 6.0) + 0.3 * d(x[k + 10].toDouble(), y[k + 10].toDouble(), 3.0); n += 13 }
+        if (!a.vocal.isNaN() && !b.vocal.isNaN()) { s += 2 * d(a.vocal, b.vocal, 0.35); n += 2 }
+        return Math.exp(-s / n / 1.7)
+    }
+
     // ---------------------------------------------------------------- el volumen igualado
     const val TARGET_DB = -10.0
     fun normGain(a: Ana?, level: Boolean = Aud.level, direct: Boolean = Aud.direct): Double {
@@ -75,7 +102,7 @@ object Mezcla {
     /**
      * Un cambio, listo para que el motor lo toque tal cual (NovaAudioEngine.Item). at: en qué segundo de la que se va empieza (0: al
      * final); xf: cuánto dura (0: pegadas); st: por qué segundo empieza la que entra; style: cómo es (0 suave, 1 filtro, 2 DJ, 3 eco,
-     * 4 a golpes, 5 subida), solo para contarlo. Lo demás, en segundos desde at: la partitura (pts), cuándo empieza a sonar la nueva
+     * 4 a golpes, 5 subida, 6 rodillo, 7 freno, 8 rebobina), solo para contarlo. Lo demás, en segundos desde at: la partitura (pts), cuándo empieza a sonar la nueva
      * (wait), cuándo pasa a ser «la que suena» (mark) y el eco. fin: hasta dónde se oye la que se va; sa: desde dónde se oye la que
      * entra (por si hay que improvisar un fundido: se ha movido la barra, la siguiente no se abre…).
      */
@@ -84,6 +111,8 @@ object Mezcla {
         var pts: FloatArray? = null
         var wait = 0.0; var mark = -1.0; var fin = 0.0; var sa = -1.0
         var ecoT = -1.0; var ecoBeat = 0.0; var ecoG = 0.0
+        /** 9.0 beta 2 · El truco con que se despide la que se va (ver NovaAudioEngine.Item): cuál, cuándo empieza, lo que dura, el pulso y desde dónde lee. */
+        var truco = 0; var trT = -1.0; var trD = 0.0; var trP = 0.0; var trS = 0.0
         /** Los segundos en que se oyen las dos o cambia algo (para contarlo). */
         val dur get() = xf
     }
@@ -126,6 +155,16 @@ object Mezcla {
     }
     private const val FUERA_ALTO = 16.0
     private const val FUERA_BAJO = 20000.0
+    /** 9.0 beta 2 · El aire de una canción: qué cambios le van (lo dice su género, ver Cerebro.aire). */
+    enum class Aire { NADA, URBANO, ELECTRO, LATINO, POP, CALMA }
+    /** Lo que le va a cada uno cuando dos canciones no casan, y cuánto más que lo demás: eco, a golpes, subida, rodillo, freno y rebobina. */
+    private val TRUCOS = mapOf(
+        Aire.NADA to intArrayOf(50, 10, 10, 8, 6, 0), Aire.URBANO to intArrayOf(50, 20, 8, 15, 15, 7), Aire.ELECTRO to intArrayOf(40, 15, 25, 25, 5, 0),
+        Aire.LATINO to intArrayOf(70, 20, 0, 10, 0, 0), Aire.POP to intArrayOf(50, 8, 12, 8, 9, 0), Aire.CALMA to intArrayOf(1, 0, 0, 0, 0, 0))
+    /** Los que solo miran el ritmo de la que se va (la nueva puede no tenerlo). */
+    private val SOLO_A = setOf("eco", "subida", "rodillo", "freno", "rebobina")
+    /** 9.0 beta 2 · lo que se pueden pisar dos voces en un cambio sin que moleste (s): la cola de una palabra. */
+    private const val SUSPIRO = 0.5
 
     /**
      * Cómo se pasa de a (que dura durA) a b. Las dos reglas que no se rompen nunca: la que se va suena hasta su final (o hasta que
@@ -134,9 +173,11 @@ object Mezcla {
      * Con el ritmo parecido (hasta un 8 % se cuadra, sin cambiar el tono) y tonos que casan, como un DJ: el primer «uno» de la nueva cae
      * en un «uno» de la otra, van a la vez unos compases y los graves cambian de manos a la mitad; si la nueva empieza flojita, su
      * principio va por debajo y lo fuerte llega justo cuando se va la otra. Si no casan, no se pisan: la que se va acaba en su último
-     * compás y deja un eco, y la nueva entra en ese mismo «uno» (o, de vez en cuando, una subida). Sin ritmo claro, un fundido.
+     * compás y deja un eco, y la nueva entra en ese mismo «uno»; o, de vez en cuando, el truco que le va a su música ([aire], y el de la
+     * nueva, [aireB]; [previo]: el cambio de antes, para no repetirlo). Sin ritmo claro, un fundido.
      */
-    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long, seed: Int = 0, level: Boolean = Aud.level): Fade {
+    fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long, seed: Int = 0, level: Boolean = Aud.level,
+             aire: Aire = Aire.NADA, aireB: Aire = Aire.NADA, previo: Int = 0): Fade {
         if (albumPair) return Fade()
         val dur = if (durA > 0) durA else pA?.dur ?: 0.0
         val oye = if (tA != null && tA.introStart > 0.3) tA.introStart - 0.03 else 0.0                                  // desde dónde se oye b
@@ -144,10 +185,10 @@ object Mezcla {
         if (mixSel == "corte") return Fade(0.0, if (pA != null && dur - acaba > 0.4) acaba else 0.0, oye)
         val quiere = mixLenSel.coerceIn(2.0, 16.0)
         if (pA == null || acaba <= 0) return Fade(quiere, 0.0, oye, 0).apply { sa = oye }
-        return Cambio(pA, tA, dur, acaba, oye, quiere, long0 && !direct, normGain(pA, level, direct), normGain(tA, level, direct)).hace(mixSel, direct, seed)
+        return Cambio(pA, tA, dur, acaba, oye, quiere, long0 && !direct, normGain(pA, level, direct), normGain(tA, level, direct), aire, aireB).hace(mixSel, direct, seed, previo)
     }
 
-    private class Cambio(val a: Ana, val b: Ana?, val dur: Double, val acaba: Double, val oye: Double, val quiere: Double, val largo: Boolean, ga: Double, gb: Double) {
+    private class Cambio(val a: Ana, val b: Ana?, val dur: Double, val acaba: Double, val oye: Double, val quiere: Double, val largo: Boolean, ga: Double, gb: Double, val aire: Aire, val aireB: Aire) {
         /** Dónde empieza a apagarse la que se va (si acaba en seco, su final). */
         val baja = a.fadeStart?.takeIf { it > 0 && acaba - it > 1.5 } ?: acaba
         val seApaga = baja < acaba
@@ -176,22 +217,50 @@ object Mezcla {
         /** La primera línea de compás de la que se va desde el segundo x. */
         fun linea(x: Double) = a.downOut + ceil((x - a.downOut) / compA - 1e-6) * compA
 
-        fun hace(sel: String, direct: Boolean, seed: Int): Fade {
+        fun hace(sel: String, direct: Boolean, seed: Int, previo: Int): Fade {
             val f = when {
                 direct || sel == "suave" -> suave(!direct)
                 sel == "filtro" -> filtro()
-                !ritmoA || !ritmoB && sel != "eco" && sel != "subida" -> suave(true)
+                !ritmoA || !ritmoB && sel !in SOLO_A -> suave(true)
                 sel == "golpes" && casan && !seApaga && !flojaB -> golpes()
                 sel == "subida" -> subida()
                 sel == "eco" -> eco()
-                casan && hk >= 0.35 -> dj()
-                // (siempre lo mismo para las mismas dos canciones)
-                sel == "auto" && acabaFuerte && flojos == 0 && Math.floorMod(seed * 31 + 7, 100) < 30 -> subida()
-                else -> eco()
+                sel == "rodillo" -> truco(1)
+                sel == "freno" -> truco(2)
+                sel == "rebobina" -> truco(3)
+                else -> (if (casan && hk >= 0.35) dj() else null) ?: if (sel == "auto") elige(seed, previo) else eco()
             }
             f.fin = acaba; f.sa = oye; f.st = max(0.0, f.st)
             return f
         }
+        /** Cuando no casan (o cantarían las dos a la vez): lo que le va a la música. Para las mismas dos, siempre lo mismo; y nunca el mismo truco que la vez de antes. */
+        private fun elige(seed: Int, previo: Int): Fade {
+            val w = TRUCOS.getValue(aire).copyOf(); val calma = flojaB || aireB == Aire.CALMA; val r = a.remate
+            if (!casan || seApaga || flojaB || a.cantado(ultimo - 2 * comp, ultimo) > SUSPIRO && b!!.cantado(uno, uno + 2 * comp * vel) > SUSPIRO) w[1] = 0
+            if (!acabaFuerte || flojos > 0 || calma) w[2] = 0
+            // (los trucos, solo si detrás de lo último fuerte no queda más que su cola: lo demás no se lo come nadie)
+            for (k in 3..5) if (r == null || !seApaga && acaba - r > compA + 1.5 || calma && k == 3 || aireB == Aire.CALMA && k == 5) w[k] = 0 else if (seApaga) w[k] /= 2
+            if (previo > 3) for (k in 1..5) w[k] = if (k == previo - 3) 0 else w[k] / 2
+            val azar = java.util.Random(seed * 31L + 7); azar.nextInt(); var cual = 0; var nota = -1.0
+            for (k in w.indices) { val q = azar.nextDouble().pow(1.0 / max(1, w[k])); if (w[k] > 0 && q > nota) { nota = q; cual = k } }
+            return when (cual) { 1 -> golpes(); 2 -> subida(); 3 -> truco(1); 4 -> truco(2); 5 -> truco(3); else -> eco() }
+        }
+        // ---- 9.0 beta 2 · que nunca canten las dos a la vez
+        /** Cuántos segundos se oirían las dos voces a la vez con este cambio (0 si de alguna no se sabe dónde canta). */
+        private fun pisan(f: Fade): Double {
+            val p = f.pts; if (p == null || b == null || a.voz == null || b.voz == null) return 0.0
+            var s = 0.0; var i = 0; var t = f.wait + 0.05
+            while (t < f.xf) {
+                while (i + 12 < p.size && p[i + 6] <= t) i += 6
+                val k = if (i + 6 < p.size) ((t - p[i]) / max(1e-6, (p[i + 6] - p[i]).toDouble())).coerceIn(0.0, 1.0) else 0.0
+                fun en(c: Int) = if (i + 6 < p.size) p[i + c] + (p[i + 6 + c] - p[i + c]) * k else p[i + c].toDouble()
+                if (en(1) > 0.2 && en(2) > 0.2 && a.canta(f.at + t) && b.canta(f.st + (t - f.wait) * f.rate)) s += 0.1
+                t += 0.1
+            }
+            return s
+        }
+        /** Se prueba el cambio entero, la mitad, la cuarta parte… y se queda el primero en que no se pisan (o el más corto). */
+        private inline fun sinPisar(veces: Int, haz: (Int) -> Fade?): Fade? { var f: Fade? = null; for (k in 0 until veces) { f = haz(k) ?: return null; if (pisan(f) <= SUSPIRO) return f }; return f }
         private fun Fade.cuadra(): Fade { rate = vel; gridA = a.downOut; beatA = pulso; gridB = b!!.downIn; beatB = 60 / b.bpm * dobleB; return this }
 
         // ---- como un DJ
@@ -201,11 +270,13 @@ object Mezcla {
             while (n > (if (largo) 8 else 2) && (ultimo - n * comp < pronto || quedaB > 0 && n * comp * vel > quedaB * 0.5)) n /= 2
             return n
         }
-        fun dj(): Fade {
-            val n = compases(); val antes = max(0.0, uno - oye) / vel   // (lo que suena de la nueva antes de su primer «uno»)
+        /** Lo que quepa sin que canten las dos a la vez: los compases elegidos, la mitad… hasta uno. Y si ni en uno, null: no van juntas. */
+        fun dj(): Fade? { val n = compases(); var k = 0; while (n shr k >= 1) { val f = juntas(n shr k, k) ?: break; if (pisan(f) <= SUSPIRO) return f; k++ }; return null }
+        private fun juntas(n: Int, corta: Int): Fade? {
+            val antes = max(0.0, uno - oye) / vel   // (lo que suena de la nueva antes de su primer «uno»)
             /* si la nueva empieza floja, ese principio va por debajo de la otra (lo que quepa) y lo fuerte llega en el cambio; si no, van
                juntas y los graves cambian de manos a la mitad */
-            val bajo = if (flojos == 0) 0.0 else { val paso = compB / vel; var k = min(flojos.toDouble(), Math.floor((if (largo) n * comp else quiere * 1.25) / paso + 1e-6)); if (dobleB == 2) k -= k % 2; k * paso }
+            val bajo = if (flojos == 0) (if (n == 1) comp else 0.0) else { val paso = compB / vel; var k = min(flojos.toDouble(), Math.floor((if (largo) n * comp else quiere * 1.25 / (1 shl corta)) / paso + 1e-6)); if (dobleB == 2) k -= k % 2; if (k < 1) return null; k * paso }
             val cambia = if (seApaga) linea(baja - compA * 0.25) else if (bajo > 0) ultimo else ultimo - n / 2 * comp
             val at = max(0.5, cambia - (if (bajo > 0) bajo else n / 2 * comp) - antes); val g = cambia - at
             val fin = (if (seApaga) min(acaba, cambia + max(4.0, n / 2 * comp)) else if (bajo > 0) ultimo + (acaba - ultimo).coerceIn(0.05, pulso) else ultimo) - at
@@ -240,8 +311,8 @@ object Mezcla {
             val t = entrada()
             if (seApaga) {
                 // ya se está yendo sola: la nueva entra en el «uno» y la otra se quita en un par de segundos, sin graves
-                val at = max(0.5, t - antes); val g = t - at; val fin = g + min(if (hk == 0.0) 1.5 else 2.0, max(0.1, acaba - t))
-                return Fade(fin, at, min(oye, uno), 3).apply { pts = Partitura(fin).a(0.0 to 1.0, g to 1.0, fin to 0.0).altoA(g - 0.1 to FUERA_ALTO, g + 0.1 to 250.0).carrerilla(0.0, g).filas(); mark = g }
+                val at = max(0.5, t - antes); val g = t - at; val queda = min(if (hk == 0.0) 1.5 else 2.0, max(0.1, acaba - t))
+                return sinPisar(3) { k -> val fin = g + queda / (1 shl k); Fade(fin, at, min(oye, uno), 3).apply { pts = Partitura(fin).a(0.0 to 1.0, g to 1.0, fin to 0.0).altoA(g - 0.1 to FUERA_ALTO, g + 0.1 to 250.0).carrerilla(0.0, g).filas(); mark = g } }!!
             }
             if (flojaB) {
                 // la nueva empieza floja: el último golpe de la otra se queda sonando hasta apagarse, y ella entra por debajo
@@ -251,7 +322,7 @@ object Mezcla {
             var eb = if (ritmoB) compB / 4 else compA / 4; while (eb > 0.75) eb /= 2; while (eb < 0.25) eb *= 2
             val g = max(antes, eb + 0.15); val fin = g + (if (hk == 0.0) 3 else 4) * eb + 0.2
             return Fade(fin, max(0.5, t - g), min(oye, uno), 3).apply {
-                pts = Partitura(fin).a(0.0 to 1.0, g to 1.0, g + 0.03 to 0.0).carrerilla(g - antes, g).filas(); mark = g; wait = g - antes; ecoT = g; ecoBeat = eb; ecoG = if (hk == 0.0) 0.25 else 0.5
+                pts = Partitura(fin).a(0.0 to 1.0, g to 1.0, g + 0.03 to 0.0).carrerilla(g - antes, g).filas(); mark = g; wait = g - antes; ecoT = g; ecoBeat = eb; ecoG = if (hk == 0.0) 0.25 else if (aire == Aire.CALMA) 0.35 else 0.5
             }
         }
         fun subida(): Fade {
@@ -260,6 +331,30 @@ object Mezcla {
             val n = if (t - 2 * compA >= pronto) 2 else 1; val g = max(n * compA, antes); val fin = g + 0.25
             return Fade(fin, max(0.5, t - g), min(oye, uno), 5).apply {
                 pts = Partitura(fin).a(0.0 to 1.0, g to 1.0, g + 0.01 to 0.0).altoA(g - n * compA to FUERA_ALTO, g - n * compA / 2 to 60.0, g to 200.0).carrerilla(g - antes, g).filas(); mark = g; wait = g - antes
+            }
+        }
+        /**
+         * 9.0 beta 2 · Los trucos: 1 rodillo (su último golpe, a trocitos cada vez más cortos), 2 freno (el plato se para) y 3 rebobina. La que se
+         * va suena hasta que ya no le queda nada fuerte (Ana.remate); ahí el truco, con lo último que ha sonado, y la nueva entra cuando
+         * acaba, en una línea de compás de la otra (o de medio): el pulso no se pierde y las dos voces no se juntan nunca.
+         */
+        private fun truco(cual: Int): Fade {
+            val p = compA / 4; var fuerte = a.remate ?: return eco()
+            fuerte = a.downOut + Math.round((fuerte - a.downOut) / p * 2) * p / 2; val golpe = a.downOut + ceil((fuerte - a.downOut) / p - 1e-6) * p - p   // (a medio pulso; y el último golpe con fuerza)
+            /* el rodillo y el rebobinado empiezan al acabar lo fuerte; el freno, tanto antes como dure después: mientras se para gasta la mitad
+               de canción que de tiempo, y así frena música y no silencio */
+            val (min, max, mejor) = when (cual) { 1 -> Triple(max(1.5 * p, 0.75), 2.5, 1.8); 2 -> Triple(0.65, 2.1, 1.4); else -> Triple(0.7, 1.7, 1.2) }
+            var entra = 0.0; var dura = 0.0; var nota = 1e9
+            for (k in 1..9) {
+                val l = golpe + k * p; val d = (l - fuerte) * (if (cual == 2) 2 else 1); if (d < min - 1e-6 || d > max + 1e-6) continue
+                val m = Math.floorMod(Math.round((l - a.downOut) / p), 4L).toInt(); val n = abs(d - mejor) + (if (m == 0) 0.0 else if (m == 2) 0.2 else 0.5); if (n < nota) { nota = n; entra = l; dura = d }
+            }
+            val ini = entra - dura; val at = ini - max(1.2, (if (cual == 1) ini - golpe else if (cual == 3) 1.3 * dura else 0.0) + 0.4)
+            if (nota > 1e8 || at < pronto) return eco()
+            val g = entra - at; val fin = g + 0.25
+            return Fade(fin, at, min(oye, uno), 5 + cual).apply {
+                pts = Partitura(fin).a(0.0 to 1.0, ini - at to 1.0, ini - at + 0.01 to 0.0).carrerilla(g - antes, g).filas(); mark = g; wait = g - antes
+                truco = cual; trT = ini - at; trD = dura; trP = p; trS = golpe - at
             }
         }
         /** Dos compases: el primero se turnan a cada pulso y el segundo a cada medio, y se queda la nueva. */
@@ -282,8 +377,11 @@ object Mezcla {
         /** Una baja mientras la otra sube. Si chocan de tono o de ritmo, se pisan lo justo. */
         fun suave(filtros: Boolean): Fade {
             val separa = hk == 0.0 || claros && !casan
-            if (filtros && casan && !separa) { val f = dj(); if (flojos == 0) f.pts = suaves(f.xf, f.mark); return Fade(f.xf, f.at, f.st, 0).cuadra().apply { pts = f.pts; mark = f.mark } }
-            val (at, w) = ventana(if (separa) min(quiere, 4.4) else quiere); val p = Partitura(w)
+            if (filtros && casan && !separa) { val f = dj(); if (f != null) { if (flojos == 0) f.pts = suaves(f.xf, f.mark); return Fade(f.xf, f.at, f.st, 0).cuadra().apply { pts = f.pts; mark = f.mark } } }
+            return sinPisar(3) { k -> funde(max(1.5, (if (separa) min(quiere, 4.4) else quiere) / (1 shl k)), separa) }!!
+        }
+        private fun funde(seg: Double, separa: Boolean): Fade {
+            val (at, w) = ventana(seg); val p = Partitura(w)
             if (separa) p.a(0.3 * w to 1.0, 0.8 * w to 0.0).b(0.25 * w to 0.0, 0.6 * w to 1.0) else p.a(0.3 * w to 1.0, w to 0.0).b(0.0 to 0.0, 0.55 * w to 1.0)
             p.altoA(0.45 * w to FUERA_ALTO, 0.6 * w to 250.0).altoB(0.45 * w to 250.0, 0.6 * w to FUERA_ALTO)
             return Fade(w, at, oye, 0).apply { pts = p.filas(); mark = w * (if (flojaB) 0.85 else 0.5) }
@@ -291,8 +389,11 @@ object Mezcla {
         private fun suaves(w: Double, g: Double): FloatArray = Partitura(w).a(g * 0.7 to 1.0, w to 0.0).b(0.0 to 0.0, g to 1.0).altoA(g - pulso / 2 to FUERA_ALTO, g to 250.0).altoB(g - pulso / 2 to 250.0, g to FUERA_ALTO).filas()
         /** Una se apaga por arriba mientras la otra entra desde los agudos. */
         fun filtro(): Fade {
-            val junto = casan && hk >= 0.35; val f: Fade; val w: Double
-            if (junto) { f = dj(); w = f.xf } else { val v = ventana(if (claros || hk == 0.0) min(quiere, if (hk == 0.0) 2.8 else 4.0) else quiere); w = v.second; f = Fade(w, v.first, oye, 1) }
+            val d = if (casan && hk >= 0.35) dj() else null; return if (d != null) filtra(d.xf, d) else sinPisar(3) { k -> filtra(max(1.5, (if (claros || hk == 0.0) min(quiere, if (hk == 0.0) 2.8 else 4.0) else quiere) / (1 shl k)), null) }!!
+        }
+        private fun filtra(seg: Double, d: Fade?): Fade {
+            val junto = d != null; val f: Fade; val w: Double
+            if (d != null) { f = d; w = d.xf } else { val v = ventana(seg); w = v.second; f = Fade(w, v.first, oye, 1) }
             val p = Partitura(w).a(0.2 * w to 1.0, 0.95 * w to 0.0).bajoA(0.0 to 18000.0, w to 420.0).b(0.0 to 0.0, 0.7 * w to 1.0).altoB(0.0 to 1500.0, 0.7 * w to FUERA_ALTO)
             return Fade(w, f.at, f.st, 1).apply { if (junto) cuadra(); pts = p.filas(); mark = w * (if (flojaB) 0.85 else 0.5) }
         }
@@ -349,13 +450,16 @@ object Mezcla {
     fun eqName(): String = (eqPreset(Prefs.str("eq", "plano")) ?: EQ_PRESETS[0]).name
     fun eqActive(): Boolean = !Aud.direct && eqGains().any { it != 0 }
 
-    val MIX_ORDER = listOf("auto", "dj", "golpes", "subida", "filtro", "suave", "eco", "corte")
+    val MIX_ORDER = listOf("auto", "dj", "golpes", "rodillo", "freno", "rebobina", "subida", "filtro", "suave", "eco", "corte")
     val MIX_STYLES = mapOf(
-        "auto" to ("Automática" to "Nova elige en cada cambio, según cómo casen las dos canciones."),
+        "auto" to ("Automática" to "Nova elige en cada cambio, según cómo casen las dos canciones y la música que sean. Y que nunca canten las dos a la vez."),
         "dj" to ("DJ" to "Iguala el ritmo y pasa los graves de una canción a la otra, como en una cabina. Si no casan, un eco."),
         "suave" to ("Fundido" to "Una baja mientras la otra sube, sin silencios."),
         "eco" to ("Eco" to "La canción se despide con un eco al ritmo y entra la siguiente."),
         "golpes" to ("A golpes" to "Las dos se turnan en cada golpe y se queda la nueva. Si no casan, un eco."),
+        "rodillo" to ("A trocitos" to "El último golpe se repite, cada vez más deprisa, y entra la siguiente."),
+        "freno" to ("Freno" to "El disco se va parando, como si lo sujetaras con la mano, y entra la siguiente."),
+        "rebobina" to ("Rebobinar" to "El disco va hacia atrás a toda velocidad, y entra la siguiente."),
         "subida" to ("Subida" to "La canción se queda sin graves, y la siguiente entra de golpe."),
         "filtro" to ("Filtro" to "Una se va apagando y la otra entra desde los agudos."),
         "corte" to ("Corte seco" to "Sin mezcla, pero sin el silencio del final y del principio.")

@@ -129,13 +129,13 @@ fun suena(p: Paso, lados: Boolean, antes: Double, total: Double): Toma {
 /** Lo que se mide de un cambio. Todo en segundos o en dB; «mal» dice qué se pasa del límite. */
 class Medida(val p: Paso) {
     var hueco = 0.0; var huecoT = 0.0; var salto = 0.0; var saltoT = 0.0; var perdida = 0.0; var saltada = 0.0; var choque = 0.0; var desritmo = 0.0
-    var silencio = 0.0; var despues = 0.0; var aviso = Double.NaN; var avisoB = 0.0; var desfase = Double.NaN; val mal = ArrayList<String>()
+    var silencio = 0.0; var despues = 0.0; var aviso = Double.NaN; var avisoB = 0.0; var desfase = Double.NaN; var trucoAlto = 0.0; var trucoBajo = 0.0; var voces = 0.0; val mal = ArrayList<String>()
 }
 
-private val NOMBRES = listOf("suave", "filtro", "dj", "eco", "golpes", "subida")
+private val NOMBRES = listOf("suave", "filtro", "dj", "eco", "golpes", "subida", "rodillo", "freno", "rebobina")
 fun estilo(f: Mezcla.Fade) = f.style?.let { NOMBRES[it] } ?: "pegadas"
 
-fun mide(p: Paso, elegido: Double): Medida {
+fun mide(p: Paso, elegido: Double, elige: String): Medida {
     val m = Medida(p); val f = p.f; val A = p.a; val B = p.b; val ini = Motor.empieza(f, A.c.dur); val z = min(12.0, ini - 0.5); val total = z + f.xf + 16
     val dos = suena(p, false, z, total); val sep = suena(p, true, z, total)
     if (dos.fallos.isNotEmpty() || dos.n < dos.x.size / 2) { m.mal.add("el motor falla ${dos.fallos}"); return m }
@@ -174,10 +174,24 @@ fun mide(p: Paso, elegido: Double): Medida {
     dos.avisos.firstOrNull { it.second == B.c.id }?.let { m.aviso = it.first - z; val k = (it.first / 0.05).toInt().coerceIn(0, n - 1); m.avisoB = lb[min(n - 1, k + 10)] - la[min(n - 1, k + 10)] }
     // --- 10 · con el ritmo cuadrado, los golpes de las dos caen a la vez
     if (Motor.cuadra(f) && B.c is Tema && A.c is Tema) m.desfase = desfase(dos.notas, A.c, B.c)
+    // --- 11 · un truco se oye como la canción de la que sale: ni más fuerte ni tan flojo que parezca un hueco
+    if (f.truco > 0) {
+        val de = ((z + f.trT) / 0.05).toInt(); val hasta = min(n - 1, ((z + f.trT + f.trD * 0.7 - 0.4) / 0.05).toInt()); val v = (de..max(de, hasta)).map { la[it] }.sorted(); val fuerte = A.fuerte - 3   // (la izquierda sola: 3 dB menos)
+        m.trucoAlto = v.last() - fuerte; m.trucoBajo = fuerte - v[v.size / 2]
+    }
+    // --- 12 · las dos cantando a la vez, y oyéndose las dos (a menos de 14 dB de lo fuerte de cada una)
+    val ca = A.c.canta; val cb = B.c.canta
+    if (ca != null && cb != null) {
+        fun canta(v: List<Int>, t: Double): Boolean { var i = 0; while (i < v.size && v[i + 1] <= t * 10) i += 2; return i < v.size && v[i] <= t * 10 }
+        val a0 = dos.donde(A.c.id, 1.0, 1.0) - 1.0; val hasta = if (f.truco > 0) z + f.trT else 1e9
+        for (k in k0..k1) { val t = k * 0.05 + 0.2; if (t < hasta && la[k] > A.fuerte - 17 && lb[k] > B.fuerte - 17 && canta(ca, a0 + t) && canta(cb, posB(t))) m.voces += 0.05 }
+    }
     val tope = elegido + 240 / max(60.0, an.bpm)
     fun mira(que: String, v: Double, lim: Double) { if (v > lim + 1e-9) m.mal.add("%s %.1f (tope %.1f)".format(que, v, lim)) }
-    mira("hueco", m.hueco, 9.0); mira("salto", m.salto, if (f.style == 4 || f.style == 5) 12.0 else 9.0); mira("perdida", m.perdida, tope); mira("saltada", m.saltada, 3.0); mira("choque", m.choque, 2.0); mira("desritmo", m.desritmo, 3.5); mira("silencio", m.silencio, 1.0)
+    mira("hueco", m.hueco, 9.0); mira("salto", m.salto, if (f.truco > 0) 18.0 else if (f.style == 4 || f.style == 5) 12.0 else 9.0); mira("perdida", m.perdida, tope); mira("saltada", m.saltada, 3.0); mira("choque", m.choque, 2.0); mira("desritmo", m.desritmo, 3.5); mira("silencio", m.silencio, 1.0)
     mira("después", abs(m.despues), 1.5); if (m.aviso.isNaN()) m.mal.add("sin aviso") else { if (m.aviso < -0.1 || m.aviso > f.xf + 0.1) m.mal.add("aviso a los %.1f".format(m.aviso)); mira("aviso sin oírse", -m.avisoB, 12.0) }
+    if (elige == "auto") mira("dos voces", m.voces, 1.5)
+    mira("truco fuerte", m.trucoAlto, 2.5); mira("truco flojo", m.trucoBajo, 14.0)
     if (!m.desfase.isNaN()) mira("desfase ms", abs(m.desfase) * 1000, 25.0)
     return m
 }
@@ -200,11 +214,11 @@ fun banco(cs: List<Cancion>, elige: String, elegido: Double, largas: Boolean = f
         val solas = cs.map { c -> ex.submit(Callable { Sola(c) }) }.map { it.get() }
         val tareas = ArrayList<java.util.concurrent.Future<Medida>>()
         for (a in solas) for (b in solas) if (a !== b && (solo.isEmpty() || "${a.c.id}>${b.c.id}" in solo)) tareas.add(ex.submit(Callable {
-            mide(Paso(a, b, Mezcla.fade(a.c.ana, b.c.ana, a.c.dur, false, elige, elegido, false, largas, "${a.c.id}>${b.c.id}".hashCode())), elegido)
+            mide(Paso(a, b, Mezcla.fade(a.c.ana, b.c.ana, a.c.dur, false, elige, elegido, false, largas, "${a.c.id}>${b.c.id}".hashCode(), aire = a.c.aire, aireB = b.c.aire)), elegido, elige)
         }))
         return tareas.map { it.get() }
     } finally { ex.shutdown() }
 }
-fun fila(m: Medida) = "%-8s → %-8s %-7s at %6.1f xf %4.1f st %4.1f vel %.3f | hueco %4.1f en %5.1f · salto %4.1f en %5.1f · perdida %4.1f · saltada %4.1f · choque %4.1f · desritmo %4.1f · silencio %3.1f · después %4.1f · aviso %4.1f (%.0f dB)%s %s".format(
-    m.p.a.c.id, m.p.b.c.id, estilo(m.p.f), m.p.f.at, m.p.f.xf, m.p.f.st, Motor.velocidad(m.p.f), m.hueco, m.huecoT, m.salto, m.saltoT, m.perdida, m.saltada, m.choque, m.desritmo, m.silencio, m.despues, m.aviso, m.avisoB,
-    if (m.desfase.isNaN()) "" else " · desfase %.0f ms".format(m.desfase * 1000), if (m.mal.isEmpty()) "" else "  <<< " + m.mal.joinToString(", "))
+fun fila(m: Medida) = "%-8s → %-8s %-7s at %6.1f xf %4.1f st %4.1f vel %.3f | hueco %4.1f en %5.1f · salto %4.1f en %5.1f · perdida %4.1f · saltada %4.1f · choque %4.1f · desritmo %4.1f · silencio %3.1f · dos voces %3.1f · después %4.1f · aviso %4.1f (%.0f dB)%s %s".format(
+    m.p.a.c.id, m.p.b.c.id, estilo(m.p.f), m.p.f.at, m.p.f.xf, m.p.f.st, Motor.velocidad(m.p.f), m.hueco, m.huecoT, m.salto, m.saltoT, m.perdida, m.saltada, m.choque, m.desritmo, m.silencio, m.voces, m.despues, m.aviso, m.avisoB,
+    (if (m.desfase.isNaN()) "" else " · desfase %.0f ms".format(m.desfase * 1000)) + (if (m.p.f.truco == 0) "" else " · truco de %.1f s, de %.1f a %.1f dB".format(m.p.f.trD, -m.trucoBajo, m.trucoAlto)), if (m.mal.isEmpty()) "" else "  <<< " + m.mal.joinToString(", "))

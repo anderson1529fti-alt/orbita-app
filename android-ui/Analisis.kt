@@ -19,6 +19,11 @@ import kotlin.math.sqrt
  */
 object Analisis {
     const val V = 4
+    /** 9.0 beta 2 · En cuántos trozos se guarda la onda (lo alto que está cada uno, de 0 a 35). */
+    const val ONDA = 240
+    /** Las bandas de la forma del sonido (Hz), y lo más bajo que cuenta una (dB por debajo de todo junto). */
+    private val BANDAS = doubleArrayOf(60.0, 120.0, 200.0, 320.0, 500.0, 800.0, 1250.0, 2000.0, 3000.0, 4200.0, 5500.0)
+    private const val HONDO = -36.0
 
     /** JS «Math.round»: el .5 hacia arriba. */
     private fun jr(x: Double): Double = Math.floor(x + 0.5)
@@ -174,6 +179,16 @@ object Analisis {
         }
         val dIn = barPhase(gridIn, fi, min(fo, fi + Math.floor(40 * fps).toInt()))
         val dOut = barPhase(gridOut, max(fi, fo - Math.floor(40 * fps).toInt()), fo)
+        /* 9.0 beta 2 · dónde acaba lo fuerte: el último medio pulso que aún suena como los cuatro compases de antes de su final (o de
+           empezar a apagarse). Lo que queda detrás es la cola de su último golpe, o que se va yendo sola */
+        var remate = -1.0
+        if (bpm > 0 && conf >= 1.5) {
+            val medio = period / 2; val g = gridOut * fps
+            fun nivel(k: Int): Double { val a = max(0, jr(g + k * medio).toInt()); val b = min(nf, jr(g + (k + 1) * medio).toInt()); if (b - a < medio * 0.6) return -99.0; var e = 0.0; for (f in a until b) e += ms[f]; return 10 * log10(e / (b - a) + 1e-12) }
+            val kb = Math.floor((min(fadeStart, outroEnd) * fps - g) / medio).toInt(); val antes = DoubleArray(32) { nivel(kb - it) }; antes.sort()
+            var k = Math.floor((fo + 1 - g) / medio).toInt(); while (k > kb - 32 && nivel(k) < antes[25] - 7) k--
+            remate = min(outroEnd, (g + (k + 1) * medio) / fps)
+        }
         // para el mapa de tu música: energía, brillo y cuánto ritmo lleva
         var peaks = 0; for (f in s0 + 1 until s1 - 1) if (on[f] > 0.35 && on[f] >= on[f - 1] && on[f] > on[f + 1]) peaks++
         val rate = if (N > 0) peaks / (N / fps) else 0.0
@@ -181,7 +196,8 @@ object Analisis {
         val bright = c01((log10(hfAll / (allE + 1e-12) + 1e-6) + 2) / 1.6)
         val energy = c01(0.45 * c01((rmsDb + 28) / 19) + 0.35 * c01((rate - 1) / 6) + 0.2 * c01((bpm - 70) / 80) * (if (conf >= 1.5) 1.0 else 0.5))
         // 4.1 · la tonalidad (para mezclas que encajan): las notas que más suenan, comparadas con las 24 tonalidades
-        var key = -1; var keyConf = 0.0
+        // 9.0 beta 2 · y de paso, la forma de su sonido (lo que pesa cada banda y cuánto se mueve): dos con la misma suenan parecido
+        var key = -1; var keyConf = 0.0; var forma: List<Int>? = null
         try {
             val KN = 4096; val KH = KN shr 1
             val k0 = Math.floor(introStart * sr).toInt(); val k1 = min(n - KN, Math.floor(outroEnd * sr).toInt() - KN); val span = k1 - k0
@@ -220,14 +236,19 @@ object Analisis {
                         len = len shl 1
                     }
                 }
-                val stepK = span / nw
+                val stepK = span / nw; val banda = IntArray(KH) { b -> BANDAS.indexOfLast { it <= b.toDouble() * sr / KN }.let { if (it >= BANDAS.size - 1) -1 else it } }; val pesa = Array(nw) { DoubleArray(BANDAS.size - 1) }
                 for (w in 0 until nw) {
                     val off = k0 + w * stepK
                     for (i in 0 until KN) { val j = off + i; re[i] = (if (c1 != null) (c0[j].toDouble() + c1[j]) * 0.5 else c0[j].toDouble()) * win[i]; im[i] = 0.0 }
                     fftK(); java.util.Arrays.fill(fc, 0.0); var tot = 0.0
                     for (b in 1 until KH) { val pc = pcOf[b]; if (pc < 0) continue; val v = sqrt(sqrt(re[b] * re[b] + im[b] * im[b])) * wOf[b]; fc[pc] += v; tot += v }
                     if (tot > 1e-6) for (p in 0 until 12) chroma[p] += fc[p] / tot
+                    for (b in 1 until KH) if (banda[b] >= 0) pesa[w][banda[b]] += re[b] * re[b] + im[b] * im[b]
                 }
+                val todo = DoubleArray(nw) { pesa[it].sum() }; val lim = todo.max() / 3000   // (los ratos callados no cuentan)
+                val oye = (0 until nw).filter { todo[it] > lim && todo[it] > 0 }; val suma = oye.sumOf { todo[it] }
+                if (oye.size >= 8) forma = List(BANDAS.size - 1) { b -> jr(max(HONDO, 10 * log10(oye.sumOf { pesa[it][b] } / suma + 1e-9))).toInt() } + List(BANDAS.size - 1) { b ->
+                    val l = oye.map { 10 * log10(pesa[it][b] + todo.max() * 1e-7) }; val m = l.average(); jr(sqrt(l.sumOf { (it - m) * (it - m) } / l.size)).toInt() }
                 val MAJ = doubleArrayOf(6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
                 val MIN = doubleArrayOf(6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
                 fun pear(prof: DoubleArray, r: Int): Double {
@@ -250,6 +271,13 @@ object Analisis {
         o["fadeStart"] = r1(fadeStart); o["outroEnd"] = r1(outroEnd); o["rms"] = jr(rmsDb * 10) / 10; o["bpm"] = jr(bpm * 10) / 10
         o["conf"] = jr(conf * 100) / 100; o["gridIn"] = r1(gridIn); o["gridOut"] = r1(gridOut); o["downIn"] = r1(dIn.first); o["downOut"] = r1(dOut.first)
         o["barSure"] = r2(min(dIn.second, dOut.second)); o["energy"] = r2(energy); o["bright"] = r2(bright); o["rate"] = r2(rate)
+        if (remate > 0) o["remate"] = r1(remate)
+        forma?.let { o["forma"] = it }
+        // la onda (para la barra del reproductor): cada trozo, comparado con lo fuerte de la canción (30 dB más abajo, nada)
+        o["onda"] = String(CharArray(ONDA) { k ->
+            val a = (k.toLong() * nf / ONDA).toInt(); val b = max(a + 1, ((k + 1L) * nf / ONDA).toInt()); var e = 0.0; for (f in a until min(b, nf)) e += ms[f]
+            Character.forDigit(jr(35 * max(0.0, min(1.0, 1 + 10 * log10(e / (b - a) / p95 + 1e-12) / 30))).toInt(), 36)
+        })
         // 8.4 beta 3 · la fuerza (dB) de cada compás del principio (desde el primer «uno», hasta 40) y del final (48 antes del
         // «uno» de la salida, hasta que acaba), y lo fuerte de la canción: para que el reproductor mezcle por frases, como un
         // DJ (salir al acabar una frase fuerte, que lo fuerte de la nueva llegue cuando se va la otra)

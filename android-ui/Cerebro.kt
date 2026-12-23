@@ -84,6 +84,24 @@ object Cerebro {
         genreMemo[key] = out; return out
     }
 
+    /** 9.0 beta 2 · El género de una canción (lo que Nova sabe de ella) o, si no se sabe, el que parece por cómo suena. */
+    internal fun genero(t: Track?, a: Mezcla.Ana? = Analizador.get(t)): Genero {
+        if (t != null) for (g in trackGenres(t)) Genero.de(g)?.let { return it }
+        return if (a != null) Genero.porSonido(a.bpm.toFloat(), a.energy.toFloat(), a.bright.toFloat()) else Genero.POP
+    }
+    /** 9.0 beta 2 · Su aire: qué cambios le van al pasar a otra ([Mezcla.fade]). Las tranquilas, tranquilas, sean de lo que sean. */
+    fun aire(t: Track?): Mezcla.Aire {
+        val a = Analizador.get(t); if (a != null && a.energy < 0.3) return Mezcla.Aire.CALMA
+        val sabe = t != null && trackGenres(t).any { Genero.de(it) != null }
+        return when (genero(t, a)) {
+            Genero.REGUETON, Genero.TRAP, Genero.RAP, Genero.RNB -> Mezcla.Aire.URBANO
+            Genero.ELECTRONICA -> Mezcla.Aire.ELECTRO
+            Genero.FLAMENCO, Genero.SALSA, Genero.BACHATA, Genero.CUMBIA, Genero.CORRIDOS -> Mezcla.Aire.LATINO
+            Genero.JAZZ, Genero.CLASICA, Genero.LOFI, Genero.FOLK, Genero.BALADA -> Mezcla.Aire.CALMA
+            else -> if (sabe) Mezcla.Aire.POP else Mezcla.Aire.NADA
+        }
+    }
+
     /** Cuándo vale una regla («por las mañanas», «el finde»…). */
     fun whenActive(w: Map<String, Any?>?, c: Calendar = Calendar.getInstance()): Boolean {
         if (w == null) return true
@@ -595,9 +613,10 @@ object Cerebro {
             val charging = Nativo.charging()
             if (!Nativo.awake || Biblio.job != null || Voz.speaking) { bgAnalysis(15000); return@postDelayed }
             if (!charging && bgDone >= 24) return@postDelayed
-            val todo = Lib.tracks.filter { !it.net && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || (charging && Analizador.viejo(it))) && !Analizador.busy(it.id) }
+            val todo = Lib.tracks.filter { !it.net && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || Analizador.viejo(it)) && !Analizador.busy(it.id) }
             if (todo.isEmpty()) return@postDelayed
-            val t = todo.maxByOrNull { Biblio.plays(it) }!!; bgDone++
+            // (primero las que no ha oído nunca; después, las que oyó antes de la 9.0 beta 2: las que más suenan, antes)
+            val t = todo.maxByOrNull { Biblio.plays(it) + if (Analizador.get(it) == null) 1_000_000 else 0 }!!; bgDone++
             Analizador.schedule(t) { }
             Analizador.after { if (Analizador.get(t) == null) t.anaFail = true; bgAnalysis(if (charging) 4000 else 12000) }
         }, delay)

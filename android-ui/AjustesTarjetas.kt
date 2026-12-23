@@ -325,7 +325,7 @@ private fun DeSonido(sk: Skin, n: Int, modifier: Modifier, reloj: () -> Float) {
     }
 }
 /** Las maneras de cruzar dos canciones que duran lo suyo: sin segundos que elegir. */
-internal val SIN_SEGUNDOS = setOf("corte", "eco", "golpes", "subida")
+internal val SIN_SEGUNDOS = setOf("corte", "eco", "golpes", "subida", "rodillo", "freno", "rebobina")
 
 @Composable
 private fun DeDespertador(sk: Skin, reloj: () -> Float) {

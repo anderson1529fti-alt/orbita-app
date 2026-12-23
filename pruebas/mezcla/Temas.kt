@@ -45,11 +45,20 @@ abstract class Cancion(val id: String) {
         }
         return l.copyOf(o) to r.copyOf(o)
     }
-    val ana: Mezcla.Ana by lazy { val (l, r) = once(); Mezcla.Ana(Analisis.analyze(l, r, 11025)) }
+    /** Dónde canta de verdad (décimas de segundo: empieza, acaba…), para medirlo; y dónde cree Nova que canta, para pensar el cambio. null: no se sabe. */
+    open val canta: List<Int>? = null
+    open val oida: List<Int>? = null
+    /** 9.0 beta 2 · Su aire (con -Daire=URBANO, el mismo para todas). */
+    open val aire: Mezcla.Aire = Mezcla.Aire.NADA
+    val ana: Mezcla.Ana by lazy { val (l, r) = once(); Mezcla.Ana(Analisis.analyze(l, r, 11025) + (oida?.let { mapOf("voz" to it) } ?: emptyMap())) }
 }
 
-/** Una de verdad: «id.f32» (48 000 Hz, estéreo) e «id.11» (11 025 Hz, estéreo) en una carpeta. */
-class Disco(dir: File, id: String) : Cancion(id) {
+/** Una de verdad: «id.f32» (48 000 Hz, estéreo) e «id.11» (11 025 Hz, estéreo) en una carpeta; y, si están, «id.voz» (dónde canta, «de hasta» en segundos) y «aires.txt» («id AIRE»). Con -Doida=red, lo que ha oído Nova está en «id.red». */
+class Disco(private val dir: File, id: String) : Cancion(id) {
+    private fun trozos(ext: String): List<Int>? = File(dir, "$id.$ext").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.flatMap { l -> l.trim().split(Regex("\\s+")).take(2).map { Math.round(it.toDouble() * 10).toInt() } }
+    override val canta by lazy { trozos("voz") }
+    override val oida by lazy { trozos(System.getProperty("oida") ?: "voz") }
+    override val aire by lazy { (System.getProperty("aire") ?: File(dir, "aires.txt").takeIf { it.exists() }?.readLines()?.map { it.trim().split(" ") }?.firstOrNull { it[0] == id }?.get(1))?.let { Mezcla.Aire.valueOf(it) } ?: Mezcla.Aire.NADA }
     private val fb: FloatBuffer = mapa(File(dir, "$id.f32")); private val f11 = File(dir, "$id.11")
     override val n = fb.capacity() / 2
     override fun lee(i: Int, dst: FloatArray, k: Int) { val b = fb.duplicate(); b.position(i * 2); b.get(dst, 0, k * 2) }
@@ -58,7 +67,7 @@ class Disco(dir: File, id: String) : Cancion(id) {
 }
 
 /** Una inventada: batería, bajo, acordes y una melodía, con la fuerza (dB) que se pida en cada compás. */
-class Tema(id: String, val bpm: Double, val tono: Int, val niveles: List<Double>, val apaga: Double = 0.0, val calla0: Double = 0.0, val calla1: Double = 0.0, val ritmo: Boolean = true) : Cancion(id) {
+class Tema(id: String, val bpm: Double, val tono: Int, val niveles: List<Double>, val apaga: Double = 0.0, val calla0: Double = 0.0, val calla1: Double = 0.0, val ritmo: Boolean = true, override val aire: Mezcla.Aire = Mezcla.Aire.NADA) : Cancion(id) {
     private val bar = 240 / bpm
     override val n = ((calla0 + niveles.size * bar + 0.9 + calla1) * SR).toInt()
     private val x: FloatArray by lazy { hace() }
@@ -117,14 +126,14 @@ class Tema(id: String, val bpm: Double, val tono: Int, val niveles: List<Double>
         private fun f(n: Int, db: Double) = List(n) { db }
         /** Las ocho, y lo que tiene cada una. */
         fun todas(): List<Tema> = listOf(
-            Tema("reg90", 90.0, 21, f(28, 0.0)),                                                      // La menor · fuerte de principio a fin y acaba en seco
-            Tema("reg96", 96.0, 21, f(30, 0.0), apaga = 9.0),                                         // el mismo tono, otro ritmo · se apaga en 9 s
-            Tema("pop120", 120.0, 0, f(8, -14.0) + f(28, 0.0)),                                       // Do mayor · ocho compases de intro flojita
-            Tema("pop124", 124.0, 6, f(32, 0.0) + f(4, -12.0)),                                       // Fa♯ mayor (choca con Do) · acaba con cuatro compases flojos
-            Tema("trap140", 140.0, 9, f(2, -9.0) + f(38, 0.0)),                                       // el doble de 70 · dos compases flojos y en seco
+            Tema("reg90", 90.0, 21, f(28, 0.0), aire = Mezcla.Aire.URBANO),                                                      // La menor · fuerte de principio a fin y acaba en seco
+            Tema("reg96", 96.0, 21, f(30, 0.0), apaga = 9.0, aire = Mezcla.Aire.URBANO),                                         // el mismo tono, otro ritmo · se apaga en 9 s
+            Tema("pop120", 120.0, 0, f(8, -14.0) + f(28, 0.0), aire = Mezcla.Aire.POP),                                       // Do mayor · ocho compases de intro flojita
+            Tema("pop124", 124.0, 6, f(32, 0.0) + f(4, -12.0), aire = Mezcla.Aire.ELECTRO),                                       // Fa♯ mayor (choca con Do) · acaba con cuatro compases flojos
+            Tema("trap140", 140.0, 9, f(2, -9.0) + f(38, 0.0), aire = Mezcla.Aire.URBANO),                                       // el doble de 70 · dos compases flojos y en seco
             Tema("bal70", 70.0, 9, f(4, -10.0) + f(14, 0.0) + f(2, -8.0), apaga = 6.0),               // la mitad de 140 · intro y final flojos
-            Tema("piano", 80.0, 5, f(3, -16.0) + f(14, -8.0) + f(3, -14.0), apaga = 5.0, ritmo = false),  // sin batería
-            Tema("corta", 100.0, 7, f(17, 0.0), calla0 = 1.5, calla1 = 3.0)                           // 45 s, con silencio al principio y al final
+            Tema("piano", 80.0, 5, f(3, -16.0) + f(14, -8.0) + f(3, -14.0), apaga = 5.0, ritmo = false, aire = Mezcla.Aire.CALMA),  // sin batería
+            Tema("corta", 100.0, 7, f(17, 0.0), calla0 = 1.5, calla1 = 3.0, aire = Mezcla.Aire.ELECTRO)                           // 45 s, con silencio al principio y al final
         )
     }
 }

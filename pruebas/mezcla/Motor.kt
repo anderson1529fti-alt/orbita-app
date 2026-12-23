@@ -8,6 +8,7 @@ object Motor {
     fun item(b: String, f: Mezcla.Fade, g: Float) = NovaAudioEngine.Item(b, f.xf, f.at, f.st, g).also {
         it.rate = f.rate; it.gridA = f.gridA; it.beatA = f.beatA; it.gridB = f.gridB; it.beatB = f.beatB; it.pts = f.pts
         it.wait = f.wait; it.mark = f.mark; it.fin = f.fin; it.sa = f.sa; it.ecoT = f.ecoT; it.ecoBeat = f.ecoBeat; it.ecoG = f.ecoG
+        it.truco = f.truco; it.trT = f.trT; it.trD = f.trD; it.trP = f.trP; it.trS = f.trS
     }
     fun empieza(f: Mezcla.Fade, durA: Double) = if (f.at > 0) f.at else maxOf(0.5, durA - f.xf)
     fun espera(f: Mezcla.Fade) = f.wait

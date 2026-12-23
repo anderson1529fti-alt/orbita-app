@@ -968,10 +968,8 @@ internal object Remix {
         val hint = if (a != null && a.bpm > 0 && a.conf >= 1.2) a.bpm else 0.0
         val down = if (a != null && a.barSure >= 0.25 && a.downIn.isFinite()) a.downIn else Double.NaN
         val an = NovaRemix.analyze(t.id, src, t.title, mono, Analizador.SR, hint, down, Mezcla.anaKey(a), a?.energy ?: 0.5)
-        // (8.2 beta 1 · y dónde canta: con sus dos lados; en mono no se sabe)
-        an.vt = try { NovaEscucha.voz(l, r, Analizador.SR) } catch (e: Throwable) { null }
-        // (8.4 beta 3 · y si la has cantado en karaoke, por su voz separada, que es lo seguro: en el reguetón —casi en mono,
-        // con autotune— lo otro casi nunca lo sabe)
+        // (9.0 beta 2 · y dónde canta: lo que ya se sabe de ella o, si no, escuchándolo ahora; con su voz separada, si la has cantado en karaoke)
+        an.vt = (a?.voz ?: Analizador.canta(t, src, l, r))?.let { NovaEscucha.deTramos(it, l.size / Analizador.SR.toDouble()) }
         try { Karaoke.vozMapa(t, src)?.let { an.vt = it } } catch (e: Throwable) {}
         Nativo.note("remix: «${t.title}»: ${an.entiende()} · voz: ${NovaEscucha.ultima}")
         if (f != null) try { an.write(f); anaPrune() } catch (e: Throwable) { Nativo.note("remix: el análisis no se guarda: ${e.message}") }

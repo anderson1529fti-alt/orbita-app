@@ -337,7 +337,7 @@ public final class NovaRemix {
         }
     }
     /** (la versión del análisis guardado: si cambia cómo se analiza, se vuelve a escuchar; 2: con dónde canta y sus acordes) */
-    static final int ANA_VER = 3;   // (8.4 beta 3 · 3: el ritmo del reguetón y los parones)
+    static final int ANA_VER = 4;   // (8.4 beta 3 · 3: el ritmo del reguetón y los parones; 9.0 beta 2 · 4: dónde canta, también en mono)
 
     /**
      * Analiza una canción: x = sus muestras (un canal) a sr (11 025, como el análisis de siempre). bpmHint, downHint y

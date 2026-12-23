@@ -98,7 +98,8 @@ fun main() {
     // ---- 2 · el plan de cada cambio (Mezcla.fade). 9.0 · La que se va suena siempre hasta su final (o hasta que ella sola se apaga)
     fun ana(bpm: Double, key: Int, dur: Double = 200.0, conf: Double = 4.0, sure: Double = 0.5, otros: Map<String, Any?> = emptyMap()) = Mezcla.Ana(mapOf("dur" to dur, "introStart" to 0.2, "outroEnd" to dur - 0.5,
         "fadeStart" to dur - 0.5, "bpm" to bpm, "conf" to conf, "gridIn" to 0.25, "gridOut" to dur - 19.75, "downIn" to 0.25, "downOut" to dur - 19.75, "barSure" to sure, "key" to key, "keyConf" to 0.5, "rms" to -12.0) + otros)
-    fun f(a: Mezcla.Ana, b: Mezcla.Ana, estilo: String = "auto", largas: Boolean = false, seed: Int = 0) = Mezcla.fade(a, b, a.dur, false, estilo, 8.0, false, largas, seed)
+    fun f(a: Mezcla.Ana, b: Mezcla.Ana, estilo: String = "auto", largas: Boolean = false, seed: Int = 0, aire: Mezcla.Aire = Mezcla.Aire.NADA, aireB: Mezcla.Aire = aire, previo: Int = 0) =
+        Mezcla.fade(a, b, a.dur, false, estilo, 8.0, false, largas, seed, aire = aire, aireB = aireB, previo = previo)
     val a120 = ana(120.0, 0); val ultimo = 198.25   // (el último «uno» de una de 120: 180,25 + 9 compases de 2 s; a la mezcla se le suma lo que suena la nueva antes de su primer «uno», 0,25 s)
     val on = f(a120, ana(112.0, 0), largas = true)
     check("larga: 32 compases si casan de tono y el ritmo es claro, y los graves cambian a la mitad", on.style == 2 && abs(on.xf - 64) < 0.3 && abs(on.mark - 32) < 0.3 && abs(on.rate - 120 / 112.0) < 1e-6 && abs(on.at + on.xf - ultimo) < 0.01, "xf ${on.xf} cambio ${on.mark} velocidad ${on.rate}")
@@ -119,10 +120,25 @@ fun main() {
     check("subida: dos compases, y el primer pulso de la nueva cae en el último «uno» de la otra", sb.style == 5 && abs(sb.at + sb.mark - ultimo) < 0.01 && abs(sb.mark - 4.0) < 0.01 && abs(sb.at + sb.wait + (0.25 - sb.st) - ultimo) < 0.01, "xf ${sb.xf} st ${sb.st} espera ${sb.wait}")
     val nDj = (0 until 200).count { f(a120, ana(118.0, 0), seed = it * 7919).style == 2 }
     check("automática: si casan, siempre como un DJ", nDj == 200, "$nDj de 200")
-    val fuerte = ana(120.0, 0, otros = mapOf("eOut" to List(57) { -10 }, "eOutT" to 84.25, "eLoud" to -10)); val otra = ana(96.0, 6, otros = mapOf("eIn" to List(40) { -10 }))
-    val es = (0 until 400).groupingBy { f(fuerte, otra, seed = it * 7919).style }.eachCount()
-    check("automática: si no casan, casi siempre un eco y a veces una subida", (es[3] ?: 0) > 200 && (es[5] ?: 0) in 60..180 && es.keys == setOf(3, 5), "$es")
-    check("automática: las mismas dos canciones, el mismo truco", (0 until 20).all { f(fuerte, otra, seed = 1234).style == f(fuerte, otra, seed = 1234).style }, "")
+    // (9.0 beta 2 · cuando no casan, el truco lo pide la música: 3 eco, 4 a golpes, 5 subida, 6 rodillo, 7 freno, 8 rebobina)
+    val fuerteEn = mapOf("eOut" to List(57) { -10 }, "eOutT" to 84.25, "eLoud" to -10, "remate" to 198.35)
+    val fuerte = ana(120.0, 0, otros = fuerteEn); val otra = ana(96.0, 6, otros = mapOf("eIn" to List(40) { -10 }))
+    fun reparto(a: Mezcla.Ana, b: Mezcla.Ana, aire: Mezcla.Aire, aireB: Mezcla.Aire = aire, previo: Int = 0) = (0 until 400).groupingBy { f(a, b, seed = it * 7919, aire = aire, aireB = aireB, previo = previo).style ?: -1 }.eachCount().toSortedMap()
+    val rs = Mezcla.Aire.entries.associateWith { reparto(fuerte, otra, it) }
+    check("automática: lo que más, un eco", rs.values.all { r -> (r[3] ?: 0) == r.values.max() && (r[3] ?: 0) >= 150 }, "$rs")
+    check("automática, música urbana: también frena el disco, repite a trocitos, rebobina y sube", rs.getValue(Mezcla.Aire.URBANO).let { r -> r.keys == setOf(3, 5, 6, 7, 8) && r.getValue(7) >= 35 && r.getValue(6) >= 35 && r.getValue(8) >= 10 }, "${rs[Mezcla.Aire.URBANO]}")
+    check("automática, electrónica: sobre todo sube y repite a trocitos; no rebobina", rs.getValue(Mezcla.Aire.ELECTRO).let { r -> 8 !in r.keys && r.getValue(5) >= 60 && r.getValue(6) >= 60 }, "${rs[Mezcla.Aire.ELECTRO]}")
+    check("automática, salsa y bachata: ni filtros ni discos que se frenan", rs.getValue(Mezcla.Aire.LATINO).keys.let { 3 in it && 5 !in it && 7 !in it && 8 !in it }, "${rs[Mezcla.Aire.LATINO]}")
+    check("automática, música tranquila: sin trucos", rs.getValue(Mezcla.Aire.CALMA).keys == setOf(3), "${rs[Mezcla.Aire.CALMA]}")
+    val aCalma = reparto(fuerte, otra, Mezcla.Aire.URBANO, Mezcla.Aire.CALMA); val aFloja = reparto(fuerte, ana(96.0, 6, otros = mapOf("eIn" to List(40) { k -> if (k < 3) -26 else -10 })), Mezcla.Aire.URBANO)
+    check("automática: si la nueva es tranquila o empieza floja, nada que la anuncie a lo grande (el disco se frena o, si no es tranquila, se rebobina)", aCalma.keys == setOf(3, 7) && aFloja.keys == setOf(3, 7, 8), "tranquila $aCalma, floja $aFloja")
+    val tras = (3..8).associateWith { reparto(fuerte, otra, Mezcla.Aire.URBANO, previo = it) }
+    check("automática: nunca el mismo truco dos veces seguidas, y después de uno, casi siempre un eco", (5..8).all { k -> k !in tras.getValue(k).keys && tras.getValue(k).getValue(3) > rs.getValue(Mezcla.Aire.URBANO).getValue(3) } && tras[3] == rs[Mezcla.Aire.URBANO], "$tras")
+    val suelta = reparto(ana(120.0, 0, otros = fuerteEn + ("remate" to 189.0)), otra, Mezcla.Aire.URBANO)
+    check("automática: si detrás de lo último fuerte queda música, se oye (sin trucos que la corten)", suelta.keys.all { it == 3 || it == 5 }, "$suelta")
+    val chocan = reparto(fuerte, ana(118.0, 6, otros = mapOf("eIn" to List(40) { -10 })), Mezcla.Aire.URBANO); val cantan = reparto(ana(120.0, 0, otros = fuerteEn + ("voz" to listOf(0, 1980))), ana(118.0, 6, otros = mapOf("eIn" to List(40) { -10 }, "voz" to listOf(0, 1900))), Mezcla.Aire.URBANO)
+    check("automática: el mismo ritmo y tonos que chocan, a golpes algunas veces (si no cantan las dos)", (chocan[4] ?: 0) in 40..200 && 4 !in cantan.keys, "chocan $chocan, cantando $cantan")
+    check("automática: las mismas dos canciones, el mismo truco", (0 until 20).all { f(fuerte, otra, seed = 1234, aire = Mezcla.Aire.URBANO).style == f(fuerte, otra, seed = 1234, aire = Mezcla.Aire.URBANO).style }, "")
 
     // ---- 4 · las partes flojas
     val floja = f(a120, ana(118.0, 0, otros = mapOf("eIn" to List(40) { k -> if (k < 4) -24 else -10 })))

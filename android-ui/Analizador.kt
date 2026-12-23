@@ -37,8 +37,13 @@ object Analizador {
     }
 
     fun busy(id: String): Boolean = id in pending
-    /** 8.4 beta 3 · Si su análisis es de antes de la 8.4 beta 3 (sin la fuerza de cada compás, para mezclar por frases). */
-    fun viejo(t: Track?): Boolean { val m = rawOf(t) ?: return false; return m["e84"] == null }
+    /** Si su análisis es de antes de la 9.0 beta 2 (sin dónde canta, dónde acaba lo fuerte ni la forma de su sonido): se vuelve a escuchar. */
+    fun viejo(t: Track?): Boolean { val m = rawOf(t) ?: return false; return m["e90"] == null }
+    /** 9.0 beta 2 · Lo que sabe para oír si alguien canta (res/raw/nova_canta.bin); se abre la primera vez. */
+    @Volatile private var red: NovaEscucha.Red? = null
+    private fun red(): NovaEscucha.Red? = red ?: try { Nativo.act?.resources?.openRawResource(R.raw.nova_canta)?.use { NovaEscucha.Red(it) }?.also { red = it } } catch (e: Throwable) { Nativo.note("voces: ${e.message}"); null }
+    /** 9.0 beta 2 · Dónde canta (décimas de segundo: empieza, acaba, empieza…; vacío, no canta): si su voz ya está separada en el karaoke, con ella; si no, escuchando. null: no se sabe. */
+    fun canta(t: Track, src: String, l: FloatArray, r: FloatArray?): IntArray? = try { Karaoke.vozMapa(t, src)?.let { NovaEscucha.deMapa(it) } ?: red()?.let { NovaEscucha.canta(it, l, r, SR) } } catch (e: Throwable) { Nativo.note("voces de ${t.title}: ${e.message}"); null }
     /** Cuando termine lo que está analizando ahora (en el hilo de la pantalla). */
     fun after(cb: () -> Unit) { exec.execute { main.post(cb) } }
 
@@ -46,7 +51,7 @@ object Analizador {
 
     /** «scheduleAnalysis»: la analiza si hace falta (las de más de 15 minutos, no) y avisa al acabar. */
     fun schedule(t: Track, done: (() -> Unit)? = null) {
-        // (8.4 beta 3 · las de antes, sin la fuerza de sus compases, se vuelven a escuchar: mientras, vale la de antes)
+        // (las de antes se vuelven a escuchar: mientras, vale la de antes)
         if (t.net || t.duration > 900 || (get(t) != null && !viejo(t)) || !pending.add(t.id)) return
         exec.execute {
             try {
@@ -55,7 +60,8 @@ object Analizador {
                     val pcm = decode(src)
                     if (pcm != null) {
                         val res = Analisis.analyze(pcm.first, pcm.second, SR)
-                        res["v"] = Analisis.V; res["id"] = t.id; res["size"] = if (t.size > 0) t.size else 0L; res["e84"] = 1
+                        res["v"] = Analisis.V; res["id"] = t.id; res["size"] = if (t.size > 0) t.size else 0L; res["e90"] = 1
+                        canta(t, src, pcm.first, pcm.second)?.let { res["voz"] = it.toList() }
                         Store.putRec("analysis", t.id, Json.str(res))
                         cache[t.id] = Mezcla.Ana(res); raw[t.id] = res; missing.remove(t.id)
                         Nativo.note("análisis: ${t.title} · ${res["bpm"]} BPM")
@@ -89,7 +95,7 @@ object Analizador {
             var n = 0
             // (de la frecuencia de la canción a 11 025: la media de las muestras de cada hueco)
             var accL = 0.0; var accR = 0.0; var accN = 0; var pos = 0.0; var step = SR.toDouble() / inRate
-            var float = false
+            var enc = android.media.AudioFormat.ENCODING_PCM_16BIT; var pcm = FloatArray(0)
             val info = MediaCodec.BufferInfo()
             var inDone = false; var outDone = false
             while (!outDone) {
@@ -106,18 +112,16 @@ object Analizador {
                 if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val of = c.outputFormat
                     inRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE); ch = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT); step = SR.toDouble() / inRate
-                    float = of.containsKey(MediaFormat.KEY_PCM_ENCODING) && of.getInteger(MediaFormat.KEY_PCM_ENCODING) == android.media.AudioFormat.ENCODING_PCM_FLOAT
+                    enc = if (of.containsKey(MediaFormat.KEY_PCM_ENCODING)) of.getInteger(MediaFormat.KEY_PCM_ENCODING) else android.media.AudioFormat.ENCODING_PCM_16BIT
                 } else if (oi >= 0) {
                     val ob = c.getOutputBuffer(oi)!!
                     ob.position(info.offset); ob.limit(info.offset + info.size)
                     if (ch >= 2 && R == null) R = FloatArray(L.size)
-                    val bb = ob.slice().order(java.nio.ByteOrder.nativeOrder())
-                    val frames = if (float) info.size / (4 * ch) else info.size / (2 * ch)
-                    val fb = if (float) bb.asFloatBuffer() else null; val sb = if (!float) bb.asShortBuffer() else null
+                    // (9.0 beta 2 · vengan como vengan sus números, igual que en el motor: un WAV de 24 bits se analizaba como si fuera ruido)
+                    val bb = ob.slice().order(java.nio.ByteOrder.nativeOrder()); val hay = info.size / NovaAudioEngine.bytesDe(enc); if (pcm.size < hay) pcm = FloatArray(hay)
+                    val frames = NovaAudioEngine.aDecimales(bb, enc, pcm, 0) / ch
                     for (k in 0 until frames) {
-                        val l: Float; val r: Float
-                        if (fb != null) { l = fb.get(k * ch); r = if (ch >= 2) fb.get(k * ch + 1) else l }
-                        else { l = sb!!.get(k * ch) / 32768f; r = if (ch >= 2) sb.get(k * ch + 1) / 32768f else l }
+                        val l = pcm[k * ch]; val r = if (ch >= 2) pcm[k * ch + 1] else l
                         accL += l; accR += r; accN++
                         pos += step
                         if (pos >= 1.0) {

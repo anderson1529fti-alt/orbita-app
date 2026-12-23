@@ -1,0 +1,48 @@
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+/**
+ * 9.0 beta 2 · La red que oye si alguien canta (NovaEscucha.Red, con lo que lleva la app en res/raw/nova_canta.bin):
+ *  1) dice lo mismo que la de Python con la que aprendió (oye-referencia.txt), con un sonido inventado que hacen las dos igual;
+ *  2) por trozos, en una canción larga, dice lo mismo que de una vez, y no tarda;
+ *  3) sus tramos: ni un respiro es callarse ni un golpe suelto es cantar, y van y vuelven a mapa sin perder nada.
+ * Uso: pruebas/mezcla/oye.sh
+ */
+public class PruebaOye {
+    static int fails = 0;
+    static void check(String que, boolean bien, String info) { System.out.println((bien ? "BIEN  " : "MAL   ") + que + (info.isEmpty() ? "" : "  " + info)); if (!bien) fails++; }
+
+    static float[] inventado() {
+        int n = 11025 * 12; float[] x = new float[n]; long s = 12345; double ph = 0;
+        for (int i = 0; i < n; i++) {
+            double t = i / 11025.0; int b = (int) (t / 1.5); s = (s * 1103515245 + 12345) & 0x7fffffff; double v = .02 * (s / 1073741824.0 - 1), fr = 220 * Math.pow(2, ((b * 5) % 12) / 12.0); ph += 2 * Math.PI * fr * (1 + .01 * Math.sin(2 * Math.PI * 5.5 * t)) / 11025;
+            if (b % 2 == 0) for (int h = 1; h <= 13; h++) { double q = (h * fr - 700) / 900; v += Math.sin(h * ph) / h * Math.exp(-q * q) * .12; } else v += Math.sin(ph / 2) >= 0 ? .05 : -.05;
+            x[i] = (float) v;
+        }
+        return x;
+    }
+
+    public static void main(String[] a) throws Exception {
+        NovaEscucha.Red red; try (InputStream in = new FileInputStream(a[0])) { red = new NovaEscucha.Red(in); }
+        String[] r = new String(Files.readAllBytes(Paths.get(a[1]))).trim().split("\\s+"); float[] x = inventado(); int T = (x.length - NovaEscucha.Red.N) / NovaEscucha.Red.HOP + 1; T -= T % 4;
+        float[] y = red.oye(Arrays.copyOf(x, NovaEscucha.Red.N + NovaEscucha.Red.HOP * (T - 1))); double peor = 0; for (int i = 0; i < Math.min(y.length, r.length); i++) peor = Math.max(peor, Math.abs(y[i] - Float.parseFloat(r[i])));
+        check("oye lo mismo que la red con la que aprendió", y.length == r.length && peor < 0.01, String.format("%d medidas de %d, se aparta %.4f como mucho", y.length, r.length, peor));
+
+        // cuatro minutos: por dentro va por trozos de un minuto. Lo de en medio tiene que salir igual que oyéndolo suelto
+        float[] g = new float[11025 * 240]; for (int i = 0; i < g.length; i++) g[i] = x[i % x.length] * (0.6f + 0.4f * (float) Math.sin(i / 90000.0));
+        long t0 = System.nanoTime(); float[] z = red.oye(g); double ms = (System.nanoTime() - t0) / 1e6; int S = 4 * NovaEscucha.Red.HOP, de = 330 - 40; peor = 0;
+        float[] w = red.oye(Arrays.copyOfRange(g, de * S, (de + 160) * S + NovaEscucha.Red.N)); double med = 0, mez = 0; for (int i = 40; i < 120; i++) { med += w[i]; mez += z[de + i]; } for (int i = 40; i < 120; i++) peor = Math.max(peor, Math.abs((w[i] - med / 80) - (z[de + i] - mez / 80)));
+        check("una canción de cuatro minutos, por trozos: sin escalones donde se juntan", peor < 0.8, String.format("se aparta %.2f como mucho", peor));
+        check("y no tarda", ms < 4000, String.format("%.0f ms", ms));
+        check("una canción que no llega a un segundo no la rompe", red.oye(new float[500]).length == 0 && NovaEscucha.canta(red, new float[9000], null, 11025).length % 2 == 0, "");
+        float[] nada = new float[11025 * 20]; check("el silencio no canta", NovaEscucha.canta(red, nada, nada, 11025).length == 0, Arrays.toString(NovaEscucha.canta(red, nada, nada, 11025)));
+
+        // los tramos: canta de la medida 20 a la 59, con un respiro de dos en medio, y un golpe suelto más tarde
+        float[] v = new float[120]; Arrays.fill(v, -2); for (int i = 20; i < 60; i++) v[i] = 2; v[40] = v[41] = -2; v[90] = 1; int[] t = NovaEscucha.tramos(v); double c = NovaEscucha.Red.CADA;
+        check("los tramos: un respiro no es callarse, y un golpe suelto no es cantar", t.length == 2 && Math.abs(t[0] / 10.0 - 20 * c) < .06 && Math.abs(t[1] / 10.0 - 60 * c) < .06, Arrays.toString(t));
+        int[] ida = { 10, 45, 80, 200, 215, 300 }; int[] vuelta = NovaEscucha.deMapa(NovaEscucha.deTramos(ida, 40)); boolean igual = vuelta.length == ida.length; for (int i = 0; igual && i < ida.length; i++) igual = Math.abs(ida[i] - vuelta[i]) <= 2;
+        check("de tramos a mapa y vuelta", igual, Arrays.toString(vuelta));
+        System.out.println(fails == 0 ? "TODO BIEN" : fails + " MAL"); if (fails > 0) System.exit(1);
+    }
+}
