@@ -3948,6 +3948,25 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   };
   // 9.0 · el motor de verdad: se graba lo que sale por el altavoz y se escucha aquí. Cada canción de prueba es una nota (220 Hz,
   // 277 Hz…), así que se sabe cuándo suena cada una, si hay hueco entre ellas y si algún cambio da un chasquido.
+  // ===== 9.0 beta 2 · Mientras el móvil carga, Nova escucha tu música, también con Órbita cerrada (Noche.kt)
+  const noche = async () => {
+    log('\n== Nova escucha tu música mientras el móvil carga');
+    const ID = 9001; const S = async () => (((await js(NI).catch(() => null)) || {}).nueve || {}).noche || {};
+    const pedido = () => new RegExp('JOB #[^\\n]*/' + ID + '[ :]').test(sh(`dumpsys jobscheduler ${PKG}`)); const corre = () => /Active jobs:[\s\S]*OrbitaNoche/.test(sh(`dumpsys jobscheduler ${PKG}`).split(/Pending queue|Concurrency:/)[0]) || /OrbitaNoche/.test(sh(`dumpsys activity services ${PKG}`));
+    try {
+      await despeja(); sh('dumpsys battery unplug'); await U('anaOlvida'); await sleep(2500); const s0 = await S();
+      check('9.0 beta 2: si queda música por escuchar, Órbita pide a Android que avise cuando el móvil esté cargando', s0.faltan >= 6 && pedido(), JSON.stringify(s0) + ' ' + sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche|CHARGING/.test(x)).slice(0, 4).join(' | '));
+      // cerrada del todo (sin fuerza: a la fuerza, Android quita también lo pedido)
+      if (playing()) { sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(1500); }
+      sh('input keyevent KEYCODE_HOME'); await sleep(2500); for (let k = 0; k < 6 && alive(); k++) { sh(`am kill ${PKG}`); await sleep(2500); } const cerrada = !alive();
+      sh('dumpsys battery set ac 1'); sh('dumpsys battery set status 2'); sh('dumpsys battery set level 95'); await sleep(1500); const r = sh(`cmd jobscheduler run -f ${PKG} ${ID}`).trim(); await sleep(4000); const sola = alive() && corre();
+      const t0 = Date.now(); while (Date.now() - t0 < 240000 && corre()) await sleep(4000); const sg = Math.round((Date.now() - t0) / 1000);
+      sh(`am start -n ${PKG}/.MainActivity`); await sleep(6000); await cdpConnect(); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000); const s1 = await S();
+      check('9.0 beta 2: con Órbita cerrada y el móvil cargando, Nova escucha las canciones que faltan, sin abrir ninguna pantalla', cerrada && sola && s1.sola === true && s1.hechas >= 6 && s1.faltan === 0, JSON.stringify({ cerrada, sola, r, sg, s1 }));
+      check('9.0 beta 2: cuando ya las ha escuchado todas, no pide nada más', !pedido(), sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche/.test(x)).slice(0, 3).join(' | '));
+    } catch (e) { check('9.0 beta 2: la escucha mientras carga termina sin errores', false, e && e.stack || e); }
+    sh('dumpsys battery reset');
+  };
   const motor = async () => {
     log('\n== El motor y el fundido, escuchados');
     const S = async () => (await js(NI).catch(() => null)) || {};
@@ -4052,7 +4071,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     // (9.0 · las canciones de verdad, como las que se quedan al probar encima de una versión publicada: algunas partes las ponen a sonar)
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
-    const partes = { fluidez, reposo, encima84, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
+    const partes = { fluidez, reposo, encima84, cierre, noche, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
       base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual };
     let conVoces = false;
     for (const x of SECCIONES) {
@@ -4065,6 +4084,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await base();
   await ajustes9();
   await motor();
+  await noche();
   await temas();
   await remix();
   await cabina();

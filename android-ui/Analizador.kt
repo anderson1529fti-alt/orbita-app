@@ -19,6 +19,7 @@ object Analizador {
     private val pending = ConcurrentHashMap.newKeySet<String>()
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "orbita-analisis").apply { priority = Thread.MIN_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
+    private val ctx: android.content.Context? get() = Nativo.act ?: Store.app
     const val SR = 11025
 
     /** El análisis guardado de una canción (o null si no lo hay o es de otra versión del archivo). */
@@ -45,6 +46,8 @@ object Analizador {
             }
         } catch (e: Throwable) { Nativo.note("análisis guardados: ${e.message}") }
     } }
+    /** (las pruebas) Se olvida de todo lo que ha escuchado. */
+    fun olvida() { for (t in ArrayList(Lib.tracks)) Store.delRec("analysis", t.id); cache.clear(); missing.clear() }
     /** Si ya se ha escuchado (y se sabe sin tener que leerlo). */
     fun sabe(id: String): Boolean = cache.containsKey(id)
 
@@ -53,7 +56,7 @@ object Analizador {
     fun viejo(t: Track?): Boolean = get(t)?.alDia == false
     /** 9.0 beta 2 · Lo que sabe para oír si alguien canta (res/raw/nova_canta.bin); se abre la primera vez. */
     @Volatile private var red: NovaEscucha.Red? = null
-    private fun red(): NovaEscucha.Red? = red ?: try { Nativo.act?.resources?.openRawResource(R.raw.nova_canta)?.use { NovaEscucha.Red(it) }?.also { red = it } } catch (e: Throwable) { Nativo.note("voces: ${e.message}"); null }
+    private fun red(): NovaEscucha.Red? = red ?: try { ctx?.resources?.openRawResource(R.raw.nova_canta)?.use { NovaEscucha.Red(it) }?.also { red = it } } catch (e: Throwable) { Nativo.note("voces: ${e.message}"); null }
     /** 9.0 beta 2 · Dónde canta: [tramos], en décimas de segundo (empieza, acaba, empieza…; vacío, no canta); [letras], lo segura que está Nova a cada momento (NovaEscucha.letras); [separada], que lo sabe de verdad, por su voz ya separada. */
     class Oido(val tramos: IntArray, val letras: String, val separada: Boolean)
     /** 9.0 beta 2 · La escucha para saber dónde canta: si su voz ya está separada en el karaoke, con ella; si no, de oído. null: no se sabe. */
@@ -70,6 +73,8 @@ object Analizador {
             if (m != null && v != null) { apunta(m, Oido(NovaEscucha.deMapa(v), "", true)); Store.putRec("analysis", t.id, Json.str(m)); cache[t.id] = Mezcla.Ana(m) }
         } catch (e: Throwable) { Nativo.note("voz de ${t.title}: ${e.message}") }
     } }
+    /** 9.0 beta 2 · La escucha ahora y espera a que esté (nunca en el hilo de la pantalla): false, no se ha podido. */
+    fun yMe(t: Track): Boolean { schedule(t); try { exec.submit { }.get() } catch (e: Throwable) { return false }; return get(t) != null && !viejo(t) }
     /** Cuando termine lo que está analizando ahora (en el hilo de la pantalla). */
     fun after(cb: () -> Unit) { exec.execute { main.post(cb) } }
 
@@ -102,7 +107,7 @@ object Analizador {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            val ctx = Nativo.act ?: return null
+            val ctx = ctx ?: return null
             if (src.startsWith("content:") || src.startsWith("file:")) ex.setDataSource(ctx, Uri.parse(src), null) else ex.setDataSource(src)
             var tr = -1; var fmt: MediaFormat? = null
             for (i in 0 until ex.trackCount) { val f = ex.getTrackFormat(i); if ((f.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) { tr = i; fmt = f; break } }

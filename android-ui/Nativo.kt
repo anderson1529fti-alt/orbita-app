@@ -136,6 +136,7 @@ object Nativo {
                 val start = Prefs.str("startView", "inicio").let { if (it in VIEWS) it else "inicio" }
                 show(start)
                 Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
+                Estreno.despues(12000) { bg.execute { try { Store.app?.let { Noche.pide(it) } } catch (t: Throwable) { note("noche: ${t.message}") } } }   // (lo que falte por escuchar, mientras el móvil carga)
                 Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
@@ -311,6 +312,7 @@ object Nativo {
             "np-open" -> Ventanas.open("np")
             "tab" -> go(o.optString("view"))
             // ---- (pruebas)
+            "anaOlvida" -> bg.execute { Analizador.olvida(); Store.app?.let { Noche.pide(it) } }
             "test-seek" -> NovaCore.eng().seek(Player.slot, o.optDouble("pos", 0.0))
             "buscarRun" -> { Buscar.q = o.optString("q"); Buscar.run(Buscar.q) }
             "buscarTab" -> Buscar.pickTab(o.optString("tab"))

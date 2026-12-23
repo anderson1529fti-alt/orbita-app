@@ -22,10 +22,12 @@ import java.security.MessageDigest
 object Store {
     private var helper: Helper? = null
     lateinit var root: File; private set
+    /** 9.0 beta 2 · La app, aunque no haya ninguna pantalla abierta ([OrbitaNoche]). */
+    @Volatile var app: Context? = null; private set
 
     @Synchronized fun init(ctx: Context) {
         if (helper != null) return
-        val app = ctx.applicationContext
+        val app = ctx.applicationContext; this.app = app
         root = File(app.filesDir, "orbita").also { it.mkdirs() }
         val h = Helper(app); lee(h.writableDatabase); helper = h
     }

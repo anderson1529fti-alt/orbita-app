@@ -621,6 +621,12 @@ object Cerebro {
     fun analysedShare(): Pair<Int, Int> { val own = Lib.tracks.filter { !it.net && !it.demo }; return own.count { Analizador.get(it) != null } to own.size }
 
     // ---------------------------------------------------------------- analizar toda la biblioteca, poco a poco
+    /** 9.0 beta 2 · Lo que Nova tiene por escuchar: primero lo que no ha oído nunca y después lo que oyó antes de la 9.0 beta 2; de cada, lo que más suena. (Las pistas de prueba, solo si hay poca música tuya.) */
+    fun porOir(): List<Track> {
+        val todas = synchronized(Lib) { ArrayList(Lib.tracks) }; val propias = todas.count { !it.net && !it.demo }
+        return todas.filter { !it.net && (propias < 6 || !it.demo) && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || Analizador.viejo(it)) && !Analizador.busy(it.id) }
+            .sortedByDescending { Biblio.plays(it) + if (Analizador.get(it) == null) 1_000_000 else 0 }
+    }
     private var bgDone = 0
     fun bgAnalysis(delay: Long = 8000) {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -631,12 +637,9 @@ object Cerebro {
             // (9.0 beta 2 · con poca música tuya, las de prueba también salen en la radio y en la ruleta: se hacen ahora, y así no hay que esperarlas)
             val propias = Lib.tracks.count { !it.net && !it.demo }
             if (propias < 6) Lib.tracks.firstOrNull { it.demo && Demos.file(it.id) == null }?.let { d -> Demos.render(d.id) { bgAnalysis(3000) }; return@postDelayed }
-            val todo = Lib.tracks.filter { !it.net && (propias < 6 || !it.demo) && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || Analizador.viejo(it)) && !Analizador.busy(it.id) }
-            if (todo.isEmpty()) return@postDelayed
-            // (primero las que no ha oído nunca; después, las que oyó antes de la 9.0 beta 2: las que más suenan, antes)
-            val t = todo.maxByOrNull { Biblio.plays(it) + if (Analizador.get(it) == null) 1_000_000 else 0 }!!; bgDone++
+            val t = porOir().firstOrNull() ?: return@postDelayed; bgDone++
             Analizador.schedule(t) { }
-            Analizador.after { if (Analizador.get(t) == null) t.anaFail = true; bgAnalysis(if (charging) 4000 else 12000) }
+            Analizador.after { if (Analizador.get(t)?.alDia != true) t.anaFail = true; bgAnalysis(if (charging) 4000 else 12000) }
         }, delay)
     }
 }

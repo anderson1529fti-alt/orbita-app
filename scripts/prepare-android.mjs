@@ -172,6 +172,11 @@ if (alarm) {
     </application>`);
   }
 }
+// 9.0 beta 2 · mientras el móvil carga, Nova escucha tu música (Noche.kt)
+if (fs.existsSync(path.join(root, 'android-ui', 'Noche.kt')) && !manifest.includes('.OrbitaNoche')) {
+  manifest = manifest.replace('</application>', `    <service android:name=".OrbitaNoche" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+    </application>`);
+}
 fs.writeFileSync(manifestPath, manifest);
 
 // 3b) Módulo nativo: música del móvil (MediaStore, sin copiarla), widget, copias de seguridad y compartir
