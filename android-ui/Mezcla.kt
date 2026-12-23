@@ -2,6 +2,7 @@ package __PACKAGE__
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
@@ -13,37 +14,40 @@ import kotlin.math.pow
  */
 object Mezcla {
     /** Un análisis guardado (lo que devuelve [Analisis.analyze], leído de vuelta). */
-    class Ana(private val m: Map<String, Any?>) {
-        private fun d(k: String, def: Double): Double = (m[k] as? Number)?.toDouble() ?: def
-        private fun has(k: String) = m[k] is Number
-        val introStart = d("introStart", 0.0); val introLoud = d("introLoud", 0.0)
-        val outroEnd: Double? = if (has("outroEnd")) d("outroEnd", 0.0) else null
-        val fadeStart: Double? = if (has("fadeStart")) d("fadeStart", 0.0) else null
-        val bpm = d("bpm", 0.0); val conf = d("conf", 0.0)
-        val gridIn = if (has("gridIn")) d("gridIn", 0.0) else Double.NaN
-        val gridOut = if (has("gridOut")) d("gridOut", 0.0) else Double.NaN
-        val downIn = if (has("downIn")) d("downIn", 0.0) else Double.NaN
-        val downOut = if (has("downOut")) d("downOut", 0.0) else Double.NaN
-        val barSure = d("barSure", 0.0)
-        val rms = if (has("rms")) d("rms", 0.0) else Double.NaN
-        val key = if (has("key")) d("key", -1.0).toInt() else -1
-        val keyConf = d("keyConf", 0.0)
-        val energy = d("energy", 0.0); val bright = d("bright", 0.0); val rate = d("rate", 0.0)
-        val dur = d("dur", 0.0)
+    class Ana private constructor(l: Lee) {
+        constructor(m: Map<String, Any?>) : this(Lee(m))
+        /** (9.0 beta 2 · se lee y se suelta: el registro entero no se queda en memoria, que con miles de canciones eran muchos megas) */
+        private class Lee(val m: Map<String, Any?>) { fun d(k: String, def: Double): Double = (m[k] as? Number)?.toDouble() ?: def; fun has(k: String) = m[k] is Number }
+        val introStart = l.d("introStart", 0.0); val introLoud = l.d("introLoud", 0.0)
+        val outroEnd: Double? = if (l.has("outroEnd")) l.d("outroEnd", 0.0) else null
+        val fadeStart: Double? = if (l.has("fadeStart")) l.d("fadeStart", 0.0) else null
+        val bpm = l.d("bpm", 0.0); val conf = l.d("conf", 0.0)
+        val gridIn = if (l.has("gridIn")) l.d("gridIn", 0.0) else Double.NaN
+        val gridOut = if (l.has("gridOut")) l.d("gridOut", 0.0) else Double.NaN
+        val downIn = if (l.has("downIn")) l.d("downIn", 0.0) else Double.NaN
+        val downOut = if (l.has("downOut")) l.d("downOut", 0.0) else Double.NaN
+        val barSure = l.d("barSure", 0.0)
+        val rms = if (l.has("rms")) l.d("rms", 0.0) else Double.NaN
+        val key = if (l.has("key")) l.d("key", -1.0).toInt() else -1
+        val keyConf = l.d("keyConf", 0.0)
+        val energy = l.d("energy", 0.0); val bright = l.d("bright", 0.0); val rate = l.d("rate", 0.0)
+        val dur = l.d("dur", 0.0)
+        /** Si se sabe su energía y su brillo, y si se escuchó con la 9.0 beta 2 o después (dónde canta, dónde acaba lo fuerte, su forma…). */
+        val conEnergia = l.has("energy"); val conBrillo = l.has("bright"); val alDia = l.m["e90"] != null
         /** 8.4 beta 3 · la fuerza (dB) de cada compás del principio (desde downIn) y del final (desde eOutT), y lo fuerte. */
-        val eIn: IntArray? = ints(m["eIn"]); val eOut: IntArray? = ints(m["eOut"])
-        val eOutT = if (has("eOutT")) d("eOutT", 0.0) else Double.NaN
-        val eLoud = d("eLoud", -99.0)
-        private fun ints(v: Any?): IntArray? = (v as? List<*>)?.let { l -> IntArray(l.size) { (l[it] as? Number)?.toInt() ?: -99 } }?.takeIf { it.size >= 8 }
+        val eIn: IntArray? = ints(l.m["eIn"]); val eOut: IntArray? = ints(l.m["eOut"])
+        val eOutT = if (l.has("eOutT")) l.d("eOutT", 0.0) else Double.NaN
+        val eLoud = l.d("eLoud", -99.0)
+        private fun ints(v: Any?): IntArray? = (v as? List<*>)?.let { x -> IntArray(x.size) { (x[it] as? Number)?.toInt() ?: -99 } }?.takeIf { it.size >= 8 }
         /** 9.0 beta 2 · dónde acaba lo fuerte (detrás solo queda la cola de su último golpe, o que se va apagando); null, no se sabe. */
-        val remate: Double? = if (has("remate")) d("remate", 0.0) else null
+        val remate: Double? = if (l.has("remate")) l.d("remate", 0.0) else null
         /** 9.0 beta 2 · la onda: lo alta que está en cada trozo (0…35); vacía, si no se sabe. Y la forma de su sonido: lo que pesa cada banda y cuánto se mueve (dB). */
-        val onda: IntArray = (m["onda"] as? String)?.let { s -> IntArray(s.length) { max(0, Character.digit(s[it], 36)) } } ?: IntArray(0)
-        val forma: IntArray? = (m["forma"] as? List<*>)?.let { l -> IntArray(l.size) { (l[it] as? Number)?.toInt() ?: 0 } }?.takeIf { it.size == 20 }
+        val onda: IntArray = (l.m["onda"] as? String)?.let { s -> IntArray(s.length) { max(0, Character.digit(s[it], 36)) } } ?: IntArray(0)
+        val forma: IntArray? = (l.m["forma"] as? List<*>)?.let { x -> IntArray(x.size) { (x[it] as? Number)?.toInt() ?: 0 } }?.takeIf { it.size == 20 }
         /** Qué parte de la canción es cantada (0…1); NaN, no se sabe. */
         val vocal: Double by lazy { val v = voz; if (v == null || dur <= 0) Double.NaN else min(1.0, v.indices.step(2).sumOf { v[it + 1] - v[it] } / 10.0 / dur) }
         /** 9.0 beta 2 · dónde canta: empieza, acaba, empieza, acaba… en décimas de segundo; vacío, no canta; null, no se sabe. */
-        val voz: IntArray? = (m["voz"] as? List<*>)?.let { l -> IntArray(l.size / 2 * 2) { (l[it] as? Number)?.toInt() ?: 0 } }
+        val voz: IntArray? = (l.m["voz"] as? List<*>)?.let { x -> IntArray(x.size / 2 * 2) { (x[it] as? Number)?.toInt() ?: 0 } }
         fun canta(t: Double): Boolean { val v = voz ?: return false; val x = (t * 10).toInt(); var i = 0; while (i < v.size && v[i + 1] <= x) i += 2; return i < v.size && v[i] <= x }
         /** Cuántos segundos canta entre dos momentos. */
         fun cantado(de: Double, hasta: Double): Double { val v = voz ?: return 0.0; var s = 0.0; for (i in v.indices step 2) s += max(0.0, min(hasta, v[i + 1] / 10.0) - max(de, v[i] / 10.0)); return s }
@@ -89,6 +93,44 @@ object Mezcla {
         if (x != null && y != null) { for (k in 0 until 10) s += d(x[k].toDouble(), y[k].toDouble(), 6.0) + 0.3 * d(x[k + 10].toDouble(), y[k + 10].toDouble(), 3.0); n += 13 }
         if (!a.vocal.isNaN() && !b.vocal.isNaN()) { s += 2 * d(a.vocal, b.vocal, 0.35); n += 2 }
         return Math.exp(-s / n / 1.7)
+    }
+
+    // ---------------------------------------------------------------- 9.0 beta 2 · si dos canciones casan
+    /**
+     * Lo que se mira de una canción para saber si casa con otra: su ritmo, su tono, su fuerza, sus géneros, cómo suena y si canta justo
+     * al empezar y al acabar. Se hace una vez por canción; luego se compara con miles.
+     */
+    class Perfil(val a: Ana?, val generos: Set<String> = emptySet(), bpm: Double = a?.bpm ?: 0.0, conf: Double = a?.conf ?: 0.0, val tono: Int = anaKey(a), val energia: Double = a?.energy ?: Double.NaN) {
+        /** Su ritmo, en logaritmos (así, la distancia entre dos es en proporción); NaN, si no está claro. */
+        val lb = if (bpm > 0 && conf >= 1.5) ln(bpm) else Double.NaN
+        /** Qué parte de sus primeros y de sus últimos segundos canta (0…1). */
+        val entraCantando = a?.let { it.cantado(it.introStart, it.introStart + BORDE) / BORDE } ?: 0.0
+        val saleCantando = a?.let { val z = it.remate ?: it.outroEnd ?: it.dur; it.cantado(z - BORDE, z) / BORDE } ?: 0.0
+    }
+    private const val BORDE = 8.0
+    private val OCTAVA = ln(2.0)
+    /** Lo lejos que quedan sus ritmos (.05, un 5 %), con el doble y la mitad como el mismo; NaN, si alguno no está claro. */
+    fun lejos(a: Perfil, b: Perfil): Double { val d = abs(a.lb - b.lb) % OCTAVA; return min(d, OCTAVA - d) }
+    /** El tono [k] (0–11 mayor, 12–23 menor), [d] semitonos más arriba. */
+    fun mueve(k: Int, d: Int): Int = if (k < 0) k else if (k < 12) (k + d + 12) % 12 else 12 + (k - 12 + d + 12) % 12
+    /** Lo bien que casa el tono de b después de a si se la puede mover medio tono (que casi no se nota). */
+    fun tonoMovido(ka: Int, kb: Int): Double { val k = keyCompat(ka, kb); return if (k >= 0.85 || ka < 0 || kb < 0) k else max(k, 0.95 * max(keyCompat(ka, mueve(kb, 1)), keyCompat(ka, mueve(kb, -1)))) }
+
+    /**
+     * Lo bien que va [b] detrás de [a], de 0 a 1. Es la única cuenta de «estas dos pegan» que hay en Órbita: la usan la radio, la
+     * ruleta, «Más como esta», las mezclas, «Todo mi Órbita» y la Mezcla de DJ (cada una le suma lo suyo: tus gustos, la hora, la ola
+     * de energía…). Cuenta que vayan al mismo ritmo (o al doble), que sus tonos casen (menos si los ritmos no cuadran, que entonces no
+     * suenan a la vez), que suenen parecido y que sean de lo mismo; y resta si la fuerza cae de golpe o si las dos cantan justo donde
+     * se juntan. Lo que no se sabe, ni suma ni resta. [medio]: a la nueva se la puede mover medio tono (en la Mezcla de DJ).
+     */
+    fun casan(a: Perfil, b: Perfil, medio: Boolean = false, lejos: Double = lejos(a, b)): Double {
+        // (hasta un 8 % se cuadran sin que se note, y pueden ir juntas; más lejos, no: ahí hay un escalón y luego va a menos)
+        val r = if (lejos.isNaN()) 0.4 else if (lejos <= 0.08) 1 - 0.25 * (lejos / 0.08) * (lejos / 0.08) else 0.5 / (1 + (lejos - 0.08) * (lejos - 0.08) / 0.01)
+        val k = 0.5 + ((if (medio) tonoMovido(a.tono, b.tono) else keyCompat(a.tono, b.tono)) - 0.5) * (0.25 + 0.75 * r)
+        val s = if (a.a != null && b.a != null) parecen(a.a, b.a) else 0.4
+        val g = if (a.generos.isEmpty() || b.generos.isEmpty()) 0.45 else if (a.generos.any { it in b.generos }) 1.0 else 0.0
+        val cae = a.energia - b.energia - 0.12
+        return (0.28 * r + 0.26 * k + 0.28 * s + 0.18 * g - (if (cae > 0) 0.6 * cae else 0.0) - 0.06 * a.saleCantando * b.entraCantando).coerceIn(0.0, 1.0)
     }
 
     // ---------------------------------------------------------------- el volumen igualado

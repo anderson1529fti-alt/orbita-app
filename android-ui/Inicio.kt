@@ -343,7 +343,8 @@ object Mezclas {
         val recent = q.takeLast(min(60, max(8, (pool.size * 0.6).toInt()))).toSet()
         var ids = cands.filter { Lib.byId(it) != null && it !in recent }
         if (ids.size < 3) { val last = q.takeLast(5).toSet(); ids = cands.filter { Lib.byId(it) != null && it !in last } }
-        return ids.distinct().take(10)
+        // (9.0 beta 2 · en el orden en que mejor siguen a la última de la cola)
+        return Cerebro.enFila(ids.distinct().take(18), q.lastOrNull()?.let { Lib.byId(it) }, 10)
     }
 }
 

@@ -135,7 +135,8 @@ object Nativo {
                 Ventanas.lyOn = Prefs.bool("lyOn", false); Ventanas.vizOn = Prefs.bool("vizNP", false) && !Ventanas.lyOn
                 val start = Prefs.str("startView", "inicio").let { if (it in VIEWS) it else "inicio" }
                 show(start)
-                Estreno.despues(500) { Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
+                Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
+                Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
                 note("listo: ${Lib.tracks.size} canciones")

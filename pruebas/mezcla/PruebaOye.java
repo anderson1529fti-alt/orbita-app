@@ -38,9 +38,12 @@ public class PruebaOye {
         check("una canción que no llega a un segundo no la rompe", red.oye(new float[500]).length == 0 && NovaEscucha.canta(red, new float[9000], null, 11025).length % 2 == 0, "");
         float[] nada = new float[11025 * 20]; check("el silencio no canta", NovaEscucha.canta(red, nada, nada, 11025).length == 0, Arrays.toString(NovaEscucha.canta(red, nada, nada, 11025)));
 
-        // los tramos: canta de la medida 20 a la 59, con un respiro de dos en medio, y un golpe suelto más tarde
-        float[] v = new float[120]; Arrays.fill(v, -2); for (int i = 20; i < 60; i++) v[i] = 2; v[40] = v[41] = -2; v[90] = 1; int[] t = NovaEscucha.tramos(v); double c = NovaEscucha.Red.CADA;
-        check("los tramos: un respiro no es callarse, y un golpe suelto no es cantar", t.length == 2 && Math.abs(t[0] / 10.0 - 20 * c) < .06 && Math.abs(t[1] / 10.0 - 60 * c) < .06, Arrays.toString(t));
+        // los tramos: canta de la medida 220 a la 259, con un respiro de dos en medio, y un golpe suelto más tarde
+        float[] v = new float[600]; Arrays.fill(v, -2); for (int i = 220; i < 260; i++) v[i] = 2; v[240] = v[241] = -2; v[290] = 1; int[] t = NovaEscucha.tramos(v); double c = NovaEscucha.Red.CADA;
+        check("los tramos: un respiro no es callarse, y un golpe suelto no es cantar", t.length == 2 && Math.abs(t[0] / 10.0 - 220 * c) < .06 && Math.abs(t[1] / 10.0 - 260 * c) < .06, Arrays.toString(t));
+        // (canta hasta la 40 y desde la 540; de la 41 a la 60 y de la 561 a la 580 no está claro: en las orillas, la duda es voz; en medio, la de después de la 260, no)
+        float[] du = new float[600]; Arrays.fill(du, -4); for (int i = 0; i < 600; i++) if (i <= 40 || i >= 220 && i < 260 || i >= 540 && i <= 560) du[i] = 2; else if (i <= 60 || i >= 260 && i < 280 || i > 560 && i <= 580) du[i] = -1.8f; int[] q = NovaEscucha.tramos(du);
+        check("los tramos: donde se juntan dos canciones, la duda cuenta como voz; en medio, no", q.length == 6 && Math.abs(q[1] / 10.0 - 61 * c) < .06 && Math.abs(q[3] / 10.0 - 260 * c) < .06 && Math.abs(q[5] / 10.0 - 581 * c) < .06, Arrays.toString(q));
         int[] ida = { 10, 45, 80, 200, 215, 300 }; int[] vuelta = NovaEscucha.deMapa(NovaEscucha.deTramos(ida, 40)); boolean igual = vuelta.length == ida.length; for (int i = 0; igual && i < ida.length; i++) igual = Math.abs(ida[i] - vuelta[i]) <= 2;
         check("de tramos a mapa y vuelta", igual, Arrays.toString(vuelta));
         System.out.println(fails == 0 ? "TODO BIEN" : fails + " MAL"); if (fails > 0) System.exit(1);

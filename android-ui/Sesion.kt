@@ -38,10 +38,11 @@ object Sesion {
 
     /** Lo que hace falta saber de una canción. [tono] −1 si no se sabe; [gusto] de 0 a 1; [medida]: ya la he escuchado. */
     class Cancion(val id: String, val titulo: String, val artista: String, val dura: Double, bpm: Double, conf: Double, val tono: Int,
-                  val energia: Double, val gusto: Double, val generos: Set<String> = emptySet(), val medida: Boolean = true) {
-        /** Su ritmo entre 70 y 140 (un reguetón a 171 es a 85,5); 0 si no está claro. */
-        val bpm: Double = if (!medida || bpm <= 0 || conf < CLARO) 0.0 else if (bpm > 140) bpm / 2 else if (bpm < 70) bpm * 2 else bpm
-        internal val lb = if (this.bpm > 0) ln(this.bpm) else 0.0
+                  val energia: Double, val gusto: Double, val generos: Set<String> = emptySet(), val medida: Boolean = true, ana: Mezcla.Ana? = null) {
+        /** Su ritmo; 0 si no está claro. */
+        val bpm: Double = if (!medida || bpm <= 0 || conf < CLARO) 0.0 else bpm
+        /** Lo que se mira para ver si casa con otra (la misma cuenta que en toda la app: [Mezcla.casan]). */
+        internal val p = Mezcla.Perfil(ana, generos, this.bpm, if (this.bpm > 0) 3.0 else 0.0, tono, if (medida) energia else Double.NaN)
         internal val quien = limpio(artista.split(',', ';', '&').first())
         /** La misma canción en otra versión (remix, en directo, remasterizada…) tiene la misma clave. */
         internal val clave = limpio(titulo.split(" (", " [", " - ", " feat", " ft.", ignoreCase = true).first().ifBlank { titulo }) + "|" + quien
@@ -51,9 +52,6 @@ object Sesion {
 
     private val RARO = Regex("[^a-z0-9 ]"); private val MARCAS = Regex("\\p{Mn}+")
     private fun limpio(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(MARCAS, "").replace(RARO, "").trim()
-
-    /** El tono [k] (0–11 mayor, 12–23 menor), [d] semitonos más arriba. */
-    fun mueve(k: Int, d: Int): Int = if (k < 0) k else if (k < 12) (k + d + 12) % 12 else 12 + (k - 12 + d + 12) % 12
 
     // ---------------------------------------------------------------- cómo se une cada una
     private val SUBE = listOf("La nueva sube medio tono y casan", "La nueva baja medio tono y casan")
@@ -66,12 +64,14 @@ object Sesion {
     fun juntas(ses: List<Cancion>, pistas: Boolean = false): List<Junta> {
         val n = ses.size; if (n < 2) return emptyList()
         // los grupos de ritmo (seguidas y cercanas), cada uno a la media de los suyos
+        // (al doble o a la mitad, para que las que van seguidas queden cerca: igual que el motor)
+        val corte = NovaRemix.corteMez(DoubleArray(n) { ses[it].bpm }); val rit = DoubleArray(n) { NovaRemix.enCorte(ses[it].bpm, corte) }; val lr = DoubleArray(n) { if (rit[it] > 0) ln(rit[it]) else 0.0 }
         val va = DoubleArray(n); var g = 0
         for (i in 1..n) {
             var lo = Double.MAX_VALUE; var hi = 0.0; var claras = i < n
-            if (claras) for (j in g..i) { val b = ses[j].bpm; if (b <= 0) { claras = false; break }; lo = minOf(lo, b); hi = maxOf(hi, b) }
+            if (claras) for (j in g..i) { val b = rit[j]; if (b <= 0) { claras = false; break }; lo = minOf(lo, b); hi = maxOf(hi, b) }
             if (claras && hi / lo <= ESTIRA) continue
-            if (ses[g].bpm > 0) { var s = 0.0; for (j in g until i) s += ses[j].lb; val t = Math.round(exp(s / (i - g)) * 10) / 10.0; for (j in g until i) va[j] = t }
+            if (ses[g].bpm > 0) { var s = 0.0; for (j in g until i) s += lr[j]; val t = Math.round(exp(s / (i - g)) * 10) / 10.0; for (j in g until i) va[j] = t }
             g = i
         }
         // el tono: si la que entra choca con la de antes, medio tono arriba o abajo (y que no estropee la siguiente)
@@ -79,9 +79,9 @@ object Sesion {
         for (i in 1 until n) {
             val b = ses[i]; if (va[i] <= 0 || b.tono < 0 || sale[i - 1] < 0) continue
             var k = Mezcla.keyCompat(sale[i - 1], b.tono); if (k >= .85) continue
-            var d = 0; for (s in intArrayOf(1, -1)) { val q = Mezcla.keyCompat(sale[i - 1], mueve(b.tono, s)); if (q > k + .1) { k = q; d = s } }
-            if (d != 0 && i + 1 < n && Mezcla.keyCompat(mueve(b.tono, d), ses[i + 1].tono) + .35 < Mezcla.keyCompat(b.tono, ses[i + 1].tono)) d = 0
-            sube[i] = d; sale[i] = mueve(b.tono, d)
+            var d = 0; for (s in intArrayOf(1, -1)) { val q = Mezcla.keyCompat(sale[i - 1], Mezcla.mueve(b.tono, s)); if (q > k + .1) { k = q; d = s } }
+            if (d != 0 && i + 1 < n && Mezcla.keyCompat(Mezcla.mueve(b.tono, d), ses[i + 1].tono) + .35 < Mezcla.keyCompat(b.tono, ses[i + 1].tono)) d = 0
+            sube[i] = d; sale[i] = Mezcla.mueve(b.tono, d)
         }
         val out = ArrayList<Junta>(n - 1); var antes: Como? = null
         for (i in 0 until n - 1) {
@@ -97,7 +97,7 @@ object Sesion {
                 lejos <= ln(RAMPA) && (kc >= .5 || pistas) -> Como.RAMPA
                 else -> Como.ECO
             }
-            out.add(Junta(como, sube[i + 1], cuenta(como, sube[i + 1], va[i + 1] > va[i], abs(a.lb - b.lb), kc, out.lastOrNull()?.texto)))
+            out.add(Junta(como, sube[i + 1], cuenta(como, sube[i + 1], va[i + 1] > va[i], abs(lr[i] - lr[i + 1]), kc, out.lastOrNull()?.texto)))
             antes = como
         }
         return out
@@ -128,21 +128,10 @@ object Sesion {
     }
 
     // ---------------------------------------------------------------- cuánto cuesta unir dos
-    /** Lo bien que casa el tono de [b] después de [a], si hace falta moviéndola medio tono. */
-    private fun tonos(a: Int, b: Int): Double {
-        val k = Mezcla.keyCompat(a, b); if (k >= .85 || a < 0 || b < 0) return k
-        return max(k, .95 * max(Mezcla.keyCompat(a, mueve(b, 1)), Mezcla.keyCompat(a, mueve(b, -1))))
-    }
-    /** Lo que cuesta poner [b] detrás de [a] (0: como si fueran la misma): el ritmo, el tono, que la energía no caiga de golpe y no repetir artista. */
-    private fun cuesta(a: Cancion, b: Cancion): Double {
-        var c = max(0.0, a.energia - b.energia - .1) * 3
-        if (a.quien == b.quien && a.quien.isNotEmpty()) c += 2.5
-        if (a.bpm <= 0 || b.bpm <= 0) return c + (if (a.generos.any { it in b.generos }) 1.4 else if (a.generos.isEmpty() || b.generos.isEmpty()) 2.2 else 3.4)
-        val d = abs(a.lb - b.lb)
-        return c + d * 6 + (if (d > LE) .6 else 0.0) + (if (d > LR) 1.5 else 0.0) + (1 - tonos(a.tono, b.tono)) * 1.4
-    }
-    private val LE = ln(ESTIRA); private val LR = ln(RAMPA)
-    private fun une(a: Cancion, b: Cancion) = if (a.bpm <= 0 || b.bpm <= 0) a.generos.any { it in b.generos } || a.generos.isEmpty() && b.generos.isEmpty() else abs(a.lb - b.lb) <= LR && tonos(a.tono, b.tono) >= .5
+    /** Lo que cuesta poner [b] detrás de [a] (0: como si fueran la misma): lo que les falta para casar (moviendo la nueva medio tono, si hace falta) y repetir artista. */
+    private fun cuesta(a: Cancion, b: Cancion): Double = (1 - Mezcla.casan(a.p, b.p, true)) * 6 + (if (a.quien == b.quien && a.quien.isNotEmpty()) 2.5 else 0.0)
+    private val LR = ln(RAMPA)
+    private fun une(a: Cancion, b: Cancion) = if (a.bpm <= 0 || b.bpm <= 0) a.generos.any { it in b.generos } || a.generos.isEmpty() && b.generos.isEmpty() else Mezcla.lejos(a.p, b.p) <= LR && Mezcla.tonoMovido(a.tono, b.tono) >= .5
 
     /** Una de cada canción (la misma en dos versiones, la que más te gusta). */
     private fun unicas(todas: List<Cancion>, menos: Set<String> = emptySet()): List<Cancion> {
@@ -169,7 +158,7 @@ object Sesion {
         val bombo = LinkedHashSet<Int>(orden.take(48))
         for (a in orden.take(12)) u.indices.asSequence().filter { it != a && une(u[a], u[it]) }.map { it to vale[it] - cuesta(u[a], u[it]) }.let { mejores(it, 8) }.forEach { bombo.add(it) }
         val b = bombo.toIntArray(); val m = b.size
-        val coste = Array(m) { i -> DoubleArray(m) { j -> if (i == j) 99.0 else cuesta(u[b[i]], u[b[j]]) } }; val casa = Array(m) { i -> BooleanArray(m) { j -> i != j && (une(u[b[i]], u[b[j]]) || pistas && u[b[i]].bpm > 0 && u[b[j]].bpm > 0 && abs(u[b[i]].lb - u[b[j]].lb) <= LR) } }
+        val coste = Array(m) { i -> DoubleArray(m) { j -> if (i == j) 99.0 else cuesta(u[b[i]], u[b[j]]) } }; val casa = Array(m) { i -> BooleanArray(m) { j -> i != j && (une(u[b[i]], u[b[j]]) || pistas && u[b[i]].bpm > 0 && u[b[j]].bpm > 0 && Mezcla.lejos(u[b[i]].p, u[b[j]].p) <= LR) } }
         // se van alargando los hilos, siempre con los mejores (y nunca todos empezando por la misma)
         var hilos = List(m) { Hilo(intArrayOf(it), vale[b[it]], 0) }.sortedByDescending { it.vale }.take(30)
         val largos = ArrayList<List<Hilo>>(); val tope = minOf(n, m)

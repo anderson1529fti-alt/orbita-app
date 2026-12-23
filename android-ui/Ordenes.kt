@@ -151,8 +151,8 @@ object Ordenes {
         Cerebro.target = max(0.05, min(0.95, base + dir * 0.22))
         val keep = Player.queue.take(Player.qi + 1)
         val exclude = (Biblio.history().take(10) + keep.takeLast(30)).toSet()
-        var ids = Cerebro.rank(Cerebro.pool(), t, Cerebro.target, exclude, 0.3, 4.5).map { it.t.id }.take(10)
-        if (ids.size < 3) ids = Cerebro.rank(Cerebro.pool(), t, Cerebro.target, strength = 4.5).map { it.t.id }.take(10)
+        var ids = Cerebro.detras(Cerebro.pool(), t, 10, Cerebro.target, exclude, 0.3, 4.5)
+        if (ids.size < 3) ids = Cerebro.detras(Cerebro.pool(), t, 10, Cerebro.target, strength = 4.5)
         if (ids.isEmpty()) { say("No tengo más canciones para cambiar el ritmo."); return }
         Player.replaceAhead(ids); if (Player.source != "radio") Player.setSource("mix")
         val nx = Lib.byId(ids[0])!!

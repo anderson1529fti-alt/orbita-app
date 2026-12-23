@@ -1298,6 +1298,28 @@ public final class NovaRemix {
         return Math.max(k0, 0.95 * Math.max(keyCompat(ka, shiftKey(kb, 1)), keyCompat(ka, shiftKey(kb, -1))));
     }
 
+    /**
+     * 9.0 beta 2 · Por dónde se parte la rueda de los ritmos en una mezcla: todos se cuentan de c a 2c, al doble o a la mitad si hace falta.
+     * Lo normal, 70; pero la rueda no tiene borde: si van seguidas una a 140 y otra a 142 (o a 139 y a 71), por donde queden juntas.
+     * b: los ritmos, en el orden de la mezcla (0, si no está claro).
+     */
+    static double corteMez(double[] b) {
+        double c0 = 70, v0 = costeCorte(b, c0);
+        for (double x : b) {
+            if (!(x > 0)) continue;
+            double c = enCorte(x * 0.985, 44); if (c < 60) continue;
+            double v = costeCorte(b, c); if (v < v0 - 1e-6) { v0 = v; c0 = c; }
+        }
+        return c0;
+    }
+    /** El ritmo x, contado de c a 2c. */
+    static double enCorte(double x, double c) { if (!(x > 0)) return 0; while (x >= 2 * c) x /= 2; while (x < c) x *= 2; return x; }
+    private static double costeCorte(double[] b, double c) {
+        double v = 0;
+        for (int i = 0; i + 1 < b.length; i++) if (b[i] > 0 && b[i + 1] > 0) { double d = Math.abs(Math.log(enCorte(b[i + 1], c) / enCorte(b[i], c))); v += d <= Math.log(MEZ_ESTIRA) ? d : d <= Math.log(MEZ_RAMPA) ? 0.3 + d : 1 + d; }
+        return v;
+    }
+
     static Plan mezcla(List<Song> songs0, Opts op) {
         Plan p = new Plan();
         p.mezcla = true;
@@ -1311,9 +1333,6 @@ public final class NovaRemix {
         for (int i = 0; i < n; i++) {
             Song s = songs.get(i);
             s.idx = i; s.shift = 0; s.keyOut = s.key; s.inst = false; s.lv = null; s.tc = 0; s.fit = false; s.ratio = 1;
-            // (al doble o a la mitad para que quede entre 70 y 140: el reguetón a 171 es a 85,5)
-            if (s.grid && s.bpm > 140) retime(s, s.m * 0.5 == 0.5 ? 0.5 : s.m);
-            else if (s.grid && s.bpm < 70) retime(s, 2);
         }
         // --- el orden: ritmos cercanos seguidos, tonos que casan y la energía que sube poco a poco
         int[] best;
@@ -1324,6 +1343,10 @@ public final class NovaRemix {
             permMez(idx, 0, songs, op.seed, best, bc);
         }
         for (int i : best) p.order.add(songs.get(i));
+        // --- al doble o a la mitad, para que las que van seguidas queden cerca (el reguetón a 171 es a 85,5; una a 140, con otra a 142 o a 71)
+        double[] ritmos = new double[n]; for (int i = 0; i < n; i++) { Song s = p.order.get(i); ritmos[i] = s.grid ? s.bpm : 0; }
+        double corte = corteMez(ritmos);
+        for (Song s : p.order) if (s.grid) { if (s.bpm >= 2 * corte) retime(s, s.m * 0.5 == 0.5 ? 0.5 : s.m); else if (s.bpm < corte) retime(s, 2); }
         // --- los grupos de ritmo (seguidas y cercanas), cada uno a la media de los suyos
         int g0 = 0;
         for (int i = 1; i <= n; i++) {
@@ -1443,7 +1466,7 @@ public final class NovaRemix {
         java.util.Random r = seed != 0 ? new java.util.Random(seed * 31 + Arrays.hashCode(o)) : null;
         for (int i = 0; i + 1 < n; i++) {
             Song a = songs.get(o[i]), b = songs.get(o[i + 1]);
-            double d = a.bpm > 0 && b.bpm > 0 ? Math.abs(Math.log(b.bpm / a.bpm)) : 0.3;
+            double d = 0.3; if (a.bpm > 0 && b.bpm > 0) { d = Math.abs(Math.log(b.bpm / a.bpm)) % Math.log(2); d = Math.min(d, Math.log(2) - d); }
             c += d * 6 + (d > Math.log(MEZ_ESTIRA) ? 0.6 : 0) + (d > Math.log(MEZ_RAMPA) ? 1.5 : 0);
             c += (1 - kcMez(a.key, b.key)) * 1.4;
             c += Math.max(0, a.energy - b.energy - 0.1) * 1.5;   // (que no baje de golpe)
