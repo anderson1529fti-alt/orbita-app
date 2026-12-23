@@ -1732,6 +1732,8 @@ try {
       // canciones de prueba no tienen voz que separar, así que el «cantante» es la música en mono y se la canta igual)
       await U('karaokeNota', { on: true, prueba: 'musica' }); await U('karaokeNivel', { n: 1 }); await sleep(400);
       await U('karaokeSeek', { s: 0 }); await sleep(6000); shot('kar84-nota-cantando');
+      // (9.0 · hacer la foto deja al emulador, que dibuja sin tarjeta gráfica, un par de segundos sin medir: se mira cuando ya ha vuelto a oír)
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return ((s.karaoke || {}).nota || {}).vivo > 0;`, 8000);
       const k9 = await K();
       const FIN = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.acabado && !!k.nota && !k.nota.calificando && k.nota.resultado && k.nota.resultado.nota !== undefined;`;
       const okF = await until(FIN, 90000); await sleep(1000); const k10 = await K(); shot('kar84-nota-final');
