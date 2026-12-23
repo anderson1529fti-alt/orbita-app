@@ -298,7 +298,7 @@ object Biblio {
                     if (out != null) {
                         UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
                         Nativo.pushLibrary()
-                        if (Player.oye() === t) { Player.barSync(); Nativo.look(); Nativo.bgSync() }
+                        if (Player.oye() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                     }
                     after?.invoke()
                 }

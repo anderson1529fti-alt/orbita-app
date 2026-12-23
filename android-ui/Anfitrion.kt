@@ -48,9 +48,8 @@ object Anfitrion {
             @Suppress("DEPRECATION") win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         } catch (ignored: Throwable) { }
         // (8.4 beta 16 · la mascota Nova sigue tu dedo con los ojos, toques donde toques; no se queda con nada: solo mira)
-        val root = object : FrameLayout(a) {
-            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { try { Mascota.dedo(ev) } catch (ignored: Throwable) { }; return super.dispatchTouchEvent(ev) }
-        }
+        // (9.0 · y de donde tocas sale la ola de los colores nuevos: [Muda])
+        val root = Raiz(a)
         root.setBackgroundColor(0xFF06050B.toInt())
         val stage = View(a)
         stage.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

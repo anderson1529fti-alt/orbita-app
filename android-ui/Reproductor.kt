@@ -235,7 +235,7 @@ object Player {
     fun vuelve() {
         plKey = ""; val t = current()
         if (t == null) try { NovaCore.sessionEnd() } catch (ignored: Throwable) { } else if (mode == 0) syncPlaylist() else netState(true)
-        UiState.nowId = t?.id ?: ""; barSync(); Nativo.look(); Nativo.bgSync()
+        UiState.nowId = t?.id ?: ""; barSync(); Nativo.look(true); Nativo.bgSync()
     }
     /** 9.0 · Una cola nueva, puesta pero en pausa. */
     fun deja(ids: List<String>, at: Double) { markManual(); queue = ids.filter { Lib.byId(it) != null }; if (queue.isEmpty()) return; qi = 0; source = "library"; mixEndless = null; intros = emptyMap(); pendingTalk = null; loadCurrent(false, 0.0, at) }
@@ -346,7 +346,7 @@ object Player {
         }
         UiState.nowId = t.id
         barSync()
-        Nativo.look()
+        Nativo.look(true)
         Nativo.bgSync()
         if (t.dev && !t.artChecked) Biblio.fetchArt(t)
         Analizador.get(t)?.let { if (!silent) applyNorm(slot, t) } ?: main.postDelayed({ Analizador.schedule(t) { if (current() === t) { applyNorm(slot, t); plKey = ""; syncPlaylist() } } }, 1500)
@@ -692,7 +692,7 @@ object Player {
         plKey = ""
         current()?.let { t ->
             listen = Listen(t.id, System.currentTimeMillis(), source, Lib.src(t))
-            UiState.nowId = t.id; barSync(); Nativo.look(); Nativo.bgSync()
+            UiState.nowId = t.id; barSync(); Nativo.look(true); Nativo.bgSync()
         }
         Nativo.note("sigo con lo que sonaba: ${current()?.title}")
         return true

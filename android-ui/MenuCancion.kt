@@ -23,11 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -233,14 +233,20 @@ private fun MenuItem(sk: Skin, icon: String, text: String, tag: String = "", dan
     }
 }
 
+/** La canción del menú. (9.0 · si se acaba de borrar, la última que hubo: su ventana se está yendo y aún se ve) */
+@Composable
+private fun laDelMenu(ventana: String): Track? {
+    val ult = remember { arrayOfNulls<Track>(1) }; val t = MenuCancion.track(); if (t != null) ult[0] = t else LaunchedEffect(Unit) { Ventanas.gone(ventana) }
+    return ult[0]
+}
+
 /** El menú «⋮». */
 @Composable
 internal fun MoreWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
     @Suppress("UNUSED_VARIABLE") val vn = Ver.n
-    val t = MenuCancion.track()
-    if (t == null) { LaunchedEffect(Unit) { Ventanas.gone("more") }; return }
+    val t = laDelMenu("more") ?: return
     Modal(sk, "Opciones de la canción", { Ventanas.gone("more") }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(Player.uiTrack(t), sk, 52f, 10f)
@@ -282,8 +288,7 @@ internal fun MoreWindow(sk: Skin) {
 internal fun AddListWindow(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val g = Ventanas.gen
-    val t = MenuCancion.track()
-    if (t == null) { LaunchedEffect(Unit) { Ventanas.gone("addlist") }; return }
+    val t = laDelMenu("addlist") ?: return
     val lists = Listas.all().toList()
     Modal(sk, "Añadir a una lista", { Ventanas.gone("addlist") }) {
         H2("Añadir a una lista", sk)

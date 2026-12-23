@@ -33,17 +33,6 @@ class UiTrack(
 /** Un recuadro con texto y un botón (la música del móvil, las pistas de demostración). */
 class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
 
-/** El aspecto que el usuario ha elegido en «Personaliza Órbita» y el color del momento. */
-/**
- * El aspecto de la app. 6.2 · «Tu Órbita»: [d2] es lo que se aparta del principal el segundo color (−45 de siempre); [nh] y
- * [ns], el tono y la fuerza con que se tiñen los fondos y los textos grises (−1: los violetas de siempre); [glass], los
- * recuadros de cristal; [amoled], el modo «Negro puro».
- */
-class UiLook(val h: Float = 276f, val s: Float = 1f, val glowK: Float = 1f, val round: Float = 1f, val tk: Float = 1f, val titles: String = "", val black: Boolean = false,
-             val d2: Float = -45f, val nh: Float = -1f, val ns: Float = 1f, val glass: Boolean = false, val amoled: Boolean = false,
-             /** 6.2 beta 8 · el modo claro: fondo claro y letras oscuras. */
-             val light: Boolean = false)
-
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String)
 
@@ -317,7 +306,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
-        r.put("hue", UiState.look.h.toDouble()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
+        r.put("hue", Muda.va().h.toDouble()); r.put("muda", Muda.info()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
         r.put("log", JSArray(synchronized(Nativo) { ArrayList(Nativo.log) }.takeLast(30)))
         r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
         r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
@@ -452,9 +441,11 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
 
     /** Fase 4, parte 2 · La capa de las ventanas nativas (el reproductor, el temporizador…): encima de todo, del tamaño de la web. */
     private var natWinHost: View? = null
-    internal fun nativoWin(show: Boolean) {
+    /** Se ve la capa de las ventanas o ya no. (9.0 · al cerrar la última, el teclado baja ya y la capa espera a que acabe de irse; [teclado]: bajarlo) */
+    internal fun nativoWin(show: Boolean, teclado: Boolean = !show) {
         if (natWinHost == null) {
             if (!show) return
+            Ventanas.quita()
             val cv = ComposeView(activity)
             cv.setContent { NatWindows() }
             cv.translationZ = 50f
@@ -464,11 +455,12 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             wv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> try { placeNatWin() } catch (ignored: Throwable) { } }
         }
         placeNatWin()
-        natWinHost?.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
+        natWinHost?.visibility = if (show || Ventanas.puestas.isNotEmpty()) View.VISIBLE else View.GONE
+        if (teclado) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
     }
     private fun placeNatWin() {
         val v = natWinHost ?: return
+        if (Ventanas.stack.isEmpty() && Ventanas.puestas.isNotEmpty()) return   // (la que se va no da un salto cuando baja el teclado)
         val wv = stage
         val lp = v.layoutParams
         if (lp.width != wv.width || lp.height != wv.height) { lp.width = maxOf(1, wv.width); lp.height = maxOf(1, wv.height); v.layoutParams = lp }
@@ -482,7 +474,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val dens = activity.resources.displayMetrics.density
         val inset = try { androidx.core.view.ViewCompat.getRootWindowInsets(wv)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0 } catch (t: Throwable) { 0 }
         Bar.inset = (inset / dens).toDouble()
-        Base.bg = bg; Base.on = true
+        if (Base.bg.copy(at = bg.at) != bg) Base.bg = bg   // (9.0 · igual que estaba: ni se vuelve a pintar)
+        Base.on = true
         baseHost?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         baseHost?.visibility = if (tapado) View.INVISIBLE else View.VISIBLE
     }

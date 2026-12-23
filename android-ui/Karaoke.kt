@@ -192,7 +192,7 @@ internal object Karaoke {
         val src = Lib.src(t) ?: run { Nativo.toast("No encuentro el archivo de «${t.title}»"); return }
         parar()
         val my = ++gen
-        id = t.id; estado = ""; err = ""; prog = 0f; sonando = false; esperando = false; acabado = false; empezado = false; quiere = true
+        id = t.id; estado = ""; err = ""; prog = 0f; sonando = false; esperando = false; acabado = false; empezado = false; quiere = true; base = 0.0
         dur = max(1.0, t.duration); hechas = 0; deCache = false; maxPos = 0.0
         prefs(); tono = Canta.enTuTono(t.id); paraEmpezar = 0f
         letra = "buscando"; lines = emptyList(); plain = ""; fuenteLetra = ""; carpeta = null
@@ -229,7 +229,8 @@ internal object Karaoke {
     /** Al cerrar la ventana: para de sonar y de separar (lo separado a medias se tira). */
     fun parar() {
         gen++; pgen++
-        quiere = false; sonando = false; esperando = false; empezado = false
+        // (9.0 · la letra se queda por donde iba: la ventana se va con su animación)
+        base = pos(); quiere = false; sonando = false; esperando = false; empezado = false
         val a = at; at = null
         if (a != null) Thread { try { a.pause(); a.flush() } catch (ignored: Throwable) { }; try { a.release() } catch (ignored: Throwable) { } }.start()
         val f = fuente; fuente = null

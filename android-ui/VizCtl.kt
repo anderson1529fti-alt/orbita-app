@@ -134,8 +134,10 @@ object VizCtl {
         if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) { palCache.remove(it); palAsked.remove(it) } }; ver++; palReady(id) } }
         return null
     }
+    /** 9.0 · Los colores de esa portada se han pedido y están al llegar. */
+    fun buscando(id: String): Boolean = id in palAsked && !palCache.containsKey(id)
     /** (con el tema «Según la portada», los dos colores de la que suena, en cuanto se saben) */
-    private fun palReady(id: String) { if (Player.oye()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(); Nativo.bgSync() } }
+    private fun palReady(id: String) { if (Player.oye()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(true); Nativo.bgSync() } }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
         if (Json.s(o["color"]) == "portada" && t != null) {

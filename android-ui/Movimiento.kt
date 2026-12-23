@@ -25,7 +25,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -223,22 +226,26 @@ internal fun Modifier.cascade(index: Int): Modifier = composed {
 internal fun Modifier.cascadeNext(): Modifier = composed { val i = remember { Cascada.next() }; this.cascade(i) }
 
 /**
- * 7.0 · La entrada de una pantalla: aparece y sube un poco a su sitio; si se llega desde una pestaña de la barra, entra
- * del lado de esa pestaña (de la derecha si está más a la derecha). Con «suaves», solo aparece; sin animaciones, nada.
+ * 9.0 · El paso de una pantalla a otra, cuando ha pasado [t] (de 0 a 1) de su tiempo: la que llega entra del lado de su pestaña (o
+ * sube, si se va hacia dentro: Ajustes, la conversación…) mientras la de antes ([seVa]) se aparta hacia el otro. [sola]: no hay otra
+ * debajo. Con «suaves», solo se funden; sin animaciones, nada.
  */
-internal fun Modifier.screenIn(at: () -> Float, lv: Int, dir: Float): Modifier = this.graphicsLayer {
-    val v = at()   // (se lee al dibujar: la pantalla no se rehace en cada imagen de la animación)
-    if (v >= 1f || lv == 0) return@graphicsLayer
-    when (lv) {
-        1 -> alpha = 0.3f + 0.7f * v
-        else -> {
-            alpha = 0.3f + 0.7f * v
-            val d = (1f - v)
-            if (dir != 0f) translationX = dir * d * Mov.dist(lv, 18f).dp.toPx() else translationY = d * Mov.dist(lv, 8f).dp.toPx()
-            if (lv == 3) { val k = 0.985f + 0.015f * v; scaleX = k; scaleY = k }
-        }
-    }
+internal fun Modifier.pasoDePantalla(t: () -> Float, lv: Int, r: Rumbo, seVa: Boolean, sola: Boolean): Modifier = this.graphicsLayer {
+    val v = t()   // (se lee al dibujar: la pantalla no se rehace en cada imagen de la animación)
+    if (lv == 0 || (v >= 1f && !seVa)) return@graphicsLayer
+    val k = CURVA.transform(v)
+    alpha = if (seVa) Pila.apaga(v) else if (sola) .3f + .7f * k else Pila.enciende(v)
+    if (lv == 1) return@graphicsLayer
+    if (r.x != 0f) translationX = r.x * (if (seVa) -k else 1f - k) * Mov.dist(lv, 24f).dp.toPx()
+    // (hacia dentro: la nueva sube y la de antes se queda un poco atrás; de vuelta, al revés)
+    else if (seVa == (r.y < 0f)) translationY = (if (seVa) k * Mov.dist(lv, 16f) else (1f - k) * Mov.dist(lv, 14f)).dp.toPx()
+    else { val e = .03f * (if (seVa) k else 1f - k); scaleX = 1f - e; scaleY = 1f - e }
+    if (lv == 3 && !seVa && r.x != 0f) { val e = .985f + .015f * k; scaleX = e; scaleY = e }
 }
+
+/** 9.0 · Lo que se está yendo: se ve un momento más, pero ya no se puede tocar ni lo lee quien no ve. */
+internal fun Modifier.yaNo(): Modifier = this.clearAndSetSemantics { }
+    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 
 /**
  * 7.0 · Mientras Nova trabaja (el remix): unas barras que suben y bajan como un ecualizador, con los colores del tema.

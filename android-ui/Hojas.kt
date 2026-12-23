@@ -61,7 +61,7 @@ import kotlin.math.max
  * desde cualquier sitio cuando lo de dentro ya está arriba del todo), tocando fuera o con «atrás».
  */
 internal object Hojas {
-    val IDS = setOf("mezcladj", "mas", "parati", "mezcla")
+    val IDS = Pila.HOJAS
     /** Las que se están yendo (al acabar su animación, [Ventanas.gone]). */
     var seVan by mutableStateOf(setOf<String>()); private set
     fun fuera(id: String) { if (id in Ventanas.stack) seVan = seVan + id }

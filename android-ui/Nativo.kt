@@ -164,7 +164,8 @@ object Nativo {
     /** 5.5 · El tamaño de letra del móvil (1 = normal): ya va dentro de «tk»; esto, para las letras que no van con «tk». */
     @Volatile var sysFont = 1f; private set
 
-    fun look() {
+    /** 9.0 · [deCancion]: lo pide la canción que empieza (la ola de los colores sale de su portada, y no de donde se tocó por último). */
+    fun look(deCancion: Boolean = false) {
         val theme = Prefs.str("theme", "auto")
         var (h, s) = if (theme == "tema") Prefs.num("tmHue", 276.0) to Prefs.num("tmSat", 1.0)
             else Momento.tone(theme, Player.oye(), Prefs.num("customHue", 200.0), Prefs.num("customSat", 0.9))
@@ -175,7 +176,11 @@ object Nativo {
             val tint = Prefs.num("tmTint", -1.0); if (tint >= 0) { nh = h; ns = tint.coerceIn(0.0, 1.0) }
         } else if (theme == "cover") {
             // con los dos colores de la portada: el principal y el segundo (si no se parecen), también en la barra y el reproductor
-            Estilos.coverHD(Player.oye(), h)?.let { h = it.first; d2 = it.second }
+            // (9.0 · si sus dos colores se están buscando todavía, se les espera un momento: así cambia todo una vez, con los de verdad)
+            val t = Player.oye(); val dos = Estilos.coverHD(t, h)
+            if (dos == null && deCancion && t != null && buscaColores != t.id && VizCtl.buscando(t.id) && Muda.seVe()) { buscaColores = t.id; main.postDelayed({ if (buscaColores == t.id) { look(true); bgSync() } }, 240); return }
+            dos?.let { h = it.first; d2 = it.second }
+            Uso.nextTrack()?.let { VizCtl.coverPal(it.id) }   // (y los de la siguiente, para cuando llegue)
             // 6.2 b4 · el tema «Portada» de «Tu Órbita»: los fondos y los textos, teñidos del color de la portada
             val ct = Prefs.num("cvTint", -1.0); if (ct >= 0) { nh = h; ns = ct.coerceIn(0.0, 1.0) }
         }
@@ -188,10 +193,11 @@ object Nativo {
         val amoled = Prefs.str("lkMode", "oscuro") == "negro"
         // 6.2 beta 8 · el modo claro (con él, el fondo «Negro» es el claro liso)
         val light = Prefs.str("lkMode", "oscuro") == "claro"
-        UiState.look = UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
-            !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light)
+        Muda.pon(UiLook(h.toFloat(), (if (theme == "tema") s.coerceIn(0.0, 1.0) else maxOf(0.2, s)).toFloat(), Prefs.num("lkGlow", 1.0).toFloat(), round, tk, Prefs.str("lkTitles", "orbita"),
+            !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light), deCancion)
         barras()
     }
+    private var buscaColores = ""
     /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…) y mientras se abre Órbita. */
     fun barras() {
         var osc: Boolean? = null
@@ -395,7 +401,7 @@ object Nativo {
         awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
         val now = System.currentTimeMillis()
         if (ready && Biblio.devState() == "granted" && now - lastBack > 60000) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, 800) }
-        if (ready) { Alarma.changed(); Ver.bump() }
+        if (ready) { look(); bgSync(); Alarma.changed(); Ver.bump() }   // (9.0 · y los colores de la hora, si mientras tanto se ha hecho de noche)
     }
 
     fun libraryChanged() { pushLibrary(); Biblio.boxes(); if (Player.has()) Player.barSync() }
@@ -473,5 +479,6 @@ object Nativo {
     fun topInset(): Float = try { val u = ui; val a = act; if (u == null || a == null) 0f else u.topCut() / a.resources.displayMetrics.density } catch (t: Throwable) { 0f }
 
     /** El fondo (con la portada de la que suena, si va con portada). */
-    fun bgSync() { if (ready) ui?.nativoBase(bgNow()) }
+    /** 9.0 · (mientras se prepara un cambio de colores, espera a hacerse a la vez que lo demás; si solo cambia él, se funde: [Muda]) */
+    fun bgSync() { if (!ready) return; val b = bgNow(); if (!Muda.fondo(b)) ui?.nativoBase(b) }
 }

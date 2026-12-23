@@ -288,7 +288,7 @@ internal object MezclaDj {
     fun barra(todo: Boolean = false) {
         val seg = Previa.segundos(); val k = Remix.tramos?.let { Sesion.cual(it.manda, seg) } ?: 0
         Bar.pos = seg; Bar.dur = Previa.duracion(); Bar.live = false; Bar.playing = Previa.suena()
-        if (k != va || todo) { if (k != va) Bar.dir = if (k > va) 1 else -1; va = k; val t = ahora() ?: return; Bar.track = Player.uiTrack(t, linea()); if (UiState.nowId != t.id) { UiState.nowId = t.id; Nativo.look(); Nativo.bgSync() }; aviso() }
+        if (k != va || todo) { if (k != va) Bar.dir = if (k > va) 1 else -1; va = k; val t = ahora() ?: return; Bar.track = Player.uiTrack(t, linea()); if (UiState.nowId != t.id) { UiState.nowId = t.id; Nativo.look(true); Nativo.bgSync() }; aviso() }
     }
     private fun linea() = "Tu sesión, ${va + 1} de ${ses.size}"
     /** Ahora mismo se oyen dos, uniéndose. */

@@ -181,7 +181,7 @@ internal object Estilos {
 
     /** (para las pruebas y el diagnóstico) cómo está el aspecto */
     fun info(): org.json.JSONObject {
-        val l = UiState.look
+        val l = Muda.va()
         return org.json.JSONObject().put("style", cur()).put("theme", Prefs.str("theme", "auto")).put("mode", Prefs.str("lkMode", "oscuro"))
             .put("h", l.h.toDouble()).put("s", l.s.toDouble()).put("d2", l.d2.toDouble()).put("nh", l.nh.toDouble()).put("ns", l.ns.toDouble())
             .put("glass", l.glass).put("black", l.black).put("amoled", l.amoled).put("light", l.light).put("bg", Prefs.str("lkBg", "aurora")).put("round", l.round.toDouble())

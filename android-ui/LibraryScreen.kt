@@ -3,7 +3,8 @@ package __PACKAGE__
 import android.graphics.BlurMaskFilter
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -31,8 +32,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -498,13 +502,16 @@ private fun fmt(s: Double): String {
 /** El aspecto del momento (color, esquinas, tamaño de letra…), para cualquier pantalla. */
 @Composable
 internal fun rememberSkin(): Skin {
-    val look = UiState.look
-    val h by animateFloatAsState(look.h, tween(1100), label = "h")
-    val s by animateFloatAsState(look.s, tween(1100), label = "s")
-    val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
-    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass, look.light) { palOf(look, h, s, d2) }
-    val dens = LocalDensity.current.density
-    return remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, floor(dens)) / dens).dp) }
+    // (9.0 · la misma para todas las pantallas, y de una vez: el paso de unos colores a otros lo hace la ola de [Muda])
+    val look = UiState.look; val dens = LocalDensity.current.density
+    return remember(look, dens) { Pieles.de(look, dens) }
+}
+private object Pieles {
+    private var look: UiLook? = null; private var dens = 0f; private var sk: Skin? = null
+    fun de(l: UiLook, d: Float): Skin {
+        sk?.let { if (look == l && dens == d) return it }
+        return Skin(palOf(l), l.round, l.tk, l.titles, (maxOf(1f, floor(d)) / d).dp).also { sk = it; look = l; dens = d }
+    }
 }
 
 /** La pantalla nativa que toca. */
@@ -513,20 +520,36 @@ fun OrbitaScreens() {
     val scr = UiState.screen
     // (8.1 · para las pruebas: que las animaciones de las pantallas miran la escala de Órbita, [Escala])
     LaunchedEffect(Unit) { Escala.visto = coroutineContext[androidx.compose.ui.MotionDurationScale] === Escala }
-    // 5.5 · al cambiar de pantalla, la entrada suave de la web («viewIn»: de 0,4 de opacidad y 6 px más abajo, en 0,28 s)
-    // 7.0 · más suave, según «Tu forma de usarla», y del lado de la pestaña de la que se viene (ver [screenIn])
-    val prev = remember { arrayOf("") }
-    val dir = remember(scr) {
-        val ids = Uso.tabs().map { it.id }; val a = ids.indexOf(prev[0]); val b = ids.indexOf(scr)
-        prev[0] = scr; if (scr != "karaoke" && a >= 0 && b >= 0 && a != b) (if (b > a) 1f else -1f) else 0f
-    }
-    androidx.compose.runtime.key(scr) {
-        val lv = remember { Mov.nivel() }
-        val vin = remember { androidx.compose.animation.core.Animatable(if (lv == 0 || Intro.up) 1f else 0f) }   // (al abrir Órbita, llega con su animación: [Estreno])
-        LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(Mov.ms(lv, 300), easing = CURVA)) }
+    // 7.0 · la pantalla que llega entra del lado de su pestaña, según «Tu forma de usarla». 9.0 · y la de antes no desaparece de golpe:
+    // se aparta hacia el otro lado y se apaga mientras llega la nueva (ver [Pila])
+    val q = remember { Traslado() }; remember(scr) { q.pasa(scr); 0 }
+    @Suppress("UNUSED_VARIABLE") val v = q.ver
+    val t = q.t; val lv = q.lv; val r = q.rumbo; val sola = q.son.size == 1
+    LaunchedEffect(t) { if (t.value < 1f) t.animateTo(1f, tween(Mov.ms(lv, 300), easing = LinearEasing)); q.llega(t) }
+    // (el teclado de la que se va, abajo en cuanto se cambia)
+    val foco = LocalFocusManager.current; DisposableEffect(scr) { if (q.son.size > 1) foco.clearFocus(true); onDispose { } }
+    for (h in q.son) key(h.n) {
         remember { if (!Intro.up) Cascada.enter(); 0 }
-        Box(Modifier.fillMaxSize().screenIn({ vin.value }, lv, dir)) { OrbitaScreen(scr) }
+        Box(Modifier.fillMaxSize().pasoDePantalla({ t.value }, lv, r, h.va, sola).then(if (h.va) Modifier.yaNo() else Modifier)) { OrbitaScreen(h.id) }
     }
+}
+
+/** 9.0 · Las pantallas que se ven (la de ahora y, un momento, debajo, la que se va) y cómo va el paso de una a otra. */
+private class Traslado {
+    var ver by mutableIntStateOf(0); private set
+    var son = listOf<Puesta>(); private set
+    var rumbo = Rumbo(0f, 1f); private set
+    var lv = 0; private set
+    var t = Animatable(1f); private set
+    private var n = 0
+    fun pasa(scr: String) {
+        val de = son.lastOrNull()?.id ?: ""; if (de == scr) return
+        lv = Mov.nivel(); rumbo = Pila.rumbo(Uso.tabs().map { it.id }, de, scr)
+        t = Animatable(if (lv == 0 || Intro.up) 1f else 0f)   // (al abrir Órbita, llega con su animación: [Estreno])
+        son = Pila.pasa(son, scr, ++n, Pila.juntas(de, scr, lv, Intro.up))
+    }
+    /** Ha llegado la nueva (la de este paso, no la de otro que ya empezó): la de antes, fuera. */
+    fun llega(de: Animatable<Float, *>) { if (de === t && son.size > 1) { son = Pila.quedan(son); ver++ } }
 }
 @Composable
 private fun OrbitaScreen(scr: String) {
@@ -537,13 +560,7 @@ private val SORTS = listOf("recent" to "Recientes", "title" to "Título", "artis
 
 @Composable
 fun LibraryScreen() {
-    val look = UiState.look
-    val h by animateFloatAsState(look.h, tween(1100), label = "h")
-    val s by animateFloatAsState(look.s, tween(1100), label = "s")
-    val d2 by animateFloatAsState(look.d2, tween(1100), label = "d2")
-    val pal = remember(h, s, d2, look.glowK, look.black, look.nh, look.ns, look.glass, look.light) { palOf(look, h, s, d2) }
-    val dens = LocalDensity.current.density
-    val sk = remember(pal, look.round, look.tk, look.titles, dens) { Skin(pal, look.round, look.tk, look.titles, (maxOf(1f, kotlin.math.floor(dens)) / dens).dp) }
+    val sk = rememberSkin(); val pal = sk.pal
     val all = UiState.tracks
     val filter = UiState.filter
     val sort = UiState.sort
