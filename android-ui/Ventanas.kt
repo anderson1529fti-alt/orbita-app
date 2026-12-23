@@ -828,7 +828,7 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
         Halo.of(c1, c2)
     } else null
     if (lights) LaunchedEffect(Unit) {
-        while (true) { val go = androidx.compose.runtime.withFrameMillis { ms -> Luces.step(ms, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
+        while (true) { val go = androidx.compose.runtime.withFrameNanos { n -> !Cuadros.toca(n) || Luces.step(n / 1_000_000L, Bar.playing && Player.mode == 0) }; if (!go) kotlinx.coroutines.delay(250) }
     }
     // 6.2 beta 6 · lo que hacen los gestos («Tu forma de usarla»)
     val swipeOn = Uso.lados == "cambiar"; val dbl = Uso.doble

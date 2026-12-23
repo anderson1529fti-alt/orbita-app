@@ -184,7 +184,7 @@ internal fun VinylDisc(sk: Skin, t: UiTrack?, modifier: Modifier) {
     LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
-            withFrameNanos { n -> if (last != 0L) ang.floatValue = (ang.floatValue + (n - last) / 1e9f * 200f * spin.value) % 360f; last = n }
+            withFrameNanos { n -> if (Cuadros.toca(n)) { if (last != 0L) ang.floatValue = (ang.floatValue + (n - last) / 1e9f * 200f * spin.value) % 360f; last = n } }
             if (spin.value <= 0.001f) { delay(200); last = 0L }
         }
     }

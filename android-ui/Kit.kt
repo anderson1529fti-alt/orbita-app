@@ -1,12 +1,6 @@
 package __PACKAGE__
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -365,13 +359,12 @@ internal fun BigAvatar(sk: Skin, side: Float) {
     if (Mascota.on()) { Box(Modifier.size(side.dp).spot("nova-grande"), contentAlignment = androidx.compose.ui.Alignment.Center) { NovaMascota((side * 1.75f).dp, Modifier.requiredSize((side * 1.75f).dp), toque = true, claro = sk.pal.light) }; return }
     val p = sk.pal
     val quieto = Nativo.lite() || Nativo.reduceMotion()
-    val tr = if (quieto) null else rememberInfiniteTransition(label = "av")
-    val spin = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "s")
-    val bars = if (tr == null) null else (0 until 5).map { i -> tr.animateFloat(6f, 26f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse, StartOffset(150 * i)), label = "b$i") }
+    val s = pulso(!quieto, 2)
+    fun barra(i: Int): Float { if (quieto) return 14f; val x = (s() - .15f * i) / 1.1f; if (x <= 0f) return 6f; val n = x.toInt(); return 6f + 20f * FastOutSlowInEasing.transform(if (n % 2 == 0) x - n else 1f - (x - n)) }
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
     val halo = remember { Paint() }
     Box(Modifier.size(side.dp)) {
-        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = (spin?.value ?: 0f) - 50f }) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = s() / 7f % 1f * 360f - 50f }) {
             val ctr = Offset(size.width / 2, size.height / 2)
             val ring = Brush.sweepGradient(listOf(lime, p.accent, p.accent2, teal, lime), ctr)
             drawIntoCanvas { cv ->
@@ -381,14 +374,14 @@ internal fun BigAvatar(sk: Skin, side: Float) {
             }
             drawCircle(ring, size.width / 2, ctr)
         }
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
             val ctr = Offset(size.width / 2, size.height / 2)
             val inner = size.width / 2 - 4.dp.toPx()
             drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814), center = Offset(ctr.x - inner + 2 * inner * 0.35f, ctr.y - inner + 2 * inner * 0.30f), radius = 2 * inner * 0.72f), inner, ctr)
             val w = 6.dp.toPx(); val g = 3.dp.toPx()
             var x = ctr.x - (5 * w + 4 * g) / 2
             for (i in 0 until 5) {
-                val hp = (bars?.get(i)?.value ?: 14f).dp.toPx()
+                val hp = barra(i).dp.toPx()
                 drawRoundRect(p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
                 x += w + g
             }

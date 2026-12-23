@@ -185,12 +185,12 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
     val dens = LocalDensity.current.density
     var tick by remember { mutableStateOf(0L) }
     // (se mueve solo mientras se ve: guardada o tapada del todo por una ventana, no gasta. 8.4 beta 15 · va tan despacio
-    //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla 20 veces por segundo se ve igual, y así la
+    //  —unos pocos píxeles por segundo, con luces muy suaves— que con moverla unas 12 veces por segundo se ve igual, y así la
     //  pantalla no tiene que volver a pintarse entera en cada fotograma solo por ella: con nada más moviéndose, el móvil descansa)
     val on = Base.on
     if (bg.moving && bg.mode != "negro" && on && !Tapa.on && !quieto) LaunchedEffect(bg) {
         Base.relojSigue(SystemClock.uptimeMillis())
-        try { while (true) { withFrameNanos { tick = it }; if (!Base.cadaFotograma) kotlinx.coroutines.delay(40) } }
+        try { while (true) { if (withFrameNanos { n -> val ya = Base.cadaFotograma || Cuadros.lento(n); if (ya) tick = n; ya } && !Base.cadaFotograma) kotlinx.coroutines.delay(70) } }
         finally { Base.relojPara(SystemClock.uptimeMillis()) }
     }
     // la portada: al cambiar de canción, la nueva aparece encima de la de antes (0,9 s, como el «background-image» de
@@ -209,7 +209,9 @@ private fun Backdrop(bg: Bg, noise: Bitmap?, coverBmp: androidx.compose.ui.graph
         prev = null
     }
     LaunchedEffect(Unit) { first[0] = false }
-    Box(Modifier.fillMaxSize()) {
+    // (9.0 · el fondo entero —color, luces, portada y grano— es UNA imagen que se rehace solo cuando algo suyo cambia: antes, por cada
+    //  cosa que se moviera delante, o al bajar por una lista, la tarjeta gráfica lo volvía a pintar todo, capa sobre capa)
+    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
         // el color de debajo
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Color(bg.base))

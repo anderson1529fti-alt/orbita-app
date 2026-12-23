@@ -13,7 +13,6 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -2368,12 +2366,11 @@ private fun RemixBusy(sk: Skin) {
         T(Remix.step, Tipo.SUB * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 2, num = true)
         val lv = remember { Mov.nivel() }
         val pr by androidx.compose.animation.core.animateFloatAsState(Remix.prog.coerceIn(0.02f, 1f), tween(if (lv == 0) 0 else 600, easing = CURVA), label = "pr")
-        val sh = if (lv == 0) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "brillo")
-            .animateFloat(-0.3f, 1.3f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "sh")
+        val sh = pulso(lv > 0, 2)
         Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(ink(.08f))) {
             Box(Modifier.fillMaxWidth(pr).height(10.dp).clip(CircleShape).background(p.grad).drawWithContent {
                 drawContent()
-                if (sh != null) { val x = sh.value * size.width; drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .35f), Color.Transparent), x - 40.dp.toPx(), x + 40.dp.toPx())) }
+                if (lv > 0) { val x = (sh() % 1.6f - .3f) * size.width; drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .35f), Color.Transparent), x - 40.dp.toPx(), x + 40.dp.toPx())) }
             })
         }
         // (8.4 beta 4) la mezcla, sonando mientras se hace

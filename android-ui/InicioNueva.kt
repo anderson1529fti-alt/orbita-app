@@ -238,8 +238,8 @@ private fun Cabecera(sk: Skin, top: JSONObject, limpia: Boolean, s: () -> Float)
         }
         Row(Modifier.fillMaxWidth().height(alto.dp).padding(start = 20.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!limpia) Row(Modifier.pieza(), verticalAlignment = Alignment.CenterVertically) {
-                // (el punto late con lo que suena; va con el reloj del tocadiscos: no gasta uno suyo)
-                Spacer(Modifier.size(8.dp).drawBehind {
+                // (el punto late con lo que suena; va con el reloj del tocadiscos: no gasta uno suyo. En su capa: si no, cada latido repasaba Inicio entera)
+                Spacer(Modifier.size(8.dp).graphicsLayer { }.drawBehind {
                     if (Bar.playing) { val x = (Plato.cuadro.longValue / 1_000_000L % 1900) / 1900f; val k = .5f - .5f * cos(2f * PI.toFloat() * x); drawCircle(p.accent, size.width / 2 + 6 * density * k, alpha = .22f) }
                     drawCircle(p.accent)
                 })
@@ -322,14 +322,14 @@ internal fun Palabras(texto: String, hasta: () -> Int, sk: Skin, ancho: Float, e
         var ult = if (i > 0) nace[i - 1] else 0L
         while (i < n || (ult > 1L && ahora.longValue - ult < 300_000_000L)) {
             var nuevas = false
-            withFrameNanos { t -> val v = va(); while (i < n && f.ini[i] < v) { nace[i] = max(t, ult + 38_000_000L); ult = nace[i]; i++; nuevas = true }; ahora.longValue = t }
+            withFrameNanos { t -> if (!Cuadros.toca(t)) return@withFrameNanos; val v = va(); while (i < n && f.ini[i] < v) { nace[i] = max(t, ult + 38_000_000L); ult = nace[i]; i++; nuevas = true }; ahora.longValue = t }
             if (nuevas && f.renglones > RENGLONES) { val r = (f.renglon[i - 1] - RENGLONES + 1).coerceAtLeast(0).toFloat(); if (r != sube.targetValue) launch { sube.animateTo(r, tween(320, easing = CURVA)) } }
             if (i < n && !nuevas && ahora.longValue - ult > 300_000_000L) delay(30)
         }
     }
     val ve = min(f.renglones, RENGLONES); val alto by animateFloatAsState(ve * renglon, tween(300, easing = CURVA), label = "alto")
     Spacer(Modifier.fillMaxWidth().layout { m, c -> val h = alto.roundToInt(); val q = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(q.width, h) { q.place(0, 0) } }
-        .then(if (f.renglones > RENGLONES) Modifier.clipToBounds() else Modifier).semantics { contentDescription = texto }.drawBehind {
+        .then(if (f.renglones > RENGLONES) Modifier.clipToBounds() else Modifier).semantics { contentDescription = texto }.graphicsLayer { }.drawBehind {
             val t = ahora.longValue; val dy = sube.value * renglon; val arriba = (size.height - ve * renglon) / 2
             for (i in f.palabras.indices) {
                 val q = nace[i]; if (q == 0L) continue

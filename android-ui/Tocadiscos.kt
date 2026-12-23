@@ -201,9 +201,9 @@ private class PlatoMem {
     val v = FloatArray(N); var ant = 0L; var pos = 0f; var antK = 0f; var id = ""; var antId = ""; var cambio = 1f; var crece = 0f; var luz = 0f; var brillo = 0f
     val ondas = Array(4) { floatArrayOf(1f, 0f) }; var onda = 0
     val col = IntArray(N); var colDe = ""
-    val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG); val pl = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
-    var brillos: SweepGradient? = null; var brillosDe = 0; var blancos: SweepGradient? = null; var reflejo: RadialGradient? = null; var reflejoDe = ""; var halo: RadialGradient? = null; var haloDe = ""; var arco: LinearGradient? = null; var arcoDe = ""
-    val rf = RectF(); val ag = FloatArray(2); private val borde = android.graphics.Path()
+    val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG); val malla = Malla(3072)
+    var brillos: SweepGradient? = null; var brillosDe = 0; var blancos: SweepGradient? = null; var reflejo: RadialGradient? = null; var reflejoDe = ""; var halo: RadialGradient? = null; var haloDe = ""
+    val ag = FloatArray(2); private val borde = android.graphics.Path()
     /** Un círculo del plato de radio [q], tal como se ve (tumbado y de lejos es una elipse). */
     fun corte(t: Tumbado, q: Float): android.graphics.Path { val a = max(.5f, q); val e = a * (t.w(a) - 1f) / t.w(a); val an = a / sqrt(max(.05f, 1f - (e / a) * (e / a))); borde.rewind(); borde.addOval(t.cx - an, t.y(-a), t.cx + an, t.y(a), android.graphics.Path.Direction.CW); return borde }
 
@@ -234,6 +234,8 @@ private class PlatoMem {
         }
     }
     private fun acerca(x: Float, a: Float, paso: Float, lv: Int): Float = if (lv == 0) a else if (x < a) min(a, x + paso) else max(a, x - paso)
+    /** En pausa y con todo quieto: solo respiran las barras, muy despacio. */
+    fun respira(): Boolean = !Bar.playing && !Estreno.viva && Mov.nivel() > 0 && !vivo()
     /** Si hay algo moviéndose además de la música. */
     fun vivo(): Boolean = Plato.manda || Nova.spinning || Plato.vel != 0f || cambio < 1f || ondas.any { it[0] < 1f } || (crece > 0f && crece < 1f) || (luz > 0f && luz < 1f)
 }
@@ -274,10 +276,11 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
         while (true) {
             if (Tapa.on || !Nativo.awake || !ve()) { mem.ant = 0L; delay(260); continue }
             withFrameNanos { n ->
-                // (como mucho unas 72 por segundo: en un móvil de 144 no se nota la diferencia y gasta la mitad)
-                if (mem.ant == 0L || Cuadros.toca(n)) { val dt = if (mem.ant == 0L) .016f else min(.05f, (n - mem.ant) / 1e9f); mem.ant = n; mem.paso(n, dt, modo, !limpia); cuadro.longValue = n }
+                // (como mucho unas 72 por segundo: en un móvil de 144 no se nota la diferencia y gasta la mitad. En pausa, con las barras
+                //  respirando nada más, al paso lento de la aurora: las dos se pintan a la vez, unas 12 por segundo)
+                if (mem.ant == 0L || (if (mem.respira()) Cuadros.lento(n) else Cuadros.toca(n))) { val dt = if (mem.ant == 0L) .016f else min(.05f, (n - mem.ant) / 1e9f); mem.ant = n; mem.paso(n, dt, modo, !limpia); cuadro.longValue = n }
             }
-            if (Estreno.viva) continue; if (Mov.nivel() == 0) delay(450) else if (!Bar.playing && !mem.vivo()) delay(66)
+            if (Estreno.viva) continue; if (Mov.nivel() == 0) delay(450) else if (mem.respira()) delay(66)
         }
     }
     val abre = { if (Player.has()) Ventanas.open("np") else Nova.spinRoulette() }
@@ -333,8 +336,8 @@ private fun DrawScope.plato(m: PlatoMem, tum: Tumbado, mat: Matrix, fijo: PlatoF
     c.save(); c.concat(mat)
     val fuerza = (if (p.light) .7f else 1f) * (if (luces) .13f + .2f * Luces.slow + .3f * Luces.k else .11f)
     pt.shader = m.halo; pt.alpha = (255 * fuerza.coerceIn(0f, .6f)).roundToInt(); c.drawCircle(0f, 0f, 1.34f * r, pt); pt.shader = null; pt.alpha = 255
-    if (luces) for (o in m.ondas) if (o[0] < 1f) { m.pl.shader = null; m.pl.strokeWidth = (2.6f - 1.4f * o[0]) * d; m.pl.color = ((130 * o[1] * o[1]).roundToInt() shl 24) or rgb; c.drawCircle(0f, 0f, r * (.98f + .5f * curvaSale(o[0])), m.pl) }
-    c.restore()
+    c.restore(); val g = m.malla; g.vacia()
+    if (luces) { for (o in m.ondas) if (o[0] < 1f) { val col = ((130 * o[1] * o[1]).roundToInt() shl 24) or rgb; g.aro(tum, r * (.98f + .5f * curvaSale(o[0])), (2.6f - 1.4f * o[0]) * d, 0f, VUELTA, col, col) }; c.malla(g); g.vacia() }
     // 2 · el plato quieto (y, si toca, su versión oscura para los de luz)
     c.drawBitmap(fijo.bmp, -fijo.sale, tum.cy - fijo.sube, null)
     if (fijoLuz != null && m.luz > 0f) { pt.alpha = (255 * m.luz).roundToInt(); c.drawBitmap(fijoLuz.bmp, -fijoLuz.sale, tum.cy - fijoLuz.sube, pt); pt.alpha = 255 }
@@ -358,30 +361,39 @@ private fun DrawScope.plato(m: PlatoMem, tum: Tumbado, mat: Matrix, fijo: PlatoF
     val (n1, n2) = Mascota.reflejo(a1, p.accent2.toArgb()); val rn = (if (limpia) .72f else .6f) * r; val rc = "$n1 $n2 ${rn.toInt()}"
     if (m.reflejoDe != rc) { m.reflejoDe = rc; val x = n1 and 0xFFFFFF; val y = n2 and 0xFFFFFF; m.reflejo = RadialGradient(0f, 0f, rn * 1.4142f, intArrayOf((191 shl 24) or x, (77 shl 24) or y, y), floatArrayOf(0f, .38f, .68f), Shader.TileMode.CLAMP) }
     pt.shader = m.reflejo; pt.alpha = (255 * (1f - .45f * m.luz)).roundToInt(); c.drawCircle(0f, 0f, rn, pt); pt.shader = null; pt.alpha = 255
-    // 5 · por dónde va la canción
+    c.restore()
+    // 5 · por dónde va la canción (el aro y las barras, de triángulos: inclinados y como trazos, los dibujaba el procesador uno a uno)
     val dur = Bar.dur.toFloat(); val por = if (dur > 0f && Bar.track != null) (m.pos / dur).coerceIn(0f, 1f) else 0f
     if (limpia) {
-        val q = .872f * r; m.rf.set(-q, -q, q, q); val ac = "$a1 ${p.accent2.toArgb()} ${q.toInt()}"
-        if (m.arcoDe != ac) { m.arcoDe = ac; m.arco = LinearGradient(-q, 0f, q, 0f, p.accent2.toArgb(), a1, Shader.TileMode.CLAMP) }
-        val a = 162.8f - 145.6f * por; m.pl.strokeWidth = .021f * r; m.pl.color = -1; m.pl.shader = m.arco; if (por > 0f) c.drawArc(m.rf, a, 145.6f * por, false, m.pl); m.pl.shader = null
-        pt.color = if (p.light) a1 else -1; val x = a * PI.toFloat() / 180f; if (Bar.track != null) c.drawCircle(cos(x) * q, sin(x) * q, .027f * r, pt); pt.color = -1
-    } else if (por > 0f) { val q = .848f * r; m.rf.set(-q, -q, q, q); m.pl.shader = null; m.pl.strokeWidth = .025f * r; m.pl.color = a1; c.drawArc(m.rf, 90f, 360f * por, false, m.pl) }
-    c.restore()
-    if (corta) c.restore()
+        val q = .872f * r; val de = VUELTA * 162.8f / 360; val a = de - VUELTA * 145.6f / 360 * por; if (por > 0f) { g.aro(tum, q, .021f * r, a, de, p.accent2.toArgb(), a1); c.malla(g); g.vacia() }
+        if (Bar.track != null) { c.save(); c.concat(mat); pt.color = if (p.light) a1 else -1; c.drawCircle(cos(a) * q, sin(a) * q, .027f * r, pt); pt.color = -1; c.restore() }
+    } else if (por > 0f) g.aro(tum, .848f * r, .025f * r, VUELTA / 4, VUELTA / 4 + VUELTA * por, a1, a1)
+    if (corta) { c.malla(g); g.vacia(); c.restore() }
     // 6 · las barras de la música (rectas y sin inclinar el lienzo: cada una con el grosor con el que se vería)
     if (!limpia) {
         val cc = "${p.h} ${p.d2} $a1"
         if (m.colDe != cc) { m.colDe = cc; for (i in 0 until N) { val j = (if (i <= N / 2) i else N - i) / 36f; m.col[i] = androidx.compose.ui.graphics.lerp(p.accent, p.accent2, j).toArgb() and 0xFFFFFF } }
-        val gira = (Plato.ang * .0009f); val g0 = gira - floor(gira / 6.2832f) * 6.2832f; m.pl.shader = null
+        val gira = (Plato.ang * .0009f); val g0 = gira - floor(gira / 6.2832f) * 6.2832f
         for (i in 0 until N) {
             val a = i * (6.2832f / N) + PI.toFloat() / 2 + g0 % (6.2832f / N); var se = 1f; var mas = 0f; if (ob != null) { ob.aguja(a, m.ag); se = m.ag[0]; mas = m.ag[1]; if (se <= .004f) continue }
             val x = cos(a); val y = sin(a); val z = (m.v[i] + mas).coerceIn(0f, 4f)
             val r1 = .885f * r; val r2 = r1 + r * (.018f + .15f * z); val ym = (r1 + r2) / 2 * y; val xm = (r1 + r2) / 2 * x; val w = tum.w(ym); val k = w * w * SEN / (1100f * d)
             val px = -y * w + xm * k * x; val py = COS * (x * w + ym * k * x); val qx = x * w + xm * k * y; val qy = COS * (y * w + ym * k * y)
-            m.pl.strokeWidth = .017f * r * abs(px * qy - py * qx) / max(.01f, sqrt(qx * qx + qy * qy)); m.pl.color = ((255 * se * (.3f + .9f * z).coerceAtMost(1f)).roundToInt() shl 24) or m.col[i]
-            c.drawLine(tum.x(r1 * x, r1 * y), tum.y(r1 * y), tum.x(r2 * x, r2 * y), tum.y(r2 * y), m.pl)
+            g.raya(tum.x(r1 * x, r1 * y), tum.y(r1 * y), tum.x(r2 * x, r2 * y), tum.y(r2 * y), .017f * r * abs(px * qy - py * qx) / max(.01f, sqrt(qx * qx + qy * qy)), ((255 * se * (.3f + .9f * z).coerceAtMost(1f)).roundToInt() shl 24) or m.col[i])
         }
+        c.malla(g)
     }
+}
+private const val VUELTA = 6.2831855f
+/** Un trozo del plato: un aro de radio [q] y [an] de ancho, de [a0] a [a1] (vueltas de reloj, en radianes), con las puntas redondas y de [izq] a la izquierda a [der] a la derecha. Entero, se cierra. */
+private fun Malla.aro(t: Tumbado, q: Float, an: Float, a0: Float, a1: Float, izq: Int, der: Int) {
+    val todo = a1 - a0 >= VUELTA - 1e-4f; val n = max(2, ceil((a1 - a0) / VUELTA * 128).toInt()); val m = an / 2; empieza()
+    // (cada punto, por sus dos bordes: de lejos se ve más fino)
+    fun pon(a: Float, m: Float) { val x = cos(a); val y = sin(a); val c = if (izq == der) izq else Malla.entre(izq, der, (x + 1) / 2); entre(t.x((q - m) * x, (q - m) * y), t.y((q - m) * y), t.x((q + m) * x, (q + m) * y), t.y((q + m) * y), c) }
+    if (!todo) for (i in 4 downTo 1) pon(a0 - m / q * sin(i * VUELTA / 16), m * cos(i * VUELTA / 16))
+    for (i in 0..(if (todo) n - 1 else n)) pon(a0 + (a1 - a0) * i / n, m)
+    if (!todo) for (i in 1..4) pon(a1 + m / q * sin(i * VUELTA / 16), m * cos(i * VUELTA / 16))
+    acaba(cierra = todo)
 }
 private fun curvaSale(x: Float): Float { val u = 1f - x.coerceIn(0f, 1f); return 1f - u * u * u }
 /** Dos brillos enfrentados que dan la vuelta con el disco: suben hasta [a] grados y se apagan en [b]. */

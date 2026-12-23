@@ -1,9 +1,12 @@
 // 9.0 · Prueba en el ordenador de los números que cuentan, las barras que crecen, los puntos de «está pensando» (Cuentas.kt) y las
 // listas de las que se quitan cosas (Pila.mezcla): lo quitado se queda en su sitio mientras se va, y lo demás no se mueve de orden.
+// Y el compás al que se mueve todo lo que no para (Metronomo.kt).
 // Uso: pruebas/muda/muda.sh
 package prueba
 
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 private var fallos = 0; private var van = 0
@@ -52,6 +55,56 @@ fun main() {
     val ks = (0..200).map { it / 200f }; mira("las dos, siempre a más", ks.zipWithNext().all { (x, y) -> Cuentas.hueco(y) >= Cuentas.hueco(x) && Cuentas.luz(y) >= Cuentas.luz(x) })
     mira("mientras se ve, las de debajo casi no han subido (no la pisan)", ks.filter { Cuentas.luz(it) > .05f }.all { Cuentas.hueco(it) > .8f }, ks.filter { Cuentas.luz(it) > .05f }.minOf { Cuentas.hueco(it) })
     mira("el hueco no da tirones: ni al empezar ni al acabar", ks.zipWithNext().maxOf { (x, y) -> Cuentas.hueco(y) - Cuentas.hueco(x) } < .012f && Cuentas.hueco(.02f) < .01f, ks.zipWithNext().maxOf { (x, y) -> Cuentas.hueco(y) - Cuentas.hueco(x) })
+
+    // ---- el compás de lo que se mueve sin parar: todos en los mismos fotogramas
+    class Va(val toca: Int, val medio: Int, val lento: Int, val sueltos: Int, val seguidos: Double)
+    fun va(hz: Double, seg: Int = 10, tiembla: Double = 0.0, aturde: Int = 0): Va {
+        val m = Metronomo(); val az = Random(3); var a = 0; var b = 0; var c = 0; var mal = 0; var ant = 0L; var largo = 0.0; var i = 0
+        while (i < hz * seg) {
+            val ns = 5_000_000_000L + ((i / hz + tiembla * (az.nextDouble() - .5) / 1000) * 1e9).toLong()
+            // (preguntan en cualquier orden, y varias veces en el mismo fotograma: la respuesta es la misma)
+            val x = m.toca(ns); val z = m.lento(ns); val y = m.medio(ns); if (m.toca(ns) != x || m.medio(ns) != y || m.lento(ns) != z) mal++
+            if (y && !x || z && !y) mal++
+            if (x) { a++; if (ant != 0L) largo = maxOf(largo, (ns - ant) / 1e6); ant = ns }; if (y) b++; if (z) c++
+            i += if (aturde > 0 && az.nextInt(aturde) == 0) 4 else 1
+        }
+        return Va((a / seg.toDouble()).roundToInt(), (b / seg.toDouble()).roundToInt(), (c / seg.toDouble()).roundToInt(), mal, largo)
+    }
+    for ((hz, bien) in listOf(144.0 to Triple(72, 36, 12), 120.0 to Triple(60, 30, 10), 90.0 to Triple(90, 30, 10), 60.0 to Triple(60, 30, 10))) {
+        val v = va(hz); es("a ${hz.toInt()} por segundo: lo rápido, lo de la mitad y lo lento", Triple(v.toca, v.medio, v.lento), bien); es("y todos reciben la misma respuesta, unos dentro de otros", v.sueltos, 0)
+        val t = va(hz, tiembla = .5); es("aunque la pantalla tiemble media milésima", Triple(t.toca, t.medio, t.lento), bien)
+    }
+    mira("con fotogramas que se saltan, lo rápido no se pasa nunca de los 14 ms por su culpa", va(144.0, aturde = 1_000_000).seguidos < 14.0)
+    run {
+        val m = Metronomo(); mira("la primera vez, toca todo", m.toca(7_000_000L) && m.medio(7_000_000L) && m.lento(7_000_000L)); mira("si el reloj vuelve atrás, no se queda parado", m.toca(3_000_000L) && m.lento(3_000_000L))
+        mira("después de un rato sin nadie, también", m.lento(9_000_000_000L))
+        // los que duermen entre medias y solo preguntan al despertar (con nadie más moviéndose): a su paso también, sin perder el compás
+        for ((hz, m1, l1) in listOf(Triple(144.0, 34..37, 11..14), Triple(120.0, 28..41, 10..14), Triple(90.0, 28..31, 10..14), Triple(60.0, 28..31, 10..13))) {
+            fun solo(ms: Int, cual: Metronomo.(Long) -> Boolean): Int {
+                val q = Metronomo(); val az = Random(5); var i = 0; var n = 0; var desde = 0L
+                while (i < hz * 10) { val ns = 1_000_000_000L + (i / hz * 1e9).toLong(); if (ns >= desde && q.cual(ns)) { n++; desde = ns + ((ms + 1 + 2 * az.nextDouble()) * 1e6).toLong() }; i++ }
+                return (n / 10.0).roundToInt()
+            }
+            val x = solo(22) { medio(it) }; val y = solo(70) { lento(it) }; mira("a ${hz.toInt()}, los que duermen y preguntan al despertar van a su paso", x in m1 && y in l1, "$x $y")
+        }
+    }
+
+    // ---- Nova dibuja por su cuenta, en otro hilo: que acabe justo antes de que la pantalla vuelva a pintar
+    fun pinta(hz: Double, tarda: Double, conUi: Boolean = true, deja: Boolean = true, cada: Int = if (hz > 100) 2 else 1, aurora: Boolean = false): Pair<Int, Int> {
+        val m = Metronomo(); val p = 1e9 / hz; val pantalla = HashSet<Long>(); var nova = 0; var i = 40L; val fin = 40L + (hz * 5).toLong(); var ult = -9L; val hechos = ArrayList<Double>(); var duerme = 0L
+        while (i < fin) {
+            val ns = (i * p).toLong(); if (conUi && m.toca(ns)) pantalla.add(i); if (aurora && ns >= duerme && m.lento(ns)) { pantalla.add(i); duerme = ns + 72_000_000L }
+            if (i - ult >= cada && (!deja || m.encaja(ns, (p / 1e6).toFloat(), tarda.toFloat()))) { ult = i; nova++; hechos.add(i + tarda * 1e6 / p) }
+            i++
+        }
+        // (su dibujo se ve en el primer fotograma de la pantalla después de acabar: si no tocaba, es uno de más)
+        for (h in hechos) pantalla.add(ceil(h).toLong()); return (pantalla.size / 5.0).roundToInt() to (nova / 5.0).roundToInt()
+    }
+    for (tarda in listOf(1.0, 3.0, 5.5, 8.0, 11.0)) { val (ve, nova) = pinta(144.0, tarda); mira("a 144, tardando $tarda ms: la pantalla no pinta de más y ella va a 72", ve in 71..73 && nova in 71..73, "$ve $nova") }
+    for (tarda in listOf(2.0, 6.0, 9.5)) { val (ve, nova) = pinta(120.0, tarda); mira("a 120, tardando $tarda ms: a 60 las dos", ve in 59..61 && nova in 59..61, "$ve $nova") }
+    es("a 60, en cada fotograma, como siempre", pinta(60.0, 6.0), 60 to 60); es("sin nada más moviéndose, no espera a nadie", pinta(144.0, 3.0, conUi = false).second, 72)
+    es("ni con solo el fondo, que se mueve de vez en cuando", pinta(144.0, 3.0, conUi = false, cada = 3, aurora = true).second, 48)
+    run { val (sin, _) = pinta(144.0, 3.0, deja = false); val (con, _) = pinta(144.0, 3.0); mira("(sin ponerse de acuerdo pintaría más)", sin >= con, "$sin $con") }
 
     // ---- una lista de la que se quitan cosas
     var n = 0; val sig = { ++n }

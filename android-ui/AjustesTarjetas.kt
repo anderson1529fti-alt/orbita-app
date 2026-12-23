@@ -30,7 +30,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import android.os.Handler
 import android.os.Looper
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -92,7 +92,7 @@ internal object Nivel10 {
     private fun ganancias(): IntArray? = if (Mezcla.Aud.direct || !Prefs.bool("eqOn", true)) null else Mezcla.eqGains()
     /** Un paso (lo piden las barras que se ven; los que llegan muy seguidos no cuentan). Devuelve si aún se mueven. */
     fun paso(ms: Long, suena: Boolean): Boolean {
-        if (ms - ult in 0..27) return true
+        if (ms - ult in 0..19) return true
         ult = ms; if (suena) Espectro.use(); val s = if (suena) Espectro.now() else null; val g = if (s == null) ganancias() else null; var queda = suena
         for (i in 0 until 10) {
             val y = if (s == null || s.size < 256) reposo(g, i) else {
@@ -110,7 +110,7 @@ internal object Nivel10 {
 @Composable
 internal fun MueveNivel(n: Int, activa: () -> Boolean = { true }) {
     val suena = Bar.playing; val lv = Mov.nivel()
-    LaunchedEffect(suena, lv, n) { if (lv == 0) { Nivel10.quietas(); return@LaunchedEffect }; while (true) { var sigue = true; withFrameMillis { if (activa()) sigue = Nivel10.paso(it, suena) }; if (!sigue) break } }
+    LaunchedEffect(suena, lv, n) { if (lv == 0) { Nivel10.quietas(); return@LaunchedEffect }; while (true) { var sigue = true; while (!withFrameNanos { val ya = Cuadros.medio(it); if (ya && activa()) sigue = Nivel10.paso(it / 1_000_000L, suena); ya }) { }; if (!sigue) break; delay(22) } }
 }
 
 // ================================================================ lo que ocupa Órbita

@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -268,15 +267,16 @@ internal fun <T> Filas(cosas: List<T>, nombre: (T) -> String, hueco: Dp, modifie
 
 // ---------------------------------------------------------------- lo que no para quieto
 /**
- * Los segundos que lleva algo pequeño que no para (unas barritas, unos puntos), contados de 30 a 48 veces por segundo: no hacen falta
- * más, y así en una pantalla de 144 no obligan a repintar en cada fotograma. Quieto (0), sin animaciones, tapado o con [anda] en false.
+ * Los segundos que lleva algo que no para (unas barritas, unos puntos, un aro que gira), al compás de todo lo demás ([Cuadros]):
+ * [paso] 0, despacio (lo grande y borroso); 1, a la mitad (lo pequeño); 2, en todos los que tocan (lo que gira o se desplaza). Quieto
+ * donde esté, sin animaciones, tapado o con [anda] en false.
  */
 @Composable
-internal fun pulso(anda: Boolean = true): () -> Float {
+internal fun pulso(anda: Boolean = true, paso: Int = 1): () -> Float {
     val s = remember { mutableFloatStateOf(0f) }
-    if (anda && Mov.nivel() > 0 && !Tapa.on) LaunchedEffect(Unit) {
-        var de = 0L
-        while (true) { withFrameNanos { t -> if (de == 0L) de = t - (s.floatValue * 1e9f).toLong(); s.floatValue = (t - de) / 1e9f }; delay(18) }
+    if (anda && Mov.nivel() > 0 && !Tapa.on) LaunchedEffect(paso) {
+        var de = 0L; val pon = { t: Long -> if (de == 0L) de = t - (s.floatValue * 1e9f).toLong(); s.floatValue = (t - de) / 1e9f }
+        when (paso) { 0 -> despacio(pon); 1 -> latiendo(pon); else -> sinParar(pon) }
     }
     return { s.floatValue }
 }

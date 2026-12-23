@@ -356,7 +356,7 @@ internal fun Tablado(e: Escena, sk: Skin, pl: Planta, arriba: Float, abajo: Floa
     LaunchedEffect(e) {
         while (true) {
             if (!Nativo.awake || !ve()) { e.ant = 0L; delay(200); continue }
-            withFrameNanos { n -> if (e.ant == 0L || n - e.ant >= 11_000_000L) { val dt = if (e.ant == 0L) .016f else min(.05f, (n - e.ant) / 1e9f); e.ant = n; hace(dt); e.cuadro.longValue = n } }
+            withFrameNanos { n -> if (Cuadros.toca(n)) { val dt = if (e.ant == 0L) .016f else min(.05f, (n - e.ant) / 1e9f); e.ant = n; hace(dt); e.cuadro.longValue = n } }
             if (Mov.nivel() == 0) delay(300)
         }
     }

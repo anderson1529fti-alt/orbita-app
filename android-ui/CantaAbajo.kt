@@ -5,11 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,9 +40,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -316,7 +309,7 @@ private fun LaFiesta(sk: Skin, sube: () -> Unit) {
     val p = sk.pal; val f = Canta.fiesta; val lv = remember { Mov.nivel() }; val desliza = rememberScrollState(); val cs = rememberCoroutineScope(); val fm = LocalFocusManager.current
     var pone by remember { mutableStateOf(false) }; var elige by remember { mutableIntStateOf(-1) }; var nace by remember { mutableIntStateOf(-1) }; if (elige >= f.gente.size) elige = -1
     T("Por turnos: cada uno canta una y ${Nova.name()} lleva el marcador.", 15.5f * sk.tk, p.muted, Modifier.padding(horizontal = 20.dp))
-    val bota: State<Float> = if (lv > 1) rememberInfiniteTransition(label = "gotas").animateFloat(0f, 1f, infiniteRepeatable(tween(2280, easing = LinearEasing), RepeatMode.Restart), label = "bota") else remember { mutableFloatStateOf(.25f) }
+    val s = pulso(lv > 1, 2); val bota = { if (lv > 1) s() / 2.28f % 1f else .25f }
     Row(Modifier.padding(top = 6.dp, bottom = 12.dp).fillMaxWidth().horizontalScroll(desliza).padding(start = 20.dp, end = 20.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((i, q) in f.gente.withIndex()) Persona(sk, q, i, f, nace == i, elige == i, bota) { elige = if (elige == i || i == 0) -1 else i }
         if (f.gente.size < 12) Column(Modifier.width(76.dp).spot("canta-anade").semantics { contentDescription = "Añadir a alguien"; role = Role.Button }.press(feel = true) { pone = !pone; elige = -1 }.graphicsLayer { alpha = .8f }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -340,13 +333,13 @@ private fun LaFiesta(sk: Skin, sube: () -> Unit) {
 }
 
 @Composable
-private fun Persona(sk: Skin, q: Fiesta.Persona, i: Int, f: Fiesta, recien: Boolean, elegida: Boolean, bota: State<Float>, toca: () -> Unit) {
+private fun Persona(sk: Skin, q: Fiesta.Persona, i: Int, f: Fiesta, recien: Boolean, elegida: Boolean, bota: () -> Float, toca: () -> Unit) {
     val p = sk.pal; val cs = rememberCoroutineScope(); val nace = remember { Animatable(if (recien && Mov.nivel() > 0) 0f else 1f) }; LaunchedEffect(Unit) { if (nace.value < 1f) nace.animateTo(1f, tween(550, easing = LinearEasing)) }
     val le = animateFloatAsState(if (!f.en) 1f else if (f.turno == i) 1.1f else .82f, tween(320, easing = CURVA), label = "toca"); val marca = animateFloatAsState(if (elegida) 1f else 0f, tween(200), label = "elegida")
     Column(Modifier.width(76.dp).spot("canta-persona-$i").semantics(mergeDescendants = true) { contentDescription = q.n + (if (q.veces > 0) ", ${q.p} puntos" else "") + (if (f.turno == i) ", le toca" else ""); role = Role.Button }.press(.96f, feel = true) { if (Mov.nivel() > 0) cs.launch { nace.snapTo(0f); nace.animateTo(1f, tween(550, easing = LinearEasing)) }; toca() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Gota(q.c, 58f, Modifier.drawBehind { val v = marca.value; if (v > 0f) drawCircle(blanco(.12f * v), size.width * .62f) }.graphicsLayer {
             // (bota en su sitio, cada una a su tiempo; al nacer, crece desde abajo)
-            var x = (bota.value + i * .136f) % 1f; x = if (x < .5f) x * 2 else 2 - x * 2; x = x * x * (3 - 2 * x); val n = if (nace.value >= 1f) 1f else NACE.transform(nace.value); val e = le.value * n
+            var x = (bota() + i * .136f) % 1f; x = if (x < .5f) x * 2 else 2 - x * 2; x = x * x * (3 - 2 * x); val n = if (nace.value >= 1f) 1f else NACE.transform(nace.value); val e = le.value * n
             scaleX = (1.05f - .1f * x) * e; scaleY = (.93f + .13f * x) * e; translationY = (-4 * x + 30 * (1 - n)) * density; transformOrigin = TransformOrigin(.5f, .9f); alpha = if (f.en && f.turno != i) .85f else 1f
         })
         BasicText(buildAnnotatedString { append(q.n); if (q.veces > 0) withStyle(SpanStyle(color = p.accent)) { append(" ${q.p}") } }, style = style(14.5f * min(sk.tk, 1.15f), p.fg, weight = FontWeight.Bold, lh = 1.3f, align = TextAlign.Center), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

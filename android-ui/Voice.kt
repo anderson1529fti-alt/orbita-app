@@ -12,11 +12,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,10 +46,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -352,14 +344,12 @@ private fun EarOrb(sk: Skin, step: String) {
     val p = sk.pal
     val lite = Ear.lite
     val lv by animateFloatAsState(if (step == "speech" || step == "ready") Ear.level else 0f, tween(if (lite) 0 else 110), label = "lv")
-    val tr = if (lite) null else rememberInfiniteTransition(label = "ear")
-    val spinS = tr?.animateFloat(0f, 360f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "s")
-    val waveS = tr?.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "w")
+    val s = pulso(!lite, 2)
     val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
     val halo = remember { Paint().also { it.asFrameworkPaint().isAntiAlias = true } }
     // (8.3 · en capas que giran: el aro —120 tramos— se pinta una vez y el móvil solo lo gira; el halo se vuelve a pintar
     //  solo cuando cambia tu voz; encima, el centro y las barras)
-    val giro: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { rotationZ = (spinS?.value ?: 0f) - 50f }
+    val giro: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { rotationZ = s() / 4.2f % 1f * 360f - 50f }
     Box(Modifier.size(66.dp)) {
         // el halo: una luz de cada color del aro, a su lado, difuminadas una a una (un degradado circular difuminado
         // deja una raya fina donde empieza y acaba), girando y creciendo con tu voz
@@ -390,8 +380,8 @@ private fun EarOrb(sk: Skin, step: String) {
                     Offset(ctr.x - rm, ctr.y - rm), Size(rm * 2, rm * 2), style = Stroke(sw))
             }
         }
-        Canvas(Modifier.matchParentSize()) {
-            val wave = waveS?.value ?: 0f
+        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
+            val wave = s() / .9f % 1f
             val ctr = Offset(size.width / 2, size.height / 2)
             drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814),
                 center = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f), radius = 58.dp.toPx() * 0.72f), 29.dp.toPx(), ctr)

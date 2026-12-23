@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.math.max
@@ -89,6 +91,30 @@ internal object Luces {
         return playing || k > 0.004f || l > 0.004f || slow > 0.004f
     }
     fun rest() { k = 0f; l = 0f; slow = 0f; t = 0 }
+}
+
+// ---------------------------------------------------------------- 9.0 · lo que no para, todo al mismo compás ([Cuadros])
+// (lo que se cambia se cambia DENTRO del fotograma: así se ve en ese mismo, junto con lo demás, y no en el siguiente)
+/** Hace [cosa] en cada fotograma en el que toca moverse: lo que gira, baila o sigue la música. */
+internal suspend fun sinParar(cosa: (Long) -> Unit) { while (true) withFrameNanos { if (Cuadros.toca(it)) cosa(it) } }
+/** A la mitad de ese paso, descansando entre medias: lo pequeño que late. */
+internal suspend fun latiendo(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.medio(it); if (ya) cosa(it); ya }) { }; delay(22) } }
+/** De 10 a 13 veces por segundo: lo que va tan despacio que no se le ven los pasos. */
+internal suspend fun despacio(cosa: (Long) -> Unit) { while (true) { while (!withFrameNanos { val ya = Cuadros.lento(it); if (ya) cosa(it); ya }) { }; delay(70) } }
+
+private val PINTA = android.graphics.Paint().apply { color = -1; isFilterBitmap = false }
+private val PUNTO by lazy { android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(-1) } }
+/** Pinta una [Malla] entera, de una vez. (Antes de Android 10, la tarjeta gráfica no coge triángulos sueltos: van como una red, con los nudos repetidos para que no se vea lo de en medio.) */
+internal fun android.graphics.Canvas.malla(m: Malla) {
+    if (m.ni == 0) return
+    if (android.os.Build.VERSION.SDK_INT >= 29 || !isHardwareAccelerated) { drawVertices(android.graphics.Canvas.VertexMode.TRIANGLES, m.nv * 2, m.xy, 0, null, 0, m.col, 0, m.idx, 0, m.ni, PINTA); return }
+    var i = 0
+    while (i < m.ni) {
+        val n = min(m.ni - i, 30_000) / 3; val xy = FloatArray(n * 12); val col = IntArray(n * 6); var q = 0
+        fun v(k: Int) { val j = m.idx[k].toInt() and 0xFFFF; xy[q * 2] = m.xy[j * 2]; xy[q * 2 + 1] = m.xy[j * 2 + 1]; col[q++] = m.col[j] }
+        for (t in 0 until n) { val a = i + t * 3; v(a); v(a); v(a); v(a + 1); v(a + 2); v(a + 2) }
+        drawBitmapMesh(PUNTO, 1, n * 3 - 1, xy, 0, col, 0, PINTA); i += n * 3
+    }
 }
 
 /** La vibración corta de los botones (como la de la web), si está puesta «Vibración al tocar». */

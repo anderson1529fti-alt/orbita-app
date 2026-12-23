@@ -1,9 +1,7 @@
 package __PACKAGE__
 
 import android.graphics.Bitmap
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
@@ -19,13 +17,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -51,15 +51,15 @@ internal fun Ambiente(c1: Color, c2: Color, modifier: Modifier = Modifier, floor
         while (true) {
             // (8.4 beta 15 · [debajo]: las del fondo, quietas mientras una ventana lo tapa todo)
             if (debajo && Tapa.on) { last = 0L; kotlinx.coroutines.delay(300); continue }
-            withFrameMillis { ms ->
-                // (van despacio: a 60 por segundo se ven igual que a 144, y la pantalla trabaja menos)
-                if (last != 0L && ms - last < 14) return@withFrameMillis
-                val dt = if (last == 0L) .016f else min(.05f, (ms - last) / 1000f); last = ms
+            withFrameNanos { ns ->
+                if (!Cuadros.toca(ns)) return@withFrameNanos
+                val ms = ns / 1_000_000L; val dt = if (last == 0L) .016f else min(.05f, (ms - last) / 1000f); last = ms
                 Luces.step(ms, Bar.playing && Player.mode == 0); f.avanza(dt, Luces.k, Luces.l, Luces.slow); cuadro.longValue = ms
             }
         }
     }
-    Canvas(modifier.fillMaxSize()) {
+    // (en su capa: si no, en cada fotograma habría que repasar todo lo que tiene alrededor)
+    Canvas(modifier.fillMaxSize().graphicsLayer { }) {
         cuadro.longValue; val h = size.height
         drawIntoCanvas { f.pinta(it.nativeCanvas, size.width, h, (floor?.invoke() ?: h).coerceIn(h * .3f, h), density, c1.toArgb(), c2.toArgb(), ve.value) }
     }
@@ -77,28 +77,22 @@ private class Flota(n: Int) {
         for (i in x.indices) { y[i] -= v[i] * dt * va; x[i] += sin(fase[i] + t * .7f) * .054f * dt; if (y[i] < -.04f) { y[i] = 1.04f; x[i] = az.nextFloat() } }
     }
 
-    private val pr = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG); private val pf = Paint(Paint.ANTI_ALIAS_FLAG); private val pl = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
-    private val raya = Path(); private val lleno = Path(); private val rf = RectF()
+    private val pr = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG); private val pf = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ondas = Malla(2048); private val rf = RectF()
     private val brillo: Bitmap by lazy { Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).drawCircle(32f, 32f, 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(32f, 32f, 32f, -1, 0xFFFFFF, Shader.TileMode.CLAMP) }) } }
-    private var de1 = 0; private var de2 = 0; private var tinte1: PorterDuffColorFilter? = null; private var tinte2: PorterDuffColorFilter? = null; private val bajan = arrayOfNulls<LinearGradient>(3); private var dens = 0f
+    private var yy = FloatArray(0); private var de1 = 0; private var de2 = 0; private var tinte1: PorterDuffColorFilter? = null; private var tinte2: PorterDuffColorFilter? = null
 
     fun pinta(c: android.graphics.Canvas, w: Float, h: Float, suelo: Float, d: Float, c1: Int, c2: Int, ve: Float) {
-        if (c1 != de1 || c2 != de2 || d != dens || tinte1 == null) {
-            de1 = c1; de2 = c2; dens = d; tinte1 = PorterDuffColorFilter(c1, PorterDuff.Mode.SRC_IN); tinte2 = PorterDuffColorFilter(c2, PorterDuff.Mode.SRC_IN)
-            for (i in 0 until 3) { val q = if (i % 2 == 0) c1 else c2; bajan[i] = LinearGradient(0f, -(34f + i * 30f + 22f) * d, 0f, 0f, q or (255 shl 24), q and 0xFFFFFF, Shader.TileMode.CLAMP) }
-        }
-        // las ondas: tres, encima del suelo, cada una a su paso
-        c.save(); c.translate(0f, suelo); pl.strokeWidth = max(1f, 1.4f * d); val salto = 12f * d
+        if (c1 != de1 || c2 != de2 || tinte1 == null) { de1 = c1; de2 = c2; tinte1 = PorterDuffColorFilter(c1, PorterDuff.Mode.SRC_IN); tinte2 = PorterDuffColorFilter(c2, PorterDuff.Mode.SRC_IN) }
+        // las ondas: tres, encima del suelo, cada una a su paso (9.0 · de triángulos: como trazos, las dibujaba el procesador en cada fotograma)
+        val gordo = max(1f, 1.4f * d); val salto = 6f * d; val n = ceil(w / salto).toInt() + 1; if (yy.size <= n) yy = FloatArray(n + 1); ondas.vacia()
         for (i in 0 until 3) {
-            val base = -(34f + i * 30f) * d; val amp = (7f + i * 3f + 26f * lenta + 12f * k) * d; val largo = w * (.85f + i * .38f); val ph = t * (.9f - i * .22f) * (if (i % 2 == 0) 1f else -1f) + i * 1.7f
-            fun alto(x: Float) = base + amp * sin(ph + x / largo * 2f * PI.toFloat())
-            raya.rewind(); var x0 = 0f; var y0 = alto(0f); raya.moveTo(x0, y0)
-            while (x0 < w) { val x1 = x0 + salto; val y1 = alto(x1); raya.quadTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); x0 = x1; y0 = y1 }
-            raya.lineTo(x0, y0); lleno.set(raya); lleno.lineTo(x0, 0f); lleno.lineTo(0f, 0f); lleno.close()
-            pf.color = -1; pf.alpha = ((.10f + .06f * l) * ve * 255).roundToInt(); pf.shader = bajan[i]; c.drawPath(lleno, pf); pf.shader = null
-            pl.color = if (i % 2 == 0) c1 else c2; pl.alpha = ((.22f + .2f * l) * ve * 255).roundToInt(); c.drawPath(raya, pl)
+            val base = suelo - (34f + i * 30f) * d; val amp = (7f + i * 3f + 26f * lenta + 12f * k) * d; val largo = w * (.85f + i * .38f); val ph = t * (.9f - i * .22f) * (if (i % 2 == 0) 1f else -1f) + i * 1.7f
+            val col = (if (i % 2 == 0) c1 else c2) and 0xFFFFFF; for (j in 0..n) yy[j] = base + amp * sin(ph + (j - .5f) * salto / largo * 2f * PI.toFloat())
+            ondas.empieza(); for (j in 0..n) ondas.sigue((j - .5f) * salto, yy[j], gordo, col); ondas.falda(suelo, (56f + i * 30f) * d, col, ((.10f + .06f * l) * ve * 255).roundToInt())
+            val raya = (((.22f + .2f * l) * ve * 255).roundToInt() shl 24) or col; ondas.empieza(); for (j in 0..n) ondas.sigue((j - .5f) * salto, yy[j], gordo, raya); ondas.acaba()
         }
-        c.restore()
+        c.malla(ondas)
         // las partículas: su brillo, el color y un punto blanco
         for (i in x.indices) {
             val a = (.16f + .34f * (.5f + .5f * sin(fase[i] + t * titila[i] * 2f)) + .4f * k).coerceIn(0f, .9f) * ve; val q = r[i] * d * (1f + .5f * k); val px = x[i] * w; val py = y[i] * h; val g = q * 4.5f

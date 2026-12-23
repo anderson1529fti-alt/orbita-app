@@ -97,15 +97,17 @@ internal class AstroVista(ctx: Context) : TextureView(ctx), TextureView.SurfaceT
 private class AstroHilo(private val v: AstroVista, private val st: SurfaceTexture, w: Int, al: Int) : HandlerThread("nova-astro", Process.THREAD_PRIORITY_DISPLAY) {
     @Volatile private var w = w; @Volatile private var al = al; @Volatile private var fin = false; private var hnd: Handler? = null; @Volatile private var parado = false
     private var dpy: EGLDisplay? = null; private var ctx: EGLContext? = null; private var sup: EGLSurface? = null; private var prog = 0; private val u = HashMap<String, Int>(); private var aP = 0; private var aQ = 0
-    private val bufs = HashMap<String, IntArray>(); private var ant = 0L; private var anA = Float.NaN; private var g = 0f; private val s = FloatArray(32); private val c = FloatArray(9); private var bw = 0; private var bh = 0; private var fotoDe: IntArray? = null
+    private val bufs = HashMap<String, IntArray>(); private var ant = 0L; private var prev = 0L; private var per = 16.7f; private var tarda = 2f; private var anA = Float.NaN; private var g = 0f; private val s = FloatArray(32); private val c = FloatArray(9); private var bw = 0; private var bh = 0; private var fotoDe: IntArray? = null
     fun mide(a: Int, b: Int) { w = a; al = b }
     override fun onLooperPrepared() { hnd = Handler(looper); Choreographer.getInstance().postFrameCallback(cb) }
-    fun sigue() { val k = hnd ?: return; k.post { if (parado && !fin) { parado = false; ant = 0L; Choreographer.getInstance().postFrameCallback(cb) } } }
+    fun sigue() { val k = hnd ?: return; k.post { if (parado && !fin) { parado = false; ant = 0L; prev = 0L; Choreographer.getInstance().postFrameCallback(cb) } } }
     fun fuera() { fin = true; val l = looper ?: return; Handler(l).post { try { Choreographer.getInstance().removeFrameCallback(cb); suelta() } catch (ignored: Throwable) { }; try { st.release() } catch (ignored: Throwable) { }; quitSafely() } }
     private val cb: Choreographer.FrameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(ns: Long) {
             if (fin) return; if (!v.activa || !v.seVe) { parado = true; return }
-            try { if (ant == 0L || ns - ant >= 13_000_000L) cuadro(ns) } catch (e: Throwable) { if (!fin) { fin = true; try { suelta() } catch (ignored: Throwable) { }; v.falla(e) }; return }
+            // (al compás de la pantalla, como Nova: ver Metronomo.encaja)
+            if (prev != 0L) { val p = (ns - prev) / 1e6f; if (p in 3f..40f) per += (p - per) * (if (p < per) .3f else .02f) }; prev = ns
+            try { if (ant == 0L || ns - ant >= 10_400_000L && Cuadros.encaja(ns, per, tarda)) { cuadro(ns); val ms = (System.nanoTime() - ns) / 1e6f; if (ms in 0f..60f) tarda += (ms - tarda) * .15f } } catch (e: Throwable) { if (!fin) { fin = true; try { suelta() } catch (ignored: Throwable) { }; v.falla(e) }; return }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }

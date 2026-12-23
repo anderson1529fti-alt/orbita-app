@@ -2,7 +2,6 @@ package __PACKAGE__
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -287,9 +286,9 @@ private fun OnbStep(k: String, sk: Skin, vw: Float) {
 @Composable
 internal fun Spinner(sk: Skin, size: Float = 16f) {
     val p = sk.pal
-    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "sp")
-    val a by tr.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "a")
-    androidx.compose.foundation.Canvas(Modifier.size(size.dp).graphicsLayer { rotationZ = a }) {
+    // (gira siempre, también sin animaciones: dice que se está haciendo algo)
+    val a = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }; LaunchedEffect(Unit) { sinParar { a.floatValue = (it / 1_000_000L % 1000L) * .36f } }
+    androidx.compose.foundation.Canvas(Modifier.size(size.dp).graphicsLayer { rotationZ = a.floatValue }) {
         val w = 2.dp.toPx()
         drawCircle(p.line2, this.size.minDimension / 2 - w / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
         drawArc(p.accent, -90f, 90f, false, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w), style = androidx.compose.ui.graphics.drawscope.Stroke(w))

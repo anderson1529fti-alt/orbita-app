@@ -22,7 +22,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,11 +107,11 @@ private fun PanEntre(sk: Skin) = Recuadro("entre", "Entre canciones", sk) { _ ->
     val a = Player.oye(); val b = Uso.nextTrack(); val par = remember(a?.id, b?.id) { val l = if (a == null || b == null) Biblio.visible().take(3) else emptyList(); val x = a ?: l.firstOrNull(); x to (b ?: l.firstOrNull { it.id != x?.id }) }
     val ha = par.first?.let { Momento.phHue(it) }?.toFloat() ?: p.h; val hb = (par.second?.let { Momento.phHue(it) }?.toFloat() ?: (p.h + p.d2)).let { h -> if (abs(((h - ha + 540f) % 360f) - 180f) < 28f) h + 70f else h }
     val ca = hsl(ha, .85f, if (p.light) .5f else .66f); val cb = hsl(hb, .85f, if (p.light) .5f else .66f); val cab = remember { mutableFloatStateOf(if (Mov.nivel() == 0) 2f else 0f) }; val lv = Mov.nivel()
-    LaunchedEffect(estilo, dura, par.first?.id, lv) { if (lv == 0) { cab.floatValue = 2f; return@LaunchedEffect }; val t0 = withFrameMillis { it }; while (true) withFrameMillis { if ((Aj.dentro?.value ?: 0) < 900) cab.floatValue = ((it - t0) / HERTZ_CRUCE) % 1.12f } }
+    LaunchedEffect(estilo, dura, par.first?.id, lv) { if (lv == 0) { cab.floatValue = 2f; return@LaunchedEffect }; var t0 = 0L; sinParar { n -> val ms = n / 1_000_000L; if (t0 == 0L) t0 = ms; if ((Aj.dentro?.value ?: 0) < 900) cab.floatValue = ((ms - t0) / HERTZ_CRUCE) % 1.12f } }
     SinDirecto(directo) {
         Column {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { LaCancion(par.first, "La que suena", sk, false, Modifier.weight(1f)) { cab.floatValue.let { it > .52f && it < 1.05f } }; LaCancion(par.second, "La siguiente", sk, true, Modifier.weight(1f)) { cab.floatValue < .48f || cab.floatValue >= 1.05f && cab.floatValue < 1.5f } }
-            Spacer(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(96.dp).semantics { contentDescription = "Cómo se cruzan las dos canciones" }.drawWithCache {
+            Spacer(Modifier.padding(top = 10.dp, bottom = 12.dp).fillMaxWidth().height(96.dp).semantics { contentDescription = "Cómo se cruzan las dos canciones" }.graphicsLayer { }.drawWithCache {
                 val x = ondas(size, density, estilo, dura, true); val y = ondas(size, density, estilo, dura, false)
                 fun DrawScope.todo(k: Float) { drawPath(x.graves, ca, alpha = k); drawPath(x.agudos, ca, alpha = .66f * k); drawPath(y.graves, cb, alpha = k); drawPath(y.agudos, cb, alpha = .66f * k) }
                 onDrawBehind {

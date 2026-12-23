@@ -447,6 +447,7 @@ internal fun Ticker(o: JSONObject, sk: Skin) {
             // (y mientras la animación de entrada está encima: empieza a moverse cuando se ve)
             if (Intro.up) { last = 0L; delay(120); continue }
             withFrameNanos { n ->
+                if (!Cuadros.toca(n)) return@withFrameNanos
                 val w = half
                 if (last != 0L && w > 0) pos.floatValue = (pos.floatValue + ((n - last) / 1e9f).coerceAtMost(0.1f) * w / 38f) % w
                 last = n; Cinta.x = pos.floatValue; Cinta.w = w

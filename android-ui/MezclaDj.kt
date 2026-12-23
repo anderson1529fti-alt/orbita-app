@@ -449,7 +449,7 @@ private fun Platos(sk: Skin, lv: Int, ids: List<String>, cols: List<Color>, fase
     }
     // mientras las escucha (antes de unirlas), la que está oyendo late
     val pasa = fase == "hace" && Remix.rprog <= 0f && lv > 0; val late = remember { mutableFloatStateOf(0f) }
-    if (pasa) LaunchedEffect(Unit) { while (true) late.floatValue = withFrameMillis { it % 1200L } / 1200f }
+    if (pasa) LaunchedEffect(Unit) { sinParar { late.floatValue = (it / 1_000_000L % 1200L) / 1200f } }
     val luz = animateFloatAsState(if (fase == "hace") 0f else 1f, tween(500), label = "luz"); val barrido = animateFloatAsState(if (fase == "hace") Remix.rprog else 1f, tween(400, easing = LinearEasing), label = "mezclado")
     val aguja = animateFloatAsState(if (fase != "propone" && segundo(fase) >= 0) 1f else 0f, tween(300), label = "aguja"); val entra = if (fase == "propone") -1 else entrando(fase)
     val salta = animateFloatAsState(if (entra > 0) 1f else 0f, tween(260), label = "junta")

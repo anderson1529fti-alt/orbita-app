@@ -57,15 +57,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/**
- * El paso de lo que se mueve en el hilo de la pantalla: como mucho 72 veces por segundo (en las de 120 o 144, un fotograma sí y
- * otro no), y todo lo que se mueve, en los mismos.
- */
-internal object Cuadros {
-    private var ult = 0L; private var visto = 0L; private var si = false
-    /** Si en el fotograma [ns] toca moverse (a todos los que preguntan por el mismo les dice lo mismo). */
-    fun toca(ns: Long): Boolean { if (ns != visto) { visto = ns; si = ns < ult || ns - ult >= 11_000_000L; if (si) ult = ns }; return si }
-}
 
 /** Lo que tapa tu Inicio mientras Órbita arranca (la capa de la entrada, [IntroView]). */
 internal interface Capa {

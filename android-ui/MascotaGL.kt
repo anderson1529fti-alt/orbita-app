@@ -203,6 +203,8 @@ internal object MascotaGL {
     private var pedido = false; private var ult = 0L; private var ultDib = 0L; private var valla = 0L; private var vallaT = 0L; private var intentos = 0
     private val escalera = Escalera(NIVELES)
     private var hechos = 0; private var nuevos = 0; private var fpsT = 0L; private var fpsN = 0
+    /** Lo que pasa desde que empieza un fotograma hasta que entrega su dibujo (en milésimas, de media). */
+    private var tarda = 2f
 
     private fun arranca() {
         if (motor != null) return
@@ -268,13 +270,14 @@ internal object MascotaGL {
         // móvil, con menos); con movimientos suaves, dormida o si el móvil no llega, a 30 (y en uno sin tarjeta gráfica, casi quieta)
         val mueve = nucleo.modo == 1 || nucleo.modo == 2 || nucleo.haciendo != Gesto.NADA || Mascota.conDedo
         val quiere = if (nivel < 3 && Mascota.candil != null) 72f else if (nivel >= 3 || Mascota.calma || Mascota.dormida) 30f else if (Mascota.ahorro) (if (mueve) 45f else 30f) else if (mueve) 72f else 50f
-        if (!escalera.toca(quiere)) { pide(); return }
+        // (y para acabar justo cuando la pantalla va a pintar lo demás: si no, pintaría otra vez solo por ella)
+        if (!Cuadros.encaja(ns, escalera.periodo, tarda) || !escalera.toca(quiere)) { pide(); return }
         val real = if (ult == 0L) 1f / 60 else ((ns - ult) / 1e9f).coerceIn(0f, 3.2f); ult = ns
         // lo que se verá, se verá dentro de un poco: baila con ese adelanto
         Mascota.cuenta(nucleo, real, 3.2f * escalera.periodo / 1000f)
         var q = real; do { nucleo.fotograma(min(q, .05f), max(v0.an, 8), max(v0.al, 8)); q -= .05f } while (q > .002f)
         var hay = false; for (i in vistas.size - 1 downTo 0) { val v = vistas[i]; if (v.lista && pinta(v)) hay = true }
-        if (hay) { valla = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0); GLES30.glFlush(); vallaT = ahora; fotogramas++; fpsN++ }
+        if (hay) { val ms = (System.nanoTime() - ns) / 1e6f; if (ms in 0f..60f) tarda += (ms - tarda) * .15f; valla = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0); GLES30.glFlush(); vallaT = ahora; fotogramas++; fpsN++ }
         if (ns - fpsT > 2_000_000_000L) { if (fpsT != 0L) fps = (fpsN * 1e9f / (ns - fpsT)).roundToInt(); fpsT = ns; fpsN = 0 }
         // (si ni así llega, se espera a que acabe: se mide lo que ha tardado, y no lo que descansa después)
         if (hay && escalera.apurada) { GLES30.glClientWaitSync(valla, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 2_500_000_000L); GLES30.glDeleteSync(valla); valla = 0L; mide((SystemClock.elapsedRealtimeNanos() - ahora) / 1e6f) }

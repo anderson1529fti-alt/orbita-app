@@ -12,11 +12,6 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -365,8 +360,9 @@ private fun RecBtn(target: String, idle: String, primary: Boolean, small: Boolea
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // el punto (grabando, parpadea)
         // (8.3 · lo que parpadea se lee en su capa: no se rehace el botón entero en cada fotograma)
-        val blink = if (on && !Nativo.reduceMotion()) rememberInfiniteTransition(label = "rec").animateFloat(0f, 1f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "b") else null
-        Box(Modifier.size(10.dp).graphicsLayer { alpha = if (on && (blink?.value ?: 0f) >= 0.5f) 0f else 1f }.clip(CircleShape).background(fg))
+        val luce = remember { mutableStateOf(true) }
+        if (on && !Nativo.reduceMotion()) LaunchedEffect(Unit) { try { while (true) { delay(400); luce.value = !luce.value } } finally { luce.value = true } }
+        Box(Modifier.size(10.dp).graphicsLayer { alpha = if (luce.value) 1f else 0f }.clip(CircleShape).background(fg))
         T(if (on) "Detener · ${Cerebro.fmt(R!!.secs)}" else idle, fs, fg, weight = FontWeight.ExtraBold, maxLines = 1)
     }
 }

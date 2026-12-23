@@ -3,12 +3,6 @@ package __PACKAGE__
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,10 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +40,7 @@ import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Fase 4, parte 2 · El despertador con Nova (lo que en la web era «3.5 · Despertador»): tu música subiendo poco a poco,
@@ -364,13 +359,17 @@ internal fun FloatBg(sk: Skin, hueShift: Float) {
     val look = UiState.look
     val lite = Nativo.lite()
     // (8.3 · con «menos movimiento», quieto: ni se pone en marcha)
-    val kS = if (lite) null else rememberInfiniteTransition(label = "bg").animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "k")
-    Canvas(Modifier.fillMaxSize().graphicsLayer { if (!lite) { val k = kS?.value ?: 0f; val kk = (1 - kotlin.math.cos(k * Math.PI.toFloat())) / 2; translationX = -0.04f * size.width * 1.4f * kk; translationY = 0.03f * size.height * 1.4f * kk; scaleX = 1f + 0.06f * kk; scaleY = scaleX } }) {
-        val w = size.width * 1.4f; val h = size.height * 1.4f; val ox = -size.width * 0.2f; val oy = -size.height * 0.2f
+    // (8.4 beta 16 · más grandes que la pantalla —1,4 veces—: al flotar se veía el borde, una franja oscura arriba y a la derecha. 9.0 · como la
+    //  aurora: se pintan una vez, a la mitad de tamaño, en su propia imagen; lo que flota es ella, despacio y sin volver a pintarla)
+    val s = pulso(!lite, 0)
+    Canvas(Modifier.fillMaxSize().layout { m, c -> val w = c.maxWidth; val h = c.maxHeight; val q = m.measure(androidx.compose.ui.unit.Constraints.fixed((w * .7f).roundToInt(), (h * .7f).roundToInt())); layout(w, h) { q.place((w - q.width) / 2, (h - q.height) / 2) } }.graphicsLayer {
+        val x = s() / 14f % 2f; val kk = if (lite) 0f else (1 - kotlin.math.cos((if (x < 1f) x else 2f - x) * Math.PI.toFloat())) / 2
+        translationX = -0.08f * size.width * kk; translationY = 0.06f * size.height * kk; scaleX = 2f * (1f + 0.06f * kk); scaleY = scaleX; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+    }) {
+        val w = size.width; val h = size.height
         val a = hsl(look.h + hueShift, look.s * 0.9f, 0.6f, 0.55f); val b = hsl(look.h + hueShift - 50f, look.s * 0.9f, 0.6f, 0.42f)
-        // (8.4 beta 16 · se pintan más grandes que la pantalla: al flotar se veía el borde, una franja oscura arriba y a la derecha)
-        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(ox + w * 0.78f, oy + h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f), Offset(ox, oy), Size(w, h))
-        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(ox + w * 0.14f, oy + h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f), Offset(ox, oy), Size(w, h))
+        drawRect(Brush.radialGradient(listOf(a, Color.Transparent), Offset(w * 0.78f, h * 0.18f), max(w * 0.6f, h * 0.45f) * 0.7f))
+        drawRect(Brush.radialGradient(listOf(b, Color.Transparent), Offset(w * 0.14f, h * 0.84f), max(w * 0.55f, h * 0.42f) * 0.7f))
     }
 }
 
