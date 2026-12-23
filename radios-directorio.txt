@@ -1,0 +1,26 @@
+== all.api.radio-browser.info: 2a01:4f8:1c1d:699::1 5.222.54.53 91.98.4.78 
+estado 200 · 0.539371 s · 3719 bytes
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== de1.api.radio-browser.info: 2a01:4f8:1c1d:699::1 91.98.4.78 
+estado 200 · 0.565428 s · 3717 bytes
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== de2.api.radio-browser.info: 2a01:4f8:1c1d:699::1 91.98.4.78 
+estado 200 · 0.564208 s · 3717 bytes
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== fi1.api.radio-browser.info: 5.222.54.53 
+estado 200 · 0.579774 s · 3719 bytes
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== nl1.api.radio-browser.info: 
+curl: (6) Could not resolve host: nl1.api.radio-browser.info
+estado 000 · 0.031417 s · 0 bytes
+sin respuesta
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== at1.api.radio-browser.info: 152.53.113.204 2a0a:4cc0:80:4dfe:5866:33ff:fe63:b593 
+estado 200 · 0.491197 s · 3717 bytes
+[{"changeuuid":"ad1fe073-aa98-4d89-8ebd-f32f963cc8ca","stationuuid":"960c37c6-0601-11e8-ae97-52543be04c81","serveruuid":null,"name":"Cadena 100","url":"http://cadena100-streamers-mp3.flumotion.com/cop
+== servidores:
+[{"ip":"5.222.54.53","name":"fi1.api.radio-browser.info"},{"ip":"91.98.4.78","name":"de1.api.radio-browser.info"},{"ip":"2a01:4f8:1c1d:699::1","name":"de1.api.radio-browser.info"}]
+== como la app de la 5.4 (con la «ú» suelta en el nombre):
+estado 200 · 0.966117 s · 73725 bytes
+== como la app de la 6.0:
+estado 200 · 0.944471 s · 73741 bytes

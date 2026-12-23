@@ -1,0 +1,72 @@
+[
+ {
+  "name": "la 6.2 se instala (recién, sin nada de antes)",
+  "ok": true,
+  "info": "Success"
+ },
+ {
+  "name": "recién instalada: arranca Android solo (sin Capacitor ni vista web), no hay nada que pasar y sale la bienvenida",
+  "ok": true,
+  "info": "{\"tt\":4186,\"host\":\"propio\",\"migra\":[\"hecho\",\"\"],\"wins\":[\"onb\"],\"page\":{\"url\":\"https://localhost/index.html?pruebas\",\"web\":\"undefined\"},\"log\":[\"traspaso de los datos\",\"traspaso: true \",\"listo: 4 canciones\"]}"
+ },
+ {
+  "name": "recién instalada: sale una de las ocho animaciones de entrada (hecha por Android) y se va sola",
+  "ok": true,
+  "info": "{\"intro\":\"hecho\",\"tiempos\":{\"start\":1404,\"leave\":17869,\"gone\":18391,\"fast\":false,\"frames\":40,\"gap\":1166,\"f1\":2,\"ready\":17866,\"begun\":1289,\"drawn\":17787,\"calm\":3315,\"warm\":false,\"how\":\"cpu\",\"grano\":14710,\"nova\":4,\"coste\":{\"n\":39,\"tarde\":5,\"tardeMax\":35.4,\"cpu\":38.2,\"cpuMax\":88.4,\"dibujo\":58,\"dibujoMax\":221,\"pide\":223.8,\"pideMax\":958.3,\"entrega\":16.9,\"entregaMax\":162.5}},\"estreno\":{\"id\":\"amanecer\",\"como\":\"velo\",\"fase\":\"\",\"t\":0,\"v\":0,\"lista\":8.93,\"corre\":16.47,\"cuadros\":0,\"peor\":0,\"peorEnsayo\":0,\"vistos\":7,\"nova\":true,\"bolsa\":\"\"},\"topCut\":128}"
+ },
+ {
+  "name": "recién instalada: la animación de entrada se dibuja en su propio hilo y lo pesado de debajo espera a que haya empezado",
+  "ok": true,
+  "info": "{\"start\":1404,\"leave\":17869,\"gone\":18391,\"fast\":false,\"frames\":40,\"gap\":1166,\"f1\":2,\"ready\":17866,\"begun\":1289,\"drawn\":17787,\"calm\":3315,\"warm\":false,\"how\":\"cpu\",\"grano\":14710,\"nova\":4,\"coste\":{\"n\":39,\"tarde\":5,\"tardeMax\":35.4,\"cpu\":38.2,\"cpuMax\":88.4,\"dibujo\":58,\"dibujoMax\":221,\"pide\":223.8,\"pideMax\":958.3,\"entrega\":16.9,\"entregaMax\":162.5}}"
+ },
+ {
+  "name": "dibujar cada fotograma de las ocho animaciones de entrada le cuesta al procesador menos de 16 ms de media (sin la pantalla del emulador)",
+  "ok": true,
+  "info": "{\"n\":39,\"cpu\":5.8,\"cpuMax\":12.2,\"pared\":17.1,\"mp\":0.98,\"cual\":\"funda\",\"w\":1080,\"h\":2400,\"por\":{\"gota\":{\"n\":39,\"cpu\":0.8,\"cpuMax\":1.4,\"pared\":5,\"mp\":1.14},\"luz\":{\"n\":39,\"cpu\":1.2,\"cpuMax\":2.8,\"pared\":12,\"mp\":0.13},\"funda\":{\"n\":39,\"cpu\":5.8,\"cpuMax\":12.2,\"pared\":17.1,\"mp\":0.98},\"letras\":{\"n\":39,\"cpu\":2.1,\"cpuMax\":3.6,\"pared\":2.8,\"mp\":0.79},\"planeta\":{\"n\":39,\"cpu\":4.6,\"cpuMax\":7.4,\"pared\":15.4,\"mp\":2.59},\"onda\":{\"n\":39,\"cpu\":5.7,\"cpuMax\":12.3,\"pared\":7.4,\"mp\":0.56},\"barras\":{\"n\":39,\"cpu\":2.4,\"cpuMax\":3.7,\"pared\":2.9,\"mp\":1.56},\"amanecer\":{\"n\":39,\"cpu\":3.1,\"cpuMax\":3.8,\"pared\":5,\"mp\":1.07}}}"
+ },
+ {
+  "name": "sin cierres por error al estrenarla",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "9.0 beta 2: «salta al estribillo» va al primero (la escucha entera si hace falta), otra vez al siguiente, y «otra vez el coro» lo repite",
+  "ok": true,
+  "info": "{\"r1\":{\"ok\":true,\"pos\":31.766895833333333,\"chat\":[\"salta al estribillo\",\"Dame un momento, que la escucho entera y te llevo.\",\"salta al coro\",\"Ya casi: la estoy escuchando.\"]},\"r2\":{\"ok\":true,\"pos\":71.25839583333332,\"now\":true},\"r3\":{\"ok\":true,\"pos\":71.6074375,\"now\":true}}"
+ },
+ {
+  "name": "9.0 beta 2: en la conversación, «Salta al estribillo» sale entre las ideas si la que suena lo tiene",
+  "ok": true,
+  "info": "[\"Salta al estribillo\",\"¿Quién canta?\",\"Más movida\",\"Sáltate esta\",\"Algo para entrenar\",\"¿Qué puedes hacer?\"]"
+ },
+ {
+  "name": "9.0 beta 2: «ponme el estribillo de…» pone esa canción por su estribillo",
+  "ok": true,
+  "info": "{\"ok\":true,\"pos\":30.720291666666668,\"now\":true}"
+ },
+ {
+  "name": "9.0 beta 2: si la canción no tiene estribillo, lo dice y sigue sonando donde iba",
+  "ok": true,
+  "info": "{\"chat\":[{\"who\":\"me\",\"text\":\"salta al estribillo\"},{\"who\":\"nova\",\"text\":\"No me sale un estribillo que se repita en «Faros».\"}],\"now\":true}"
+ },
+ {
+  "name": "9.0 beta 2: si queda música por escuchar, Órbita pide a Android que avise cuando el móvil esté cargando",
+  "ok": true,
+  "info": "{\"hechas\":0,\"sola\":false,\"faltan\":6}   JOB #u0a209/9001: 7880520 io.github.orbita.musica/.OrbitaNoche |     u0a209 tag=*job*/io.github.orbita.musica/.OrbitaNoche |       Service: io.github.orbita.musica/.OrbitaNoche |     Required constraints: CHARGING FLEXIBILITY [0x200001]"
+ },
+ {
+  "name": "9.0 beta 2: con Órbita cerrada y el móvil cargando, Nova escucha las canciones que faltan, sin abrir ninguna pantalla",
+  "ok": true,
+  "info": "{\"cerrada\":true,\"sola\":true,\"r\":\"Running job [FORCED]\",\"sg\":16,\"s1\":{\"hechas\":6,\"sola\":true,\"faltan\":0}}"
+ },
+ {
+  "name": "9.0 beta 2: cuando ya las ha escuchado todas, no pide nada más",
+  "ok": true,
+  "info": "  0-ComponentInfo{io.github.orbita.musica/io.github.orbita.musica.OrbitaNoche}: io.github.orbita.musica |           -35s185ms   START: #u0a209/9001 io.github.orbita.musica/.OrbitaNoche |           -15s233ms    STOP: #u0a209/9001 io.github.orbita.musica/.OrbitaNoche app called jobFinished"
+ },
+ {
+  "name": "sin cierres por error en estas partes",
+  "ok": true,
+  "info": ""
+ }
+]

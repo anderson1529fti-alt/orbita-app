@@ -1,0 +1,5 @@
+total 132228
+drwxr-xr-x  2 runner runner      4096 Dec 20 10:52 .
+drwxr-xr-x 14 runner runner      4096 Dec 23 21:40 ..
+-rw-r--r--  1 runner runner 118308185 Dec 20 10:52 modelo.onnx
+-rw-r--r--  1 runner runner  17082730 Dec 20 10:52 tokenizer.json
