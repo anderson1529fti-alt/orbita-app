@@ -3559,6 +3559,70 @@ try {
     } catch (e) { check('la prueba de reposo terminó', false, e && e.stack || e); }
   };
 
+  // (9.0 · la última publicada, con canciones, gustos, una lista, escuchas y ajustes puestos, y la nueva encima sin desinstalar:
+  //  lo que hará quien ya la tiene. Las dos, compiladas como las que se publican. Lo guardado se lee de su base de datos)
+  const encima84 = async () => {
+    log('\n== 9.0 · encima de la última publicada, con sus cosas');
+    const A = 'pruebas-antes/reposo-antes.apk', N = 'pruebas-antes/reposo-nueva.apk', BD = `/data/data/${PKG}/databases/orbita.db`;
+    try {
+      if (!fs.existsSync(A) || !fs.existsSync(N)) { check('9.0: está la última publicada para poner la nueva encima', false, 'no se pudo preparar'); return; }
+      // (se copia al ordenador con la app cerrada, se lee o se cambia ahí, y se vuelve a dejar donde estaba, en el mismo archivo)
+      const trae = () => { sh(`su 0 sh -c 'rm -rf /data/local/tmp/bd; mkdir /data/local/tmp/bd; cp ${BD}* /data/local/tmp/bd/; chmod -R 777 /data/local/tmp/bd'`); execSync('rm -rf /tmp/bd && mkdir -p /tmp/bd'); adb('pull /data/local/tmp/bd /tmp/bd/'); return '/tmp/bd/bd/orbita.db'; };
+      const py = (src, ...a) => { const r = spawnSync('python3', ['-c', 'import sqlite3, json, sys\nd = sqlite3.connect(sys.argv[1])\n' + src, ...a], { encoding: 'utf8', maxBuffer: 128e6 }); if (r.status !== 0) throw new Error('la base de datos: ' + r.stderr); return r.stdout; };
+      const lee = () => JSON.parse(py(`print(json.dumps({'kv': dict(d.execute('SELECT k, v FROM kv')), 'rec': {s + '/' + k: v for s, k, v in d.execute("SELECT s, k, v FROM rec WHERE s <> 'analysis'")}, 'ev': d.execute('SELECT COUNT(*) FROM ev').fetchone()[0]}))`, trae()));
+      const pon = o => {
+        const f = trae(); fs.writeFileSync('/tmp/pon.json', JSON.stringify(o));
+        const r = py(`o = json.load(open(sys.argv[2], encoding='utf8')); J = lambda x: json.dumps(x, ensure_ascii=False)
+d.executemany('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)', [(k, J(v)) for k, v in o['kv'].items()])
+d.executemany('INSERT OR REPLACE INTO rec (s, k, v) VALUES (?, ?, ?)', [(s, k, J(v)) for s, k, v in o['rec']])
+d.executemany('INSERT INTO ev (v) VALUES (?)', [(J(e),) for e in o['ev']])
+d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGMA integrity_check').fetchone()[0], d.execute('SELECT COUNT(*) FROM ev').fetchone()[0]); d.close()`, f, '/tmp/pon.json').trim();
+        adb(`push ${f} /data/local/tmp/bd/nueva.db`); return r + ' · ' + sh(`su 0 sh -c 'rm -f ${BD}-wal ${BD}-shm; cp /data/local/tmp/bd/nueva.db ${BD} && ls -laZ ${BD}*'`).trim();
+      };
+      const lista = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`;
+      const para = async () => { sh(`am force-stop ${PKG}`); await sleep(1800); };
+      const abre = async () => { startW(); await sleep(3000); await cdpConnect(); return until(lista, 120000); };
+      const S = () => js(NI).catch(() => null);
+      adb(`uninstall ${PKG}`); const i0 = adb(`install -r -g ${A}`, { timeout: 240000 }); grants(); adb('logcat -b crash -c');
+      const r0 = /Success/.test(i0) && await abre(); await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' });
+      const r1 = r0 && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${songs.length};`, 60000); await sleep(2500); await para();
+      const ids = Object.entries(lee().rec).filter(([k, v]) => k.startsWith('tracks/') && JSON.parse(v).dev).map(([k]) => k.slice(7));
+      // lo suyo: el fundido quitado, el despertador puesto, otro tema, una Inicio de las de antes, una lista y dos meses de escuchas
+      const ya = Date.now();
+      const puesto = { mixStyle: 'corte', xfade: 0, dsHome: 'clasico', dsNp: 'sangre', theme: 'cover', cvTint: 1, lkBg: 'portada', lkRound: 'redondo', lkTitles: 'orbita', lkGlow: 1.3, lkGlass: false, userName: 'Prueba', alarm: { on: true, h: 7, m: 45, days: [1, 2, 3, 4, 5], vol: 60, snooze: 10, music: 'suave', talk: true }, eq: 'reggaeton', lkText: 'l', shuffle: false };
+      const ev = [...Array(180)].map((_, i) => { const at = Math.round(ya - 3.6e5 - i * 8 * 3.6e6), d = new Date(at), skip = i % 9 === 4; return { ts: at, id: ids[(i * 5) % ids.length], sec: skip ? 7 : 95 + (i % 5) * 20, pct: skip ? .04 : 1, skip, hour: d.getHours(), dow: d.getDay(), src: 'library', title: 'x', artist: 'y', net: false }; });
+      const e0 = pon({ kv: puesto, ev, rec: [['playlists', 'pprueba84', { id: 'pprueba84', name: 'La de siempre ñ', description: '', trackIds: ids.slice(0, 4), createdAt: ya }], ['lyrics', ids[0], { id: ids[0], text: '[00:01.00] Hola 😀', src: 'manual', at: ya }]] });
+      log('  lo puesto: ' + JSON.stringify({ i0: i0.trim().split('\n').pop(), r0, r1, ids: ids.length, bd: e0.slice(0, 400) }));
+      // y la usa un rato: una que le gusta, una cola a medias y en pausa
+      const r2 = await abre(); await U('winClose', { id: 'news' }); await U('like', { id: ids[1] }); await U('playIds', { ids: ids.slice(0, 5) }); await sleep(9000); await U('next'); await sleep(6000); if (((await S()) || {}).playing) await U('toggle'); await sleep(3500);
+      const a = await S() || {}; shot('encima84-antes'); await para(); const d0 = lee();
+      check('9.0: la última publicada funciona con lo que le hemos puesto', r2 && ids.length >= songs.length && a.own >= songs.length && a.likedN >= 1 && !!a.now && d0.ev >= 180 && crashes() === 0, JSON.stringify({ own: a.own, gusta: a.likedN, now: a.now, cola: (a.queue || []).length, ev: d0.ev, kv: Object.keys(d0.kv).length, rec: Object.keys(d0.rec).length }));
+      // ---- la nueva, encima
+      const i1 = adb(`install -r -g ${N}`, { timeout: 240000 }); grants(); adb('logcat -b crash -c');
+      const r3 = /Success/.test(i1) && await abre();
+      const nov = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return e.fase === '' && (s.wins || []).includes('news');`, 45000); shot('encima84-novedades');
+      await U('winClose', { id: 'news' }); await sleep(2500); const b = await S() || {}; shot('encima84-inicio');
+      check('9.0: la nueva se instala encima de la última publicada, abre y cuenta lo nuevo', r3 && nov && b.screen === 'inicio' && crashes() === 0, JSON.stringify({ i1: i1.trim().split('\n').pop(), r3, nov, screen: b.screen, log: (b.log || []).slice(-5) }));
+      check('9.0: encima de la última publicada, siguen tus canciones, tus favoritas y la canción por la que ibas', b.own === a.own && b.likedN === a.likedN && b.now === a.now && (b.queue || []).length === (a.queue || []).length, JSON.stringify({ own: [a.own, b.own], gusta: [a.likedN, b.likedN], now: [a.now, b.now], cola: [(a.queue || []).length, (b.queue || []).length], pos: [a.pos, b.pos] }));
+      // sigue sonando por donde iba (la cola guardada por la de antes), y pasa a la siguiente
+      await U('toggle'); const suena = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing === true && s.pos && s.pos.pos > 1;`, 20000); const c1 = await S() || {}; await sleep(2500); const c2 = await S() || {}; await U('next'); await sleep(5000); const c3 = await S() || {};
+      check('9.0: encima de la última publicada, la música sigue donde estaba y pasa a la siguiente', suena && c1.now === a.now && ((c2.pos || {}).pos || 0) > ((c1.pos || {}).pos || 0) && c3.playing === true && c3.now !== a.now, JSON.stringify({ c1: [c1.now, c1.pos], c2: c2.pos, c3: [c3.now, c3.playing, c3.pos] }));
+      // cada pantalla, con sus cosas
+      for (const v of ['biblioteca', 'buscar', 'karaoke', 'listas', 'tu', 'ajustes']) { await U('tab', { view: v }); await sleep(2600); shot('encima84-' + v); }
+      await U('tab', { view: 'inicio' }); await sleep(1500); if (((await S()) || {}).playing) await U('toggle'); await sleep(2500);
+      const f = await S() || {}; log('  diseño y aspecto: ' + JSON.stringify({ diseno: f.diseno, look: f.look }));
+      check('9.0: encima de la última publicada, ninguna pantalla se cierra', crashes() === 0, crashText().slice(0, 1500));
+      // ---- lo guardado: cada ajuste, cada lista, cada canción y cada escucha, como estaban
+      await para(); const d1 = lee(), malo = [], movido = []; const CUENTA = new Set(['plays', 'lastPlayed', 'prevPlayed', 'listenSec', 'hours', 'skips', 'pista', 'size', 'artChecked', 'genre']);
+      for (const k of Object.keys(d0.kv)) if (!(k in d1.kv)) malo.push('falta el ajuste ' + k); else if (d0.kv[k] !== d1.kv[k]) (k in puesto && k !== 'shuffle' ? malo : movido).push(k + ': ' + d0.kv[k].slice(0, 60) + ' → ' + d1.kv[k].slice(0, 60));
+      const igual = (x, y) => { try { const g = z => { const o = JSON.parse(z); for (const q of Object.keys(o)) if (o[q] === null || CUENTA.has(q)) delete o[q]; return JSON.stringify(o); }; return g(x) === g(y); } catch { return x === y; } };
+      for (const k of Object.keys(d0.rec)) if (!(k in d1.rec)) malo.push('falta ' + k); else if (!igual(d0.rec[k], d1.rec[k])) (/^(playlists|lyrics|tracks)\//.test(k) ? malo : movido).push(k + ': ' + d0.rec[k].slice(0, 90) + ' → ' + d1.rec[k].slice(0, 90));
+      if (d1.ev < d0.ev) malo.push('escuchas: ' + d0.ev + ' → ' + d1.ev);
+      log('  lo que ha cambiado al abrirla: ' + movido.join(' · ').slice(0, 2500)); log('  lo nuevo que guarda: ' + Object.keys(d1.kv).filter(k => !(k in d0.kv)).join(', '));
+      check('9.0: encima de la última publicada, todo lo guardado sigue igual (cada ajuste, lista, letra, canción y escucha)', malo.length === 0 && Object.keys(d0.kv).length > 10, malo.slice(0, 10).join(' · ').slice(0, 1500) || JSON.stringify({ ajustes: Object.keys(d0.kv).length, registros: Object.keys(d0.rec).length, escuchas: [d0.ev, d1.ev] }));
+    } catch (e) { check('la prueba de ponerla encima de la última publicada terminó', false, e && e.stack || e); }
+  };
+
   // (8.4 beta 16 · abrir Órbita, cerrarla con «atrás» y volver a abrirla desde su icono, compilada como la que se publica y
   //  sin la página de las pruebas: con la mascota y sin ella. Lo que tarda y, si se atasca, dónde está parado cada hilo)
   const cierre = async () => {
@@ -3983,7 +4047,7 @@ try {
     // (9.0 · las canciones de verdad, como las que se quedan al probar encima de una versión publicada: algunas partes las ponen a sonar)
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
-    const partes = { fluidez, reposo, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
+    const partes = { fluidez, reposo, encima84, cierre, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
       base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual };
     let conVoces = false;
     for (const x of SECCIONES) {

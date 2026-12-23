@@ -315,7 +315,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'memReal'))
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'memReal'))
         run: |
           cd android
           set -o pipefail
@@ -328,7 +328,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal'))
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal'))
         continue-on-error: true
         run: |
           set -e
@@ -349,9 +349,10 @@ jobs:
           # (8.4 beta 15 · lo que pesa la que se publica: la de aquí lleva además las piezas x86_64 del emulador)
           cp orig.apk sin-x86.apk && zip -q -d sin-x86.apk 'lib/x86_64/*' && echo "la que se publica (sin x86_64): $(stat -c %s sin-x86.apk) bytes" || true
       # (8.4 beta 16 · lo que gasta sin mirarla: la última publicada y la nueva, las dos con la clave de las pruebas y sin sus
-      #  piezas nativas —la publicada no las lleva para el emulador, y para esto no hacen falta—)
+      #  piezas nativas —la publicada no las lleva para el emulador, y para esto no hacen falta—. 9.0 · y para poner la nueva
+      #  encima de la última publicada, con sus cosas dentro)
       - name: La publicada y la nueva, para comparar lo que gastan
-        if: success() && contains(inputs.secciones, 'reposo')
+        if: success() && (contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84'))
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
