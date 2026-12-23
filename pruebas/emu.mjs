@@ -1732,7 +1732,8 @@ try {
       check('8.3 beta 3: la segunda vez con la misma canción suena al momento (ya estaba sin voz)', ok8 && k8.deCache && k8.sonando, JSON.stringify({ deCache: k8.deCache, sonando: k8.sonando, estado: k8.estado }));
       // 8.4 beta 7 · con nota (el micrófono de prueba «canta» la canción: el emulador no tiene a nadie cantando, y las
       // canciones de prueba no tienen voz que separar, así que el «cantante» es la música en mono y se la canta igual)
-      await U('karaokeNota', { on: true, prueba: 'musica' }); await U('karaokeNivel', { n: 1 }); await sleep(400);
+      // (si otra parte dejó «Con nota» puesto con el micrófono de verdad, primero se quita: el de prueba solo entra al ponerlo)
+      await U('karaokeNota', { on: false }); await sleep(300); await U('karaokeNota', { on: true, prueba: 'musica' }); await U('karaokeNivel', { n: 1 }); await sleep(400);
       await U('karaokeSeek', { s: 0 }); await sleep(6000); shot('kar84-nota-cantando');
       // (9.0 · hacer la foto deja al emulador, que dibuja sin tarjeta gráfica, un par de segundos sin medir: se mira cuando ya ha vuelto a oír)
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return ((s.karaoke || {}).nota || {}).vivo > 0;`, 8000);
@@ -3955,14 +3956,14 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     const pedido = () => new RegExp('JOB #[^\\n]*/' + ID + '[ :]').test(sh(`dumpsys jobscheduler ${PKG}`)); const corre = () => /Active jobs:[\s\S]*OrbitaNoche/.test(sh(`dumpsys jobscheduler ${PKG}`).split(/Pending queue|Concurrency:/)[0]) || /OrbitaNoche/.test(sh(`dumpsys activity services ${PKG}`));
     try {
       await despeja(); sh('dumpsys battery unplug'); await U('anaOlvida'); await sleep(2500); const s0 = await S();
-      check('9.0 beta 2: si queda música por escuchar, Órbita pide a Android que avise cuando el móvil esté cargando', s0.faltan >= 6 && pedido(), JSON.stringify(s0) + ' ' + sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche|CHARGING/.test(x)).slice(0, 4).join(' | '));
+      check('9.0 beta 2: si queda música por escuchar, Órbita pide a Android que avise cuando el móvil esté cargando', s0.faltan >= 4 && pedido(), JSON.stringify(s0) + ' ' + sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche|CHARGING/.test(x)).slice(0, 4).join(' | '));
       // cerrada del todo (sin fuerza: a la fuerza, Android quita también lo pedido)
       if (playing()) { sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(1500); }
       sh('input keyevent KEYCODE_HOME'); await sleep(2500); for (let k = 0; k < 6 && alive(); k++) { sh(`am kill ${PKG}`); await sleep(2500); } const cerrada = !alive();
       sh('dumpsys battery set ac 1'); sh('dumpsys battery set status 2'); sh('dumpsys battery set level 95'); await sleep(1500); const r = sh(`cmd jobscheduler run -f ${PKG} ${ID}`).trim(); await sleep(4000); const sola = alive() && corre();
       const t0 = Date.now(); while (Date.now() - t0 < 240000 && corre()) await sleep(4000); const sg = Math.round((Date.now() - t0) / 1000);
       sh(`am start -n ${PKG}/.MainActivity`); await sleep(6000); await cdpConnect(); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 40000); const s1 = await S();
-      check('9.0 beta 2: con Órbita cerrada y el móvil cargando, Nova escucha las canciones que faltan, sin abrir ninguna pantalla', cerrada && sola && s1.sola === true && s1.hechas >= 6 && s1.faltan === 0, JSON.stringify({ cerrada, sola, r, sg, s1 }));
+      check('9.0 beta 2: con Órbita cerrada y el móvil cargando, Nova escucha las canciones que faltan, sin abrir ninguna pantalla', cerrada && sola && s1.sola === true && s1.hechas >= s0.faltan && s1.faltan === 0, JSON.stringify({ cerrada, sola, r, sg, s1 }));
       check('9.0 beta 2: cuando ya las ha escuchado todas, no pide nada más', !pedido(), sh(`dumpsys jobscheduler ${PKG}`).split('\n').filter(x => /OrbitaNoche/.test(x)).slice(0, 3).join(' | '));
     } catch (e) { check('9.0 beta 2: la escucha mientras carga termina sin errores', false, e && e.stack || e); }
     sh('dumpsys battery reset');

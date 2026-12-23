@@ -45,7 +45,7 @@ final class NovaDj {
     private static final double[][] LARGO = { { 0, 0.20, 0.30, 0.10 }, { 0.05, 0.28, 0.30, 0 }, { -0.10, 0.10, 0.32, 0.40 }, { 0, 0.25, 0.30, 0.05 }, { 0, 0.22, 0.32, 0.10 }, { 0.05, 0.25, 0.30, 0.15 } };
     /** Lo que dura cada truco de los de un golpe (cuartos de golpe; de los que hay, el que quepa sin pisar una voz) y lo más que puede esperar callada la que se va. */
     private static final int[][] DURA = { null, null, { 0 }, { 0 }, { 4 }, { 8, 4 }, { 32, 16 }, null };
-    private static final int[] CALLA = { 0, 0, G, 4, 8, 8, 0, 0 };
+    private static final int[] CALLA = { 0, 0, G, 4, 4, 4, 0, 0 };
 
     /** Lo que cuesta un segundo con dos voces a la vez, dejar a alguien a media palabra y empezar a mitad de una. */
     private static final double DOS = 1.4, CORTA = 2.4, MEDIAS = 1.9;
@@ -91,7 +91,9 @@ final class NovaDj {
         final boolean sabe;
         /** Lo que suena (s) después de su último compás; de eso, lo que se oye bien y lo que está fuerte. */
         final double tras, trasOye, trasFuerte;
-        private final double[] t, pasa, cum, calma; private final float[] e; private final boolean[] corte;
+        /** El compás en que se acaba lo fuerte y ya no vuelve (si acaba fuerte, el último): desde ahí, irse en cualquier «uno» suena natural. */
+        final int seco;
+        private final double[] t, pasa, cum, calma, hondo; private final float[] e; private final boolean[] corte;
 
         Mapa(NovaRemix.Song s) {
             this.s = s; nb = s.bars(); sabe = s.oye();
@@ -109,6 +111,14 @@ final class NovaDj {
             tras = nb > 0 ? Math.max(0, s.dur - s.barT[nb]) : 0; double o = 0, f = 0;
             if (s.ms != null && s.fps > 0 && nb > 0) for (int i = (int) (s.barT[nb] * s.fps); i < s.ms.length; i++) { double d = 10 * Math.log10(s.ms[i] + 1e-12) - s.loud; if (d > -16) o += 1 / s.fps; if (d > -8) f += 1 / s.fps; }
             trasOye = o; trasFuerte = f;
+            // (lo flojo, por dentro de cada compás; entre un golpe y el siguiente siempre baja: eso no cuenta)
+            double[] v = new double[n]; hondo = new double[n];
+            for (int i = 0; i + 1 < n; i++) {
+                int i0 = (int) (t[i] * s.fps), i1 = Math.max(i0 + 1, (int) (t[i + 1] * s.fps)); double p = 0;
+                if (s.ms != null && i1 <= s.ms.length) { for (int k = i0; k < i1; k++) p += s.ms[k]; v[i] = 10 * Math.log10(p / (i1 - i0) + 1e-12) - s.loud; } else v[i] = fuerza(Math.max(0, i - ant) / G);
+            }
+            for (int i = 0; i + 1 < n; i++) { double m = -99; for (int k = Math.max(0, i - 4); k <= Math.min(n - 2, i + 4); k++) m = Math.max(m, v[k]); hondo[i + 1] = hondo[i] + (t[i + 1] - t[i]) * 0.45 * Math.min(3.3, flojo(m)); }
+            int z = nb; while (z > 0 && fuerza(z - 1) < -6) z--; seco = z;
             corte = new boolean[nb + 1]; int[] sb = s.secBars(); for (int j = 1; j < sb.length; j++) if (sb[j] >= 0 && sb[j] <= nb) corte[sb[j]] = true;
         }
         private int en(int g) { return Math.max(0, Math.min(t.length - 1, g + ant)); }
@@ -134,9 +144,12 @@ final class NovaDj {
         /** Lo que se nota que desde el compás k haya n sin fuerza (los primeros, más). */
         double floja(int k, int n) { double c = 0; for (int j = 0; j < n; j++) c += (j < 4 ? 1 : 0.5) * flojo(fuerza(k + j)); return c; }
 
+        /** Lo mismo entre dos momentos, mirando dentro de cada compás: un final que se va apagando se nota aunque su compás empiece fuerte. */
+        double apagada(int g0, int g1) { return g1 <= g0 ? 0 : hondo[en(g1)] - hondo[en(g0)]; }
+
         /** Lo que cuesta irse en el compás k: su frase, lo que se pierde de ella y si ahí acaba (o no) lo fuerte. */
         double sale(int k) {
-            double c = k == nb ? Math.min(0.3, frase(k)) : frase(k);
+            double c = k >= seco ? Math.min(0.3, frase(k)) : frase(k);
             if (k < nb && corte[k]) c -= 0.35;
             c -= 0.08 * Math.max(-4, Math.min(6, media(k - 4, k) - media(k, k + 4)));
             return c + 0.014 * Math.max(0, s.dur - t(G * k)) + 4 * Math.max(0, 0.62 - k / (double) nb);
@@ -213,10 +226,10 @@ final class NovaDj {
         final double brusco = truco == GOLPE && !c.junto ? 0.5 : 0;
         for (int k = lo; k <= a.nb; k++) {
             Arrays.fill(T[k], 1e9);
-            double s = S[k] + brusco + a.floja(k - 2, 2) + (truco == GOLPE || truco == RODILLO ? 0.05 * Math.max(0, -3 - a.media(k - 2, k)) : 0);
+            double s = S[k] + brusco + (truco == GOLPE || truco == RODILLO ? 0.05 * Math.max(0, -3 - a.media(k - 2, k)) : 0);
             for (int an = 0; an <= CALLA[truco]; an++) {
                 int h = G * k - an - d; if (h < G * c.desde + G) break;
-                double v = s + a.corta(h) + 3 * a.canta(h, h + d) + 0.035 * an + (an > 8 ? 0.06 * (an - 8) : 0) + 0.2 * a.canta(h + d, G * k);
+                double v = s + a.apagada(G * (k - 2), h + d) + a.corta(h) + 3 * a.canta(h, h + d) + (truco == ECO ? resuena(a.t(G * k) - a.t(h)) + 0.01 * an : 0.02 * an + 0.4 * Math.max(0, a.t(G * k) - a.t(h + d) - 0.25)) + 0.2 * a.canta(h + d, G * k);
                 for (int to = 0; to <= G; to++) {
                     double w = v + DOS * a.canta(G * k - to, h) + (d > 0 && to > an ? 0.4 : 0);
                     if (w < T[k][to]) { T[k][to] = w; cual[k][to] = an; }
@@ -230,7 +243,7 @@ final class NovaDj {
                 if (v >= m.coste + 3) continue;
                 // (y si es su final, mejor no cortar nada: que acabe como acaba ella y la nueva entre encima, o cuando acabe)
                 int mk = a.nb, tarda = 0; double mc = m.coste; boolean acaba = false;
-                if (truco == ECO) for (int w : TARDA) { double z = v + S[a.nb] + a.floja(a.nb - 2, 2) + acaba(a, b, c, G * q, to, w); if (z < mc) { mc = z; acaba = true; tarda = w; } if (a.tras < 0.1) break; }
+                if (truco == ECO) for (int w : TARDA) { double z = v + S[a.nb] + a.apagada(G * (a.nb - 2), G * a.nb) + acaba(a, b, c, G * q, to, w); if (z < mc) { mc = z; acaba = true; tarda = w; } if (a.tras < 0.1) break; }
                 for (int k = lo; k <= a.nb; k++) if (T[k][to] + v < mc) { mc = T[k][to] + v; mk = k; acaba = false; }
                 if (mc < m.coste) { m.coste = mc; m.sale = mk; m.acaba = acaba; m.tarda = acaba ? tarda : 0; m.entra = m.ini = q; m.x = 0; m.calla = acaba ? 0 : cual[mk][to]; m.toma = to; m.dura = d; }
             }
@@ -259,6 +272,9 @@ final class NovaDj {
 
     /** Lo que cuesta un compás a v dB de lo fuerte: hasta -7 no se nota, y luego cada vez más. */
     private static double flojo(double v) { double d = Math.max(0, -7 - v); return 0.04 * d + 0.012 * d * d; }
+
+    /** Lo que cuesta que la nueva tarde s segundos en entrar y mientras solo se oiga el eco de la otra: empieza unos 10 dB por debajo y se va apagando (6,5 dB por segundo). */
+    private static double resuena(double s) { double u = 3 + 6.5 * Math.max(0, s); return 0.45 * (0.02 * (u * u - 9) + 0.004 * (u * u * u - 27)) / 6.5; }
 
     // (el volumen de cada una mientras suenan las dos: X, lo que dura; sw, cuándo cambian los bajos; fin, hasta dónde aguanta la que se va; todo en cuartos de golpe)
     static final double AGUANTA = 0.82;
