@@ -355,11 +355,10 @@ object Nativo {
                 Thread { for (t in texts) g2pOut.add(try { Fonemas.sentences(t, latam).joinToString("|") { it.joinToString("") } } catch (e: Throwable) { "!" + (e.message ?: "error") }) }.start() }
             "playIds" -> { val a = o.optJSONArray("ids"); val ids = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }.filter { Lib.byId(it) != null }; if (ids.isNotEmpty()) Player.playQueue(ids, 0) }
             "playAny" -> { val t = Biblio.visible().firstOrNull { !Biblio.liked(it) && !it.net }; if (t != null) Player.playQueue(listOf(t.id), 0) }
-            "mzPrueba" -> Pruebas.mezcla()
             "vozDel" -> { TuVoz.takes().filter { it.label.startsWith("Toma") && System.currentTimeMillis() - it.addedAt < 30 * 60000 }.forEach { TuVoz.del(it.id) }; Prefs.set("who", "nova") }
             // (las pruebas vuelven a la app de siempre: la web, otra vez a la vista, y lo nativo, fuera)
             "test-web" -> { try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }; ui?.nativoOff() }
-            else -> if (!Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Aj.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
+            else -> if (!Pruebas.onUi(type, o) && !Ventanas.onUi(type, o) && !Estilos.onUi(type, o) && !Aj.onUi(type, o) && !Remix.onUi(type, o) && !Cabina.onUi(type, o) && !Voces.onUi(type, o) && !Pistas.onUi(type, o) && !Karaoke.onUi(type, o) && !LetraNova.onUi(type, o) && !Actuacion.onUi(type, o) && !Mascota.onUi(type, o) && !Copia.onUi(type, o) && !Saber.onUi(type, o) && !Diseno.onUi(type, o) && !Uso.onUi(type, o)) note("sin hacer todavía: $type")
         }
     }
 

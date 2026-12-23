@@ -102,6 +102,10 @@ internal object Canta {
         return Cancionero.cartel(l?.razon?.get(id) ?: Lib.byId(id)?.artist ?: "", l?.razon?.get(id) == SUENA, f?.nota ?: -1, fiesta)
     }
 
+    /** (para las pruebas) */
+    fun info(): org.json.JSONObject = org.json.JSONObject().put("id", id).put("enTab", enTab).put("aqui", aqui()).put("canciones", libro?.fichas?.size ?: -1).put("filtros", org.json.JSONArray(libro?.filtros ?: emptyList<String>()))
+        .put("filas", if (libro != null) filas().size else -1).put("tomas", libro?.tomas?.size ?: -1).put("podio", libro?.podio?.size ?: -1).put("cartel", cartel()).put("fiesta", fiesta.en).put("gente", fiesta.gente.size).put("turno", fiesta.turno).put("baja", baja.toDouble())
+
     // ---------------------------------------------------------------- leer los datos
     private const val SUENA = "Suena ahora"
     @Volatile private var pide = 0

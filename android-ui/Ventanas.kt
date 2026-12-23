@@ -577,7 +577,7 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     // «Al cambiar de canción»)
                     val entraT = entrante(t); val fuente = if (Uso.info("src")) npSource(cur).uppercase() else ""
                     @Composable fun Titulos(x: UiTrack?, small: Boolean, m: Modifier) = Column(m) {
-                        if (fuente.isNotEmpty()) T(fuente, 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
+                        if (fuente.isNotEmpty()) T(fuente, 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1, modifier = Modifier.padding(bottom = 5.dp))
                         val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
                         T(x?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
                         Spacer(Modifier.height(4.dp))

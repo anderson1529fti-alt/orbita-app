@@ -324,6 +324,10 @@ internal object MezclaDj {
         if (empieza) Lib.byId(ses.firstOrNull() ?: "")?.let { Nova.setBubble("Tu sesión está lista. Empieza «${it.title}».") }
         Nativo.toast("Tu sesión ya está guardada en tu música", 3600)
     }
+    /** (para las pruebas) */
+    fun info(): org.json.JSONObject = org.json.JSONObject().put("fase", fase).put("ses", org.json.JSONArray(ses)).put("tanda", tanda).put("cambios", cambios).put("turno", turno).put("pocas", pocas).put("mia", mia)
+        .put("elige", elige).put("mias", org.json.JSONArray(mias.toList())).put("fichas", fichas.size).put("casan", casan.second.size).put("hecha", hecha).put("va", va).put("quiere", quiere).put("manda", Previa.manda()).put("uniendo", uniendo())
+        .put("juntas", org.json.JSONArray(Sesion.juntas(ses.mapNotNull { cancion(it) }, Pistas.canUi()).map { it.como.name })).put("tramos", org.json.JSONArray(Remix.tramos?.manda?.toList() ?: emptyList<Double>()))
     /** Se ha parado (o no ha salido): lo que sonaba, si sonaba ella, vuelve a la barra. */
     fun suelta(mandaba: Boolean, error: String) {
         quiere = false; resto = emptyList(); if (mandaba) Player.vuelve()

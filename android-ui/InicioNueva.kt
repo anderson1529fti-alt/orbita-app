@@ -308,14 +308,18 @@ private fun reparte(tm: TextMeasurer, texto: String, st: TextStyle, ancho: Float
 }
 
 private const val RENGLONES = 5
-/** Lo que dice Nova: cada palabra aparece subiendo un poco cuando le toca ([hasta]: por qué letra va). Si es muy largo, como los subtítulos: se ven los últimos renglones. [entra]: también la primera, palabra a palabra. */
+/**
+ * Lo que dice Nova: cada palabra aparece subiendo un poco cuando le toca ([hasta]: por qué letra va). Si es muy largo, mientras lo dice va
+ * como los subtítulos (se ven los últimos renglones) y, ya dicho, vuelve al principio para leerlo desde ahí; el renglón por el que sigue,
+ * arriba o abajo, medio apagado (entero está en la conversación: basta con tocarlo). [entra]: también la primera, palabra a palabra.
+ */
 @Composable
 internal fun Palabras(texto: String, hasta: () -> Int, sk: Skin, ancho: Float, entra: Boolean = false) {
     val d = LocalDensity.current.density; val p = sk.pal; val tm = rememberTextMeasurer(0); val tam = 17f * sk.tk; val renglon = tam * 1.35f * d
     val st = style(tam, p.fg, weight = FontWeight.SemiBold, lh = 1.35f)
     val f = remember(texto, st, ancho) { reparte(tm, texto, st, ancho * d, renglon) }
     val nace = remember(f) { LongArray(f.palabras.size) }; val ahora = remember(f) { mutableLongStateOf(0L) }; val primera = remember { booleanArrayOf(!entra) }
-    val sube = remember(f) { Animatable(0f) }; val va by rememberUpdatedState(hasta)
+    val sube = remember(f) { Animatable(0f) }; val dicha = remember(f) { Animatable(0f) }; val va by rememberUpdatedState(hasta)
     LaunchedEffect(f) {
         val n = nace.size; var i = 0; val quieta = Mov.nivel() == 0
         if (primera[0] || quieta) { while (i < n && (quieta || f.ini[i] < va())) { nace[i] = 1L; i++ }; primera[0] = false; ahora.longValue = 2L }   // (al volver a la pantalla, lo ya dicho está)
@@ -326,15 +330,22 @@ internal fun Palabras(texto: String, hasta: () -> Int, sk: Skin, ancho: Float, e
             if (nuevas && f.renglones > RENGLONES) { val r = (f.renglon[i - 1] - RENGLONES + 1).coerceAtLeast(0).toFloat(); if (r != sube.targetValue) launch { sube.animateTo(r, tween(320, easing = CURVA)) } }
             if (i < n && !nuevas && ahora.longValue - ult > 300_000_000L) delay(30)
         }
+        if (f.renglones <= RENGLONES) return@LaunchedEffect
+        if (sube.targetValue <= 0f) { dicha.snapTo(1f); return@LaunchedEffect }
+        delay(2600); while (Voz.speaking) delay(300)
+        if (quieta) { sube.snapTo(0f); dicha.snapTo(1f) } else { launch { dicha.animateTo(1f, tween(900)) }; sube.animateTo(0f, tween(900, easing = CURVA)) }
     }
     val ve = min(f.renglones, RENGLONES); val alto by animateFloatAsState(ve * renglon, tween(300, easing = CURVA), label = "alto")
     Spacer(Modifier.fillMaxWidth().layout { m, c -> val h = alto.roundToInt(); val q = m.measure(c.copy(minHeight = h, maxHeight = h)); layout(q.width, h) { q.place(0, 0) } }
         .then(if (f.renglones > RENGLONES) Modifier.clipToBounds() else Modifier).semantics { contentDescription = texto }.graphicsLayer { }.drawBehind {
             val t = ahora.longValue; val dy = sube.value * renglon; val arriba = (size.height - ve * renglon) / 2
+            // (cuánto se apagan el primer renglón y el último, si hay más por encima o por debajo)
+            val antes = min(1f, sube.value) * .62f; val luego = min(1f, f.renglones - RENGLONES - sube.value).coerceAtLeast(0f) * dicha.value * .62f
             for (i in f.palabras.indices) {
                 val q = nace[i]; if (q == 0L) continue
                 val x = if (q == 1L) 1f else ((t - q) / 280e6f).coerceIn(0f, 1f); if (x <= 0f) continue
-                val u = 1f - x; drawText(f.palabras[i], p.fg, Offset(f.x[i], arriba + f.y[i] - dy + u * u * 5 * d), alpha = x)
+                val q0 = (f.y[i] - dy) / renglon; val luz = 1f - antes * (1f - q0).coerceIn(0f, 1f) - luego * (q0 - RENGLONES + 2).coerceIn(0f, 1f)
+                val u = 1f - x; drawText(f.palabras[i], p.fg, Offset(f.x[i], arriba + f.y[i] - dy + u * u * 5 * d), alpha = x * luz)
             }
         })
 }

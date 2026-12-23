@@ -271,7 +271,7 @@ jobs:
       # última beta—, tal cual; solo firmadas con la clave de las pruebas y con la depuración del WebView encendida, para
       # poder ponerles datos por dentro antes de instalar la nueva encima)
       - name: Versiones publicadas
-        if: ${{ !inputs.secciones }}
+        if: ${{ !inputs.secciones || contains(inputs.secciones, 'base') || contains(inputs.secciones, 'memReal') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -300,7 +300,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo'))
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'memReal'))
         run: |
           cd android
           set -o pipefail
@@ -313,7 +313,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'cierre'))
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal'))
         continue-on-error: true
         run: |
           set -e
@@ -416,7 +416,7 @@ jobs:
         if: always()
         run: |
           mkdir -p salida && cd salida
-          echo "prueba ${{ github.run_number }} · ${{ github.sha }}" > LEEME.txt
+          echo "prueba ${{ github.run_number }} · ${{ github.sha }} · ${{ inputs.secciones || 'completa' }}" > LEEME.txt
           git init -q -b resultados
           git add -A
           git -c user.name="pruebas" -c user.email="pruebas@users.noreply.github.com" commit -qm "Resultados de la prueba ${{ github.run_number }}"

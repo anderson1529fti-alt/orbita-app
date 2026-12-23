@@ -220,6 +220,9 @@ final class NovaAudioIO {
         /* (diagnóstico y pruebas) la velocidad que dice Android que lleva de verdad, y si no la ha querido, por qué */
         static volatile float real = 1f;
         static volatile String speedErr = "";
+        /* 9.0 · (pruebas) lo que sale por el altavoz, apuntado para poder medirlo: mientras haya cinta y hasta que se llene */
+        static volatile short[] cinta;
+        static volatile int cintaN, cintaSr;
         private final android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
 
         AndroidOutput(int sr) {
@@ -246,6 +249,8 @@ final class NovaAudioIO {
                 try { track.setPlaybackParams(new android.media.PlaybackParams().setSpeed(sp).setPitch(1f)); speedErr = ""; } catch (Throwable e) { speedErr = String.valueOf(e); }
                 try { real = track.getPlaybackParams().getSpeed(); } catch (Throwable e) { real = -1f; }
             }
+            short[] c = cinta;
+            if (c != null) { int n = cintaN; for (int i = 0; i < frames * 2 && n < c.length; i++) c[n++] = (short) Math.max(-32768, Math.min(32767, Math.round(st[i] * 32767f))); cintaSr = sr; cintaN = n; }
             track.write(st, 0, frames * 2, AudioTrack.WRITE_BLOCKING);
             written += frames;
             long now = System.nanoTime();
