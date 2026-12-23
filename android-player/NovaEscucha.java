@@ -288,7 +288,7 @@ final class NovaEscucha {
         static final int SR = 11025, N = 1024, HOP = 512;
         static final double CADA = 4.0 * HOP / SR;
         private static final int TROZO = 1280, ORILLA = 128;   // (se oye por trozos de un minuto, con lo de al lado: lo mismo que de una vez y sin gastar memoria)
-        private final int B, D, K, F3; private final int[] c = new int[3], dil;
+        final int B; private final int D, K, F3; private final int[] c = new int[3], dil;
         private final float[] ban, w1, b1, w2, b2, w3, b3, wd, bd, sal; private final float[][] ta, tb, to;
         private final int[] de; private final float[][] mel; private final double[] win = new double[N];
 
@@ -319,7 +319,8 @@ final class NovaEscucha {
             if (d.readInt() != n) throw new java.io.IOException("la red no encaja"); float paso = d.readFloat(); float[] x = new float[n]; for (int i = 0; i < n; i++) x[i] = d.readShort() * paso; return x;
         }
 
-        /** Las bandas de cada 46 ms (en logaritmo), T × B. */
+        /** Las bandas de una canción (un canal, a 11 025 Hz): lo que suena cada [B] cada 46 ms, en logaritmo; una detrás de otra. Con ellas se oye si canta ([oye]) y se busca su estribillo ([coro]). */
+        float[] bandas(float[] x) { int T = (x.length - N) / HOP + 1; return x.length < N || T < 8 ? new float[0] : bandas(x, T); }
         private float[] bandas(float[] x, int T) {
             float[] o = new float[T * B]; double[] re = new double[N], im = new double[N], p = new double[N / 2 + 1];
             // (dos trozos en cada transformada: uno por la parte real y otro por la imaginaria)
@@ -361,9 +362,10 @@ final class NovaEscucha {
         private static float[] junta(float[] x, int T, int I, float[] w, int O, float[] b) { return conv(x, T, 1, I, w, 1, 1, O, b, 1, 1); }
 
         /** Cuánto cree que canta (más de 0, que sí), cada [CADA] segundos. x: un canal, a 11 025 Hz. */
-        float[] oye(float[] x) {
-            int T = (x.length - N) / HOP + 1; if (x.length < N || T < 8) return new float[0];
-            int S = (T + 3) / 4; float[] o = bandas(x, T); double med = 0; for (float v : o) med += v; float m = (float) (med / o.length); float[] y = new float[S];
+        float[] oye(float[] x) { return deBandas(bandas(x)); }
+        /** Lo mismo, con sus bandas ya hechas. */
+        float[] deBandas(float[] o) {
+            int T = o.length / B; if (T == 0) return new float[0]; int S = (T + 3) / 4; double med = 0; for (float v : o) med += v; float m = (float) (med / o.length); float[] y = new float[S];
             for (int a = 0; a < 4 * S; a += TROZO) {
                 int i0 = Math.max(0, a - ORILLA), i1 = Math.min(4 * S, a + TROZO + ORILLA), t = i1 - i0; float[] z = new float[t * B];
                 // (al final, si faltan trocitos para un paso entero, se repite el último)
@@ -385,10 +387,13 @@ final class NovaEscucha {
 
     /** Dónde canta una canción, en tramos (ver [tramos]). */
     static int[] canta(Red red, float[] l, float[] r, int sr) { return tramos(oido(red, l, r, sr)); }
+    /** Los dos lados, en uno. */
+    static float[] mono(float[] l, float[] r) { int n = r == null ? l.length : Math.min(l.length, r.length); float[] m = new float[n]; for (int i = 0; i < n; i++) m[i] = r == null ? l[i] : (l[i] + r[i]) / 2; return m; }
     /** Cuánto cree que canta (más de 0, que sí), cada [Red.CADA] segundos: lo que oye la red y, si las dos voces de los lados dejan sacar la del centro, lo que dice esa también cuenta. */
-    static float[] oido(Red red, float[] l, float[] r, int sr) {
-        int n = r == null ? l.length : Math.min(l.length, r.length); float[] m = new float[n]; for (int i = 0; i < n; i++) m[i] = r == null ? l[i] : (l[i] + r[i]) / 2;
-        float[] s = red.oye(m), v = voz(l, r, sr);
+    static float[] oido(Red red, float[] l, float[] r, int sr) { return oido(red, red.bandas(mono(l, r)), l, r, sr); }
+    /** Lo mismo, con sus bandas ya hechas. */
+    static float[] oido(Red red, float[] bandas, float[] l, float[] r, int sr) {
+        float[] s = red.deBandas(bandas), v = voz(l, r, sr);
         if (v != null) for (int i = 0; i < s.length; i++) s[i] += v[Math.min(v.length - 1, (int) ((i + 0.5) * Red.CADA / PASO))] > 0 ? CENTRO : -CENTRO;
         return s;
     }
@@ -426,5 +431,104 @@ final class NovaEscucha {
         for (int i = 0; i + 1 < t.length; i += 2) for (int w = Math.max(0, (int) Math.round(t[i] / 10.0 / PASO)); w < Math.min(v.length, (int) Math.round(t[i + 1] / 10.0 / PASO)); w++) v[w] = 1;
         int nv = 0; for (float x : v) if (x > 0) nv++;
         ultima = String.format(java.util.Locale.US, "canta %.0f %% (oído)", 100.0 * nv / v.length); return v;
+    }
+
+    // ------------------------------------------------------------------ 9.0 beta 2 · el estribillo
+    /**
+     * 9.0 beta 2 · Dónde está el estribillo: lo que se canta igual varias veces. De cada momento se mira cómo se mueve el sonido (sus bandas, sin
+     * lo alto que suena ni lo que no cambia: quedan las sílabas) y en qué otros momentos se mueve igual. Una estrofa nueva sobre la misma música no
+     * se parece a la de antes; el estribillo, cada vez que vuelve, mucho. Es el trozo cantado que más se repite; sus veces, los sitios donde vuelve
+     * a sonar entero; y empieza donde empieza a repetirse o, si lo de delante también se repite, donde más sube lo fuerte.
+     *
+     * b: sus bandas ([Red.bandas]); p: lo seguro que es que canta ([seguro]). Devuelve sus veces en décimas de segundo (empieza, acaba, empieza,
+     * acaba…); vacío: no tiene, o no está claro.
+     */
+    static int[] coro(float[] b, float[] p) { int T = b.length / Coro.B / 2; return T * Coro.DT < 40 || T * Coro.DT > 600 || p == null || p.length == 0 ? new int[0] : new Coro(b, p, T).busca(); }
+
+    private static final class Coro {
+        /** Las bandas que hay y las que se miran (las de la voz), cada cuánto (s) y cada cuántos pasos se busca (luego, los bordes se miran paso a paso). */
+        static final int B = 48, DE = 6, K = 40, G = 4; static final double DT = 2.0 * Red.HOP / Red.SR;
+        /** Se comparan trozos de [VENTANA] s que estén a más de [LEJOS] s; se parecen desde [IGUAL] (lo que no tiene que ver, por debajo de 0,3; el mismo estribillo, de 0,6 a 0,95); lo que dura uno normal. */
+        static final double VENTANA = 6, LEJOS = 8, IGUAL = 0.45, LARGO = 14;
+        final int T, M; final float[] f, p; final double[] pot, alto, canta;
+
+        Coro(float[] b, float[] p, int T) {
+            this.T = T; this.p = p; M = T / G; float[] x = new float[T * K]; alto = new double[T + 1];
+            for (int t = 0; t < T; t++) {
+                double m = 0, e = 0; for (int k = 0; k < K; k++) { float v = (b[2 * t * B + DE + k] + b[(2 * t + 1) * B + DE + k]) / 2; x[t * K + k] = v; m += v; } m /= K; for (int k = 0; k < K; k++) x[t * K + k] -= m;
+                for (int k = 0; k < 2 * B; k++) e += Math.exp(b[2 * t * B + k]); alto[t + 1] = alto[t] + e / (2 * B);
+            }
+            // (y sin lo que no cambia: lo de tres segundos alrededor)
+            f = new float[T * K]; int n = (int) Math.round(3 / DT); double[] s = new double[K]; int a = 0, z = 0;
+            for (int t = 0; t < T; t++) { int i0 = Math.max(0, t - n / 2), i1 = Math.min(T, t - n / 2 + n); for (; z < i1; z++) for (int k = 0; k < K; k++) s[k] += x[z * K + k]; for (; a < i0; a++) for (int k = 0; k < K; k++) s[k] -= x[a * K + k]; for (int k = 0; k < K; k++) f[t * K + k] = (float) (x[t * K + k] - s[k] / (z - a)); }
+            pot = new double[T + 1]; for (int t = 0; t < T; t++) { double e = 0; for (int k = 0; k < K; k++) e += f[t * K + k] * f[t * K + k]; pot[t + 1] = pot[t] + e; }
+            // (cuánto se canta alrededor: unos metales se parecen a una voz a ratos; una voz, todo el rato)
+            canta = new double[M]; int w = 2 * G * 2; for (int i = 0; i < M; i++) { int i0 = Math.max(0, 2 * i - w), i1 = Math.min(p.length, 2 * i + w + 2); double v = 0; for (int k = i0; k < i1; k++) v += p[k]; canta[i] = i1 <= i0 ? 0 : Math.max(0, Math.min(1, (v / (i1 - i0) - 0.55) / 0.3)); }
+        }
+
+        /** Lo que se parecen (hasta 1) los n pasos que empiezan en p y los que empiezan en q. */
+        double igual(int p, int q, int n) {
+            int a = Math.max(0, -Math.min(p, q)), z = Math.min(n, T - Math.max(p, q)); if (z - a < n * 0.6) return 0;
+            double s = 0; for (int i = (p + a) * K, j = (q + a) * K, u = (p + z) * K; i < u; i++, j++) s += f[i] * f[j];
+            return s / (Math.sqrt((pot[p + z] - pot[p + a]) * (pot[q + z] - pot[q + a])) + 1e-9);
+        }
+
+        /** Lo que sube lo fuerte en el paso t (dB): los cuatro segundos de después frente a los de antes. */
+        double salto(int t) {
+            int k = (int) (4 / DT), a = Math.max(0, t - k), z = Math.min(T, t + k); if (t - a < k / 2 || z - t < k / 2) return 0;
+            return Math.max(-6, Math.min(6, 10 * Math.log10((alto[z] - alto[t]) / (z - t) + 1e-9) - 10 * Math.log10((alto[t] - alto[a]) / (t - a) + 1e-9)));
+        }
+
+        /** Lo que se canta en el segundo que empieza en el paso t (de 0 a 1). */
+        double voz(int t) { double v = 0; int n = 0; for (int i = t / 2; i < Math.min(p.length, t / 2 + 6); i++) if (i >= 0) { v += p[i]; n++; } return n == 0 ? 0 : v / n; }
+
+        int[] busca() {
+            // cada momento frente a todos los demás
+            final int w = (int) Math.round(VENTANA / DT), h = w / 2, lejos = (int) (LEJOS / DT); float[][] s = new float[M][M]; double[] c = new double[T + 1];
+            for (int l = lejos; l < T - w; l++) {
+                for (int t = l, i = l * K, j = 0; t < T; t++) { float e = 0; for (int u = i + K; i < u; i++, j++) e += f[i] * f[j]; c[t - l + 1] = c[t - l] + e; }
+                for (int i = (l + h + G - 1) / G; i < M; i++) {
+                    int k = i * G - l - h; if (k + l + w > T) break; float v = (float) ((c[k + w] - c[k]) / (Math.sqrt((pot[l + k + w] - pot[l + k]) * (pot[k + w] - pot[k])) + 1e-9));
+                    int j = Math.min(M - 1, (int) Math.rint((i * G - l) / (double) G)); if (v > s[i][j]) s[i][j] = s[j][i] = v;
+                }
+            }
+            // cuántas otras veces suena lo de cada momento (si se canta)
+            double[] n = new double[M], cn = new double[M + 1]; int sep = (int) Math.round(6 / DT / G);
+            for (int i = 0; i < M; i++) {
+                if (canta[i] > 0) { float[] r = s[i].clone(); while (true) { int j = 0; for (int k = 1; k < M; k++) if (r[k] > r[j]) j = k; if (r[j] < IGUAL) break; n[i] += Math.min(1, (r[j] - IGUAL) / 0.2 + 0.5); for (int k = Math.max(0, j - sep + 1); k < Math.min(M, j + sep); k++) r[k] = 0; } n[i] *= canta[i]; }
+                cn[i + 1] = cn[i] + n[i];
+            }
+            // el trozo que más se repite
+            double mejor = 0; int a = 0, d = 0;
+            for (int g = 8; g < 46; g += 2) { int e = (int) Math.round(g / DT / G); for (int i = 0; i + e < M; i++) { double v = (cn[i + e] - cn[i]) / e * Math.min(1, g / LARGO) * (1 + 0.12 * Math.max(0, Math.log(g / LARGO) / Math.log(2))); if (v > mejor + 1e-9) { mejor = v; a = i; d = e; } } }
+            if (mejor < 0.35) return new int[0];
+            // sus otras veces: el trozo entero, en otro sitio
+            final int A = a * G, D = d * G, lado = (int) (D * 0.9), of = D / 3; double[] r = new double[T - D * 2 / 3 + of]; for (int u = 0; u < r.length; u++) if (Math.abs(u - of - A) >= lado) r[u] = igual(u - of, A, D);
+            int[] v = { A }; while (v.length < 12) { int j = 0; for (int k = 1; k < r.length; k++) if (r[k] > r[j]) j = k; if (r[j] < 0.36) break; v = Arrays.copyOf(v, v.length + 1); v[v.length - 1] = j - of; for (int k = Math.max(0, j - lado); k < Math.min(r.length, j + lado); k++) r[k] = 0; }
+            final int m = v.length; if (m < 2) return new int[0]; Arrays.sort(v);
+            // hasta dónde llega cada una por delante y por detrás: mientras se siga pareciendo a alguna otra, y al menos la mitad sigan
+            int q = (int) Math.round(2 / DT), hq = q / 2, veinte = (int) (20 / DT); int[] ini = new int[m], fin = new int[m]; Arrays.fill(ini, hq); Arrays.fill(fin, D - hq);
+            for (int lado2 = 0; lado2 < 2; lado2++) {
+                boolean[] viva = new boolean[m]; Arrays.fill(viva, true);
+                for (int k = 1; k < veinte; k++) { int u = lado2 == 0 ? hq - k : D - hq + k, quedan = 0; boolean[] si = new boolean[m]; for (int x = 0; x < m; x++) for (int y = x + 1; y < m; y++) if (!(si[x] && si[y]) && igual(v[x] + u - hq, v[y] + u - hq, q) >= 0.4) si[x] = si[y] = true; for (int x = 0; x < m; x++) if (viva[x] &= si[x]) { quedan++; if (lado2 == 0) ini[x] = u; else fin[x] = u; } if (quedan < Math.max(2, (m + 1) / 2)) break; }
+            }
+            // por dónde empieza: de los sitios donde alguna deja de parecerse, o donde empieza a repetirse más, donde más sube lo fuerte
+            double dentro = (cn[a + d] - cn[a]) / d; int g = a + 1; while (g > 0 && (a - g) * G < veinte && n[g - 1] >= 0.5 * dentro) g--;
+            int[] sitio = Arrays.copyOf(ini, m + 1); sitio[m] = g * G - A; Arrays.sort(sitio); int e = Integer.MAX_VALUE, antes = Integer.MIN_VALUE / 2; double nota = -1e9; final int cerca = (int) (1.5 / DT), poco = (int) (1.2 / DT);
+            for (int u : sitio) {
+                if (u > hq || u - antes <= cerca) continue; antes = u; int de = 0; for (int x = 0; x < m; x++) if (ini[x] <= u + (int) (1 / DT)) de++;
+                double sube = -1e9; for (int k = -poco; k <= poco; k += 2) { double y = 0; for (int x = 0; x < m; x++) if (de == 0 || ini[x] <= u + (int) (1 / DT)) y += salto(Math.max(0, Math.min(T, v[x] + u + k))); sube = Math.max(sube, y / (de == 0 ? m : de)); }
+                sube -= 0.04 * (hq - u) * DT; if (sube > nota) { nota = sube; e = u; }
+            }
+            int[] o = new int[2 * m]; final int seg = (int) Math.round(1 / DT), hueco = (int) (1.5 / DT);
+            for (int x = 0; x < m; x++) {
+                int de = Math.max(0, v[x] + (e == Integer.MAX_VALUE ? ini[x] : Math.max(ini[x], e))), a2 = Math.min(T, v[x] + fin[x]);
+                // (la música que lleve pegada delante o detrás, y que también se repite, no es del estribillo si no la canta nadie)
+                int c0 = de, c1 = a2; while (c0 < c1 - seg && voz(c0) < 0.4) c0++; while (c1 > c0 + seg && voz(c1 - seg) < 0.4) c1--; if (c0 - de >= hueco) de = c0; if (a2 - c1 >= hueco) a2 = c1;
+                // (y medio segundo antes, que la primera palabra no se quede fuera)
+                o[2 * x] = (int) Math.round(10 * Math.max(0, de * DT - 0.5)); o[2 * x + 1] = (int) Math.round(10 * a2 * DT); if (x > 0) o[2 * x - 1] = Math.min(o[2 * x - 1], o[2 * x]);
+            }
+            return o;
+        }
     }
 }

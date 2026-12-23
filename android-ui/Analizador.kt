@@ -57,13 +57,15 @@ object Analizador {
     /** 9.0 beta 2 · Lo que sabe para oír si alguien canta (res/raw/nova_canta.bin); se abre la primera vez. */
     @Volatile private var red: NovaEscucha.Red? = null
     private fun red(): NovaEscucha.Red? = red ?: try { ctx?.resources?.openRawResource(R.raw.nova_canta)?.use { NovaEscucha.Red(it) }?.also { red = it } } catch (e: Throwable) { Nativo.note("voces: ${e.message}"); null }
-    /** 9.0 beta 2 · Dónde canta: [tramos], en décimas de segundo (empieza, acaba, empieza…; vacío, no canta); [letras], lo segura que está Nova a cada momento (NovaEscucha.letras); [separada], que lo sabe de verdad, por su voz ya separada. */
-    class Oido(val tramos: IntArray, val letras: String, val separada: Boolean)
-    /** 9.0 beta 2 · La escucha para saber dónde canta: si su voz ya está separada en el karaoke, con ella; si no, de oído. null: no se sabe. */
+    /** 9.0 beta 2 · Dónde canta: [tramos], en décimas de segundo (empieza, acaba, empieza…; vacío, no canta); [letras], lo segura que está Nova a cada momento (NovaEscucha.letras); [separada], que lo sabe de verdad, por su voz ya separada; [coro], las veces que suena su estribillo (NovaEscucha.coro; null, no se ha mirado). */
+    class Oido(val tramos: IntArray, val letras: String, val separada: Boolean, val coro: IntArray? = null)
+    /** 9.0 beta 2 · La escucha para saber dónde canta (si su voz ya está separada en el karaoke, con ella; si no, de oído) y dónde está su estribillo. null: no se sabe. */
     fun oye(t: Track, src: String, l: FloatArray, r: FloatArray?): Oido? = try {
-        Karaoke.vozMapa(t, src)?.let { Oido(NovaEscucha.deMapa(it), "", true) } ?: red()?.let { val q = NovaEscucha.oido(it, l, r, SR); Oido(NovaEscucha.tramos(q), NovaEscucha.letras(NovaEscucha.seguro(q)), false) }
+        val red = red(); val b = red?.bandas(NovaEscucha.mono(l, r)); val q = if (red == null || b == null) null else NovaEscucha.oido(red, b, l, r, SR)
+        val seguro = q?.let { NovaEscucha.seguro(it) }; val coro = if (b == null || seguro == null) null else NovaEscucha.coro(b, seguro)
+        Karaoke.vozMapa(t, src)?.let { Oido(NovaEscucha.deMapa(it), "", true, coro) } ?: q?.let { Oido(NovaEscucha.tramos(it), NovaEscucha.letras(seguro), false, coro) }
     } catch (e: Throwable) { Nativo.note("voces de ${t.title}: ${e.message}"); null }
-    private fun apunta(m: MutableMap<String, in Any>, o: Oido) { m["voz"] = o.tramos.toList(); m["oye"] = o.letras; if (o.separada) m["sepa"] = 1 }
+    private fun apunta(m: MutableMap<String, in Any>, o: Oido) { m["voz"] = o.tramos.toList(); m["oye"] = o.letras; if (o.separada) m["sepa"] = 1; o.coro?.let { m["coro"] = it.toList() } }
     /** 9.0 beta 2 · Lo segura que está de dónde canta, de su análisis guardado; null, no se sabe. */
     fun seguro(id: String): FloatArray? = try { NovaEscucha.deLetras(Json.obj(Json.parseOr(Store.rec("analysis", id), null))?.get("oye") as? String) } catch (e: Throwable) { null }
     /** 9.0 beta 2 · Se acaba de separar su voz (en el karaoke o para un mashup): dónde canta ya se sabe de verdad, y se queda en su análisis aunque luego se borre lo separado. */

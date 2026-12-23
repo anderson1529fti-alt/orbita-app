@@ -469,8 +469,8 @@ object Player {
         Bar.pos = pos; netState(true)
     }
 
-    /** Ir a una canción de la cola (desde «A continuación»). */
-    fun jumpTo(i: Int) { if (i !in queue.indices) return; markManual(); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0) }
+    /** Ir a una canción de la cola (desde «A continuación»), por el segundo [at]. */
+    fun jumpTo(i: Int, at: Double = 0.0) { if (i !in queue.indices) return; markManual(); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0, at) }
 
     /** Subir una canción de la cola un puesto, o quitarla. */
     fun queueUp(i: Int) { if (i <= qi + 1 || i >= queue.size) return; val q = queue.toMutableList(); val x = q.removeAt(i); q.add(i - 1, x); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }

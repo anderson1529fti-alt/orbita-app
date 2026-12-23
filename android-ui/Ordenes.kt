@@ -76,7 +76,7 @@ object Ordenes {
         if (Alarma.command(q)) return
         // 7.0 beta 4 · tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «vivo en…»): «Lo que sé de ti»
         if (Saber.command(q, raw)) return
-        if (iss("^(ayuda|que puedes hacer|que sabes hacer|que te puedo pedir)$")) { say("Puedes pedirme cosas como: más movida, más tranquila, sáltate esta, ¿por qué esta?, más como esta, ¿quién canta?, háblame del artista, apágate en treinta minutos, o una mezcla: algo para entrenar. Y enseñarme lo que te gusta: no me pongas reguetón por la mañana, me encanta el rap, cada noche ponme algo tranquilo, ¿qué recuerdas de mí?" + if (Charla.usable()) " Y con mi cerebro nuevo entiendo también lo que me digas con tus palabras." else ""); return }
+        if (iss("^(ayuda|que puedes hacer|que sabes hacer|que te puedo pedir)$")) { say("Puedes pedirme cosas como: más movida, más tranquila, sáltate esta, salta al estribillo, ¿por qué esta?, más como esta, ¿quién canta?, háblame del artista, apágate en treinta minutos, o una mezcla: algo para entrenar. Y enseñarme lo que te gusta: no me pongas reguetón por la mañana, me encanta el rap, cada noche ponme algo tranquilo, ¿qué recuerdas de mí?" + if (Charla.usable()) " Y con mi cerebro nuevo entiendo también lo que me digas con tus palabras." else ""); return }
         if (iss("(resumen|como ha ido|que tal ha ido) (de )?(mi|la|esta) semana")) { say(Recuerdos.weekSummary().ifEmpty { "Esta semana aún has escuchado poco para hacer un resumen." }); return }
         if (iss("^(que hora es|dime la hora)$")) { val c = Calendar.getInstance(); say("Son las ${c.get(Calendar.HOUR_OF_DAY)} y ${Momento.pad(c.get(Calendar.MINUTE))}."); return }
         if (iss("^(pausa|pausala|para(la)?|deten(la|te)?|stop|silencio|calla(te)?|pon pausa|quita la musica)$")) { if (playing) Player.fadePause(); Nova.setBubble("Pausa.", Nova.name()); return }
@@ -84,6 +84,8 @@ object Ordenes {
         // 9.0 · «hazme una mezcla de DJ», «una sesión»: su hoja, con las que propone
         if (iss("^(hazme |haz |ponme |pon |prepara(me)? |quiero |abre )?(la |una )?((mezcla|sesion) (de|como) (un |una )?dj|mezcla dj|sesion)$")) { say("Mira estas: creo que casan muy bien."); Ventanas.open("mezcladj"); return }
         if (iss("^(siguiente|la siguiente|pasa(la)?|salta(la)?|saltate (esta|esa)|saltatela|otra|otra cancion|cambia(la)?|cambia de cancion|next|no me gusta( esta| nada)?)$")) { if (t != null) { Nova.setBubble("Siguiente.", Nova.name()); Player.next(false) }; return }
+        // 9.0 beta 2 · «salta al estribillo», «otra vez el coro», «ponme el estribillo de Bailando»
+        Estribillo.pide(q)?.let { if (alEstribillo(it, iss("estribillo"))) return }
         if (iss("^(anterior|la anterior|atras|vuelve atras|la de antes|pon la (de antes|anterior))$")) { if (t != null) Player.prev(); return }
         if (iss("^(sube( el)? volumen|subele|mas alto|mas volumen|sube)$")) { Nativo.volumeStep(+1); return }
         if (iss("^(baja( el)? volumen|bajale|mas bajo|mas flojo|menos volumen|baja)$")) { Nativo.volumeStep(-1); return }
@@ -193,10 +195,33 @@ object Ordenes {
         Online.loadWeather(false) { w -> say(if (w != null) Online.weatherLine().trim() else "No he podido mirar el tiempo. ¿Tienes internet?") }
     }
 
+    /** La canción tuya que se llama así (o casi). */
+    private fun porNombre(name: String): Track? {
+        val todo = Biblio.norm(name); val k = todo.replace(Regex("^(la |el |una |la cancion |cancion )"), ""); val pl = Cerebro.pool()
+        return pl.firstOrNull { Biblio.norm(it.title) == todo } ?: pl.firstOrNull { Biblio.norm(it.title) == k } ?: pl.firstOrNull { k.isNotEmpty() && Biblio.norm(it.title).contains(k) } ?: pl.firstOrNull { k.contains(Biblio.norm(it.title)) && Biblio.norm(it.title).length > 3 }
+    }
+
+    /** 9.0 beta 2 · «Salta al estribillo»: el de la que suena o el de otra tuya. false: no era eso («el coro de los esclavos»; [claro], ha dicho «estribillo»). */
+    private fun alEstribillo(p: Estribillo.Pide, claro: Boolean): Boolean {
+        val t = if (p.de.isEmpty()) Player.oye() else porNombre(p.de)
+        if (t == null) { if (p.de.isNotEmpty() && !claro) return false; say(if (p.de.isEmpty()) "Ahora mismo no suena nada." else "No encuentro «${p.de}» en tu música."); return true }
+        if (t.net) { say("De lo que suena por internet no sé dónde está el estribillo: solo de las canciones de tu móvil."); return true }
+        if (p.de.isEmpty() && Previa.manda()) { say("En mitad de una mezcla no salto: se perdería la unión."); return true }
+        fun ve(a: Mezcla.Ana?) {
+            val suena = Player.current()?.id == t.id; val s = a?.coro?.let { Estribillo.momento(it, if (suena) Player.position() else -1.0, p.otra) }
+            if (s == null) { say(Cerebro.pickFresh(listOf("En «${Remix.spokenTitle(t.title)}» no encuentro un estribillo claro.", "No me sale un estribillo que se repita en «${Remix.spokenTitle(t.title)}».", "Esta no tiene un estribillo claro: no sé adónde saltar."))); return }
+            if (suena) { Player.seek(s); if (!Player.playing) Player.resume() } else if (Player.current() == null) Player.playQueue(listOf(t.id), at = s) else { Player.playNext(t.id); Player.jumpTo(Player.qi + 1, s) }
+            Nova.setBubble(if (p.otra) "Otra vez el estribillo." else "Al estribillo.", Nova.name())
+        }
+        val a = Analizador.get(t); if (a?.coro != null) { ve(a); return true }
+        // (aún no la ha escuchado, o fue antes de saber de estribillos: la escucha ahora y va)
+        say("Dame un momento, que la escucho entera y te llevo."); val sonaba = Player.current()?.id
+        Analizador.schedule(t); Analizador.after { if (Player.current()?.id == sonaba) ve(Analizador.get(t)) }
+        return true
+    }
+
     fun queueNextByName(name: String) {
-        val k = Biblio.norm(name).replace(Regex("^(la |el |una |la cancion |cancion )"), "")
-        val pl = Cerebro.pool()
-        val tr = pl.firstOrNull { Biblio.norm(it.title) == k } ?: pl.firstOrNull { Biblio.norm(it.title).contains(k) } ?: pl.firstOrNull { k.contains(Biblio.norm(it.title)) && Biblio.norm(it.title).length > 3 }
+        val tr = porNombre(name)
         if (tr == null) { say("No encuentro «$name» en tu música."); return }
         Player.playNext(tr.id)
         say("Hecho: después suena ${tr.title}.")

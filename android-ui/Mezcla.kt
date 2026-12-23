@@ -47,7 +47,10 @@ object Mezcla {
         /** Qué parte de la canción es cantada (0…1); NaN, no se sabe. */
         val vocal: Double by lazy { val v = voz; if (v == null || dur <= 0) Double.NaN else min(1.0, v.indices.step(2).sumOf { v[it + 1] - v[it] } / 10.0 / dur) }
         /** 9.0 beta 2 · dónde canta: empieza, acaba, empieza, acaba… en décimas de segundo; vacío, no canta; null, no se sabe. */
-        val voz: IntArray? = (l.m["voz"] as? List<*>)?.let { x -> IntArray(x.size / 2 * 2) { (x[it] as? Number)?.toInt() ?: 0 } }
+        val voz: IntArray? = tramos(l.m["voz"])
+        /** 9.0 beta 2 · las veces que suena su estribillo (NovaEscucha.coro), igual; vacío, no tiene o no está claro; null, no se sabe. */
+        val coro: IntArray? = tramos(l.m["coro"])
+        private fun tramos(v: Any?): IntArray? = (v as? List<*>)?.let { x -> IntArray(x.size / 2 * 2) { (x[it] as? Number)?.toInt() ?: 0 } }
         /** 9.0 beta 2 · lo sabe de verdad: por su voz separada en el karaoke, no de oído. */
         val separada = l.has("sepa")
         fun canta(t: Double): Boolean { val v = voz ?: return false; val x = (t * 10).toInt(); var i = 0; while (i < v.size && v[i + 1] <= x) i += 2; return i < v.size && v[i] <= x }

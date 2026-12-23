@@ -1,5 +1,5 @@
 // 9.0 · Prueba en el ordenador de lo que se calcula en la Inicio nueva: la ruleta del tocadiscos (Giro, en Cuentas.kt), qué animación
-// sale al abrir (Baraja) y cuánto se pide al pedir una mezcla con palabras (Pedido).
+// sale al abrir (Baraja), cuánto se pide al pedir una mezcla con palabras (Pedido) y a dónde se va con «salta al estribillo» (Estribillo).
 // Uso: pruebas/inicio/inicio.sh
 import kotlin.math.abs
 import kotlin.random.Random
@@ -79,7 +79,22 @@ fun pedidos() {
     q("500 canciones", 60, null); q("20 horas de musica", null, 300); q("0 canciones", null, null)
 }
 
+fun estribillo() {
+    fun q(t: String, va: Boolean, otra: Boolean = false, de: String = "") { val p = Estribillo.pide(t); mira("«$t»" + (if (va) "" else " no es pedir el estribillo"), if (va) p != null && p.otra == otra && p.de == de else p == null, p?.let { "otra ${it.otra}, de «${it.de}»" }) }
+    for (t in listOf("salta al estribillo", "saltate al coro", "ve al estribillo", "llevame al estribillo", "pon el estribillo", "ponme el coro", "quiero oir el estribillo", "al estribillo", "el estribillo", "estribillo", "adelanta hasta el estribillo",
+        "adelantala al coro", "pasa al siguiente estribillo", "vamos directo al estribillo", "pon la parte del estribillo", "el estribillo de esta cancion", "salta al estribillo de esta", "pon el coro de la cancion", "dale al coro", "puedes ir al estribillo")) q(t, true)
+    for (t in listOf("otra vez el estribillo", "repite el estribillo", "vuelve al estribillo", "vuelve a poner el coro", "el estribillo otra vez", "pon otra vez el estribillo", "ponme el coro de nuevo", "repiteme el coro", "quiero oir otra vez el estribillo")) q(t, true, otra = true)
+    q("ponme el estribillo de bailando", true, de = "bailando"); q("quiero escuchar el coro de la bicicleta", true, de = "la bicicleta"); q("el estribillo de despacito", true, de = "despacito"); q("salta al estribillo de la flaca otra vez", true, otra = true, de = "la flaca"); q("el coro de la flaca de nuevo", true, otra = true, de = "la flaca")
+    for (t in listOf("me gusta el estribillo", "que dice el estribillo", "cual es el estribillo", "pon musica con coros", "pon un coro gospel", "salta esta", "pon algo tranquilo", "no me gusta el coro", "canciones de coro", "")) q(t, false)
+    // sus veces: de 40 a 60 s, de 100 a 121 y de 160 a 180,5
+    val c = intArrayOf(400, 600, 1000, 1210, 1600, 1805)
+    fun a(t: Double, otra: Boolean, va: Double?) = mira("en el segundo $t" + (if (otra) ", «otra vez»" else ""), Estribillo.momento(c, t, otra) == va, Estribillo.momento(c, t, otra))
+    a(5.0, false, 40.0); a(39.5, false, 100.0); a(50.0, false, 100.0); a(130.0, false, 160.0); a(170.0, false, 160.0); a(190.0, false, 160.0)
+    a(5.0, true, 40.0); a(55.0, true, 40.0); a(62.0, true, 40.0); a(100.5, true, 100.0); a(159.0, true, 100.0); a(200.0, true, 160.0)
+    mira("sin estribillo, a ningún sitio", Estribillo.momento(IntArray(0), 10.0, false) == null)
+}
+
 fun main() {
-    ruleta(); dedo(); pasan(); aperturas(); pedidos()
+    ruleta(); dedo(); pasan(); aperturas(); pedidos(); estribillo()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

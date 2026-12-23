@@ -418,6 +418,7 @@ object Nativo {
 
     /** Lo que se le puede pedir a Nova, si después de contestar no ha propuesto nada. */
     private val CHAT_IDEAS = listOf("¿Quién canta?", "Más movida", "Sáltate esta", "Algo para entrenar", "¿Qué puedes hacer?")
+    private val CHAT_ESTRIBILLO = listOf("Salta al estribillo") + CHAT_IDEAS
     /** (8.4 beta 13) La conversación con Nova, en Android: lo que os habéis dicho, lo que suena y qué se le puede pedir. */
     fun chatSync() {
         UiState.chatName = Nova.name()
@@ -425,7 +426,7 @@ object Nativo {
         UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
         val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
         UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
-        UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
+        UiState.chatChips = Ordenes.chips.ifEmpty { if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS }
         UiState.chatMic = Oido.available()
     }
     fun onLists() { Paginas.mark("listas") }
