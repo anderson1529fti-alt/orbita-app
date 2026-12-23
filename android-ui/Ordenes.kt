@@ -201,22 +201,25 @@ object Ordenes {
         return pl.firstOrNull { Biblio.norm(it.title) == todo } ?: pl.firstOrNull { Biblio.norm(it.title) == k } ?: pl.firstOrNull { k.isNotEmpty() && Biblio.norm(it.title).contains(k) } ?: pl.firstOrNull { k.contains(Biblio.norm(it.title)) && Biblio.norm(it.title).length > 3 }
     }
 
+    /** La canción que está escuchando entera para poder ir a su estribillo, y lo último que se le ha pedido de ella. */
+    private var espera: Pair<String, Estribillo.Pide>? = null
     /** 9.0 beta 2 · «Salta al estribillo»: el de la que suena o el de otra tuya. false: no era eso («el coro de los esclavos»; [claro], ha dicho «estribillo»). */
     private fun alEstribillo(p: Estribillo.Pide, claro: Boolean): Boolean {
         val t = if (p.de.isEmpty()) Player.oye() else porNombre(p.de)
         if (t == null) { if (p.de.isNotEmpty() && !claro) return false; say(if (p.de.isEmpty()) "Ahora mismo no suena nada." else "No encuentro «${p.de}» en tu música."); return true }
         if (t.net) { say("De lo que suena por internet no sé dónde está el estribillo: solo de las canciones de tu móvil."); return true }
         if (p.de.isEmpty() && Previa.manda()) { say("En mitad de una mezcla no salto: se perdería la unión."); return true }
-        fun ve(a: Mezcla.Ana?) {
+        fun ve(a: Mezcla.Ana?, p: Estribillo.Pide) {
             val suena = Player.current()?.id == t.id; val s = a?.coro?.let { Estribillo.momento(it, if (suena) Player.position() else -1.0, p.otra) }
             if (s == null) { say(Cerebro.pickFresh(listOf("En «${Remix.spokenTitle(t.title)}» no encuentro un estribillo claro.", "No me sale un estribillo que se repita en «${Remix.spokenTitle(t.title)}».", "Esta no tiene un estribillo claro: no sé adónde saltar."))); return }
             if (suena) { Player.seek(s); if (!Player.playing) Player.resume() } else if (Player.current() == null) Player.playQueue(listOf(t.id), at = s) else { Player.playNext(t.id); Player.jumpTo(Player.qi + 1, s) }
             Nova.setBubble(if (p.otra) "Otra vez el estribillo." else "Al estribillo.", Nova.name())
         }
-        val a = Analizador.get(t); if (a?.coro != null) { ve(a); return true }
+        val a = Analizador.get(t); if (a?.coro != null) { ve(a, p); return true }
+        if (espera?.first == t.id) { espera = t.id to p; say("Ya casi: la estoy escuchando."); return true }
         // (aún no la ha escuchado, o fue antes de saber de estribillos: la escucha ahora y va)
-        say("Dame un momento, que la escucho entera y te llevo."); val sonaba = Player.current()?.id
-        Analizador.schedule(t); Analizador.after { if (Player.current()?.id == sonaba) ve(Analizador.get(t)) }
+        say("Dame un momento, que la escucho entera y te llevo."); val sonaba = Player.current()?.id; espera = t.id to p
+        Analizador.schedule(t); Analizador.after { val q = espera; if (q?.first == t.id) { espera = null; if (Player.current()?.id == sonaba) ve(Analizador.get(t), q.second) } }
         return true
     }
 
