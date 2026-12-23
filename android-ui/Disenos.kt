@@ -1,6 +1,7 @@
 package __PACKAGE__
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sign
 
 /**
  * 6.2 beta 5 · Cómo se ve Inicio (9.0 · «Con todo», lo que viene puesto, o «Más limpia»), cómo se ve el reproductor (Clásico,
@@ -123,18 +126,32 @@ internal fun GraphicsLayerScope.pasoIn(k: Float, dist: Float, paso: String = Dis
     }
 }
 
-/** El ±1 → 0 de [pasoIn] para lo que enseña [id] (cuando cambia, entra; la primera vez, ya está). */
-@Composable
-internal fun rememberSongIn(id: String?): () -> Float {
-    val k = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(id) }
-    // (el primer fotograma con la canción nueva, antes de que empiece: ya como al principio)
-    val pending = seen != null && id != null && seen != id && !Nativo.lite()
-    LaunchedEffect(id) {
-        if (seen != null && id != null && seen != id && !Nativo.lite()) { k.snapTo(Bar.dir.toFloat()); seen = id; k.animateTo(0f, tween(Diseno.pasoMs(), easing = DS_EASE)) }
-        else { seen = id; k.snapTo(0f) }
+/** Cómo se va, mientras tanto, lo de la canción de antes: por el otro lado (o solo se apaga, o crece un poco), y más deprisa. */
+internal fun GraphicsLayerScope.pasoFuera(k: Float, dist: Float, paso: String = Diseno.paso) {
+    val a = 1f - abs(k).coerceIn(0f, 1f)
+    alpha = (1f - 1.7f * a).coerceIn(0f, 1f)
+    when (paso) {
+        "fundido" -> {}
+        "zoom" -> { val s = 1f + 0.1f * a; scaleX = s; scaleY = s }
+        else -> translationX = -sign(k) * a * dist
     }
-    return if (pending) { { Bar.dir.toFloat() } } else { { k.value } }
+}
+
+/** La canción que se enseña cuando cambia: la nueva entra con [pasoIn] ([k], de ±1 a 0) y la de [antes] sale con [pasoFuera] mientras [anda]. */
+internal class Entrante(internal var ahora: UiTrack?) {
+    var antes: UiTrack? = null; internal set
+    var k by mutableFloatStateOf(0f); internal set
+    var anda by mutableStateOf(false); internal set
+    internal var n = 0
+}
+@Composable
+internal fun entrante(t: UiTrack?): Entrante {
+    val e = remember { Entrante(t) }; val a = e.ahora
+    // (se apunta al escribirse la pantalla: el primer fotograma con la canción nueva ya es el del principio)
+    if (a?.id != t?.id) { if (a != null && t != null && !Nativo.lite()) { e.antes = a; e.k = if (Bar.dir < 0) -1f else 1f; e.anda = true; e.n++ } else { e.k = 0f; e.anda = false } }
+    e.ahora = t
+    LaunchedEffect(e.n) { if (e.anda) { animate(e.k, 0f, animationSpec = tween(Diseno.pasoMs(), easing = DS_EASE)) { v, _ -> e.k = v }; e.anda = false } }
+    return e
 }
 
 

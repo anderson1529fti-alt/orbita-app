@@ -34,7 +34,7 @@ class UiTrack(
 class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
-class UiMsg(val me: Boolean, val text: String)
+class UiMsg(val me: Boolean, val text: String, val id: String)
 
 /** Lo que enseñan las pantallas nativas. Lo escribe la app (por el plugin) y lo lee Compose. */
 object UiState {
@@ -64,6 +64,8 @@ object UiState {
     var chatName by mutableStateOf("Nova")
     var chatNow by mutableStateOf("")
     var chatMsgs by mutableStateOf<List<UiMsg>>(emptyList())
+    /** 9.0 · Nova está pensando lo que va a contestar: sus tres puntos, en la conversación. */
+    var chatPiensa by mutableStateOf(false)
     var chatChips by mutableStateOf<List<String>>(emptyList())
     var chatMic by mutableStateOf(false)
     /** Lo que se está escribiendo (se conserva si la pantalla se aparta un momento). */

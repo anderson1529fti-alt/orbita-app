@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -30,22 +33,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -75,11 +75,14 @@ fun ChatScreen() {
     val pad = UiState.chatPad
     val msgs = UiState.chatMsgs
     val list = UiState.chatList
-    val focus = LocalFocusManager.current
+    val focus = LocalFocusManager.current; val lv = Mov.nivel(); val piensa = UiState.chatPiensa
+    // (9.0 · los que ya estaban al entrar salen puestos; los que llegan salen de su esquina, con un muelle)
+    val vistos = remember { msgs.mapTo(HashSet()) { it.id } }; val abierta = remember { booleanArrayOf(false) }
 
-    // lo último, siempre a la vista: al llegar un mensaje, y cuando el teclado se abre y la pantalla encoge
-    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text) {
-        if (msgs.isNotEmpty()) list.scrollToItem(msgs.size - 1, 100000)
+    // lo último, siempre a la vista: al llegar un mensaje (bajando despacio), y cuando el teclado se abre y la pantalla encoge
+    LaunchedEffect(msgs.lastOrNull()?.id, piensa) {
+        if (msgs.isEmpty()) { abierta[0] = true; return@LaunchedEffect }
+        if (lv == 0 || !abierta[0]) { abierta[0] = true; list.scrollToItem(msgs.size - 1, 100000) } else { withFrameNanos { }; list.alFinal(lv) }
     }
     LaunchedEffect(Unit) {
         snapshotFlow { list.layoutInfo.viewportSize.height }.collectLatest {
@@ -107,27 +110,46 @@ fun ChatScreen() {
             }
             // los mensajes
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(msgs.size) { i ->
-                    val m = msgs[i]
-                    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.me) Alignment.CenterEnd else Alignment.CenterStart) { Bubble(m, sk, bubbleMax) }
+                items(msgs.size, key = { msgs[it].id }) { i ->
+                    val m = msgs[i]; val nuevo = remember(m.id) { vistos.add(m.id) }
+                    Box((if (lv == 0) Modifier else Modifier.animateItem(null, null, tween(Mov.ms(lv, 200)))).fillMaxWidth(), contentAlignment = if (m.me) Alignment.CenterEnd else Alignment.CenterStart) {
+                        Bubble(m, sk, bubbleMax, Modifier.asoma(if (m.me) 1f else 0f, 1f, nuevo, .78f))
+                    }
+                }
+                if (piensa) item(key = "#piensa") {
+                    val r = (18f * sk.round).dp; val shape = RoundedCornerShape(r, r, r, (4f * sk.round).dp)
+                    Box(Modifier.asoma(0f, 1f, de = .78f).semantics { contentDescription = "${UiState.chatName} está pensando" }.clip(shape).background(ink(0.06f)).border(sk.b, p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
+                        Puntitos(p.fg, Modifier.size(32.dp, 16.dp))
+                    }
                 }
             }
-            // cosas que se le pueden pedir
-            if (UiState.chatChips.isNotEmpty()) Flow(8.dp) { for (c in UiState.chatChips) Chip(c, sk) }
+            // cosas que se le pueden pedir (las nuevas, una detrás de otra)
+            if (UiState.chatChips.isNotEmpty()) Flow(8.dp) { for ((i, c) in UiState.chatChips.withIndex()) key(c) { Chip(c, sk, Modifier.brota(i)) } }
             ChatInput(sk)
         }
         ToastHost(sk, Modifier.align(Alignment.BottomCenter).padding(bottom = 180.dp))
     }
 }
 
+/** Baja hasta lo último, despacio; si está lejos, primero se acerca de un salto. */
+private suspend fun LazyListState.alFinal(lv: Int) {
+    val n = layoutInfo.totalItemsCount; if (n == 0) return
+    if ((layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) < n - 3) scrollToItem(n - 2)
+    repeat(3) {
+        val i = layoutInfo; val u = i.visibleItemsInfo.lastOrNull() ?: return; val falta = u.offset + u.size + i.afterContentPadding - i.viewportEndOffset
+        if (u.index >= n - 1 && falta <= 0) return
+        animateScrollBy(if (u.index < n - 1) i.viewportSize.height * .7f else falta.toFloat(), tween(Mov.ms(lv, 300), easing = CURVA))
+    }
+}
+
 /** Un mensaje: los míos a la derecha, con el color de la app; los de Nova a la izquierda. Mantenerlo pulsado lo copia. */
 @Composable
-private fun Bubble(m: UiMsg, sk: Skin, maxW: Dp) {
+private fun Bubble(m: UiMsg, sk: Skin, maxW: Dp, modifier: Modifier) {
     val p = sk.pal
     val r = (18f * sk.round).dp
     val r4 = (4f * sk.round).dp
     val shape = if (m.me) RoundedCornerShape(r, r, r4, r) else RoundedCornerShape(r, r, r, r4)
-    var mod = Modifier.widthIn(max = maxW).clip(shape)
+    var mod = modifier.widthIn(max = maxW).clip(shape)
     mod = if (m.me) mod.background(p.grad) else mod.background(ink(0.06f)).border(sk.b, p.line2, shape)
     val b = if (m.me) 0.dp else sk.b
     val ctx = LocalContext.current
@@ -149,8 +171,8 @@ private fun Bubble(m: UiMsg, sk: Skin, maxW: Dp) {
 
 /** Una sugerencia: al tocarla se le dice a Nova tal cual. */
 @Composable
-private fun Chip(text: String, sk: Skin) {
-    Box(Modifier.press { UiState.send("chatCmd") { it.put("text", text) } }.dashed(sk.pal.line2, 999.dp, sk.b).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
+private fun Chip(text: String, sk: Skin, modifier: Modifier) {
+    Box(modifier.press { UiState.send("chatCmd") { it.put("text", text) } }.dashed(sk.pal.line2, 999.dp, sk.b).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
         T(text, 12.8f * sk.tk, sk.pal.muted, weight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -182,7 +204,6 @@ private fun Flow(gap: Dp, content: @Composable () -> Unit) {
 @Composable
 private fun ChatInput(sk: Skin) {
     val p = sk.pal
-    val shape = sk.r(14f)
     var focused by remember { mutableStateOf(false) }
     fun submit() {
         val v = UiState.chatDraft.trim()
@@ -191,13 +212,7 @@ private fun ChatInput(sk: Skin) {
         UiState.send("chatSend") { it.put("text", v) }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        var box = Modifier.fillMaxWidth()
-        if (focused) box = box.drawBehind {
-            // el halo de la caja con el cursor dentro (3 de ancho, por fuera)
-            val w = 3.dp.toPx()
-            drawRoundRect(p.wash, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius((14f * sk.round).dp.toPx() + w / 2), style = Stroke(w))
-        }
-        Box(box.clip(shape).background(hole(0.4f)).border(sk.b, if (focused) p.accent else p.line2, shape).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
+        Box(Modifier.fillMaxWidth().caja(focused, sk, 14f, hole(0.4f)).padding(horizontal = 16.dp + sk.b, vertical = 13.dp + sk.b)) {
             BasicTextField(
                 value = UiState.chatDraft, onValueChange = { UiState.chatDraft = it.take(240); Mascota.tecla() },
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Mensaje para la DJ" }.onFocusChanged {

@@ -11,7 +11,7 @@ internal data class Rumbo(val x: Float, val y: Float)
 /**
  * 9.0 · Lo que se va, se va con su animación, igual que llegó (sin nada de Android, con su prueba en pruebas/muda): qué ventanas y
  * qué pantallas se ven todavía aunque ya no cuenten como abiertas, hacia qué lado se apartan y cuánto se ven en cada momento.
- * Las listas van de la de abajo a la de arriba. Quien lo dibuja: [NatWindows] y [OrbitaScreens].
+ * Las listas van de la de abajo a la de arriba. Quien lo dibuja: [NatWindows], [OrbitaScreens] y, las filas quitadas, [Filas].
  */
 internal object Pila {
     /** Las que tapan toda la pantalla, con su fondo sin transparencia. */
@@ -48,4 +48,24 @@ internal object Pila {
     /** Cuánto se ve la que se va y cuánto la que llega: nunca se leen las dos a la vez, ni se queda vacía. */
     fun apaga(t: Float): Float { val x = (t / .42f).coerceIn(0f, 1f); return 1f - x * x * (3f - 2f * x) }
     fun enciende(t: Float): Float { val x = 1f - ((t - .16f) / .52f).coerceIn(0f, 1f); return 1f - x * x }
+
+    // ---- las filas de una lista
+    /**
+     * La lista pasa a ser [ids] (sin repetir): las que siguen son las mismas, las nuevas llevan un número nuevo y las quitadas se quedan
+     * yéndose donde estaban (detrás de la que tenían delante) hasta que se avisa de que han acabado ([fuera]).
+     */
+    fun mezcla(antes: List<Puesta>, ids: List<String>, nuevo: () -> Int): List<Puesta> {
+        val eran = antes.filter { !it.va }.associateBy { it.id }; val son = ids.toHashSet()
+        val l = ArrayList(ids.map { eran[it] ?: Puesta(it, nuevo()) }); var delante = -1
+        for (a in antes) {
+            if (a.va || a.id !in son) l.add(l.indexOfFirst { it.n == delante } + 1, if (a.va) a else a.copy(va = true))
+            delante = a.n
+        }
+        return l
+    }
+    /** ¿Han cambiado de orden las que siguen? */
+    fun cruza(antes: List<Puesta>, ahora: List<Puesta>): Boolean {
+        val a = antes.filter { !it.va }.map { it.n }; val b = ahora.filter { !it.va }.map { it.n }
+        return a.filter { it in b } != b.filter { it in a }
+    }
 }

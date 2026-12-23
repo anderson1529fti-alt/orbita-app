@@ -2,7 +2,6 @@ package __PACKAGE__
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.keyframes
@@ -17,10 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -30,7 +27,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.math.max
@@ -204,27 +200,6 @@ internal object Cascada {
     fun next(): Int = n++
 }
 
-/** Una fila que entra en cascada: un poco más abajo y transparente, y sube a su sitio (cada una un poco después). */
-internal fun Modifier.cascade(index: Int): Modifier = composed {
-    val lv = remember { Mov.nivel() }
-    val fresh = remember { lv > 0 && index < 14 && SystemClock.uptimeMillis() - Cascada.at < 700 }
-    val v = remember { Animatable(if (fresh) 0f else 1f) }
-    if (fresh) LaunchedEffect(Unit) { delay((if (lv == 3) 34L else 28L) * index); v.animateTo(1f, tween(Mov.ms(lv, 320), easing = CURVA)) }
-    val dy = Mov.dist(lv, 14f)
-    this.graphicsLayer {
-        val x = v.value
-        if (x < 1f) {
-            // (la transparencia, a cada cosa que se dibuja: así el brillo de los recuadros, que sale por fuera, no se corta)
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-            alpha = x; translationY = (1f - x) * dy.dp.toPx()
-            if (lv == 3) { val k = 0.97f + 0.03f * x; scaleX = k; scaleY = k }
-        }
-    }
-}
-
-/** 7.0 · Lo mismo para algo que no sabe su turno (los recuadros de Ajustes, de las páginas y de las ventanas). */
-internal fun Modifier.cascadeNext(): Modifier = composed { val i = remember { Cascada.next() }; this.cascade(i) }
-
 /**
  * 9.0 · El paso de una pantalla a otra, cuando ha pasado [t] (de 0 a 1) de su tiempo: la que llega entra del lado de su pestaña (o
  * sube, si se va hacia dentro: Ajustes, la conversación…) mientras la de antes ([seVa]) se aparta hacia el otro. [sola]: no hay otra
@@ -255,10 +230,9 @@ internal fun Modifier.yaNo(): Modifier = this.clearAndSetSemantics { }
 internal fun Trabajando(a: Color, b: Color, modifier: Modifier = Modifier, bars: Int = 24) {
     val lv = remember { Mov.nivel() }
     // (sin animaciones, ni se pone en marcha: no gasta)
-    val ts = if (lv == 0) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "trab")
-        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(if (lv == 1) 3200 else 2000, easing = androidx.compose.animation.core.LinearEasing)), label = "t")
+    val s = pulso()
     androidx.compose.foundation.Canvas(modifier) {
-        val t = ts?.value ?: 0f
+        val t = s() / (if (lv == 1) 3.2f else 2f)
         val w = size.width / bars; val gap = w * 0.32f; val hMax = size.height
         val amp = when (lv) { 0 -> 0f; 1 -> 0.45f; 3 -> 1f; else -> 0.8f }
         for (i in 0 until bars) {

@@ -526,7 +526,9 @@ object Charla {
         val g = ++gen
         val slowR = Runnable { if (g == gen) Nova.setBubble("Pensando…", Nova.name()) }
         main.postDelayed(slowR, 700)
-        val end = { main.removeCallbacks(slowR); doneGen = maxOf(doneGen, g) }
+        // 9.0 · en la conversación, sus tres puntos mientras lo piensa (si tarda algo más de un momento)
+        val puntos = Runnable { if (g == gen && !idle()) UiState.chatPiensa = true }; main.postDelayed(puntos, 240)
+        val end = { main.removeCallbacks(slowR); main.removeCallbacks(puntos); doneGen = maxOf(doneGen, g); if (idle()) UiState.chatPiensa = false }
         think.execute {
             var r: Comprension.R? = null
             if (Comprension.usable()) r = try { Comprension.classify(raw) } catch (t: Throwable) { null }

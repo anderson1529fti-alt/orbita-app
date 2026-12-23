@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -58,10 +59,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.launch
@@ -129,14 +132,19 @@ internal fun HeadWith(title: @Composable () -> Unit, right: @Composable () -> Un
 /** Una opción redonda («chip»): marcada, con el degradado de la app. */
 @Composable
 internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifier, center: Boolean = false, padV: Dp = 9.dp, padH: Dp = 15.dp, onClick: () -> Unit) {
-    val p = sk.pal
+    val p = sk.pal; val lv = Mov.nivel()
     val shape = RoundedCornerShape(999.dp)
-    var m = modifier
-    if (on) m = m.glow(p.glow, 999.dp, 22.dp, 6.dp, (-8).dp)
-    m = m.press(onClick = onClick).clip(shape)
-    m = if (on) m.background(p.grad).padding(sk.b) else m.background(hole(0.3f)).border(sk.b, p.line2, shape).padding(sk.b)
-    Box(m.padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
-        T(t, 14.08f * sk.tk, if (on) p.onAccent else p.muted, weight = FontWeight.ExtraBold, maxLines = 1)
+    // (9.0 · al marcarla se enciende, y la que se deja se apaga: [k], de 0 a 1)
+    val k by animateFloatAsState(if (on) 1f else 0f, if (lv == 0) snap() else tween(Mov.ms(lv, 220), easing = CURVA), label = "op")
+    val m = modifier.drawBehind { brilla(p.glow.copy(alpha = p.glow.alpha * k), 999.dp, 22.dp, 6.dp, (-8).dp) }.press(onClick = onClick).clip(shape).drawBehind {
+        if (k < 1f) {
+            val w = sk.b.toPx(); drawRect(hole(0.3f))
+            drawRoundRect(p.line2.copy(alpha = p.line2.alpha * (1f - k)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((size.height - w) / 2), style = Stroke(w))
+        }
+        if (k > 0f) drawRect(p.grad, alpha = k)
+    }
+    Box(m.padding(sk.b).padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
+        T(t, 14.08f * sk.tk, androidx.compose.ui.graphics.lerp(p.muted, p.onAccent, k), weight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 @Composable internal fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) = HFlow(9.dp, 9.dp, modifier.fillMaxWidth(), content = content)
@@ -209,8 +217,13 @@ internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, 
 @Composable
 internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin, modifier: Modifier = Modifier, hue: Boolean = false, onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}) {
     val p = sk.pal
-    val cur by rememberUpdatedState(value)
+    val cur by rememberUpdatedState(value); val lv = Mov.nivel()
     val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onDone)
+    // (9.0 · al cogerla, la bola crece; al tocar en otro sitio o al cambiar el valor desde fuera, va hasta allí)
+    fun parte(v: Float) = ((v - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
+    var coge by remember { mutableStateOf(false) }; val crece by animateFloatAsState(if (coge) 1f else 0f, if (lv < 2) tween(if (lv == 0) 0 else 140) else spring(0.6f, 600f), label = "bola")
+    val va = remember { Animatable(parte(value)) }
+    LaunchedEffect(value, coge, min0, max0) { if (coge || lv == 0) va.snapTo(parte(value)) else va.animateTo(parte(value), tween(Mov.ms(lv, 240), easing = CURVA)) }
     fun at(x: Float, w: Float, r: Float): Float {
         val k = ((x - r) / max(1f, w - 2 * r)).coerceIn(0f, 1f)
         var v = min0 + k * (max0 - min0)
@@ -221,12 +234,12 @@ internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin
         detectTapGestures { o -> val v = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(v); done(v) }
     }.pointerInput(min0, max0, step) {
         var last = cur
-        detectHorizontalDragGestures(onDragStart = { o -> last = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(last) }, onDragEnd = { done(last) }, onDragCancel = { done(last) }) { ch, _ ->
+        detectHorizontalDragGestures(onDragStart = { o -> coge = true; last = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(last) }, onDragEnd = { coge = false; done(last) }, onDragCancel = { coge = false; done(last) }) { ch, _ ->
             ch.consume(); last = at(ch.position.x, size.width.toFloat(), 8.dp.toPx()); change(last)
         }
     }) {
         val th = 6.dp.toPx(); val r = 8.dp.toPx()
-        val k = ((cur - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
+        val k = if (coge) parte(cur) else va.value; val bola = r + 2.dp.toPx() * crece
         val cx = r + k * (size.width - 2 * r); val cy = size.height / 2
         val top = cy - th / 2
         if (hue) drawRoundRect(Brush.horizontalGradient(listOf(hsl(0f, .9f, .6f), hsl(60f, .9f, .55f), hsl(120f, .8f, .5f), hsl(180f, .85f, .5f), hsl(240f, .85f, .62f), hsl(300f, .85f, .6f), hsl(359f, .9f, .6f))), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
@@ -237,10 +250,10 @@ internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin
         drawIntoCanvas { cv ->
             val pt = Paint(); pt.color = p.accent
             pt.asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(7.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-            cv.drawCircle(Offset(cx, cy), r, pt)
+            cv.drawCircle(Offset(cx, cy), bola, pt)
         }
-        drawCircle(p.wash, r + 4.dp.toPx(), Offset(cx, cy))
-        drawCircle(Color.White, r, Offset(cx, cy))
+        drawCircle(p.wash, bola + (4.dp.toPx() + 3.dp.toPx() * crece), Offset(cx, cy))
+        drawCircle(Color.White, bola, Offset(cx, cy))
     }
 }
 
@@ -262,10 +275,9 @@ internal fun Slider(label: String, valText: String, value: Float, min0: Float, m
 internal fun Field(value: String, onValue: (String) -> Unit, sk: Skin, modifier: Modifier = Modifier, placeholder: String = "", password: Boolean = false, mono: Boolean = true,
                    size: Float = 13.6f, padH: Dp = 12.dp, padV: Dp = 10.dp, radius: Float = 11f, bg: Color = hole(0.4f), single: Boolean = true, minLines: Int = 1,
                    kb: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null) {
-    val p = sk.pal
-    val shape = sk.r(radius)
+    val p = sk.pal; var foco by remember { mutableStateOf(false) }
     val st = style(size * sk.tk, p.fg, if (mono) Mono else Body)
-    BasicTextField(value, onValue, modifier.clip(shape).background(bg).border(sk.b, p.line2, shape), textStyle = st, singleLine = single, minLines = minLines,
+    BasicTextField(value, onValue, modifier.onFocusChanged { foco = it.isFocused }.caja(foco, sk, radius, bg), textStyle = st, singleLine = single, minLines = minLines,
         cursorBrush = SolidColor(p.accent), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else kb, imeAction = if (single) ImeAction.Done else ImeAction.Default),
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
@@ -392,10 +404,9 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
     // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
-    val quieto = Nativo.reduceMotion() || Tapa.on
-    val ph = if (quieto) null else rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "e")
+    val quieto = Mov.nivel() == 0 || Tapa.on; val s = pulso(!quieto)
     Canvas(modifier) {
-        val f = ph?.value
+        val f = if (quieto) null else s()
         val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
         for (i in 0 until 5) {
             val h = (if (f == null) 14f else { val k = (f + dl[i]) % 1f; 6f + 22f * (0.5f - 0.5f * kotlin.math.cos(k * 2f * Math.PI.toFloat())) }).dp.toPx()

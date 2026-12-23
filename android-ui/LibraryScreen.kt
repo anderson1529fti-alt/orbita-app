@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -400,9 +402,9 @@ internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
     val shape = sk.r(rad)
     val bmp = if (t.cover) UiState.covers[t.id] else null
     if (t.cover && bmp == null) LaunchedEffect(t.id) { needCover(t.id) }
+    val luz = revela(t.id, bmp != null)
     Box(Modifier.size(side.dp).clip(shape), contentAlignment = Alignment.Center) {
-        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else {
+        if (bmp == null || luz.falta) {
             // sin portada: la inicial sobre un degradado con el color de la canción
             val h = t.hue
             Box(Modifier.fillMaxSize()
@@ -414,6 +416,7 @@ internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
                 T((t.title.trim().take(1).ifEmpty { "♪" }).uppercase(), 16.8f * sk.tk, Color.White, family = sk.display, weight = sk.displayWeight, lh = 1f)
             }
         }
+        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
     }
 }
 
@@ -422,14 +425,24 @@ internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
 private fun TrackRow(t: UiTrack, playing: Boolean, sk: Skin, onPlay: () -> Unit) {
     val p = sk.pal
     val shape = sk.r(12f)
-    var armed by remember(t.id) { mutableStateOf(false) }
-    if (armed) LaunchedEffect(t.id) { delay(3000); armed = false }
+    var armed by remember(t.id) { mutableStateOf(false) }; val pregunto = remember(t.id) { booleanArrayOf(false) }
+    if (armed) { pregunto[0] = true; LaunchedEffect(t.id) { delay(3000); armed = false } }
+    // (9.0 · la que suena se enciende poco a poco, y al pasar a otra se apaga)
+    val luz = remember(t.id) { Animatable(if (playing) 1f else 0f) }; val viva by remember(t.id) { derivedStateOf { luz.value > 0f } }
+    if (playing || viva) LaunchedEffect(playing) { luz.animateTo(if (playing) 1f else 0f, tween(Mov.ms(Mov.nivel(), 380), easing = CURVA)) }
     var m = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(shape)
-    if (playing) m = m.background(Brush.horizontalGradient(0f to p.wash, 0.7f to Color.Transparent)).border(sk.b, p.accent.copy(alpha = 0.25f), shape)
+    if (viva) m = m.drawBehind {
+        val k = luz.value; val w = sk.b.toPx()
+        drawRect(Brush.horizontalGradient(0f to p.wash, 0.7f to Color.Transparent), alpha = k)
+        drawRoundRect(p.accent.copy(alpha = 0.25f * k), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((12f * sk.round).dp.toPx() - w / 2), style = Stroke(w))
+    }
     Row(m.padding(horizontal = 6.dp + sk.b, vertical = 5.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
         // la canción (tocar = ponerla)
         Row(Modifier.weight(1f).press(0.98f, onClick = onPlay).padding(horizontal = 2.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(t, sk)
+            Box {
+                Cover(t, sk)
+                if (viva) Box(Modifier.matchParentSize().graphicsLayer { alpha = luz.value }.clip(sk.r(10f)).background(Color(0x80000000)), contentAlignment = Alignment.Center) { Sonando(Color.White, Bar.playing, Modifier.size(21.dp, 18.dp)) }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 TitleLine({ T(t.title, 15f * sk.tk, if (playing) p.accent else p.fg, weight = FontWeight.ExtraBold, maxLines = 1) }) {
@@ -444,18 +457,18 @@ private fun TrackRow(t: UiTrack, playing: Boolean, sk: Skin, onPlay: () -> Unit)
         Spacer(Modifier.width(10.dp))
         if (armed && !t.demo) {
             // segundo toque para confirmar (como en la app). Ocupa el sitio del corazón y los dos botones: nada se mueve
-            Box(Modifier.width(84.dp).height(34.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(84.dp).height(34.dp).asoma(1f), contentAlignment = Alignment.CenterEnd) {
                 Box(Modifier.height(34.dp).press { armed = false; UiState.send("del") { it.put("id", t.id) } }.clip(sk.r(10f)).border(sk.b, p.bad, sk.r(10f)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                     T("¿Borrar?", 12.8f * sk.tk, p.bad, weight = FontWeight.ExtraBold, maxLines = 1)
                 }
             }
         } else {
-            Box(Modifier.size(34.dp).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f, feel = true) { UiState.send("like") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).asoma(nuevo = pregunto[0]).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f, feel = true) { UiState.send("like") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) {
                 HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
             }
             Spacer(Modifier.width(10.dp))
             if (t.demo) Spacer(Modifier.width(40.dp))
-            else Row(Modifier.width(40.dp)) {
+            else Row(Modifier.width(40.dp).asoma(nuevo = pregunto[0])) {
                 Box(Modifier.width(20.dp).height(34.dp).semantics { contentDescription = "Editar canción y portada" }.press(0.85f) { UiState.send("edit") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) { Ico(I_EDIT, 16f, p.muted) }
                 Box(Modifier.width(20.dp).height(34.dp).semantics { contentDescription = if (t.dev) "Quitar de Órbita (no borra el archivo)" else "Borrar" }.press(0.85f) { armed = true }, contentAlignment = Alignment.Center) { Ico(I_TRASH, 16f, p.muted) }
             }
@@ -566,7 +579,7 @@ fun LibraryScreen() {
     val sort = UiState.sort
     val search = UiState.search
     val rows = remember(all, filter, sort, search) { UiState.filtered(all, filter, sort, search) }
-    val now = UiState.nowId
+    val now = UiState.nowId; val lv = Mov.nivel()
     val focus = LocalFocusManager.current
     val listState = UiState.list
     val toolsIndex = 1 + (if (UiState.warn.isNotEmpty()) 1 else 0) + (if (UiState.dev != null) 1 else 0) + (if (UiState.drop.isNotEmpty()) 1 else 0)
@@ -672,8 +685,9 @@ fun LibraryScreen() {
             }
             items(rows.size, key = { "t:" + rows[it].id }) { i ->
                 val t = rows[i]
-                // (6.2 · las que se ven al entrar llegan en cascada)
-                Box(Modifier.cascade(i)) { TrackRow(t, t.id == now, sk) { play(i) } }
+                // (6.2 · las que se ven al entrar llegan en cascada; 9.0 · y al ordenar, filtrar o borrar, cada una va a su nuevo sitio)
+                val mueve = if (lv == 0) Modifier else Modifier.animateItem(tween(Mov.ms(lv, 220)), if (lv == 1) null else tween(Mov.ms(lv, 320), easing = CURVA), tween(Mov.ms(lv, 160)))
+                Box(mueve.cascade(i)) { TrackRow(t, t.id == now, sk) { play(i) } }
             }
             // ---- las pistas de demostración
             UiState.demos?.let { b ->
@@ -709,14 +723,13 @@ internal fun Modifier.dashed(color: Color, radius: Dp, width: Dp): Modifier = dr
 
 @Composable
 private fun SearchBox(sk: Skin, onFocus: (Boolean) -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(13f)
+    val p = sk.pal; var foco by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    Row(Modifier.fillMaxWidth().height(20.dp + sk.b * 2 + (23.75f * sk.tk).dp).clip(shape).background(hole(0.35f)).border(sk.b, p.line2, shape).padding(horizontal = 14.dp + sk.b),
+    Row(Modifier.fillMaxWidth().height(20.dp + sk.b * 2 + (23.75f * sk.tk).dp).caja(foco, sk, 13f, hole(0.35f)).padding(horizontal = 14.dp + sk.b),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ico(I_SEARCH, 16f, p.muted, sw = 2.2f)
         BasicTextField(
-            value = UiState.search, onValueChange = { UiState.search = it.take(80) }, modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) }, singleLine = true,
+            value = UiState.search, onValueChange = { UiState.search = it.take(80) }, modifier = Modifier.weight(1f).onFocusChanged { foco = it.isFocused; onFocus(it.isFocused) }, singleLine = true,
             textStyle = style(15f * sk.tk, p.fg), cursorBrush = SolidColor(p.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             decorationBox = { inner ->
@@ -726,7 +739,7 @@ private fun SearchBox(sk: Skin, onFocus: (Boolean) -> Unit) {
                 }
             }
         )
-        if (UiState.search.isNotEmpty()) Box(Modifier.size(22.dp).semantics { contentDescription = "Borrar la búsqueda" }.press { UiState.search = "" }, contentAlignment = Alignment.Center) { Ico("M6 6l12 12M18 6L6 18", 14f, p.muted, sw = 2.4f) }
+        if (UiState.search.isNotEmpty()) Box(Modifier.size(22.dp).asoma().semantics { contentDescription = "Borrar la búsqueda" }.press { UiState.search = "" }, contentAlignment = Alignment.Center) { Ico("M6 6l12 12M18 6L6 18", 14f, p.muted, sw = 2.4f) }
     }
 }
 
@@ -778,16 +791,24 @@ private fun SortSelect(sk: Skin) {
 @Composable
 internal fun ToastHost(sk: Skin, modifier: Modifier) {
     val n = UiState.toastN
-    var show by remember { mutableStateOf(false) }
+    var dice by remember { mutableStateOf("") }; val sale = remember { Animatable(0f) }; val bote = remember { Animatable(1f) }
     // (6.2 · al abrir una pantalla o una ventana ya no vuelve a salir el último aviso entero, aunque fuera de hace rato:
-    //  solo lo que le quede de su tiempo)
+    //  solo lo que le quede de su tiempo. 9.0 · sube desde abajo y se va por donde vino; si llega otro encima, da un botecito)
     LaunchedEffect(n) {
-        val left = UiState.toastMs - (android.os.SystemClock.uptimeMillis() - UiState.toastAt)
-        if (n > 0 && UiState.toast.isNotEmpty() && left > 250) { show = true; delay(left); show = false }
+        val left = UiState.toastMs - (android.os.SystemClock.uptimeMillis() - UiState.toastAt); val lv = Mov.nivel()
+        if (n <= 0 || UiState.toast.isEmpty() || left <= 250) { sale.snapTo(0f); dice = ""; return@LaunchedEffect }
+        val otro = dice.isNotEmpty() && sale.value > .5f; dice = UiState.toast
+        if (otro && lv > 1) launch { bote.animateTo(1f, androidx.compose.animation.core.keyframes { durationMillis = 260; 1.045f at 100 }) }
+        launch { if (lv == 0) sale.snapTo(1f) else if (lv == 1) sale.animateTo(1f, tween(180)) else sale.animateTo(1f, androidx.compose.animation.core.spring(if (lv == 3) .55f else .74f, 460f)) }
+        delay(left)
+        sale.animateTo(0f, tween(Mov.ms(lv, 200), easing = CURVA)); dice = ""
     }
-    if (!show) return
+    if (dice.isEmpty()) return
     val shape = sk.r(12f)
-    Box(modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).glow(sk.pal.glow, (12f * sk.round).dp, 40.dp, 14.dp, (-10).dp).clip(shape).background(sk.pal.grad).padding(horizontal = 18.dp, vertical = 11.dp)) {
-        T(UiState.toast, 14.08f * sk.tk, sk.pal.onAccent, weight = FontWeight.ExtraBold, align = TextAlign.Center)
+    Box(modifier.graphicsLayer {
+        val k = sale.value; if (k < 1f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (k * 1.4f).coerceIn(0f, 1f) }
+        translationY = (1f - k) * Mov.dist(Mov.nivel(), 26f).dp.toPx(); scaleX = bote.value; scaleY = bote.value
+    }.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).glow(sk.pal.glow, (12f * sk.round).dp, 40.dp, 14.dp, (-10).dp).clip(shape).background(sk.pal.grad).padding(horizontal = 18.dp, vertical = 11.dp)) {
+        T(dice, 14.08f * sk.tk, sk.pal.onAccent, weight = FontWeight.ExtraBold, align = TextAlign.Center)
     }
 }

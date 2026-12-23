@@ -421,7 +421,8 @@ object Nativo {
         UiState.chatName = Nova.name()
         val t = Player.oye()
         UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
-        UiState.chatMsgs = Ordenes.log().map { UiMsg(Json.s(it["who"]) == "me", Json.s(it["text"])) }.filter { it.text.isNotEmpty() }
+        val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
+        UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
         UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
         UiState.chatMic = Oido.available()
     }

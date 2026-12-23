@@ -3,12 +3,6 @@ package __PACKAGE__
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,13 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -57,6 +50,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -67,13 +62,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import java.net.URLEncoder
 import java.util.concurrent.Executors
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.min
 
 /**
@@ -423,7 +415,7 @@ fun BuscarScreen() {
         Column(Modifier.fillMaxSize().verticalScroll(UiState.pageScroll("buscar")).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
             PageHead("Buscar", "canciones, radios y YouTube", sk)
             Seg(listOf("canciones" to "Canciones", "radios" to "Radios", "youtube" to "YouTube"), Buscar.tab, sk, stretch = true, padH = 8.dp) { Buscar.pickTab(it) }
-            when (Buscar.tab) { "radios" -> RadiosTab(sk); "youtube" -> YtTab(sk); else -> SongsTab(sk) }
+            PorPestanas(listOf("canciones", "radios", "youtube"), Buscar.tab) { when (it) { "radios" -> RadiosTab(sk); "youtube" -> YtTab(sk); else -> SongsTab(sk) } }
         }
         ToastHost(sk, Modifier.align(Alignment.BottomCenter))
     }
@@ -436,14 +428,13 @@ private const val I_TRASH2 = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
 /** «search» / «search big»: la lupa y lo escrito (el campo mide lo que en la web: su renglón y 1 de relleno arriba y abajo). */
 @Composable
 private fun SearchField(value: String, onValue: (String) -> Unit, hint: String, sk: Skin, modifier: Modifier = Modifier, big: Boolean = false, onGo: () -> Unit = {}) {
-    val p = sk.pal
-    val shape = sk.r(if (big) 16f else 13f)
+    val p = sk.pal; var foco by remember { mutableStateOf(false) }
     val fs = (if (big) 16.8f else 15f) * sk.tk
     val focus = LocalFocusManager.current
-    Row(modifier.fillMaxWidth().height((if (big) 28.dp else 20.dp) + sk.b * 2 + (fs * 1.45f + 2f).dp).clip(shape).background(hole(0.35f)).border(sk.b, p.line2, shape)
+    Row(modifier.fillMaxWidth().height((if (big) 28.dp else 20.dp) + sk.b * 2 + (fs * 1.45f + 2f).dp).caja(foco, sk, if (big) 16f else 13f, hole(0.35f))
         .padding(horizontal = (if (big) 18.dp else 14.dp) + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Ico(I_SEARCH2, if (big) 20f else 16f, p.muted, sw = 2.2f)
-        BasicTextField(value, onValue, Modifier.weight(1f), singleLine = true, textStyle = style(fs, p.fg), cursorBrush = SolidColor(p.accent),
+        BasicTextField(value, onValue, Modifier.weight(1f).onFocusChanged { foco = it.isFocused }, singleLine = true, textStyle = style(fs, p.fg), cursorBrush = SolidColor(p.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); onGo() }),
             decorationBox = { inner ->
                 Box(Modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
@@ -467,12 +458,12 @@ private fun BigSearchBar(value: String, onValue: (String) -> Unit, hint: String,
 @Composable
 private fun Results(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
-/** Un resultado («result»): en fila y, si no cabe, al renglón siguiente (el texto, de 240 como poco, se estira). */
+/** Un resultado («result»): en fila y, si no cabe, al renglón siguiente (el texto, de 240 como poco, se estira). 9.0 · Llegan uno detrás de otro ([i], su turno). */
 @Composable
-private fun ResultBox(sk: Skin, grow: Int, content: @Composable () -> Unit) {
+private fun ResultBox(sk: Skin, grow: Int, i: Int, content: @Composable () -> Unit) {
     val p = sk.pal
     val shape = sk.r(14f)
-    HFlow(12.dp, 12.dp, Modifier.fillMaxWidth().clip(shape).background(hole(0.25f)).border(sk.b, p.line, shape).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = grow, basis = 240.dp) { content() }
+    HFlow(12.dp, 12.dp, Modifier.brota(i).fillMaxWidth().clip(shape).background(hole(0.25f)).border(sk.b, p.line, shape).padding(horizontal = 14.dp + sk.b, vertical = 12.dp + sk.b), grow = grow, basis = 240.dp) { content() }
 }
 
 /** «d-text»: el título en negrita (con « · artista» a continuación) y su explicación debajo. */
@@ -520,7 +511,7 @@ private fun PlayBtn(t: String, sk: Skin, enabled: Boolean = true, icon: Boolean 
 @Composable
 private fun Thinking(b: String, t: String?, sk: Skin) {
     val p = sk.pal
-    Row(Modifier.fillMaxWidth().panel(sk).padding(18.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.brota().fillMaxWidth().panel(sk).padding(18.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         EqBarras(sk)
         Column(Modifier.weight(1f)) {
             T(b, 15f * sk.tk, p.fg, weight = FontWeight.Bold)
@@ -590,21 +581,21 @@ private fun NetOut(sk: Skin) {
             }
             return@Column
         }
-        // lo que ya tienes
-        if (s.lib.isNotEmpty()) Panel(sk, gap = 12.dp) {
+        // lo que ya tienes (9.0 · cada búsqueda, sus recuadros nuevos: llegan uno detrás de otro, y lo que tarda, cuando está)
+        if (s.lib.isNotEmpty()) key(s) { Panel(sk, modifier = Modifier.brota(), gap = 12.dp) {
             Eyebrow("Ya en tu biblioteca", sk)
-            Results { for (t in s.lib) ResultBox(sk, 1) { Cover(Player.uiTrack(t), sk, 48f); RText(t.title, " · ${t.artist}", Biblio.quality(t)?.label ?: "", sk); PlayBtn("Escuchar", sk) { Buscar.playLib(t.id) } } }
-        }
+            Results { for ((i, t) in s.lib.withIndex()) key(t.id) { ResultBox(sk, 1, i) { Cover(Player.uiTrack(t), sk, 48f); RText(t.title, " · ${t.artist}", Biblio.quality(t)?.label ?: "", sk); PlayBtn("Escuchar", sk) { Buscar.playLib(t.id) } } } }
+        } }
         // las muestras de internet
         val on = s.online
         when {
             s.onLoading -> Thinking("Buscando «${s.q}» en internet…", null, sk)
-            on != null && on.isNotEmpty() -> Panel(sk, glow = true, gap = 12.dp) {
+            on != null && on.isNotEmpty() -> key(s) { Panel(sk, glow = true, modifier = Modifier.brota(1), gap = 12.dp) {
                 HeadWith({ Eyebrow("Escúchalas ya · avances de 30 segundos", sk) }) { HBtn("Escuchar todos", sk, kind = 1, icon = H_PLAY, iconFill = true, iconSize = 16f) { Buscar.playOnline(0) } }
                 Results {
                     on.take(15).forEachIndexed { i, t ->
                         val saved = Buscar.saved(t.title, t.artist)
-                        ResultBox(sk, 1) {
+                        ResultBox(sk, 1, i) {
                             Cover(Player.uiTrack(t), sk, 48f)
                             val full = Json.d(t.extra["full"])
                             RText(t.title, " · ${t.artist}", listOf(t.album, if (full > 0) Cerebro.fmt(full) else "").filter { it.isNotEmpty() }.joinToString(" · "), sk)
@@ -617,7 +608,7 @@ private fun NetOut(sk: Skin) {
                     }
                 }
                 Note("Avances de Deezer o Apple Music. Para tenerla entera, consíguela en archivo y súbela a tu biblioteca, o mira el vídeo en YouTube.", sk)
-            }
+            } }
             s.onErr.isNotEmpty() -> Note(s.onErr, sk)
             on != null -> Note("No hay avances para «${s.q}».", sk)
         }
@@ -625,13 +616,13 @@ private fun NetOut(sk: Skin) {
         val res = s.results
         when {
             s.loading -> Thinking("${Nova.name()} está pensando en «${s.q}»…", "Reuniendo canciones reales que encajan.", sk)
-            res != null && res.isNotEmpty() -> Panel(sk, gap = 12.dp) {
+            res != null && res.isNotEmpty() -> key(s) { Panel(sk, modifier = Modifier.brota(2), gap = 12.dp) {
                 Eyebrow("Ideas de ${Nova.name()} · según la IA", sk)
                 Results {
                     res.forEachIndexed { i, x ->
                         val have = Recos.inLibrary(x.title, x.artist)
                         val saved = Buscar.saved(x.title, x.artist)
-                        ResultBox(sk, 1) {
+                        ResultBox(sk, 1, i) {
                             RNum(i + 1, sk)
                             RText(x.title, if (x.artist.isNotEmpty()) " · ${x.artist}" else "", listOf(x.year, x.genre, x.why).filter { it.isNotEmpty() }.joinToString(" · "), sk)
                             Links {
@@ -647,7 +638,7 @@ private fun NetOut(sk: Skin) {
                     }
                 }
                 if (s.note.isNotEmpty()) Note(s.note, sk)
-            }
+            } }
             s.note.isNotEmpty() -> Note(s.note, sk)
             res != null -> Note("La IA no encontró canciones para «${s.q}». Prueba con otras palabras.", sk)
         }
@@ -679,12 +670,11 @@ private fun WishPanel(sk: Skin) {
             if (w.isNotEmpty()) T("${w.size}", 13.6f * sk.tk, p.muted, family = Mono, maxLines = 1)
         }
         Note("Canciones que has guardado desde la búsqueda. Cuando las tengas en archivo, súbelas a la Biblioteca y se tacharán solas.", sk)
-        Results {
-            if (w.isEmpty()) Note("Aún no has guardado nada.", sk)
-            for (x in w) {
+        if (w.isEmpty()) Note("Aún no has guardado nada.", sk, Modifier.brota())
+        Filas(w, { Json.s(it["id"]) }, 8.dp, Modifier.fillMaxWidth()) { _, x ->
                 val title = Json.s(x["title"]); val artist = Json.s(x["artist"])
                 val have = Recos.inLibrary(title, artist)
-                ResultBox(sk, 0) {
+                ResultBox(sk, 0, 14) {
                     RText(title, if (artist.isNotEmpty()) " · $artist" else "", if (have != null) "Ya está en tu biblioteca" else Json.s(x["why"]), sk, strike = have != null)
                     Links {
                         if (have != null) PlayBtn("Escuchar", sk) { Buscar.playLib(have.id) }
@@ -692,7 +682,6 @@ private fun WishPanel(sk: Skin) {
                         IconBtn(I_TRASH2, sk, size = 16f) { Deseos.del(Json.s(x["id"])) }
                     }
                 }
-            }
         }
     }
 }
@@ -711,7 +700,7 @@ private fun RadiosTab(sk: Skin) {
             val favs = Buscar.favs().map { Buscar.station(it) }
             if (favs.isNotEmpty()) Panel(sk, gap = 10.dp) {
                 Eyebrow("Mis radios", sk)
-                Results { for (t in favs) StationRow(t, true, sk) }
+                Filas(favs, { it.id }, 8.dp, Modifier.fillMaxWidth()) { _, t -> StationRow(t, true, sk, 14) }
             }
             val list = r.list
             when {
@@ -720,7 +709,7 @@ private fun RadiosTab(sk: Skin) {
                 list != null && list.isEmpty() -> Note("No hay emisoras con esos filtros. Prueba otro género o «Todo el mundo».", sk)
                 list != null -> {
                     if (r.stale) TextWithLink(listOf("El directorio de radios no responde ahora mismo: te enseño la última lista que guardé." to false), "Reintentar", sk, 13.44f * sk.tk, p.muted, true) { Buscar.loadRadios() }
-                    Results(Modifier.graphicsLayer { alpha = if (r.loading) 0.5f else 1f }) { for (t in list) StationRow(t, false, sk) }
+                    Results(Modifier.graphicsLayer { alpha = if (r.loading) 0.5f else 1f }) { for ((i, t) in list.withIndex()) key(t.id) { StationRow(t, false, sk, i) } }
                 }
             }
         }
@@ -768,20 +757,20 @@ private fun StationLogo(t: Track, sk: Skin) {
     val bmp = NetImg.got[t.art]
     Box(Modifier.size(side.dp).clip(sk.r(10f)).background(Brush.linearGradient(listOf(hsl(p.h, 0.8f, 0.5f, 0.5f), hsl(p.h - 45f, 0.8f, 0.3f, 0.5f)), start = Offset.Zero, end = Offset.Infinite)), contentAlignment = Alignment.Center) {
         T((t.title.trim().take(1).ifEmpty { "♪" }).uppercase(), 15f * sk.tk, Color.White, family = sk.display, weight = FontWeight.Black, lh = 1f)
-        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().background(Color.White), contentScale = ContentScale.Fit)
+        val luz = revela(t.art, bmp != null); if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz).background(Color.White), contentScale = ContentScale.Fit)
     }
 }
 
 @Composable
-private fun StationRow(t: Track, fav: Boolean, sk: Skin) {
+private fun StationRow(t: Track, fav: Boolean, sk: Skin, i: Int) {
     val uuid = Json.s(t.extra["uuid"])
     val liked = Buscar.isFav(uuid)
     val br = Json.l(t.extra["bitrate"])
-    ResultBox(sk, 1) {
+    ResultBox(sk, 1, i) {
         StationLogo(t, sk)
         RText(t.title, "", t.artist + (if (br > 0) " · $br kbps" else ""), sk)
         Links {
-            IconBtn(I_HEART2, sk, on = liked, fill = liked) { Buscar.toggleFav(uuid) }
+            Box(Modifier.size(34.dp).semantics { contentDescription = if (liked) "Quitar de mis radios" else "A mis radios" }.press(0.85f, feel = true) { Buscar.toggleFav(uuid) }, contentAlignment = Alignment.Center) { HeartIco(I_HEART2, liked, t.id, 18f, sk.pal.accent, sk.pal.muted) }
             PlayBtn("Escuchar", sk) { Buscar.playStation(t.id, fav) }
         }
     }
@@ -814,26 +803,27 @@ private fun YtOut(sk: Skin) {
             }
             else if (s.err.isNotEmpty()) Note(s.err, sk)
             val res = s.results
-            if (res != null && res.isNotEmpty()) Results { for (v in res) YtRow(v, sk) }
+            if (res != null && res.isNotEmpty()) Results { for ((i, v) in res.withIndex()) key(res, i) { YtRow(v, sk, i) } }
         }
         if (recent.isNotEmpty()) Panel(sk, gap = 10.dp) {
             Eyebrow("Vistos hace poco", sk)
-            Results { for (r in recent) { val id = Json.s(r["id"]); YtRow(Tubo.V(id, Json.s(r["list"]), Json.s(r["title"]), Json.s(r["author"]), thumb = if (id.isNotEmpty()) "https://i.ytimg.com/vi/$id/mqdefault.jpg" else ""), sk) } }
+            Results { for ((i, r) in recent.withIndex()) { val id = Json.s(r["id"]); key(id, Json.s(r["list"])) { YtRow(Tubo.V(id, Json.s(r["list"]), Json.s(r["title"]), Json.s(r["author"]), thumb = if (id.isNotEmpty()) "https://i.ytimg.com/vi/$id/mqdefault.jpg" else ""), sk, i) } } }
         }
     }
 }
 
 @Composable
-private fun YtRow(v: Tubo.V, sk: Skin) {
+private fun YtRow(v: Tubo.V, sk: Skin, i: Int) {
     val p = sk.pal
-    ResultBox(sk, 1) {
+    ResultBox(sk, 1, i) {
         // la miniatura (16:9; sin ella, el triángulo)
         val w = 80
         val px = with(LocalDensity.current) { w.dp.roundToPx() }
         if (v.thumb.isNotEmpty()) LaunchedEffect(v.thumb) { NetImg.want(v.thumb, px / 2) }
         val bmp = NetImg.got[v.thumb]
         Box(Modifier.size(w.dp, (w * 9f / 16f).dp).clip(sk.r(8f)).background(Color(0xFF1A1430)), contentAlignment = Alignment.Center) {
-            if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            val luz = revela(v.thumb, bmp != null)
+            if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
             else if (v.thumb.isEmpty() || NetImg.failed[v.thumb] == true) T("▶", 15f * sk.tk, p.muted, lh = 1f)
         }
         RText(v.title.ifEmpty { if (v.list.isNotEmpty() && v.id.isEmpty()) "Lista de YouTube" else "Vídeo de YouTube" }, "", v.author, sk)
@@ -853,25 +843,18 @@ private fun KeyPanel(sk: Skin) {
     Panel(sk, gap = 12.dp) {
         Row(Modifier.fillMaxWidth().press(0.99f) { Buscar.keyOpen = !Buscar.keyOpen }, verticalAlignment = Alignment.CenterVertically) {
             // (el triángulo del «details»: a la derecha si está cerrado, hacia abajo si está abierto)
-            val open = Buscar.keyOpen
-            Canvas(Modifier.size(9.dp, 15f.times(sk.tk).times(1.45f).dp)) {
-                val s = 7.5.dp.toPx(); val cx = size.width / 2; val cy = size.height / 2
-                val path = Path()
-                if (open) { path.moveTo(cx - s / 2, cy - s * 0.3f); path.lineTo(cx + s / 2, cy - s * 0.3f); path.lineTo(cx, cy + s * 0.45f) }
-                else { path.moveTo(cx - s * 0.3f, cy - s / 2); path.lineTo(cx + s * 0.45f, cy); path.lineTo(cx - s * 0.3f, cy + s / 2) }
-                path.close(); drawPath(path, p.muted)
-            }
-            Spacer(Modifier.width(5.dp))
+            Triangulo(Buscar.keyOpen, p.muted, Modifier.size(5.6.dp, 7.5.dp))
+            Spacer(Modifier.width(8.dp))
             val txt = buildAnnotatedString { withStyle(SpanStyle(color = p.fg, fontWeight = FontWeight.Bold)) { append("Buscar vídeos sin salir de Órbita") }; append(" (opcional)") }
             BasicText(txt, Modifier.weight(1f).lines(15f * sk.tk * 1.45f), style = style(15f * sk.tk, p.muted))
         }
-        if (Buscar.keyOpen) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Abre(Buscar.keyOpen) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Note("Hace falta una clave gratuita de la API de YouTube: entra en console.cloud.google.com, crea un proyecto, activa «YouTube Data API v3» y crea una clave de API. Se guarda solo en este móvil. La cuota gratuita da para unas 100 búsquedas al día.", sk)
             KeyRow(field = { m -> Field(Buscar.keyIn, { Buscar.keyIn = it }, sk, m, placeholder = if (has) "Clave guardada (escribe otra para cambiarla)" else "AIza…", password = true, onDone = { Buscar.saveKey() }) }) {
                 HBtn("Guardar clave", sk, primary = true, kind = 1) { Buscar.saveKey() }
                 if (has) HBtn("Quitar", sk, kind = 1) { Buscar.delKey() }
             }
-        }
+        } }
     }
 }
 

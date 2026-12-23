@@ -327,7 +327,8 @@ internal fun SaberWindow(sk: Skin) {
         var editing by remember { mutableStateOf("") }
         var editText by remember { mutableStateOf("") }
         if (facts.isEmpty()) Note("Cuéntame cosas y las recordaré: «recuerda que mañana tengo un examen», «vivo en Madrid», «trabajo de enfermera», «mi canción favorita es…».", sk)
-        for (f in facts.reversed()) {
+        // (9.0 · lo que se borra se apaga y las de debajo suben; lo que se añade se abre su sitio)
+        SbFilas(facts.reversed(), { Json.s(it["id"]) }) { f ->
             val id = Json.s(f["id"])
             if (editing == id) {
                 KeyRow(field = { m -> Field(editText, { editText = it.take(160) }, sk, m, mono = false, onDone = { Saber.editFact(id, editText); editing = "" }) }) {
@@ -348,24 +349,24 @@ internal fun SaberWindow(sk: Skin) {
         val ps = Cerebro.prefList()
         SbSec("Lo que me has pedido", sk)
         if (ps.isEmpty()) Note("Nada todavía. Prueba: «no me pongas reguetón por la mañana» o «me encanta el rap».", sk)
-        for (x in ps) {
+        SbFilas(ps, { Json.s(it["id"]) }) { x ->
             val pid = Json.s(x["id"]); val said = Json.s(x["said"])
             SbRow(Recuerdos.describePref(x), if (said.isNotEmpty()) "«$said»" else "", sk) { HBtn("Olvidar", sk, kind = 1) { Cerebro.savePrefs(Cerebro.prefList().filter { Json.s(it["id"]) != pid }); Ver.bump(); Paginas.mark("tu") } }
         }
         val rs = Recuerdos.routines()
         if (rs.isNotEmpty()) {
             SbSec("Tus rutinas al abrir Órbita", sk)
-            for (r in rs) { val rid = Json.s(r["id"]); SbRow("${Cerebro.cap(Recuerdos.whenText(Json.obj(r["when"])))}: ${Json.s(r["request"])}", "", sk) { HBtn("Borrar", sk, kind = 1) { Recuerdos.saveRoutines(Recuerdos.routines().filter { Json.s(it["id"]) != rid }); Ver.bump() } } }
+            SbFilas(rs, { Json.s(it["id"]) }) { r -> val rid = Json.s(r["id"]); SbRow("${Cerebro.cap(Recuerdos.whenText(Json.obj(r["when"])))}: ${Json.s(r["request"])}", "", sk) { HBtn("Borrar", sk, kind = 1) { Recuerdos.saveRoutines(Recuerdos.routines().filter { Json.s(it["id"]) != rid }); Ver.bump() } } }
         }
         val tg = Saber.taught()
         if (tg.isNotEmpty()) {
             SbSec("Estilos que me enseñaste", sk)
-            for ((k, t) in tg) SbRow(t, "", sk) { HBtn("Olvidar", sk, kind = 1) { Saber.forgetTaught(k) } }
+            SbFilas(tg, { it.first }) { (k, t) -> SbRow(t, "", sk) { HBtn("Olvidar", sk, kind = 1) { Saber.forgetTaught(k) } } }
         }
         val bans = Cerebro.ban.toList().mapNotNull { Lib.byId(it) }
         if (bans.isNotEmpty()) {
             SbSec("No me las pongas más", sk)
-            for (t in bans) SbRow("«${t.title}»", t.artist, sk) { HBtn("Volver a ponerla", sk, kind = 1) { Cerebro.unban(t.id); Ver.bump(); Paginas.mark("tu") } }
+            SbFilas(bans, { it.id }) { t -> SbRow("«${t.title}»", t.artist, sk) { HBtn("Volver a ponerla", sk, kind = 1) { Cerebro.unban(t.id); Ver.bump(); Paginas.mark("tu") } } }
         }
 
         // lo que he aprendido escuchándote y mis recuerdos
@@ -385,7 +386,7 @@ internal fun SaberWindow(sk: Skin) {
         }
         if (dd.isEmpty()) Note(if (Saber.diaryOn()) "Cada día apunto de qué hemos hablado (no lo que dices palabra por palabra) y lo guardo unos meses, para acordarme." else "Apagado: no apunto nuestras charlas.", sk)
         val shown = if (more) dd.reversed() else dd.reversed().take(7)
-        for (e in shown) { val d = Json.s(e["d"]); SbRow(Saber.dayText(e), Saber.dayLabel(d), sk) { HBtn("Borrar", sk, kind = 1) { Saber.delDay(d) } } }
+        SbFilas(shown, { Json.s(it["d"]) }) { e -> val d = Json.s(e["d"]); SbRow(Saber.dayText(e), Saber.dayLabel(d), sk) { HBtn("Borrar", sk, kind = 1) { Saber.delDay(d) } } }
         if (dd.size > 7 || dd.isNotEmpty()) RowWrap(gap = 8.dp) {
             if (dd.size > 7) HBtn(if (more) "Ver menos" else "Ver todos (${dd.size} días)", sk, kind = 1) { more = !more }
             if (dd.isNotEmpty()) SbSure("Borrar las charlas", sk) { Saber.clearDiary(); Nativo.toast("Charlas borradas") }
@@ -399,6 +400,9 @@ internal fun SaberWindow(sk: Skin) {
         }
     }
 }
+
+@Composable
+private fun <T> SbFilas(l: List<T>, nombre: (T) -> String, fila: @Composable (T) -> Unit) = Filas(l, nombre, 12.dp, Modifier.fillMaxWidth()) { _, x -> fila(x) }
 
 @Composable
 private fun SbSec(t: String, sk: Skin) = Eyebrow(t, sk, Modifier.padding(top = 8.dp))

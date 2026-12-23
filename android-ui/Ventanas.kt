@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -574,24 +575,20 @@ private fun NpWindow(sk: Skin, docked: Boolean = false) {
                     }
                     // título, artista y me gusta (al cambiar de canción entran deslizándose, detrás de la portada; o como diga
                     // «Al cambiar de canción»)
-                    val inT = remember { Animatable(1f) }
-                    var seenT by remember { mutableStateOf(t?.id) }
-                    val pendT = !lite && t != null && seenT != null && seenT != t.id
-                    LaunchedEffect(t?.id) {
-                        if (seenT != null && t != null && seenT != t.id && !lite) { inT.snapTo(0f); seenT = t.id; kotlinx.coroutines.delay(40); inT.animateTo(1f, tween(if (paso == "deslizar") 280 else 380, easing = EASE)) }
-                        seenT = t?.id
+                    val entraT = entrante(t); val fuente = if (Uso.info("src")) npSource(cur).uppercase() else ""
+                    @Composable fun Titulos(x: UiTrack?, small: Boolean, m: Modifier) = Column(m) {
+                        if (fuente.isNotEmpty()) T(fuente, 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
+                        val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
+                        T(x?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
+                        Spacer(Modifier.height(4.dp))
+                        T(x?.artist ?: "Gira la ruleta o pídele algo a la DJ", (if (small) 14.4f else 16.8f) * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = if (small) 2 else Int.MAX_VALUE)
                     }
                     @Composable fun Titles(m: Modifier, small: Boolean) {
                         Row(m, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f).graphicsLayer {
-                                val x = if (pendT) 0f else inT.value
-                                if (x < 1f) { if (paso == "deslizar") { alpha = x; translationX = (1f - x) * Bar.dir * 10.dp.toPx() } else pasoIn((1f - x) * Bar.dir, 0f, paso) }
-                            }) {
-                                if (Uso.info("src")) T(npSource(cur).uppercase(), 11.2f * Nativo.sysFont, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .16f, maxLines = if (small) 2 else 1)
-                                val ts = if (small) min(max(20f, wDp * .052f), 26f) else (min(max(24f, wDp * .06f), 35.2f))
-                                T(t?.title ?: "Nada sonando", ts * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, lh = 1.05f, ls = -.035f, maxLines = if (small) 3 else Int.MAX_VALUE)
-                                Spacer(Modifier.height(4.dp))
-                                T(t?.artist ?: "Gira la ruleta o pídele algo a la DJ", (if (small) 14.4f else 16.8f) * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = if (small) 2 else Int.MAX_VALUE)
+                            // (9.0 · los de antes salen por el otro lado mientras entran los nuevos)
+                            Box(Modifier.weight(1f)) {
+                                if (entraT.anda) entraT.antes?.let { a -> Titulos(a, small, Modifier.matchParentSize().wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { pasoFuera(entraT.k, 24.dp.toPx(), paso) }) }
+                                Titulos(t, small, Modifier.fillMaxWidth().graphicsLayer { pasoIn(entraT.k, 18.dp.toPx(), paso) })
                             }
                             if (t != null && cur?.net != true) Box(Modifier.size(34.dp).press(.85f, feel = true) { Biblio.like(t.id) }
                                 .semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }, contentAlignment = Alignment.Center) {
@@ -739,43 +736,35 @@ private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boole
     val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
     if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
     val soft = if (big != null) remember(big, wDp, hDp) { blurredCover(t!!.id, big, (wDp + 120) * dens, (hDp + 120) * dens, 50f * dens) } else null
-    var shown by remember { mutableStateOf(soft) }
-    var old by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    var oldPh by remember { mutableStateOf(false) }
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(soft) {
-        if (soft === shown) return@LaunchedEffect
-        if (Nativo.lite() || !Ventanas.npFull()) { shown = soft; old = null; oldPh = false; fade.snapTo(0f); return@LaunchedEffect }
-        old = shown; oldPh = shown == null; shown = soft
-        fade.snapTo(1f); fade.animateTo(0f, tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        old = null; oldPh = false
-    }
-    // (6.2 beta 8 · con el modo claro, la portada de fondo aclarada en vez de oscurecida)
-    val cm = remember(p.light) {
-        val m = ColorMatrix(); m.setToSaturation(if (p.light) 1.25f else 1.4f); val b = if (p.light) .4f else .45f; val o = if (p.light) 255f * .58f else 0f
+    // (9.0 · mientras llega la imagen de la canción nueva se queda el fondo de antes: va de una portada a la otra, sin un hueco en medio)
+    val llega = t != null && t.cover && big == null; var harto by remember(t?.id) { mutableStateOf(false) }; val antes = remember { arrayOf(soft) }
+    if (!llega || harto) antes[0] = soft; val shown = antes[0]
+    LaunchedEffect(t?.id, llega) { if (llega) { kotlinx.coroutines.delay(1500); harto = true } }
+    // (6.2 beta 8 · con el modo claro, la portada de fondo aclarada en vez de oscurecida; 6.2 · en «Negro puro», más tenue: el negro
+    // de verdad se ve más)
+    val dim = if (UiState.look.amoled) .55f else 1f
+    val cm = remember(p.light, dim) {
+        val m = ColorMatrix(); m.setToSaturation(if (p.light) 1.25f else 1.4f); val b = if (p.light) .4f else .45f * dim; val o = if (p.light) 255f * .58f else 0f
         m.timesAssign(ColorMatrix(floatArrayOf(b, 0f, 0f, 0f, o, 0f, b, 0f, 0f, o, 0f, 0f, b, 0f, o, 0f, 0f, 0f, 1f, 0f))); m
     }
     val breathe = art && Luces.on()
-    Box(Modifier.fillMaxSize().background(p.bg))
-    NpBgLayer(sk, shown, cm, breathe, wDp, hDp) { 1f }
-    if (old != null || oldPh) NpBgLayer(sk, old, cm, breathe, wDp, hDp) { fade.value }
+    EnCapas(shown, { if (Nativo.lite() || !Ventanas.npFull()) 0 else 700 }) { img, a -> NpBgLayer(sk, img, cm, dim, breathe, wDp, hDp, a) }
 }
 
 @Composable
-private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
+private fun NpBgLayer(sk: Skin, img: androidx.compose.ui.graphics.ImageBitmap?, cm: ColorMatrix, dim: Float, breathe: Boolean, wDp: Float, hDp: Float, a: () -> Float) {
     val p = sk.pal
-    // (6.2 · en «Negro puro», más tenue: el negro de verdad se ve más)
-    val dim = if (UiState.look.amoled) 0.55f else 1f
     if (img != null) Image(img, null, Modifier.fillMaxSize().graphicsLayer {
-        alpha = a() * dim
+        alpha = a()
         val k = if (breathe) 1f + 0.04f * Luces.slow + 0.012f * Luces.k else 1f
         scaleX = 1.1f * k * (wDp + 120) / wDp; scaleY = 1.1f * k * (hDp + 120) / hDp
     }, contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.colorMatrix(cm))
-    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() * dim }) {
+    else Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a() }) {
         val w = size.width; val h = size.height
-        drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f))
+        drawRect(p.bg)
+        drawRect(Brush.radialGradient(0f to p.glow, 0.7f to Color.Transparent, center = Offset(w * .3f, h * .2f), radius = maxOf(w, h) * .6f), alpha = dim)
         // (la segunda luz, del segundo color del tema: el de siempre es el principal menos 45)
-        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h + UiState.look.d2, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f))
+        drawRect(Brush.radialGradient(0f to hsl(UiState.look.h + UiState.look.d2, .9f * UiState.look.s, .5f, .3f), 0.7f to Color.Transparent, center = Offset(w * .8f, h * .9f), radius = maxOf(w, h) * .6f), alpha = dim)
     }
 }
 
@@ -810,25 +799,16 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
     val dx = remember { Animatable(0f) }
     // al cambiar de canción: la portada nueva entra (y, al fundirse o con zoom, la de antes se queda debajo mientras tanto)
     val paso = Diseno.paso
-    val slide = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(t) }
-    var prev by remember { mutableStateOf<UiTrack?>(null) }
-    // (el primer fotograma con la canción nueva, antes de que empiece lo de abajo: ya como al principio del paso)
-    val pending = !lite && t != null && seen != null && seen?.id != t.id
-    LaunchedEffect(t?.id) {
-        val was = seen
-        if (was != null && t != null && was.id != t.id && !lite) {
-            prev = was; slide.snapTo(Bar.dir.toFloat()); seen = t
-            slide.animateTo(0f, tween(Diseno.pasoMs(), easing = EASE)); prev = null
-        } else { seen = t; prev = null }
-    }
-    val kNow: () -> Float = if (pending) { { Bar.dir.toFloat() } } else { { slide.value } }
+    // (9.0 · y al deslizarse, la de antes sale por el otro lado desde donde la dejó el dedo)
+    val cambio = entrante(t); val kNow: () -> Float = { cambio.k }; val deja = remember { floatArrayOf(0f, 0f) }
+    if (deja[0] != cambio.n.toFloat()) { deja[0] = cambio.n.toFloat(); deja[1] = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { dx.value } }
+    LaunchedEffect(cambio.n) { if (cambio.n > 0) dx.snapTo(0f) }
     // cuando llega la imagen (con el reproductor ya abierto): aparece con un pequeño zoom («artIn» de la web)
     val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] != null else false
     val appear = remember { Animatable(1f) }
     var hadBig by remember { mutableStateOf(big to t?.id) }
     LaunchedEffect(big, t?.id) {
-        if (big && !hadBig.first && hadBig.second == t?.id && !lite && Ventanas.npFull()) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
+        if (big && !hadBig.first && hadBig.second == t?.id && !lite && !cambio.anda && Ventanas.npFull()) { appear.snapTo(0f); appear.animateTo(1f, tween(450, easing = EASE)) }
         hadBig = big to t?.id
     }
     // en pausa, un poco más pequeña; al sonar, a su tamaño (con un pequeño rebote). (Ni la de lado a lado ni el disco.)
@@ -874,10 +854,15 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
                 dstSize = androidx.compose.ui.unit.IntSize((this.size.width + 2 * grow).roundToInt(), (this.size.height + 2 * grow).roundToInt()),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
         }
+        val va = if (cambio.anda) cambio.antes else null
+        if (paso == "deslizar" && va != null) Box(Modifier.fillMaxSize().graphicsLayer {
+            val s = kNow(); val a = 1f - abs(s); val sc = shrink.value * (1f - .05f * a)
+            translationX = deja[1] * .35f - kotlin.math.sign(s) * a * 96f * dens; rotationZ = deja[1] / dens * .02f * (1f - a); alpha = (1f - 1.6f * a).coerceIn(0f, 1f); scaleX = sc; scaleY = sc
+        }.then(frame)) { Face(va) }
         Box(Modifier.fillMaxSize()
             .graphicsLayer {
                 val s = if (paso == "deslizar") kNow() else 0f
-                translationX = dx.value * .35f + s * 48f * dens; rotationZ = dx.value / dens * .02f
+                translationX = dx.value * .35f + s * 72f * dens; rotationZ = dx.value / dens * .02f
                 alpha = (1f - abs(s)) * (if (appear.value < 1f) appear.value else 1f)
                 val sc = (if (appear.value < 1f) .96f + .04f * appear.value else 1f) * shrink.value
                 scaleX = sc; scaleY = sc
@@ -886,8 +871,9 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
                 if (!swipeOn) return@pointerInput
                 detectHorizontalDragGestures(onDragEnd = {
                     val d = dx.value / dens
-                    if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev(); scope.launch { dx.snapTo(0f) } }
-                    else scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                    // (si no hay otra canción, vuelve a su sitio; si la hay, al cambiar sale desde aquí)
+                    if (abs(d) > 70) { Toque.tick(); if (d < 0) Player.next(false) else Player.prev() }
+                    scope.launch { dx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                 }, onDragCancel = { scope.launch { dx.animateTo(0f, tween(200)) } }) { ch, a -> ch.consume(); scope.launch { dx.snapTo(dx.value + a) } }
             }
             .pointerInput(t?.id, dbl) {
@@ -903,13 +889,12 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String = "clasico") 
             }
             .then(frame)) {
             // «Fundido» y «Zoom»: la de antes, debajo (con zoom, además, crece un poco mientras se va)
-            val under = if (pending) seen else prev
-            if (paso != "deslizar" && under != null) Box(Modifier.fillMaxSize().graphicsLayer {
+            if (paso != "deslizar" && va != null) Box(Modifier.fillMaxSize().graphicsLayer {
                 val a = abs(kNow()).coerceIn(0f, 1f)
                 if (paso == "zoom") { alpha = a; val s = 1f + 0.08f * (1f - a); scaleX = s; scaleY = s }
                 else alpha = if (a > 0.001f) 1f else 0f
-            }) { Face(under) }
-            Box(Modifier.fillMaxSize().graphicsLayer { if (paso != "deslizar") pasoIn(kNow(), 0f, paso) }) { Face(t) }
+            }) { Face(va) }
+            Box(Modifier.fillMaxSize().graphicsLayer { if (paso != "deslizar") pasoIn(kNow(), 0f, paso) }.then(if (paso == "zoom" && cambio.anda && !still) Modifier.clip(shape) else Modifier)) { Face(t) }
             // el corazón grande de los dos toques: crece con un rebote y se va
             if (burst.value < 1f) Box(Modifier.align(Alignment.Center).graphicsLayer {
                 val x = burst.value

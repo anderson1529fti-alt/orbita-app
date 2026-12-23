@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,7 +94,7 @@ internal fun PageHead(title: String, meta: String, sk: Skin, grow: Int = -1, ext
 internal fun EmptyBox(o: JSONObject?, sk: Skin) {
     val p = sk.pal
     val r = (20f * sk.round).dp
-    Column(Modifier.fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.brota().fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r)).dashed(p.line2, r, sk.b).padding(26.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         T(o.str("h"), 18.4f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f)
         T(o.str("t"), 15f * sk.tk, p.muted)
         val b = o.obj("btn")
@@ -113,29 +113,25 @@ private fun ListasBody(sk: Skin) {
         // (en la web este bloque deja 8 más por debajo)
         Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Eyebrow(nova.str("eye"), sk)
-            CardGrid(nova.arr("cards"), sk)
+            CardGrid(nova.arr("cards"), sk, 0)
         }
     }
     if (lists != null) {
         val em = lists.obj("empty")
-        if (em != null) EmptyBox(em, sk) else CardGrid(lists.arr("cards"), sk)
+        if (em != null) EmptyBox(em, sk) else CardGrid(lists.arr("cards"), sk, if (nova != null && !nova.on("off")) nova.arr("cards").size else 0)
     }
 }
 
-/** Las tarjetas de las listas: una columna en el móvil (dos o más si la pantalla es ancha, como en la web). */
+/** Las tarjetas de las listas: una columna en el móvil (dos o más si la pantalla es ancha). Llegan en cascada, desde el turno [van]; la que se borra se va y las demás suben. */
 @Composable
-private fun CardGrid(cards: List<JSONObject>, sk: Skin) {
+private fun CardGrid(cards: List<JSONObject>, sk: Skin, van: Int) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = maxOf(1, ((maxWidth.value + 16f) / 266f).toInt())
-        // (en el móvil, una debajo de otra, cada una del alto exacto que tiene en la web: así no se van corriendo al bajar)
-        if (cols == 1 && cards.isNotEmpty() && cards.all { it.num("h", 0f) > 40f }) ExactColumn(16f, cards.map { it.num("h", 0f) }, Modifier.fillMaxWidth()) { for (c in cards) ListCard(c, sk, Modifier.fillMaxWidth()) }
+        if (cols == 1) Filas(cards, { it.str("id") }, 16.dp, Modifier.fillMaxWidth()) { i, c -> ListCard(c, sk, Modifier.cascade(van + i).fillMaxWidth()) }
         else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            for (row in cards.chunked(cols)) {
-                if (cols == 1) ListCard(row[0], sk, Modifier.fillMaxWidth())
-                else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    for (c in row) ListCard(c, sk, Modifier.weight(1f))
-                    for (k in row.size until cols) Spacer(Modifier.weight(1f))
-                }
+            for ((i, row) in cards.chunked(cols).withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((j, c) in row.withIndex()) key(c.str("id")) { ListCard(c, sk, Modifier.weight(1f).cascade(van + i * cols + j)) }
+                for (k in row.size until cols) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -147,7 +143,7 @@ private fun ListCard(c: JSONObject, sk: Skin, modifier: Modifier) {
     val p = sk.pal
     val name = c.str("name")
     val desc = c.str("desc")
-    val body: @Composable () -> Unit = {
+    Column(modifier.panel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val covers = c.arr("covers")
         // cuatro portadas en dos filas, cuadradas, con 5 de separación
         Layout(content = { for (k in 0 until 4) HCover(covers.getOrNull(k), sk, Modifier, 16.8f, side = 170) }, modifier = Modifier.fillMaxWidth().clip(sk.r(14f))) { ms, cs ->
@@ -176,7 +172,7 @@ private fun ListCard(c: JSONObject, sk: Skin, modifier: Modifier) {
                     if (ic == "pl-del") Spacer(Modifier.weight(1f))
                     if (b.on("armed")) {
                         val shape = sk.r(10f)
-                        Box(Modifier.height(34.dp).press { tap(b) }.border(sk.b, p.bad, shape).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.asoma(1f).height(34.dp).press { tap(b) }.border(sk.b, p.bad, shape).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                             T(b.str("t"), 12.8f * sk.tk, p.bad, weight = FontWeight.ExtraBold, maxLines = 1)
                         }
                     } else Box(Modifier.size(34.dp).semantics { contentDescription = b.str("l") }.press(0.85f) { tap(b) }, contentAlignment = Alignment.Center) {
@@ -186,13 +182,6 @@ private fun ListCard(c: JSONObject, sk: Skin, modifier: Modifier) {
             }
         }
     }
-    // (cada trozo, del alto exacto de la web, si la web los ha dado todos; si no, uno debajo de otro)
-    val ja = c.optJSONArray("hs")
-    val hs = if (ja == null) emptyList() else (0 until ja.length()).map { ja.optDouble(it, 0.0).toFloat() }
-    val n = 3 + (if (c.on("wrap") || desc.isEmpty()) 1 else 2)
-    val box = modifier.panel(sk).padding(18.dp + sk.b)
-    if (hs.size == n && hs.all { it > 4f }) ExactColumn(12f, hs, box, body)
-    else Column(box, verticalArrangement = Arrangement.spacedBy(12.dp)) { body() }
 }
 
 // ---------------------------------------------------------------- «Tú»
@@ -226,7 +215,7 @@ private fun TuBlock(b: JSONObject, sk: Skin) {
         "panel" -> TuPanel(b, sk)
         "recap" -> {
             // (en la web es un panel con resplandor como el de debajo: su borde de dos colores y el mismo fondo)
-            Column(Modifier.fillMaxWidth().glowPanel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.cascadeNext().fillMaxWidth().glowPanel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Eyebrow(b.str("eye"), sk)
                     T(b.str("h"), 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f)
@@ -235,16 +224,17 @@ private fun TuBlock(b: JSONObject, sk: Skin) {
                 HFlow(8.dp, 8.dp, Modifier.fillMaxWidth()) { for (x in b.arr("btns")) JBtn(x, sk, if (x.on("sm")) 1 else 0) }
             }
         }
-        "hero" -> Column(Modifier.fillMaxWidth().glowPanel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // (9.0 · los números cuentan hasta el suyo, y al pasar de la semana al mes van del uno al otro)
+        "hero" -> Column(Modifier.cascadeNext().fillMaxWidth().glowPanel(sk).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Eyebrow(b.str("eye"), sk)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wpx = constraints.maxWidth.toFloat()
-                T(b.str("big"), 48f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1f, ls = -0.03f, maxLines = 1,
-                    brush = Brush.horizontalGradient(0.2f to p.hi, 0.8f to p.accent, startX = 0f, endX = wpx))
+                Cifra(b.optDouble("sec", 0.0), { Cerebro.fmtLong(it) }) { T(it, 48f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1f, ls = -0.03f, maxLines = 1,
+                    brush = Brush.horizontalGradient(0.2f to p.hi, 0.8f to p.accent, startX = 0f, endX = wpx)) }
             }
             HFlow(28.dp, 10.dp, Modifier.fillMaxWidth()) {
                 for (st in b.arr("stats")) Column {
-                    T(st.str("b"), 24f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1.1f, maxLines = 1)
+                    Cifra(st.optDouble("n", 0.0), { "${it.roundToInt()}" }) { T(it, 24f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1.1f, maxLines = 1) }
                     T(st.str("s"), 12.8f * sk.tk, p.muted, maxLines = 1)
                 }
             }
@@ -256,7 +246,8 @@ private fun TuBlock(b: JSONObject, sk: Skin) {
 /** Un recuadro de «Tú»: su título y, debajo, listas, notas, gráficas… en el orden en que están en la app. */
 @Composable
 private fun TuPanel(o: JSONObject, sk: Skin) {
-    Column((if (o.on("glow")) Modifier.fillMaxWidth().glowPanel(sk) else Modifier.fillMaxWidth().panel(sk)).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val m = Modifier.cascadeNext().fillMaxWidth()
+    Column((if (o.on("glow")) m.glowPanel(sk) else m.panel(sk)).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TuItems(o.arr("items"), sk)
     }
 }
@@ -275,12 +266,7 @@ private fun TuItems(items: List<JSONObject>, sk: Skin) {
                 } else PanelHead(it0.str("t"), it0.str("r"), sk)
             }
             "eye" -> Eyebrow(it0.str("t"), sk)
-            "list" -> {
-                // (cada fila, del alto exacto que tiene en la web: si se redondea fila a fila, la lista se va alargando)
-                val rows = it0.arr("rows")
-                if (rows.isNotEmpty() && rows.all { it.num("h", 0f) > 8f }) ExactColumn(6f, rows.map { it.num("h", 0f) }, Modifier.fillMaxWidth()) { for (r in rows) TuRow(r, sk) }
-                else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (r in rows) TuRow(r, sk) }
-            }
+            "list" -> TuLista(it0.arr("rows"), sk)
             "facts" -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (f in it0.arr("items")) {
                     if (f.on("note")) T(f.str("t"), 13.44f * sk.tk, p.muted)
@@ -317,18 +303,27 @@ private fun PanelHead(title: String, right: String, sk: Skin) {
     }
 }
 
-/** Una fila: una canción (con su número, portada, dato y botón, lo que tenga) o un artista con su barra. */
+/** Unas filas de «Tú»: la que se quita («Olvidar») se va y las demás suben; las barras de los artistas crecen cuando se ven. */
 @Composable
-private fun TuRow(r: JSONObject, sk: Skin) {
+private fun TuLista(rows: List<JSONObject>, sk: Skin) {
+    var seVe by remember { mutableStateOf(false) }; val barras = crecida(FloatArray(rows.size) { rows[it].num("w", 0f).coerceIn(0f, 100f) }, seVe)
+    val ids = Cuentas.sinRepetir(rows.map { it.str("t") + "|" + it.str("s") })
+    Filas(rows.withIndex().toList(), { ids[it.index] }, 6.dp, Modifier.fillMaxWidth().alVerse { seVe = true }) { _, (i, r) -> TuRow(r, sk) { if (rows.getOrNull(i) === r) barras.alto(i) else r.num("w", 0f) } }
+}
+
+/** Una fila: una canción (con su número, portada, dato y botón, lo que tenga) o un artista con su barra ([ancho], de 0 a 100: se lee al dibujar). */
+@Composable
+private fun TuRow(r: JSONObject, sk: Skin, ancho: () -> Float) {
     val p = sk.pal
     val nw = (20.48f * sk.tk).dp
     if (r.str("e") == "art") {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // (la columna del número mide 1,6 veces la letra de la fila; el número, 1,6 veces la suya, pegado a la izquierda)
             Box(Modifier.width((24f * sk.tk).dp)) { T(r.str("n"), 12.8f * sk.tk, p.faint, Modifier.width(nw), family = Mono, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.End) }
-            T(r.str("t"), 15f * sk.tk, p.fg, Modifier.width((r.num("aw", 0f).takeIf { it > 8f } ?: (105f * sk.tk)).dp), weight = FontWeight.Bold, maxLines = 1)
-            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(ink(0.07f))) {
-                Box(Modifier.fillMaxWidth(r.num("w", 0f).coerceIn(0f, 100f) / 100f).height(8.dp).background(p.accent, RoundedCornerShape(0.dp, 4.dp, 4.dp, 0.dp)))
+            T(r.str("t"), 15f * sk.tk, p.fg, Modifier.width((105f * sk.tk).dp), weight = FontWeight.Bold, maxLines = 1)
+            // (la barra sale de fuera por la izquierda: solo se le ven redondas las esquinas de la derecha)
+            Canvas(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(ink(0.07f))) {
+                val w = size.width * ancho() / 100f; val rr = min(4.dp.toPx(), w); if (w > 0f) drawRoundRect(p.accent, Offset(-rr, 0f), Size(w + rr, size.height), CornerRadius(rr))
             }
             T(r.str("v"), 12.16f * sk.tk, p.muted, family = Mono, maxLines = 1)
         }
@@ -387,20 +382,27 @@ private fun CenterAt(pct: Float, modifier: Modifier = Modifier, above: Boolean =
     }
 }
 
-/** Una gráfica de barras: la más alta resaltada con su valor encima; al tocar una barra, su dato; y debajo, la tabla. */
+/**
+ * Una gráfica de barras: la más alta resaltada con su valor encima; al tocar una barra, su dato; y debajo, la tabla. 9.0 · Las barras
+ * crecen de izquierda a derecha cuando se ven, y al pasar de la semana al mes cada una va de su altura a la nueva.
+ */
 @Composable
 private fun Chart(o: JSONObject, sk: Skin) {
     val p = sk.pal
     val w0 = maxOf(1f, o.num("W", 1f)); val h0 = o.num("H", 96f); val bw = o.num("bw", 16f)
-    val bars = o.arr("bars"); val hits = o.arr("hits"); val peak = o.obj("peak"); val sum = o.obj("sum")
+    val hits = o.arr("hits"); val peak = o.obj("peak"); val sum = o.obj("sum")
     var sel by remember { mutableStateOf(-1) }
+    val paso = hits.firstOrNull()?.num("w", 1f) ?: 1f; val cima = remember(o) { o.arr("bars").firstOrNull { it.on("hi") }?.let { (it.num("x", 0f) / paso).roundToInt() } ?: -1 }
+    var seVe by remember { mutableStateOf(false) }
+    val barras = crecida(remember(o) { FloatArray(hits.size).also { a -> for (b in o.arr("bars")) { val i = (b.num("x", 0f) / paso).roundToInt(); if (i in a.indices) a[i] = h0 - b.num("y", h0) } } }, seVe)
+    val trazo = remember { Path() }
     val look = UiState.look
     val dens = androidx.compose.ui.platform.LocalDensity.current.density
     val soft = hsl(look.h, look.s * 0.96f, 0.64f, 0.55f)
     Column(Modifier.widthIn(max = o.num("maxW", 560f).dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val hdp = maxWidth.value * h0 / w0
-            Box(Modifier.fillMaxWidth().height((22f + hdp).dp)) {
+            Box(Modifier.fillMaxWidth().height((22f + hdp).dp).alVerse { seVe = true }) {
                 Canvas(Modifier.padding(top = 22.dp).fillMaxWidth().height(hdp.dp).pointerInput(o) {
                     detectTapGestures { pos ->
                         val x = pos.x / size.width * w0
@@ -411,19 +413,20 @@ private fun Chart(o: JSONObject, sk: Skin) {
                     val k = size.width / w0
                     if (sel >= 0 && sel < hits.size) drawRect(ink(0.06f), Offset(hits[sel].num("x", 0f) * k, 0f), Size(hits[sel].num("w", 0f) * k, size.height))
                     drawRect(p.line2, Offset(0f, (h0 - 0.5f) * k - sk.b.toPx() / 2), Size(size.width, sk.b.toPx()))
-                    for (b in bars) {
-                        val x = b.num("x", 0f); val y = b.num("y", 0f); val h = h0 - y
+                    for (i in hits.indices) {
+                        val x = i * paso; val h = barras.alto(i); if (h < .2f) continue
                         val r = min(4f, min(h / 2f, bw / 2f)) * k
-                        val path = Path().apply { addRoundRect(RoundRect(x * k, y * k, (x + bw) * k, h0 * k, topLeftCornerRadius = CornerRadius(r), topRightCornerRadius = CornerRadius(r))) }
-                        drawPath(path, if (b.on("hi")) p.accent else soft)
+                        trazo.rewind(); trazo.addRoundRect(RoundRect(x * k, (h0 - h) * k, (x + bw) * k, h0 * k, topLeftCornerRadius = CornerRadius(r), topRightCornerRadius = CornerRadius(r)))
+                        drawPath(trazo, if (i == cima) p.accent else soft)
                     }
                 }
-                if (peak != null) CenterAt(peak.num("x", 0f)) { T(peak.str("t"), 11.52f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1) }
-                if (sel >= 0 && sel < hits.size) {
+                // (el dato de la más alta sale cuando su barra ya casi ha llegado)
+                if (peak != null) CenterAt(peak.num("x", 0f), Modifier.graphicsLayer { alpha = if (seVe) ((barras.t - .55f) / .3f).coerceIn(0f, 1f) else 0f }) { T(peak.str("t"), 11.52f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1) }
+                if (sel >= 0 && sel < hits.size) key(sel) {
                     val hit = hits[sel]
                     val ts = RoundedCornerShape(10.dp)
                     CenterAt((hit.num("x", 0f) + hit.num("w", 0f) / 2f) / w0 * 100f, above = true, clampPx = 40f * dens) {
-                        Column(Modifier.glow(shadow(0.9f), 10.dp, 30.dp, 10.dp, (-10).dp).clip(ts).background(p.panelSolid).border(sk.b, p.line2, ts).padding(horizontal = 10.dp + sk.b, vertical = 6.dp + sk.b)) {
+                        Column(Modifier.asoma(.5f, 1f).glow(shadow(0.9f), 10.dp, 30.dp, 10.dp, (-10).dp).clip(ts).background(p.panelSolid).border(sk.b, p.line2, ts).padding(horizontal = 10.dp + sk.b, vertical = 6.dp + sk.b)) {
                             T(hit.str("v"), 12.48f * sk.tk, p.fg, weight = FontWeight.ExtraBold, lh = 1.25f, maxLines = 1)
                             T(hit.str("l"), 11.52f * sk.tk, p.muted, lh = 1.25f, maxLines = 1)
                         }
@@ -440,16 +443,15 @@ private fun Chart(o: JSONObject, sk: Skin) {
                 val mk = sum.num("m", 0f).takeIf { it > 2f } ?: 13.2f
                 Box(Modifier.width(mk.dp), contentAlignment = Alignment.CenterStart) {
                     // (el triangulito de la web es una letra: ocupa unos dos tercios de ese hueco, pegado a la izquierda)
-                    Canvas(Modifier.size((mk * 0.68f).dp, (mk * 0.79f).dp).graphicsLayer { rotationZ = if (open) 90f else 0f }) {
-                        drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close() }, p.muted)
-                    }
+                    Triangulo(open, p.muted, Modifier.size((mk * 0.68f).dp, (mk * 0.79f).dp))
                 }
                 T(sum.str("t"), 12.48f * sk.tk, p.muted, maxLines = 1)
             }
-            val rows = o.arr2("rows")
-            if (open && rows.isNotEmpty()) {
+            // (al cerrarla, la tabla ya no trae sus datos: se va con los que tenía)
+            val hoy = o.arr2("rows"); val ult = remember { arrayOf(hoy) }; if (hoy.isNotEmpty()) ult[0] = hoy; val rows = ult[0]
+            Abre(open && hoy.isNotEmpty()) {
                 val th = o.strs("th")
-                Row(Modifier.padding(top = 2.dp)) {
+                if (rows.isNotEmpty()) Row(Modifier.padding(top = 2.dp)) {
                     for (col in 0 until maxOf(th.size, rows[0].size)) Column(Modifier.width(IntrinsicSize.Max)) {
                         val cell: @Composable (String, Boolean) -> Unit = { t, headCell ->
                             Box(Modifier.fillMaxWidth().drawBehind { drawRect(p.line, Offset(0f, size.height - sk.b.toPx()), Size(size.width, sk.b.toPx())) }.padding(end = 14.dp, top = 3.dp, bottom = 3.dp + sk.b)) {

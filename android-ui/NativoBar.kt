@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -152,7 +151,7 @@ internal fun Modifier.deslizaCancion(a: Arrastre, activo: Boolean = true): Modif
 
 @Composable
 private fun Cancion(sk: Skin) {
-    val p = sk.pal; val cs = rememberCoroutineScope(); val t = Bar.track; val g = Uso.big; val dedo = remember { Arrastre() }; val entra = rememberSongIn(t?.id)
+    val p = sk.pal; val cs = rememberCoroutineScope(); val t = Bar.track; val g = Uso.big; val dedo = remember { Arrastre() }; val entra = entrante(t)
     DisposableEffect(Unit) { onDispose { Bar.coverWin = null } }
     val abre = { Nativo.onUi("np-open", JSONObject()) }; val opciones = { if (t != null) { Nativo.haptic(longArrayOf(0, 12)); MenuCancion.open(t.id) } }
     Box(Modifier.fillMaxWidth().height(Bar.fila.dp).spot("bar-cancion")
@@ -177,20 +176,17 @@ private fun Cancion(sk: Skin) {
             if (w > 0f) drawRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, w), size = Size(w, 2.5f * density))
         }) {
         Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 10.dp).deslizaCancion(dedo), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.weight(1f).fillMaxHeight().spot("bar-track").sigueDedo(dedo).semantics(mergeDescendants = true) {
+            Box(Modifier.weight(1f).fillMaxHeight().spot("bar-track").sigueDedo(dedo).semantics(mergeDescendants = true) {
                 contentDescription = if (t != null) "Abrir el reproductor" else "Nada sonando"; role = Role.Button; onClick { abre(); true }
                 if (t != null) customActions = listOf(CustomAccessibilityAction("Opciones de la canción") { opciones(); true })
-            }.pointerInput(t?.id) { detectTapGestures(onLongPress = { opciones() }) { abre() } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.onGloballyPositioned { c -> val o = c.positionInWindow(); Bar.coverWin = floatArrayOf(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat()) }.graphicsLayer { pasoIn(entra(), 26f * density) }) {
-                    Cover(t ?: UiTrack("", "", "", "", "", 0.0, 0.0, 0, 0.0, false, false, false, false, false, 280f), sk, if (g) 50f else 44f, 10f)
-                }
-                Column(Modifier.weight(1f).graphicsLayer { pasoIn(entra(), 16f * density) }) {
-                    // 8.1 · un título largo no se corta con «…»: pasa despacio de lado a lado (no con «Animaciones: Ninguna»)
-                    T(t?.title ?: "Nada sonando", 15.5f * sk.tk, p.fg, if (t != null && !Nativo.lite()) Modifier.marquesina() else Modifier, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
-                    // 6.2 beta 6 · la siguiente (si se ha pedido verla en «Lo que se ve»)
-                    val sig = if (t != null && Uso.info("next")) Uso.nextTrack() else null
-                    T(if (sig != null) "Después, ${sig.title}" else t?.artist ?: "Gira el disco o pídele algo a ${Nova.name()}", 13.5f * sk.tk, p.muted, lh = 1.3f, maxLines = 1)
-                }
+            }.pointerInput(t?.id) { detectTapGestures(onLongPress = { opciones() }) { abre() } }, contentAlignment = Alignment.CenterStart) {
+                // (9.0 · la de antes sale por el otro lado mientras entra la nueva)
+                if (entra.anda) entra.antes?.let { a -> LaCancion(a, a.artist, sk, g, Modifier.graphicsLayer { pasoFuera(entra.k, 30f * density) }, Modifier.graphicsLayer { pasoFuera(entra.k, 22f * density) }) }
+                // 6.2 beta 6 · la siguiente (si se ha pedido verla en «Lo que se ve»)
+                val sig = if (t != null && Uso.info("next")) Uso.nextTrack() else null
+                LaCancion(t, if (sig != null) "Después, ${sig.title}" else t?.artist ?: "Gira el disco o pídele algo a ${Nova.name()}", sk, g,
+                    Modifier.onGloballyPositioned { c -> val o = c.positionInWindow(); Bar.coverWin = floatArrayOf(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat()) }.graphicsLayer { pasoIn(entra.k, 26f * density) },
+                    Modifier.graphicsLayer { pasoIn(entra.k, 16f * density) })
             }
             val lado = if (g) 50f else 44f; val ic = if (g) 27f else 23f
             if (t != null && !Bar.live) Box(Modifier.size(lado.dp).spot("bar-like").semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Me gusta"; role = Role.Button }
@@ -207,6 +203,17 @@ private fun Cancion(sk: Skin) {
                 }
             }
         }
+    }
+}
+
+/** La portada, el título y, debajo, [linea]. */
+@Composable
+private fun LaCancion(t: UiTrack?, linea: String, sk: Skin, g: Boolean, mTapa: Modifier, mTexto: Modifier) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(mTapa) { Cover(t ?: UiTrack("", "", "", "", "", 0.0, 0.0, 0, 0.0, false, false, false, false, false, 280f), sk, if (g) 50f else 44f, 10f) }
+    Column(mTexto.weight(1f)) {
+        // 8.1 · un título largo no se corta con «…»: pasa despacio de lado a lado (no con «Animaciones: Ninguna»)
+        T(t?.title ?: "Nada sonando", 15.5f * sk.tk, sk.pal.fg, if (t != null && !Nativo.lite()) Modifier.marquesina() else Modifier, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+        T(linea, 13.5f * sk.tk, sk.pal.muted, lh = 1.3f, maxLines = 1)
     }
 }
 

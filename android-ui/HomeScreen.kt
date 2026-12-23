@@ -1,29 +1,17 @@
 package __PACKAGE__
 
 import android.graphics.BitmapFactory
-import android.graphics.BlurMaskFilter
-import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,19 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,65 +36,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.window.Popup
-import androidx.core.content.res.ResourcesCompat
 import com.getcapacitor.JSArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -234,8 +186,9 @@ internal fun HCover(c: JSONObject?, sk: Skin, modifier: Modifier, letter: Float,
     val bmp = if (u.isNotEmpty()) UiState.covers[key] else null
     val dens = LocalDensity.current.density
     if (u.isNotEmpty() && bmp == null) LaunchedEffect(key) { needArt(u, side, dens) }
+    val luz = revela(key, bmp != null || u.isEmpty())
     Box(modifier.background(Color(0x802E2250)), contentAlignment = Alignment.Center) {
-        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
         else if (u.isEmpty()) {
             val h = c.num("h", 280f)
             Box(Modifier.fillMaxSize()
@@ -435,14 +388,14 @@ internal fun Eyebrow(text: String, sk: Skin, modifier: Modifier = Modifier, maxL
 internal fun Toggle(text: String, on: Boolean, sk: Skin, icon: String? = null, onClick: () -> Unit) {
     val p = sk.pal
     val shape = RoundedCornerShape(999.dp)
-    val kx by animateFloatAsState(if (on) 12f else 0f, tween(280), label = "sw")
+    val kx by animateFloatAsState(if (on) 12f else 0f, tween(Mov.ms(Mov.nivel(), 280), easing = CURVA), label = "sw")
     Row(Modifier.press(onClick = onClick).clip(shape).background(hole(0.25f)).border(sk.b, if (on) p.accent.copy(alpha = 0.5f) else p.line2, shape)
         .padding(start = 8.dp + sk.b, end = 12.dp + sk.b, top = 7.dp + sk.b, bottom = 7.dp + sk.b), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (icon != null) Ico(icon, 14f, if (on) p.fg else p.muted, sw = 2f)
-        else Box(Modifier.size(28.dp, 16.dp).background(if (on) p.accent else p.line2, shape)) {
-            Box(Modifier.padding(start = (2f + kx).dp, top = 2.dp).size(12.dp).background(if (on) p.onAccent else p.fg, CircleShape))
+        else Box(Modifier.size(28.dp, 16.dp).background(lerp(p.line2, p.accent, kx / 12f), shape)) {
+            Box(Modifier.padding(start = (2f + kx).dp, top = 2.dp).size(12.dp).background(lerp(p.fg, p.onAccent, kx / 12f), CircleShape))
         }
-        T(text, 13.12f * sk.tk, if (on) p.fg else p.muted, weight = FontWeight.Bold, maxLines = 1)
+        T(text, 13.12f * sk.tk, lerp(p.muted, p.fg, kx / 12f), weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
