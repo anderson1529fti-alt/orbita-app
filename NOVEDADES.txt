@@ -34,6 +34,7 @@ Ajustes
 Todo lo demás
 - Más vida: al cambiar de tema, los colores nuevos entran como una ola de luz; las ventanas y las pestañas se van deslizándose; en el reproductor, la canción de antes sale por un lado mientras entra la nueva; los números cuentan y las listas abren su hueco.
 - Más suelta: en los móviles de 120 y 144 imágenes por segundo, Órbita repinta la pantalla la mitad de veces que antes con el reproductor abierto, y muchas menos con la música en pausa. Se ve igual y gasta menos batería.
+- Arreglado: en el despertador, de diez de la mañana a medianoche, la hora grande salía cortada.
 
 Órbita 8.4 beta 16: la mascota Nova, hecha de nuevo. Va encima de la 8.4 beta 15.
 

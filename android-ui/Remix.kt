@@ -728,7 +728,7 @@ internal object Remix {
                     Nativo.libraryChanged()
                     if (hoja) MezclaDj.acaba(id, en, sonaba, mandaba)
                     else {
-                        Nativo.toast("Tu mezcla está lista: ya está en tu biblioteca", 4200)
+                        if (!aLaVista()) Nativo.toast("Tu mezcla está lista: ya está en tu biblioteca", 4200)
                         try { Nova.bubble("¡Mezcla lista! ${plan.order.size} canciones, cada paso con su truco. Dale al play.") } catch (ignored: Throwable) { }
                     }
                     Ver.bump()

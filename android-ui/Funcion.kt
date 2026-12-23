@@ -147,7 +147,7 @@ internal class Funcion(d: Float, tf: Typeface?, tb: Typeface? = null) {
         if (modo != LETRA) return
         if (pizarra.llena >= 0f) { espera += (1 - espera) * .12f; llena = pizarra.llena } else espera *= .8f
         muro.pintaEspera(c, x, y + libre / 2, llena, e.golpe, al * espera)
-        muro.pintaCuenta(c, x, y, libre, al); muro.pintaBravo(c, x, y + (if (muro.altoVivo > 0f) muro.altoVivo else 70f) + 14, al)
+        muro.pintaCuenta(c, x, y, libre, al); muro.pintaBravo(c, x, y + (if (muro.altoVivo > 0f) muro.altoVivo else libre) + 14, al)   // (siempre donde espera el que viene: en un rato sin voz, debajo de los puntos y de la cuenta)
     }
     private var espera = 0f; private var llena = 0f
 

@@ -435,4 +435,9 @@ jobs:
           git init -q -b resultados
           git add -A
           git -c user.name="pruebas" -c user.email="pruebas@users.noreply.github.com" commit -qm "Resultados de la prueba ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados
+          # (si dos pruebas acaban a la vez, GitHub rechaza una de las dos subidas: se repite)
+          for k in 1 2 3 4 5 6 7 8; do
+            git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados && exit 0
+            sleep $((k * 2 + RANDOM % 5))
+          done
+          exit 1

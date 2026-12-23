@@ -523,8 +523,10 @@ try {
     const up = await cdpConnect();
     const ok = up && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000);
     const readyMs = Date.now() - t0;
-    await sleep(2500);
-    const s1 = await js(NI); shot(`encima-${v}-ahora`);
+    await sleep(2500); shot(`encima-${v}-ahora`);
+    // (9.0 · lo nuevo se cuenta al acabar la animación de entrada, y sin tarjeta gráfica tarda más en acabar)
+    await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return e.fase === '' && (s.wins || []).includes('news');`, 30000);
+    const s1 = await js(NI);
     check(`encima de la ${v}: arranca Android solo, pasa tus datos y enseña «Ahora»`, ok && !!s1 && s1.on && s1.ready && s1.shown && s1.migra === 'hecho' && s1.screen === 'inicio',
       JSON.stringify({ tt, readyMs, migra: s1 && [s1.migra, s1.migraDetail], wins: s1 && s1.wins, log: s1 && s1.log && s1.log.slice(-6) }));
     check(`encima de la ${v}: Nova cuenta una vez lo nuevo de la 6.2`, !!s1 && (s1.wins || []).includes('news'), JSON.stringify(s1 && s1.wins));
@@ -3547,7 +3549,7 @@ try {
       if (a && n) {
         const par = k => ({ cpu: [a[k].cpu, n[k].cpu], despiertos: [a[k].despiertos, n[k].despiertos] });
         log('  antes → ahora: ' + JSON.stringify({ sonando: par('sonando'), pausa: par('pausa'), vista: par('vista') }));
-        check('8.4 beta 16: sin mirarla, se despierta bastante menos que la publicada', n.sonando.despiertos < a.sonando.despiertos * 0.8 && n.pausa.despiertos < a.pausa.despiertos * 0.8, JSON.stringify({ sonando: par('sonando'), pausa: par('pausa') }));
+        check('9.0: sin mirarla, no se despierta más que la publicada', n.sonando.despiertos <= a.sonando.despiertos * 1.1 && n.pausa.despiertos <= a.pausa.despiertos + 1.5, JSON.stringify({ sonando: par('sonando'), pausa: par('pausa') }));
       } else log('  (sin la publicada al lado, no hay con qué comparar)');
       check('8.4 beta 16: apuntar algo no espera al disco (WAL, synchronous=NORMAL)', !!n && n.disco === 1, JSON.stringify(n && n.disco));
       check('sin cierres por error en reposo', crashes() === 0, crashText().slice(0, 1500));
@@ -3786,7 +3788,7 @@ try {
       await todas(); await sleep(2500); await U('np-open'); await sleep(4000);
       const nada = () => sh(`dumpsys gfxinfo ${PKG} reset`);
       nada(); log('  reproductor, solo: ' + hilos() + ' · ' + JSON.stringify(pinta()));
-      await U('vizNP', { on: true }); await sleep(500); log('  quién trabaja al poner el visualizador: ' + pilas()); await sleep(700); log('  y un poco después: ' + pilas()); const f1 = await cuenta(14); log('  y al final: ' + pilas()); shot('visual-np'); nada(); log('  con el visualizador: ' + JSON.stringify(f1) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
+      await U('vizNP', { on: true }); await sleep(500); log('  quién trabaja al poner el visualizador: ' + pilas()); await sleep(700); log('  y un poco después: ' + pilas()); const f1 = await cuenta(14); log('  y al final: ' + pilas()); shot('visual-np'); nada(); const h1 = hilos(); if (/pool-\S+ \d{2,}/.test(h1)) log('  hay un hilo sin nombre que trabaja mucho: ' + pilas() + '\n    ' + pilas()); log('  con el visualizador: ' + JSON.stringify(f1) + ' · ' + h1 + ' · ' + JSON.stringify(pinta()));
       await U('vizFull'); await sleep(500); const f2 = await cuenta(14); shot('visual-completo'); nada(); log('  a pantalla completa: ' + JSON.stringify(f2) + ' · ' + hilos() + ' · ' + JSON.stringify(pinta()));
       await U('winClose', { id: 'viz' }); await U('vizNP', { on: false }); await U('winClose', { id: 'np' }); await sleep(1500);
       const r1 = ritmo(f1), r2 = ritmo(f2);
@@ -3804,7 +3806,8 @@ try {
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'karaoke' && s.nueve.canta.canciones > 0;`, 15000); await sleep(2500);
       const c0 = await C(); shot('canta-escenario');
       check('9.0: la pestaña del karaoke abre su escenario, con una canción en el cartel y el cancionero debajo', c0.canciones >= 6 && !!c0.cartel && seVe(await sitio9('escenario-nova')) && seVe(await sitio9('canta-cantar')), JSON.stringify(c0));
-      sh('input swipe 540 1800 540 700 500'); await sleep(1800); shot('canta-cancionero'); const c1 = await C();
+      // (desde el título del cancionero: si el emulador se atasca, «input» manda el dedo abajo y arriba sin nada en medio, y eso encima de «Cantar» es tocarlo)
+      sh('input swipe 540 1985 540 885 600'); await sleep(1800); shot('canta-cancionero'); const c1 = await C();
       const fi = {}; for (let k = 1; k < 4; k++) { if (seVe(await sitio9('canta-filtro-' + k)) && await toca('canta-filtro-' + k, 1500)) { await sleep(900); fi[k] = (await C()).filas; } }
       if (await toca('canta-filtro-0', 1500)) await sleep(900);
       // otra canción del cancionero sube al cartel

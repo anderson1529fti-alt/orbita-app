@@ -267,7 +267,7 @@ private fun Tarjeta(id: String, i: Int, dice: String, sk: Skin, reloj: () -> Flo
 }
 /** Lo que ocupa un texto de ancho, por cada punto de su letra. */
 @Composable
-private fun ancho9(t: String, f: FontFamily, w: FontWeight, ls: Float): Float {
+internal fun ancho9(t: String, f: FontFamily, w: FontWeight, ls: Float): Float {
     val tm = rememberTextMeasurer(2); val d = LocalDensity.current; val st = style(40f, Color.White, f, w, 1f, ls, num = true)
     return remember(t, st) { tm.measure(t, st, softWrap = false, maxLines = 1).size.width / d.density / 40f + .01f }
 }

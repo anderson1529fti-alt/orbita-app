@@ -15,7 +15,8 @@ import java.util.concurrent.Executors
 object Recos {
     private const val DZ = "https://api.deezer.com"
     private val main = Handler(Looper.getMainLooper())
-    private val net = Executors.newSingleThreadExecutor()
+    // (con la prioridad más baja: busca unas cuantas cosas seguidas una vez al día, muchas veces justo al pasar de canción)
+    private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "orbita-descubre").apply { priority = Thread.MIN_PRIORITY } }
     @Volatile var busy = false; private set
     var err = ""; private set
     private var tried = 0L
