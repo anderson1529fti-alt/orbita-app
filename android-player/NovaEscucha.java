@@ -403,12 +403,12 @@ final class NovaEscucha {
         // (para empezar a cantar hace falta estar seguro; para seguir, no tanto. Y un respiro dentro de una frase no es callarse, ni un golpe suelto cantar)
         float[] v = new float[n]; boolean on = false;
         for (int i = 0; i < n; i++) { if (!on && oye[i] > EMPIEZA) on = true; else if (on && oye[i] < SIGUE) on = false; v[i] = on ? 1 : 0; }
-        rellena(v, 0, 3); rellena(v, 1, 2);
+        rellena(v, 0, 3); rellena(v, 1, 3);
         int[] t = new int[n + 1]; int k = 0;
         for (int i = 0; i < n; ) { if (v[i] == 0) { i++; continue; } int j = i; while (j < n && v[j] > 0) j++; t[k++] = (int) Math.round(i * Red.CADA * 10); t[k++] = (int) Math.round(j * Red.CADA * 10); i = j; }
         return Arrays.copyOf(t, k);
     }
-    static final float EMPIEZA = 0.3f, SIGUE = -0.6f;
+    static final float EMPIEZA = 0.3f, SIGUE = -1.1f;
     /** Los tramos, como los quiere el remix: una medida cada PASO segundos, 1 donde canta y 0 donde no. */
     static float[] deTramos(int[] t, double dur) {
         float[] v = new float[Math.max(1, (int) (dur / PASO))];
