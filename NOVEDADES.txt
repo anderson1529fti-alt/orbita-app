@@ -1,4 +1,4 @@
-Órbita 9.0 beta 1: la gran actualización. Lleva dentro la 8.4 beta 16 (no hace falta subirla aparte). Va encima de la 8.4 beta 15.
+Órbita 9.0 beta 1: la gran actualización. Va encima de la 8.4 beta 16.
 
 Inicio
 - Hecha de nuevo, más limpia y con el alma de siempre: el día en grande, Nova encima de su tocadiscos, una sola barra para pedirle lo que quieras y cuatro botones (Ruleta, Radio, Mezcla DJ y Remix).
