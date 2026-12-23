@@ -15,6 +15,8 @@ class Track(val id: String) {
     var coverHue: Double? = null; var coverSat: Double? = null
     var size = 0L; var codec = ""; var mine = false; var srcKey = ""
     var dev = false; var uri = ""; var mime = ""; var folder = ""
+    /** 9.0 · Su número en el disco (0: no se sabe; en los de varios discos, 1003 es la tercera del primero). */
+    var pista = 0
     var artChecked = false; var edited = false
     var skips = 0; var listenSec = 0.0; var hours: MutableList<Double>? = null
     /** Lo que el registro traía de más (de otra versión): se escribe igual que llegó. */
@@ -37,7 +39,7 @@ class Track(val id: String) {
         m["coverHue"] = coverHue ?: Json.Undefined; m["coverSat"] = coverSat ?: Json.Undefined
         m["size"] = size; m["codec"] = codec; m["mine"] = mine; m["srcKey"] = if (srcKey.isEmpty()) Json.Undefined else srcKey
         m["dev"] = dev; m["uri"] = if (uri.isEmpty()) Json.Undefined else uri; m["mime"] = if (mime.isEmpty()) Json.Undefined else mime
-        m["folder"] = if (folder.isEmpty()) Json.Undefined else folder
+        m["folder"] = if (folder.isEmpty()) Json.Undefined else folder; m["pista"] = if (pista == 0) Json.Undefined else pista
         m["artChecked"] = artChecked; m["edited"] = edited; m["skips"] = skips; m["listenSec"] = listenSec; m["hours"] = hours
         for ((k, v) in extra) if (!m.containsKey(k)) m[k] = v
         return m
@@ -45,7 +47,7 @@ class Track(val id: String) {
 
     companion object {
         private val KNOWN = setOf("id", "title", "artist", "album", "genre", "duration", "addedAt", "liked", "plays", "lastPlayed", "cover", "thumb",
-            "coverHue", "coverSat", "size", "codec", "mine", "srcKey", "dev", "uri", "mime", "folder", "artChecked", "edited", "skips", "listenSec", "hours")
+            "coverHue", "coverSat", "size", "codec", "mine", "srcKey", "dev", "uri", "mime", "folder", "pista", "artChecked", "edited", "skips", "listenSec", "hours")
 
         fun from(m: Map<String, Any?>): Track? {
             val id = Json.s(m["id"]); if (id.isEmpty()) return null
@@ -56,7 +58,7 @@ class Track(val id: String) {
             t.cover = Json.obj(m["cover"]); t.thumb = Json.obj(m["thumb"])
             t.coverHue = (m["coverHue"] as? Number)?.toDouble(); t.coverSat = (m["coverSat"] as? Number)?.toDouble()
             t.size = Json.l(m["size"]); t.codec = Json.s(m["codec"]); t.mine = Json.b(m["mine"]); t.srcKey = Json.s(m["srcKey"])
-            t.dev = Json.b(m["dev"]); t.uri = Json.s(m["uri"]); t.mime = Json.s(m["mime"]); t.folder = Json.s(m["folder"])
+            t.dev = Json.b(m["dev"]); t.uri = Json.s(m["uri"]); t.mime = Json.s(m["mime"]); t.folder = Json.s(m["folder"]); t.pista = Json.l(m["pista"]).toInt()
             t.artChecked = Json.b(m["artChecked"]); t.edited = Json.b(m["edited"])
             t.skips = Json.l(m["skips"]).toInt(); t.listenSec = Json.d(m["listenSec"])
             t.hours = Json.list(m["hours"])?.map { Json.d(it) }?.toMutableList()

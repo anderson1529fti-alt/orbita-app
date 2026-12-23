@@ -76,21 +76,21 @@ private fun cruce(estilo: String, k: Float, q: FloatArray) {
     fun p(a: Float, b: Float, c: Float, d: Float) { q[0] = a; q[1] = b; q[2] = c; q[3] = d }
     if (k <= 0f) return p(1f, 1f, 0f, 0f); if (k >= 1f) return p(0f, 0f, 1f, 1f)
     when (estilo) {
-        "suave" -> { val a = cos(k * 1.571f); val b = sin(k * 1.571f); p(a, a, b, b) }
+        "suave" -> { val a = cos(l((k - .3f) / .7f) * 1.571f); val b = sin(l(k / .55f) * 1.571f); val g = l((k - .45f) / .15f); p(a * (1 - g), a, b * g, b) }
         "filtro" -> p(1 - l((k - .45f) * 1.9f), 1 - l(k * 1.7f), l((k - .5f) * 2.1f), l(k * 1.8f))
         "subida" -> p(1 - l(k * 1.5f), 1 - k * .3f, 0f, 0f)
-        "golpes" -> if (floor(k * 8).toInt() % 2 == 1) p(0f, 0f, 1f, 1f) else p(1f, 1f, 0f, 0f)
-        "eco" -> { val g = k * 5 % 1f; val a = if (g < .5f) .75f * .62f.pow(k * 5) else .03f; p(a * .6f, a, 1f, 1f) }
+        "golpes" -> { val e = floor(k * 16).toInt(); if (if (e < 8) e / 2 % 2 == 0 else e < 12 && e % 2 == 0) p(1f, 1f, 0f, 0f) else p(0f, 0f, 1f, 1f) }
+        "eco" -> { val g = k * 4 % 1f; val a = if (g < .5f) .75f * .62f.pow(k * 4) else .03f; p(a * .6f, a, 1f, 1f) }
         "corte" -> if (k < .5f) p(1f, 1f, 0f, 0f) else p(0f, 0f, 1f, 1f)
         else -> p(if (k < .5f) 1f else 0f, 1 - l((k - .5f) * 2).let { it * it }, if (k < .5f) 0f else 1f, l(k * 2.4f))
     }
 }
-private fun duraFija(estilo: String): Float? = when (estilo) { "corte" -> 0f; "eco", "golpes" -> 5f; "subida" -> 7f; else -> null }
+private fun duraFija(estilo: String): Float? = when (estilo) { "corte" -> 0f; "eco" -> 3f; "golpes", "subida" -> 5f; else -> null }
 
 /** Las barras de una canción en el dibujo: junto al centro, sus graves; por fuera, sus agudos. */
 private class Ondas9(val graves: Path, val agudos: Path)
 private fun ondas(s: Size, d: Float, estilo: String, dura: Float, arriba: Boolean): Ondas9 {
-    val n = (s.width / (5 * d)).toInt(); val m = s.height / 2; val t = max(20f, dura * 1.7f); val u0 = .5f - dura / t / 2; val q = FloatArray(4); val g = Path(); val a = Path(); val c = CornerRadius(1.5f * d)
+    val n = (s.width / (5 * d)).toInt(); val m = s.height / 2; val t = max(if (duraFija(estilo) == null) 20f else 14f, dura * 1.7f); val u0 = .5f - dura / t / 2; val q = FloatArray(4); val g = Path(); val a = Path(); val c = CornerRadius(1.5f * d)
     for (i in 0 until n) {
         val u = (i + .5f) / n; cruce(estilo, if (dura > 0) (u - u0) / (dura / t) else if (u < .5f) 0f else 1f, q)
         val f = .55f + .45f * (if (arriba) abs(sin(i * 1.37f) * cos(i * .41f)) else abs(sin(i * 1.11f + 1) * cos(i * .53f))); val x = (i * 5 + 1) * d; val b = (if (arriba) q[0] else q[2]) * f * 15 * d; val h = (if (arriba) q[1] else q[3]) * f * (m - 21 * d)

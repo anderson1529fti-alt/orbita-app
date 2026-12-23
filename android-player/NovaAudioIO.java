@@ -33,9 +33,11 @@ final class NovaAudioIO {
         private float[] pend = new float[0];
         private int pendPos, pendLen;
         private long skipUntil = -1;
-        /* MP3: el codificador añade silencio al principio y al final (retardo y relleno). Se quita, para que las
-           canciones de un disco vayan pegadas de verdad */
+        /* El codificador añade silencio al principio y al final (retardo y relleno; MP3 y AAC). Se quita, para que las canciones de un
+           disco vayan pegadas de verdad. 9.0 · Android también lo quita si el formato se lo dice, y así se quitaba DOS veces (unos 25 ms
+           de música de menos en cada unión): ahora se le dice que no hay y se quita solo aquí, igual al empezar que al mover la barra. */
         private int skipStart = 0, holdBack = 0;
+        private long delayUs = 0;
 
         AndroidDecoder(Context ctx, String src) throws Exception {
             // el hilo que decodifica, con prioridad de sonido: que Android no lo frene en segundo plano
@@ -57,15 +59,16 @@ final class NovaAudioIO {
                 sr = f.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                 dur = f.containsKey(MediaFormat.KEY_DURATION) ? f.getLong(MediaFormat.KEY_DURATION) : 0;
-                if ("audio/mpeg".equals(mime)) {
-                    try { if (f.containsKey("encoder-delay")) skipStart = Math.max(0, Math.min(sr, f.getInteger("encoder-delay"))); } catch (Throwable ignored) { }
-                    try { if (f.containsKey("encoder-padding")) holdBack = Math.max(0, Math.min(sr, f.getInteger("encoder-padding"))); } catch (Throwable ignored) { }
-                }
+                try { if (f.containsKey("encoder-delay")) skipStart = Math.max(0, Math.min(sr, f.getInteger("encoder-delay"))); } catch (Throwable ignored) { }
+                try { if (f.containsKey("encoder-padding")) holdBack = Math.max(0, Math.min(sr, f.getInteger("encoder-padding"))); } catch (Throwable ignored) { }
+                delayUs = skipStart * 1_000_000L / Math.max(1, sr);
+                sinRelleno(f);
                 codec = MediaCodec.createDecoderByType(mime);
                 boolean configured = false;
                 if (Build.VERSION.SDK_INT >= 24) {
                     try {
                         MediaFormat ff = ex.getTrackFormat(track);
+                        sinRelleno(ff);
                         ff.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT);
                         codec.configure(ff, null, null, 0);
                         configured = true;
@@ -82,6 +85,11 @@ final class NovaAudioIO {
                 close();
                 throw e;
             }
+        }
+
+        private static void sinRelleno(MediaFormat f) {
+            if (f.containsKey("encoder-delay")) f.setInteger("encoder-delay", 0);
+            if (f.containsKey("encoder-padding")) f.setInteger("encoder-padding", 0);
         }
 
         public int sampleRate() { return sr; }
@@ -178,7 +186,9 @@ final class NovaAudioIO {
         private void ensure(int n) { if (pend.length < n) pend = java.util.Arrays.copyOf(pend, Math.max(n, pend.length * 2)); }
 
         public void seekUs(long us) {
-            ex.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            us += delayUs;
+            // (un poco antes: a los primeros trozos de MP3 y AAC les falta lo de los anteriores, y suenan rotos; esos se tiran)
+            ex.seekTo(Math.max(0, us - 100_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             codec.flush();
             inDone = false;
             outDone = false;

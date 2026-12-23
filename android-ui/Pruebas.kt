@@ -98,14 +98,15 @@ object Pruebas {
     }
 
     /** 6.2 · (solo para la prueba) cómo planea Nova el paso entre dos canciones de mentira (120 BPM → otra), con y sin
-     *  «Mezclas largas»: lo lee la prueba en natInfo().mz. */
+     *  «Mezclas largas», y cómo lo recibe el motor: lo lee la prueba en natInfo().mz. */
     @Volatile var mz: JSONObject? = null
     fun mezcla() {
         fun ana(bpm: Double, key: Int) = Mezcla.Ana(mapOf("dur" to 200.0, "introStart" to 0.2, "outroEnd" to 199.5, "fadeStart" to 199.5, "bpm" to bpm,
             "conf" to 4.0, "gridIn" to 0.25, "gridOut" to 180.25, "downIn" to 0.25, "downOut" to 180.25, "barSure" to 0.5, "key" to key, "keyConf" to 0.5, "rms" to -12.0))
         fun f(b: Double, key: Int, long: Boolean): JSONObject {
             val x = Mezcla.fade(ana(120.0, 0), ana(b, key), 200.0, false, "auto", 8.0, false, long)
-            return JSONObject().put("xf", x.xf).put("at", x.at).put("st", x.st).put("style", x.style ?: -1).put("rate", x.rate ?: 1.0).put("swap", x.swap ?: -1.0).put("stretch", x.stretch)
+            val m = Player.delMotor("prueba", x, 1f)
+            return JSONObject().put("xf", m.xf).put("at", m.at).put("st", m.st).put("style", x.style ?: -1).put("rate", m.rate).put("mark", m.mark).put("filas", (m.pts?.size ?: 0) / 6).put("fin", m.fin)
         }
         mz = JSONObject().put("off", f(112.0, 0, false)).put("on", f(112.0, 0, true)).put("lejos", f(150.0, 0, true)).put("choque", f(112.0, 6, true))
         // 6.2 · el orden de las mezclas: 40 canciones de prueba (siempre las mismas) y las canciones que hay en el móvil

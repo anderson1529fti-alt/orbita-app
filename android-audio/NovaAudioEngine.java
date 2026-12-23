@@ -1,13 +1,15 @@
 package __PACKAGE__;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 /**
- * El motor de sonido de Órbita fuera del WebView (3.5, beta).
- * Dos «platos» (como en una cabina de DJ) que se mezclan, y después el estudio de sonido: ecualizador de 10 bandas,
- * volumen igualado, limitador y volumen general. Cada plato decodifica en su propio hilo y convierte su canción a la
- * frecuencia de la salida con un remuestreador de calidad. Las canciones de un mismo disco pueden ir pegadas, sin
- * hueco. Este archivo no usa nada de Android: así se puede probar en un ordenador.
+ * El motor de sonido de Órbita. Un plato pone las canciones una detrás de otra (pegadas, o con la mezcla que ha pensado
+ * Mezcla.kt), y después va el estudio de sonido: ecualizador de 10 bandas, limitador y volumen general. Cada canción se
+ * decodifica en su propio hilo y se convierte a la frecuencia de la salida con un remuestreador de calidad. Este archivo
+ * no usa nada de Android: así se puede probar en un ordenador.
  */
 public final class NovaAudioEngine {
 
@@ -101,27 +103,30 @@ public final class NovaAudioEngine {
     public void release() {
         running = false;
         synchronized (lock) { lock.notifyAll(); }
-        for (Slot s : slots) s.unload();
+        for (Slot s : slots) s.descarga();
         try { if (thread != null) thread.join(1500); } catch (InterruptedException ignored) { }
         try { out.close(); } catch (Throwable ignored) { }
     }
 
     // ---------------------------------------------------------------- órdenes
-    public void load(int slot, String src, double startAt, boolean play) { slots[slot].load(src, startAt, play); wake(); }
-    public void play(int slot) { slots[slot].setPlaying(true); wake(); }
-    public void pause(int slot) { slots[slot].setPlaying(false); }
-    public void stop(int slot) { slots[slot].unload(); }
-    public void seek(int slot, double pos) { slots[slot].seek(pos); wake(); }
+    public void load(int slot, String src, double startAt, boolean play) { load(slot, src, startAt, play, 0.12); }
+    /** 9.0 · Pone una canción. Lo que sonaba sigue hasta que esta tiene sonido, y entonces se va en xf segundos: nunca hay un silencio en medio. */
+    public void load(int slot, String src, double startAt, boolean play, double xf) { slots[slot].carga(src, startAt, play, xf, null); wake(); }
+    public void play(int slot) { slots[slot].pon(true); wake(); }
+    public void pause(int slot) { slots[slot].pon(false); }
+    public void stop(int slot) { slots[slot].descarga(); }
+    public void seek(int slot, double pos) { slots[slot].mueve(pos); wake(); }
     public void setVolume(int slot, float v) { slots[slot].volume = clamp(v, 0f, 1f); }
     public void setNorm(int slot, float g) { slots[slot].norm = clamp(g, 0f, 4f); }
-    /** 3.5b4: el volumen igualado de la canción que suena, aplicado dentro del plato (en un fundido, cada canción el suyo). */
-    public void setSongGain(int slot, float g) { if (!Float.isNaN(g)) slots[slot].songGain = clamp(g, 0f, 4f); }
-    public void setNext(int slot, String src) { slots[slot].setNext(src); }
-    /** 3.5b2: las siguientes canciones en orden; el motor las encadena solo aunque la app esté dormida. */
-    public void setQueue(int slot, java.util.List<String> srcs) { slots[slot].setQueue(srcs); }
-    /** 3.5b3: la cola con sus fundidos (cuánto dura cada uno, dónde empieza y el volumen igualado de cada canción). */
-    public void setItems(int slot, java.util.List<Item> items) { slots[slot].setItems(items); }
-    public String source(int slot) { return slots[slot].src; }
+    /** El volumen igualado de una canción (con su nombre: en un fundido, cada una el suyo). Si ya suena, se mueve poco a poco hasta él. */
+    public void setSongGain(int slot, String src, float g) { if (src != null && !Float.isNaN(g)) slots[slot].gana(src, g); }
+    /** Las siguientes canciones en orden, con sus mezclas: el motor las encadena solo aunque la app esté dormida. */
+    public void setItems(int slot, List<Item> items) { final Slot.Toma t = slots[slot].toma; if (t != null) t.cola(items); }
+    /** Lo que suena ahora mismo en el plato (null: nada puesto). */
+    public String source(int slot) { final Slot.Toma t = slots[slot].toma; return t == null ? null : t.ring.punto.src; }
+    /** Cuántas tramas hay ya descodificadas por delante de lo que suena, y si ya no queda nada que leer. */
+    int reserva(int slot) { final Slot.Toma t = slots[slot].toma; return t == null ? 0 : t.ring.available(); }
+    boolean acabado(int slot) { final Slot.Toma t = slots[slot].toma; return t == null || t.eof || t.failed; }
     public void setMaster(float v) { master = clamp(v, 0f, 1f); }
     public void setSleepGain(float v) { sleepGain = clamp(v, 0f, 1f); }
     /** 3.9 · Lleva el volumen del fundido a goal (0…1) en ms milisegundos; al llegar, done (en otro hilo). */
@@ -143,9 +148,9 @@ public final class NovaAudioEngine {
     public void setBluetooth(boolean on) { if (on != bt) { bt = on; limiter.ceiling(on ? -2f : -1f); } }
     public void setViz(boolean on) { viz = on; }
     public boolean anyPlaying() { for (Slot s : slots) if (s.playing) return true; return false; }
-    public double position(int slot) { return slots[slot].position(); }
-    public double duration(int slot) { return slots[slot].durUs / 1e6; }
-    public boolean playing(int slot) { return slots[slot].playing; }
+    public double position(int slot) { return slots[slot].posicion(0); }
+    public double duration(int slot) { final Slot.Toma t = slots[slot].toma; return t == null ? 0 : t.ring.punto.durUs / 1e6; }
+    public boolean playing(int slot) { final Slot s = slots[slot]; final Slot.Toma t = s.toma; return s.playing && (t == null || !t.failed); }
 
     /** Ganancias en dB por banda; el volumen se baja antes lo justo para que subir bandas nunca distorsione. */
     public void setEq(float[] gains, boolean on) {
@@ -193,7 +198,7 @@ public final class NovaAudioEngine {
             if (!outPlaying) { out.start(); outPlaying = true; }
             java.util.Arrays.fill(mix, 0f);
             int nPlay = 0; boolean ovl = false;
-            for (Slot s : slots) if (s.playing) { nPlay++; ovl |= s.overlapping; s.render(mix, tmp, BLOCK); }
+            for (Slot s : slots) if (s.playing) { nPlay++; ovl |= s.render(mix, tmp, BLOCK); }
             /* 3.7 · dos canciones a la vez (un fundido): el limitador cuida aunque esté puesto el sonido directo */
             mixingNow = nPlay > 1 || ovl;
             if (viz) bands.push(mix, BLOCK);   // 3.9: antes del volumen general: las luces no dependen de lo alto que lo tengas
@@ -229,11 +234,11 @@ public final class NovaAudioEngine {
     public double latency() { return latNow / (double) rate; }
     /** 4.0b3 · Por dónde va lo que SE OYE (lo de position() menos lo que aún espera en la salida): para la barra, la letra
      *  y el ritmo de las luces. */
-    public double heardPosition(int slot) { Slot s = slots[slot]; long pf = s.playedFrames - latNow; return s.baseSec + Math.max(0, pf) * s.speedNow / rate; }
+    public double heardPosition(int slot) { return slots[slot].posicion(latNow); }
 
     private volatile boolean mixingNow;
     /** 8.4 beta 16 · Si ahora mismo suenan dos canciones a la vez (un fundido o una mezcla): la mascota Nova se pone a los platos. */
-    public boolean mezclando() { return mixingNow; }
+    public boolean mezclando() { for (Slot s : slots) if (s.playing && s.dos) return true; return false; }
     private void process(float[] buf, int frames) {
         final float target = master * sleepGain;
         final boolean useEq = eqOn && !direct;
@@ -264,29 +269,35 @@ public final class NovaAudioEngine {
 
     // ---------------------------------------------------------------- un plato
     /**
-     * Una canción de la cola. xf: segundos de fundido para entrar en ella (0 = pegada, sin hueco); at: en qué segundo de
+     * Una canción de la cola. xf: segundos de cambio para entrar en ella (0 = pegada, sin hueco); at: en qué segundo de
      * la anterior empieza el cambio (0 = al final); st: desde qué segundo empieza esta; g: su volumen igualado (NaN = el que haya).
+     *
+     * 9.0 · El cambio lo escribe el planificador (Mezcla.fade) como una PARTITURA y el motor solo la toca: lo que se piensa
+     * es lo que se oye, y se puede probar entero en un ordenador (pruebas/mezcla/fundido.sh).
      */
     public static final class Item {
-        /** Cómo se entra: suave (sin ritmo claro), filtro (la anterior se apaga por arriba y esta entra sin graves) o dj (ritmos cuadrados). */
-        public static final int SUAVE = 0, FILTRO = 1, DJ = 2;
-        /** 4.1 · eco: la que se va se corta en un pulso y deja un eco que se apaga mientras entra la otra (para dos
-         *  canciones que no pegan de tono ni de ritmo: lo que hace un DJ para cambiar de golpe sin que choquen) */
-        public static final int ECO = 3;
-        /** 6.2 · a golpes: con el ritmo cuadrado, una y otra se turnan en cada pulso (el primer compás a negras, el segundo a
-         *  corcheas) y la nueva se queda. subida: la que se va pierde los graves poco a poco, como un «riser», y la nueva
-         *  entra de golpe en el primer pulso del compás. */
-        public static final int GOLPES = 4, SUBIDA = 5;
         public final String src; public final double xf, at, st; public final float g;
-        public int style = SUAVE;
-        /** dj: en qué segundo del fundido cambian los graves de manos; la velocidad de esta para cuadrar el ritmo; las rejillas de pulsos. */
-        public double swap = -1, rate = 1, gridA, beatA, gridB, beatB;
-        /** 6.2 · mezcla larga: la velocidad se cambia sin cambiar el tono ([Stretch]) y la canción nueva pasa a ser «la que
-         *  suena» cuando le llegan los graves (en swap), no al empezar a entrar. */
-        public boolean stretch;
+        /** El ritmo cuadrado (beatA y beatB a 0: sin cuadrar): la velocidad de esta respecto a la que suena, y las rejillas de pulsos de las dos. */
+        public double rate = 1, gridA, beatA, gridB, beatB;
+        /** Filas de seis: el segundo (de la que se va, contando desde at), cuánto se oye cada una (0…1: la que se va y la que
+         *  entra), el paso alto y el paso bajo de la que se va y el paso alto de la que entra, en Hz (16 y 20000 = quitados).
+         *  Sin partitura (null), un fundido suave. */
+        public float[] pts;
+        /** Segundos desde at hasta que empieza a sonar esta, y hasta que pasa a ser «la que suena» (−1: a la mitad). */
+        public double wait, mark = -1;
+        /** Dónde deja de oírse la que se va (0: no se sabe) y dónde empieza a oírse esta (−1: en st). */
+        public double fin, sa = -1;
+        /** El eco: en el segundo ecoT (desde at) la que se va se corta, y sus últimos ecoBeat segundos se repiten cada vez más bajo, empezando en ecoG. */
+        public double ecoT = -1, ecoBeat, ecoG;
         public Item(String src, double xf, double at, double st, float g) { this.src = src; this.xf = Math.max(0, xf); this.at = at; this.st = Math.max(0, st); this.g = g; }
         public static Item plain(String src) { return new Item(src, 0, 0, 0, Float.NaN); }
     }
+    /** El fundido suave de siempre: la nueva sube primero, la otra aguanta un poco y se va, y los graves cambian de manos en medio. */
+    private static final float[] SUAVE = {
+        0f, 1f, 0f, 16f, 20000f, 250f,   .3f, 1f, .5455f, 16f, 20000f, 250f,   .45f, .7857f, .8182f, 16f, 20000f, 250f,
+        .55f, .6429f, 1f, 63.2f, 20000f, 63.2f,   .65f, .5f, 1f, 250f, 20000f, 16f,   1f, 0f, 1f, 250f, 20000f, 16f };
+    private static float[] suave(double xf) { final float[] p = SUAVE.clone(); for (int i = 0; i < p.length; i += 6) p[i] *= (float) xf; return p; }
+    private static float curva(double u) { return u >= 1 ? 1f : u <= 0 ? 0f : (float) Math.sin(u * Math.PI / 2); }
 
     /** Un trozo de sonido ya decodificado y a la frecuencia de salida, esperando a entrar en el anillo. */
     static final class Fifo {
@@ -304,568 +315,555 @@ public final class NovaAudioEngine {
         float l(int i) { return buf[(start + i) * 2]; }
         float r(int i) { return buf[(start + i) * 2 + 1]; }
         void drop(int n) { n = Math.min(n, len); start += n; len -= n; if (len == 0) start = 0; }
-        void truncate(int n) { if (n < len) len = Math.max(0, n); }
     }
 
+    /** 9.0 · Lo fuerte que se oye algo (sin contar lo más hondo de los graves): la media de los últimos 0,4 s. */
+    private static final class Fuerza {
+        private float bl, br; private double s; private int n; double p;
+        void oye(float l, float r) { bl += (l - bl) * 0.0156f; br += (r - br) * 0.0156f; final float a = l - bl, b = r - br; s += a * a + b * b; n++; }
+        void junta(int rate) { if (n > 0) { p += (s / n - p) * (1 - Math.exp(-n / (0.4 * rate))); s = 0; n = 0; } }
+        void de(Fifo f, float g) { final int m = Math.min(4096, f.frames()); for (int i = 0; i < m; i++) oye(f.l(i) * g, f.r(i) * g); p = n > 0 ? s / n : 0; s = 0; n = 0; }
+    }
+
+    /**
+     * Un plato. 9.0 · Cada vez que se pone una canción (o se vuelve a abrir la misma) hay una TOMA nueva, con su hilo, su
+     * anillo y su cola: la de antes no se espera ni se corta. Lo que ya tenía descodificado (hasta 2 s) sigue sonando hasta que
+     * la nueva tiene sonido de verdad, y entonces se va: así cambiar a mano o mover la barra nunca deja un silencio, aunque el
+     * móvil tarde en abrir la canción.
+     */
     private final class Slot {
         final int id;
-        volatile String src;
         volatile boolean playing;
         volatile float volume = 1f, norm = 1f;
-        // volumen igualado de la canción que se está escribiendo (lo pide la app); gNow va hacia él poco a poco
-        volatile float songGain = 1f;
-        private float gNow = 1f;
-        float volNow = 0f;
-        volatile long durUs;
-        // lo que el hilo de sonido ya ha sacado (tramas a la frecuencia de salida) desde el principio de la canción actual
-        volatile long playedFrames;
-        volatile double baseSec;
-        /* 6.2 · a qué velocidad va lo que suena (1 = la normal). position() = baseSec + playedFrames·speedNow/rate: así la
-           barra, la letra y las luces siguen bien aunque la canción vaya un poco acelerada o frenada para cuadrar el ritmo */
-        volatile double speedNow = 1;
-        // (lo usa solo el hilo que decodifica) el último «ancla» de velocidad que se dejó en el anillo
-        private long anLast = Long.MIN_VALUE / 4;
-        private double anV = 1;
-        Ring ring;
-        Thread feeder;
-        volatile int gen;
-        volatile boolean eof, failed, overlapping;
-        volatile int seekReq, seekDone;
-        volatile double seekTo;
-        // la siguiente y las de después (cola)
-        volatile Item nextItem;
-        final ArrayDeque<Item> upcoming = new ArrayDeque<>();
-        // cambios de canción ya preparados en el anillo: en qué trama empieza cada una
-        final ArrayDeque<long[]> marks = new ArrayDeque<>();
-        final ArrayDeque<Object[]> markInfo = new ArrayDeque<>();
-        volatile boolean endedSent;
-        // 3.6: la siguiente que se está abriendo en este momento (aún sin marca en el anillo)
-        volatile Item opening;
+        volatile Toma toma;
+        /** El volumen igualado de cada canción, con su nombre: el de una nunca se le pega a otra. */
+        private final LinkedHashMap<String, Float> ganancias = new LinkedHashMap<String, Float>(32, .75f, true) {
+            @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Float> e) { return size() > 24; }
+        };
 
         Slot(int id) { this.id = id; }
 
-        synchronized void load(String s, double startAt, boolean play) {
-            stopFeeder();
-            src = s; durUs = 0; playedFrames = 0; baseSec = Math.max(0, startAt); speedNow = 1;
-            eof = false; failed = false; endedSent = false; overlapping = false;
-            synchronized (upcoming) { upcoming.clear(); nextItem = null; opening = null; }
-            synchronized (marks) { marks.clear(); markInfo.clear(); }
-            ring = new Ring(rate * 2);
-            seekTo = startAt; seekDone = seekReq; if (startAt > 0) seekReq++;
-            playing = play; volNow = 0f; gNow = songGain;
-            final int my = ++gen;
-            feeder = new Thread(() -> feed(my, s), "orbita-plato-" + id);
-            feeder.setPriority(Thread.MAX_PRIORITY);
-            feeder.start();
+        void gana(String src, float g) { synchronized (ganancias) { ganancias.put(src, clamp(g, 0f, 4f)); } }
+        float gana(String src) { synchronized (ganancias) { final Float g = ganancias.get(src); return g == null ? 1f : g; } }
+
+        /** Pone una canción desde un segundo. Si ya sonaba algo, se va en xf segundos cuando esta tenga sonido. */
+        synchronized void carga(String src, double at, boolean play, double xf, List<Item> luego) {
+            final Toma v = toma; final Punto p = v == null ? null : v.ring.punto;
+            final Toma n = new Toma(src, Math.max(0, at), play && playing ? xf : 0, p != null && p.src.equals(src) ? p.durUs : 0);
+            if (luego != null) n.cola.addAll(luego);
+            toma = n; playing = play;
+            if (v != null) v.deja();
+            n.hilo.start();
         }
-
-        synchronized void unload() {
-            stopFeeder();
-            playing = false; src = null; ring = null; eof = false; overlapping = false;
+        synchronized void descarga() { final Toma v = toma; toma = null; playing = false; if (v != null) v.deja(); }
+        synchronized void pon(boolean p) {
+            final Toma t = toma;
+            if (!p) { limpia = true; playing = false; return; }
+            if (t == null || t.failed) return;
+            if (t.eof && t.ring.available() == 0) carga(t.ring.punto.src, 0, true, 0, null);   // ya había acabado: otra vez desde el principio
+            else playing = true;
         }
-
-        void stopFeeder() {
-            gen++;
-            Thread f = feeder; feeder = null;
-            if (f != null) { f.interrupt(); try { f.join(800); } catch (InterruptedException ignored) { } }
+        synchronized void mueve(double pos) {
+            final Toma t = toma; if (t == null) return; pos = Math.max(0, pos);
+            /* si ya se estaban preparando las siguientes (o estaban entrando), se vuelve a abrir esta y se conservan todas, en orden */
+            if (!t.mueve(pos, playing ? 0.12 : 0)) { final List<Item> resto = t.resto(); carga(t.ring.punto.src, pos, playing, 0.12, resto); }
         }
+        double posicion(long atras) { final Toma t = toma; if (t == null) return 0; final Ring r = t.ring; return r.punto.en(r.leido() - atras, rate); }
 
-        void setPlaying(boolean p) {
-            if (p && (src == null || failed)) return;
-            if (p && eof && ring != null && ring.available() == 0) return;
-            playing = p;
-        }
+        // ---- lo que sigue, hasta «Toma», solo lo toca el hilo de sonido
+        private Ring suena;                 // lo que sonaba en el último trozo
+        private boolean listo;              // ya tiene sonido y ha empezado a salir
+        private double nivel, entra;        // cuánto ha entrado (0…1) y en cuántos segundos entra
+        private float volNow = 1f;
+        private volatile boolean limpia;    // en pausa no se queda nada a medias
+        private boolean acabando;
+        volatile boolean dos;               // suenan dos canciones a la vez (una mezcla)
+        private final ArrayList<Cola> colas = new ArrayList<>();
 
-        void seek(double pos) {
-            if (src == null) return;
-            /* si ya se estaban preparando las siguientes (o están fundiéndose), se vuelve a abrir esta y se conservan
-               todas, en orden */
-            ArrayDeque<Item> rest = new ArrayDeque<>();
-            synchronized (marks) { for (Object[] info : markInfo) if (info[0] != null) rest.add((Item) info[0]); }
-            Item op = opening;
-            if (op != null && !rest.contains(op)) rest.add(op);
-            if (!rest.isEmpty() || overlapping) {
-                boolean p = playing; String s = src;
-                synchronized (upcoming) { if (nextItem != null) rest.add(nextItem); rest.addAll(upcoming); }
-                load(s, pos, p);
-                synchronized (upcoming) { nextItem = rest.poll(); upcoming.addAll(rest); }
-                return;
-            }
-            synchronized (this) {
-                seekTo = Math.max(0, pos); seekReq++;
-                baseSec = seekTo; playedFrames = 0; speedNow = 1; eof = false; endedSent = false;
-                synchronized (marks) { marks.clear(); markInfo.clear(); }
-                if (ring != null) ring.clear();
-            }
-            despierta();
-        }
-
-        void setNext(String s) { setItems(s == null ? null : java.util.Collections.singletonList(Item.plain(s))); }
-
-        void setQueue(java.util.List<String> list) {
-            java.util.ArrayList<Item> it = new java.util.ArrayList<>();
-            if (list != null) for (String x : list) if (x != null && !x.isEmpty()) it.add(Item.plain(x));
-            setItems(it);
-        }
-
-        /** Las siguientes. Las que ya están preparadas en el anillo no se repiten. */
-        void setItems(java.util.List<Item> list) {
-            ArrayDeque<Item> q = new ArrayDeque<>();
-            if (list != null) for (Item x : list) if (x != null && x.src != null && !x.src.isEmpty()) q.add(x);
-            synchronized (marks) { for (Object[] info : markInfo) { if (info[0] != null && !q.isEmpty() && q.peek().src.equals(((Item) info[0]).src)) q.poll(); } }
-            synchronized (upcoming) {
-                Item op = opening;
-                if (op != null && !q.isEmpty() && q.peek().src.equals(op.src)) q.poll();
-                upcoming.clear(); nextItem = q.poll(); upcoming.addAll(q);
+        /** Lo que le quedaba por sonar a lo de antes. */
+        private final class Cola {
+            final Ring r; final float g; double u = 1;
+            Cola(Ring r, float g) { this.r = r; this.g = g; }
+            /** Suma un trozo, bajando «baja» por trama. false cuando ya no queda nada. */
+            boolean suma(float[] mix, float[] tmp, int frames, double baja) {
+                final int hay = r.available();
+                if (hay < rate * 6 / 100) baja = Math.max(baja, u / Math.max(1, hay));   // se le acaba el sonido: que no haga «clic»
+                final int n = r.read(tmp, frames);
+                for (int i = 0; i < n; i++) { u = Math.max(0, u - baja); final float q = g * volNow * curva(u); mix[2 * i] += tmp[2 * i] * q; mix[2 * i + 1] += tmp[2 * i + 1] * q; }
+                return n == frames && u > 0;
             }
         }
 
-        private Item peekNext() { return nextItem; }
-        private Item pollNext() { synchronized (upcoming) { Item x = nextItem; nextItem = upcoming.poll(); return x; } }
-
-        double position() { return baseSec + playedFrames * speedNow / rate; }
-
-        /** Abre la siguiente de la cola que se pueda abrir (si una falla, la de después). */
-        private Object[] openNext(int my) {
-            while (my == gen) {
-                Item nx;
-                synchronized (upcoming) { nx = pollNext(); opening = nx; }
-                if (nx == null) return null;
-                Decoder d2 = null;
-                try {
-                    d2 = factory.open(nx.src);
-                    if (nx.st > 0.05) d2.seekUs((long) (nx.st * 1e6));
-                } catch (Throwable t) {
-                    if (d2 != null) try { d2.close(); } catch (Throwable ignored) { }
-                    d2 = null;
+        /** Suma este plato al bloque (con su volumen). Devuelve si hay más de una cosa sonando. */
+        boolean render(float[] mix, float[] tmp, int frames) {
+            final Toma t = toma; if (t == null) return false;
+            if (limpia) { limpia = false; colas.clear(); }
+            final Ring r = t.ring;
+            if (r != suena) {
+                if (r.xf <= 0) colas.clear();
+                else if (suena != null && nivel > 0 && suena.available() > 0) colas.add(new Cola(suena, curva(nivel)));
+                if (colas.size() > 4) colas.remove(0);
+                suena = r; listo = false; nivel = 0; dos = false;
+            }
+            final boolean ultimo = t.eof; final int hay = r.available();
+            if (!listo && (hay >= 2048 || ultimo && hay > 0)) { listo = true; entra = colas.isEmpty() ? 0.005 : 0.35 * r.xf; }
+            final double baja = listo || ultimo ? 1 / (Math.max(0.02, r.xf) * rate) : t.failed ? 1 / (0.3 * rate) : 0;
+            boolean varias = false;
+            for (int k = colas.size() - 1; k >= 0; k--) { varias = true; if (!colas.get(k).suma(mix, tmp, frames, baja)) colas.remove(k); }
+            if (listo) {
+                final int n = r.read(tmp, frames); final float tv = volume * norm; final double sube = 1 / (entra * rate);
+                /* si el que descodifica no da abasto (un archivo por internet, el móvil ahogado), el sonido sale y vuelve con un
+                   fundido mínimo, y espera a tener un poco guardado: un hueco limpio en vez de una ristra de chasquidos */
+                final boolean seca = n < frames && !ultimo;
+                for (int i = 0; i < n; i++) {
+                    volNow += (tv - volNow) * 0.004f;
+                    float q = volNow;
+                    if (nivel < 1) { nivel = Math.min(1, nivel + sube); q *= curva(nivel); }
+                    if (seca) q *= (n - i) / (float) n;
+                    mix[2 * i] += tmp[2 * i] * q; mix[2 * i + 1] += tmp[2 * i + 1] * q;
                 }
-                if (d2 != null) return new Object[] { nx, d2 };
-                opening = null;
+                if (seca) { listo = false; nivel = 0; }
+                if (n > 0) avanza(t, r);
+                if (r.space() >= rate / 2) t.despierta();
             }
-            opening = null;
-            return null;
+            acabando = ultimo && r.available() == 0 && colas.isEmpty();
+            if (t.failed && colas.isEmpty() && r.available() == 0) playing = false;
+            return varias || dos;
         }
 
-        private void addMark(Ring r, Item it, Decoder d) { addMark(r, it, d, it.st); }
-        /** 6.2 · la marca de «aquí empieza esta canción», con el segundo de su archivo que suena en ese punto. */
-        private void addMark(Ring r, Item it, Decoder d, double posSec) {
-            synchronized (marks) { marks.add(new long[] { r.written(), d.durationUs(), Math.round(Math.max(0, posSec) * 1e6) }); markInfo.add(new Object[] { it }); opening = null; }
-            anV = 1; anLast = Long.MIN_VALUE / 4;
-        }
-
-        /** 6.2 · Un «ancla» en el anillo: a partir de aquí, lo que suena va por el segundo pos del archivo, a velocidad v.
-         *  Solo hace falta con la velocidad cambiada (cada 1/8 s) y una vez más al volver a la normal. */
-        private void anchor(Ring r, double pos, double v) {
-            final boolean one = v == 1.0;
-            if (one && anV == 1.0) return;
-            long w = r.written();
-            if (!one && Math.abs(v - anV) < 0.002 && w - anLast < rate / 8) return;
-            anLast = w; anV = v;
-            synchronized (marks) { marks.add(new long[] { w, -1, Math.round(pos * 1e6), Math.round(v * 1e6) }); markInfo.add(new Object[] { null }); }
-        }
-
-        /** Decodifica un trozo de d en la cola f (ya a la frecuencia de salida). -1 al acabar. 6.2: si hay ts[0], pasa por
-         *  él (velocidad cambiada sin cambiar el tono); al acabar la canción, lo que le quedaba dentro sale también. */
-        private int decodeInto(Decoder d, Resampler[] rs, Stretch[] ts, Fifo f, float[] in) throws Exception {
-            int ch = Math.max(1, d.channels());
-            if (rs[0] == null || rs[0].rate() != d.sampleRate()) rs[0] = new Resampler(d.sampleRate(), rate);
-            int want = Math.min(4096, in.length / ch);
-            int n = d.read(in, want);
-            if (n <= 0) {
-                if (n < 0 && ts[0] != null) { float[] o = ts[0].flush(); if (ts[0].outFrames() > 0) f.push(o, ts[0].outFrames()); }
-                return n;
+        /** Lo que pasa en las tramas que ya han salido: empieza otra canción, cambia la velocidad, suenan dos… */
+        private void avanza(Toma t, Ring r) {
+            final long va = r.leido(); Marca m;
+            while ((m = r.toca(va)) != null) {
+                if (m.p != null) r.punto = m.p;
+                if (m.dos != 0) dos = m.dos > 0;
+                if (m.it != null) { t.oida(m.it); emit("gapless", id, m.p.src, r.punto.en(va, rate), m.p.durUs / 1e6, null); }
             }
-            float[] st = toStereo(in, n, ch);
-            float[] o = rs[0].process(st, n);
-            if (ts[0] != null) { float[] so = ts[0].process(o, rs[0].outFrames()); if (ts[0].outFrames() > 0) f.push(so, ts[0].outFrames()); }
-            else f.push(o, rs[0].outFrames());
-            return n;
-        }
-
-        /* 8.4 beta 16 · con el depósito lleno (2 s de música), el que descodifica duerme hasta que se ha gastado medio segundo, y
-           entonces lo repone de una vez. Antes miraba cada 6 ms si cabía un poquito más (más de 150 veces por segundo, también
-           en pausa): el móvil no llegaba a descansar ni con la pantalla apagada. */
-        private final Object hueco = new Object();
-        private volatile boolean duerme;
-        private void lleno(int my, int sr, Ring r) throws InterruptedException {
-            synchronized (hueco) {
-                duerme = true;
-                try { while (my == gen && running && seekReq == sr && ring == r && r.space() < rate / 2) hueco.wait(3000); }
-                finally { duerme = false; }
-            }
-        }
-        private void despierta() { if (duerme) synchronized (hueco) { hueco.notifyAll(); } }
-
-        /** El hilo que decodifica: llena el anillo por delante de lo que suena, y hace los fundidos entre canciones. */
-        private void feed(int my, String first) {
-            Decoder d = null, d2 = null;
-            Resampler[] rs = { null }, rs2 = { null };
-            // 6.2 · cambio de velocidad sin cambiar el tono: el de la que suena y el de la que entra (null = sin él)
-            Stretch[] ts = { null }, ts2 = { null };
-            boolean xfMarked = false; long markAt = 0;
-            Fifo f1 = new Fifo(), f2 = new Fifo();
-            float[] in = new float[4096 * 8];
-            float[] outb = new float[4096 * 2];
-            String cur = first;
-            // la canción que se está escribiendo: en qué segundo de su archivo va lo escrito y a qué velocidad va
-            double curPos = 0, curRate = 1, glide = 0; long curDurUs = 0;
-            boolean d1Done = false;
-            Item xf = null; long xfLen = 0, xfDone = 0; double bPos = 0, bRate = 1;
-            Biquad hpA = new Biquad(), lpA = new Biquad(), hpB = new Biquad();
-            try {
-                d = factory.open(first);
-                curDurUs = d.durationUs(); durUs = curDurUs;
-                emit("loaded", id, first, baseSec, durUs / 1e6, null);
-                curPos = baseSec;
-                while (my == gen && running) {
-                    int sr = seekReq;
-                    if (sr != seekDone) {
-                        double to = seekTo;
-                        d.seekUs((long) (to * 1e6));
-                        if (rs[0] != null) { rs[0].reset(); rs[0].setSpeed(1); }
-                        ts[0] = null; anV = 1;
-                        f1.clear(); d1Done = false; curPos = to; curRate = 1; glide = 0;
-                        Ring rr = ring; if (rr != null) rr.clear();
-                        seekDone = sr;
-                        if (my == gen) emit("seeked", id, cur, to, durUs / 1e6, null);
-                        continue;
-                    }
-                    Ring r = ring; if (r == null) return;
-                    int space = r.space();
-                    if (space < 256) { lleno(my, sr, r); continue; }
-
-                    if (d2 == null) {
-                        // ¿toca empezar a cambiar a la siguiente? (en segundos del archivo de esta)
-                        Item nx = peekNext();
-                        double at = -1;
-                        if (nx != null && !d1Done) {
-                            double endSec = curDurUs > 0 ? curDurUs / 1e6 : -1;
-                            at = nx.at > 0 ? nx.at : (nx.xf > 0.05 && endSec > 0 ? endSec - nx.xf : -1);
-                        }
-                        if (at > 0 && curPos >= at - 1e-6) {
-                            if (nx.xf > 0.05) {
-                                Object[] o = openNext(my);
-                                if (o != null) {
-                                    xf = (Item) o[0]; d2 = (Decoder) o[1]; rs2[0] = null; f2.clear();
-                                    xfLen = Math.max(1, Math.round(xf.xf * rate)); xfDone = 0;
-                                    bPos = xf.st; bRate = xf.rate > 0 ? xf.rate : 1;
-                                    ts2[0] = xf.stretch ? new Stretch(rate) : null;
-                                    if (ts2[0] != null) ts2[0].setTempo(bRate);
-                                    hpA.reset(); lpA.reset(); hpB.reset(); hpA.identity(); lpA.identity();
-                                    wA = 0f; wL = 0f; wB = 1f;
-                                    if (xf.style == Item.ECO) ecoStart(xf);
-                                    overlapping = true;
-                                    /* 6.2 · en la mezcla larga, la nueva pasa a ser «la que suena» cuando le llegan los graves
-                                       (antes, el título cambiaba medio minuto antes de oírse); en las demás, al empezar */
-                                    xfMarked = !xf.stretch;
-                                    markAt = Math.round(xfLen * (xf.style == Item.DJ ? swapAt(xf) : 0.5));
-                                    if (xfMarked) addMark(r, xf, d2);
-                                    continue;
-                                }
-                            }
-                            // cambio seco en ese punto (o la siguiente no se pudo abrir): esta acaba aquí
-                            d1Done = true; f1.clear();
-                        }
-                        if (!d1Done && f1.frames() < 2048) {
-                            int n = decodeInto(d, rs, ts, f1, in);
-                            if (n < 0) d1Done = true;
-                            else if (n == 0) { Thread.sleep(2); continue; }
-                        }
-                        if (f1.frames() > 0) {
-                            int m = Math.min(Math.min(f1.frames(), space), glide != 0 ? 1024 : outb.length / 2);
-                            if (at > curPos) m = (int) Math.max(1, Math.min(m, Math.ceil((at - curPos) * rate / curRate)));
-                            final float gt = songGain;
-                            for (int i = 0; i < m; i++) { gNow += (gt - gNow) * 0.0002f; outb[2 * i] = f1.l(i) * gNow; outb[2 * i + 1] = f1.r(i) * gNow; }
-                            if (my != gen) return;
-                            r.write(outb, m); f1.drop(m); curPos += m * curRate / rate;
-                            anchor(r, curPos, curRate);
-                            // después de un fundido con el ritmo cuadrado: vuelve poco a poco a su velocidad
-                            if (glide != 0) {
-                                curRate += glide * m;
-                                if ((glide > 0 && curRate >= 1) || (glide < 0 && curRate <= 1)) { curRate = 1; glide = 0; }
-                                if (ts[0] != null) ts[0].setTempo(curRate);
-                                else if (rs[0] != null) rs[0].setSpeed(curRate);
-                            }
-                            continue;
-                        }
-                        if (d1Done) {
-                            // se acabó esta: la siguiente, pegada (sin hueco)
-                            Object[] o = openNext(my);
-                            if (o == null) {
-                                /* 3.6 · aún no hay siguiente: mientras suena lo ya escrito (hasta 2 s) se espera, por si
-                                   llega la lista (la app despertando, repetir una, otra vuelta de la lista) */
-                                Ring rr = ring;
-                                if (rr != null && rr.available() > rate / 20 && my == gen && running && seekReq == seekDone) { Thread.sleep(15); continue; }
-                                eof = true; return;
-                            }
-                            Item it = (Item) o[0];
-                            d.close(); d = (Decoder) o[1]; cur = it.src; rs[0] = null; ts[0] = null;
-                            curDurUs = d.durationUs(); curPos = it.st; curRate = 1; glide = 0; d1Done = false;
-                            if (!Float.isNaN(it.g)) songGain = clamp(it.g, 0f, 4f);
-                            addMark(r, it, d);
-                        }
-                        continue;
-                    }
-
-                    // el fundido: las dos a la vez, en trozos de 10 ms para que filtros y volúmenes se muevan suaves
-                    if (rs2[0] == null) { rs2[0] = new Resampler(d2.sampleRate(), rate); rs2[0].setSpeed(ts2[0] != null ? 1 : bRate); }
-                    if (!d1Done && f1.frames() < 2048) { int n = decodeInto(d, rs, ts, f1, in); if (n < 0) d1Done = true; }
-                    boolean d2Done = false;
-                    if (f2.frames() < 2048) { int n2 = decodeInto(d2, rs2, ts2, f2, in); if (n2 < 0) d2Done = true; }
-                    int m = d1Done ? f2.frames() : Math.min(f1.frames(), f2.frames());
-                    m = Math.min(Math.min(m, space), 480);
-                    m = (int) Math.min(m, Math.max(1, xfLen - xfDone));
-                    if (m <= 0 && !d2Done) { Thread.sleep(1); continue; }
-                    if (m > 0) {
-                        double p0 = xfDone / (double) xfLen, p1 = Math.min(1.0, (xfDone + m) / (double) xfLen);
-                        float[] g0 = gains(xf, p0), g1 = gains(xf, p1);
-                        final float gB = Float.isNaN(xf.g) ? 1f : clamp(xf.g, 0f, 4f);
-                        boolean useHpA = false;
-                        for (int i = 0; i < m; i++) {
-                            /* 4.0b3 · los barridos de los filtros avanzan cada 0,7 ms (antes cada 10 ms, a saltos: se oía un
-                               «zumbido» fino en los graves que entraban y en los agudos que se iban) */
-                            if ((i & 31) == 0) useHpA = shape(xf, (xfDone + i) / (double) xfLen, hpA, lpA, hpB);
-                            float u = m > 1 ? i / (float) (m - 1) : 0;
-                            float gOut = g0[0] + (g1[0] - g0[0]) * u, gIn = g0[1] + (g1[1] - g0[1]) * u;
-                            /* 3.7 · margen: con las dos casi a tope, se bajan juntas lo justo para que la suma no pase de
-                               la potencia de una sola (el nivel que se oye no cambia; los picos ya no chocan con el techo) */
-                            float pw = gOut * gOut + gIn * gIn;
-                            if (pw > 1f) { float h = (float) (1 / Math.sqrt(pw)); gOut *= h; gIn *= h; }
-                            /* 4.0b3 · con las dos sonando fuerte a la vez, un poco menos de volumen (menos de 1 dB en el centro):
-                               el limitador casi no tiene que trabajar y el cambio suena limpio */
-                            final float trim = 1f - 0.12f * Math.min(gOut, gIn);
-                            gOut *= trim; gIn *= trim;
-                            float al = 0, ar = 0;
-                            if (i < f1.frames()) {
-                                al = f1.l(i); ar = f1.r(i);
-                                /* 4.0b3 · los filtros trabajan desde el principio del fundido (hasta que les toca, dejan pasar
-                                   todo): así, cuando entran, no dan un chasquido */
-                                /* y no entran ni salen de golpe: se mezclan con el sonido sin filtrar en 30 ms (al quitar un
-                                   filtro de un tirón, la onda saltaba un poco: un chasquido) */
-                                float hl = hpA.l(al), hr = hpA.r(ar);
-                                wA = step(wA, useHpA); al += (hl - al) * wA; ar += (hr - ar) * wA;
-                                float ll = lpA.l(al), lr = lpA.r(ar);
-                                wL = step(wL, lpOn); al += (ll - al) * wL; ar += (lr - ar) * wL;
-                            }
-                            al *= gNow; ar *= gNow;
-                            float bl = f2.l(i) * gB, br = f2.r(i) * gB;
-                            float fl = hpB.l(bl), fr = hpB.r(br);
-                            wB = step(wB, hpBOn); bl += (fl - bl) * wB; br += (fr - br) * wB;
-                            float el = 0, er = 0;
-                            if (xf.style == Item.ECO && ecN > 0) {
-                                /* 4.1 · el eco: lo que suena de la que se va entra en un retraso de un pulso que se repite cada
-                                   vez más bajo; al cortarse, solo queda el eco (sin graves, para que no embarre a la que entra) */
-                                final long at0 = xfDone + i;   // se le manda solo el último pulso antes del corte: es lo que se repite
-                                ecSend += ((at0 >= ecFrom * xfLen && at0 < ecCut * xfLen) ? 1f - ecSend : -ecSend) * 0.0015f;
-                                float dl = ecL[ecW], dr = ecR[ecW];
-                                ecL[ecW] = al * ecSend + dl * 0.48f; ecR[ecW] = ar * ecSend + dr * 0.48f;
-                                if (++ecW == ecN) ecW = 0;
-                                ecHL = 0.985f * (ecHL + dl - ecPL); ecPL = dl; ecHR = 0.985f * (ecHR + dr - ecPR); ecPR = dr;
-                                el = ecHL * 0.6f; er = ecHR * 0.6f;
-                            }
-                            outb[2 * i] = al * gOut + bl * gIn + el; outb[2 * i + 1] = ar * gOut + br * gIn + er;
-                        }
-                        if (my != gen) return;
-                        r.write(outb, m); f1.drop(m); f2.drop(m); xfDone += m;
-                        curPos += m * curRate / rate; bPos += m * bRate / rate;
-                        if (!xfMarked && xfDone >= markAt) { xfMarked = true; addMark(r, xf, d2, bPos); }
-                        if (xfMarked) anchor(r, bPos, bRate); else anchor(r, curPos, curRate);
-                        // dj: los pulsos de las dos, en fase (como un DJ que toca el plato)
-                        if ((xf.style == Item.DJ || xf.style == Item.GOLPES) && xf.beatA > 0 && xf.beatB > 0) {
-                            double err = (curPos - xf.gridA) / xf.beatA - (bPos - xf.gridB) / xf.beatB;
-                            err -= Math.floor(err); if (err > 0.5) err -= 1;
-                            /* 4.0b3 · corrección pequeña y suave (antes hasta ±4 % de golpe cada 10 ms: la entrante «ondulaba») */
-                            double want = xf.rate * (1 + Math.max(-0.008, Math.min(0.008, err * 0.12)));
-                            bRate += (want - bRate) * 0.12;
-                            if (ts2[0] != null) ts2[0].setTempo(bRate); else rs2[0].setSpeed(bRate);
-                        }
-                    }
-                    if (xfDone >= xfLen || d2Done || (d1Done && f1.frames() == 0)) {
-                        // terminado: la nueva sigue sola (y si iba acelerada o frenada, vuelve despacio a su velocidad)
-                        if (!xfMarked) { xfMarked = true; addMark(r, xf, d2, bPos); }
-                        final boolean longMix = xf.stretch;
-                        d.close(); d = d2; d2 = null; rs[0] = rs2[0]; rs2[0] = null; ts[0] = ts2[0]; ts2[0] = null;
-                        if (!Float.isNaN(xf.g)) { songGain = clamp(xf.g, 0f, 4f); gNow = songGain; }
-                        else { songGain = 1f; gNow = 1f; }   // 4.0b3 · la entrante sonó a 1 en el fundido: sigue igual (sin escalón)
-                        Fifo tmp = f1; f1 = f2; f2 = tmp; f2.clear();
-                        cur = xf.src; curDurUs = d.durationUs(); curPos = bPos; curRate = bRate;
-                        // 4.0b3 · vuelve a su velocidad en 16 s (antes 6: se notaba cómo cambiaba el tono al empezar)
-                        // 6.2 · sin cambiar el tono, más despacio aún (32 s): así casi no se nota que vuelve a su ritmo
-                        glide = Math.abs(curRate - 1) > 1e-4 ? (1 - curRate) / ((longMix ? 32.0 : 16.0) * rate) : 0;
-                        if (glide == 0 && curRate != 1) { curRate = 1; if (ts[0] != null) ts[0].setTempo(1); else if (rs[0] != null) rs[0].setSpeed(1); }
-                        d1Done = d2Done; xf = null; overlapping = false;
-                    }
-                }
-            } catch (InterruptedException e) {
-                // cambio de canción
-            } catch (Throwable t) {
-                if (my == gen) { failed = true; playing = false; emit("error", id, cur, position(), durUs / 1e6, String.valueOf(t.getMessage())); }
-            } finally {
-                if (d != null) try { d.close(); } catch (Throwable ignored) { }
-                if (d2 != null) try { d2.close(); } catch (Throwable ignored) { }
-                overlapping = false;
-            }
-        }
-
-        /* ---- las curvas de cada estilo (las mismas que los fundidos de la app) ---- */
-        private boolean lpOn, hpBOn;
-        /* 4.0b3 · cuánto se oye cada filtro (0 = nada, 1 = del todo): va hacia donde toca en 30 ms */
-        private float wA, wL, wB;
-        /* 4.1 · el eco: su memoria (un pulso), por dónde va, cuánto se le manda y su filtro de graves */
-        private float[] ecL = new float[0], ecR = new float[0];
-        private int ecN, ecW;
-        private float ecSend, ecHL, ecHR, ecPL, ecPR;
-        private double ecCut, ecFrom;
-        private double ecoCut(Item it) { return Math.max(0.1, Math.min(0.4, (it.beatA > 0 ? 2 * it.beatA : 1.0) / Math.max(0.5, it.xf))); }
-        private void ecoStart(Item it) {
-            double beat = it.beatA > 0 ? it.beatA : 0.375;
-            while (beat > 0.75) beat /= 2;
-            while (beat < 0.25) beat *= 2;
-            ecN = (int) Math.max(1, Math.round(beat * rate));
-            if (ecL.length < ecN) { ecL = new float[ecN]; ecR = new float[ecN]; } else { java.util.Arrays.fill(ecL, 0f); java.util.Arrays.fill(ecR, 0f); }
-            ecW = 0; ecSend = 0f; ecHL = ecHR = ecPL = ecPR = 0f; ecCut = ecoCut(it);
-            ecFrom = Math.max(0, ecCut - ecN / (rate * Math.max(0.5, it.xf)));
-        }
-        private float step(float w, boolean on) { final float k = 1f / (0.03f * rate); return on ? Math.min(1f, w + k) : Math.max(0f, w - k); }
-        private float cUp(double x) { x = Math.max(0, Math.min(1, x)); return (float) Math.sin(x * Math.PI / 2); }
-        private float cDown(double x) { x = Math.max(0, Math.min(1, x)); return (float) Math.cos(x * Math.PI / 2); }
-        private float cS(double x) { x = Math.max(0, Math.min(1, x)); return (float) (0.5 - 0.5 * Math.cos(x * Math.PI)); }
-        private double sweep(double f0, double f1, double u) { u = Math.max(0, Math.min(1, u)); return f0 * Math.pow(f1 / f0, u); }
-        /** A golpes: si en el punto p del fundido suena la que se va (en corcheas: 2 compases son 16). */
-        private boolean golpeA(double p) {
-            int e = (int) Math.floor(p * 16 + 1e-6);
-            if (e < 8) return (e / 2) % 2 == 0;
-            if (e < 12) return e % 2 == 0;
-            return false;
-        }
-        private double swapAt(Item it) { return it.swap > 0 && it.xf > 0 ? Math.max(0.15, Math.min(0.85, it.swap / it.xf)) : 0.55; }
-
-        /** Volumen de la que se va [0] y de la que entra [1] en el punto p (0…1) del fundido. */
-        private float[] gains(Item it, double p) {
-            if (it.style == Item.ECO) {
-                double c = ecoCut(it);
-                return new float[] { p < c ? 1f : (float) Math.max(0, 1 - (p - c) / 0.012), p < c * 0.85 ? 0f : cUp((p - c * 0.85) / 0.3) };
-            }
-            if (it.style == Item.FILTRO) return new float[] { p < 0.2 ? 1f : cDown((p - 0.2) / 0.75), cUp(p / 0.8) };
-            if (it.style == Item.GOLPES) { boolean a = golpeA(p); return new float[] { a ? 1f : 0f, a ? 0f : 1f }; }
-            if (it.style == Item.SUBIDA) return new float[] { p < 1 ? 1f : 0f, p < 1 ? 0f : 1f };
-            if (it.style == Item.DJ) {
-                double sw = swapAt(it), bf = it.beatA > 0 ? it.beatA / it.xf : 0.08;
-                double xa = Math.max(0.05, sw - 0.75 * bf);
-                float in = p < xa ? 0.9f * cS(p / xa) : (p < sw ? (float) (0.9 + 0.1 * (p - xa) / Math.max(1e-6, sw - xa)) : 1f);
-                return new float[] { p < sw ? 1f : cDown((p - sw) / (1 - sw)), in };
-            }
-            // suave: la nueva sube primero; la otra aguanta un poco y luego se va (y los graves cambian de manos en medio)
-            return new float[] { p < 0.3 ? 1f : cDown((p - 0.3) / 0.7), cUp(p / 0.7) };
-        }
-
-        /** Los filtros en el punto p: los graves nunca suenan dos veces a la vez. Devuelve si el paso-altos de la que se va está puesto. */
-        private boolean shape(Item it, double p, Biquad hpA, Biquad lpA, Biquad hpB) {
-            double nyq = rate * 0.45;
-            if (it.style == Item.ECO || it.style == Item.GOLPES) { lpOn = false; hpBOn = false; return false; }
-            if (it.style == Item.SUBIDA) {
-                // (casi todo el barrido al final, como sube la tensión antes de que entre la nueva)
-                lpOn = false; hpBOn = false;
-                hpA.now(Biquad.HIGHPASS, sweep(16, 1700, Math.pow(Math.max(0, Math.min(1, p)), 1.5)), rate);
-                return true;
-            }
-            if (it.style == Item.FILTRO) {
-                lpOn = true; lpA.now(Biquad.LOWPASS, sweep(nyq, 420, p), rate);
-                hpBOn = p < 0.75; if (hpBOn) hpB.now(Biquad.HIGHPASS, sweep(1500, 20, p / 0.75), rate);
-                return false;
-            }
-            double xa, xb, lpFrom = 2;
-            if (it.style == Item.DJ) {
-                double sw = swapAt(it), bf = it.beatA > 0 ? it.beatA / it.xf : 0.08;
-                xa = Math.max(0.05, sw - 0.75 * bf); xb = Math.max(xa + 0.02, Math.min(0.98, sw + bf)); lpFrom = sw;
-            } else { xa = 0.45; xb = 0.65; }
-            hpBOn = p < xb; if (hpBOn) hpB.now(Biquad.HIGHPASS, p < xa ? (it.style == Item.DJ ? 320 : 250) : sweep(it.style == Item.DJ ? 320 : 250, 18, (p - xa) / (xb - xa)), rate);
-            lpOn = p > lpFrom; if (lpOn) lpA.now(Biquad.LOWPASS, sweep(nyq, 900, (p - lpFrom) / (1 - lpFrom)), rate);
-            boolean hp = p > xa;
-            if (hp) hpA.now(Biquad.HIGHPASS, p >= xb ? (it.style == Item.DJ ? 300 : 250) : sweep(14, it.style == Item.DJ ? 300 : 250, (p - xa) / (xb - xa)), rate);
-            return hp;
-        }
-
-        private float[] stereoBuf = new float[0];
-        private float[] toStereo(float[] in, int frames, int ch) {
-            if (stereoBuf.length < frames * 2) stereoBuf = new float[frames * 2];
-            if (ch == 2) { System.arraycopy(in, 0, stereoBuf, 0, frames * 2); return stereoBuf; }
-            for (int i = 0; i < frames; i++) {
-                float l, r;
-                if (ch == 1) { l = r = in[i]; }
-                else { l = in[i * ch]; r = in[i * ch + 1]; }
-                stereoBuf[2 * i] = l; stereoBuf[2 * i + 1] = r;
-            }
-            return stereoBuf;
-        }
-
-        /** Suma este plato al bloque (con su volumen y el volumen igualado). */
-        void render(float[] mix, float[] tmp, int frames) {
-            Ring r = ring; if (r == null) return;
-            if (seekReq != seekDone) return;
-            int got = r.read(tmp, frames);
-            final float tv = volume * norm;
-            for (int i = 0; i < got; i++) {
-                volNow += (tv - volNow) * 0.004f;
-                mix[2 * i] += tmp[2 * i] * volNow;
-                mix[2 * i + 1] += tmp[2 * i + 1] * volNow;
-            }
-            if (got > 0) advance(r, got);
-            if (duerme && r.space() >= rate / 2) despierta();
-            pendingEnd = got < frames && eof && r.available() == 0;
-        }
-        private boolean pendingEnd;
-
-        private void advance(Ring r, int got) {
-            long readPos = r.readTotal();
-            boolean counted = false;
-            synchronized (marks) {
-                while (!marks.isEmpty() && readPos >= marks.peek()[0]) {
-                    long[] m = marks.poll(); Object[] info = markInfo.poll();
-                    long over = readPos - m[0];
-                    if (info[0] == null) {
-                        // 6.2 · un ancla: desde aquí va por el segundo m[2] a velocidad m[3] (sin saltos en la barra)
-                        if (!counted) { playedFrames += got; counted = true; }
-                        double v = m[3] / 1e6;
-                        baseSec = m[2] / 1e6 + over * v / rate - playedFrames * v / rate; speedNow = v;
-                        continue;
-                    }
-                    Item it = (Item) info[0];
-                    src = it.src; durUs = m[1]; baseSec = m[2] / 1e6; playedFrames = over; speedNow = 1;
-                    emit("gapless", id, src, position(), durUs / 1e6, null);
-                    return;
-                }
-            }
-            if (!counted) playedFrames += got;
         }
 
         void afterBlock() {
-            if (pendingEnd && !endedSent) {
-                endedSent = true; pendingEnd = false; playing = false;
-                emit("ended", id, src, position(), durUs / 1e6, null);
+            final Toma t = toma;
+            if (!acabando || t == null || t.dicha || t.ring != suena) return;
+            t.dicha = true; acabando = false; playing = false;
+            emit("ended", id, suena.punto.src, posicion(0), suena.punto.durUs / 1e6, null);
+        }
+
+        // ---------------------------------------------------------------- una toma
+        private final class Toma implements Runnable {
+            final Thread hilo; private final String primera;
+            /** Lo que tocan a la vez la app, el hilo de sonido y el que descodifica va con este cerrojo (siempre un momento). */
+            private final Object cambio = new Object();
+            volatile Ring ring;
+            volatile boolean viva = true, eof, failed;
+            boolean dicha;
+            private volatile boolean mover; private double moverA;
+            private boolean cruzando;                                      // hay un cambio a medias
+            private final ArrayDeque<Item> cola = new ArrayDeque<>();      // las siguientes
+            private final ArrayDeque<Item> dentro = new ArrayDeque<>();    // las que ya están en el anillo (o entrando) pero aún no se oyen
+            private Abierta lista;
+
+            Toma(String src, double at, double xf, long durUs) {
+                primera = src; ring = new Ring(rate * 2, xf, new Punto(src, durUs, 0, at, 1, at)); mover = at > 0; moverA = at;
+                hilo = new Thread(this, "orbita-plato-" + id); hilo.setPriority(Thread.MAX_PRIORITY);
+            }
+
+            void deja() { viva = false; hilo.interrupt(); }
+            /** Mueve la barra sin volver a abrir la canción. false si ya se preparaba la siguiente (o si ya se había leído entera). */
+            boolean mueve(double pos, double xf) {
+                synchronized (cambio) {
+                    if (!viva || eof || failed || cruzando || !dentro.isEmpty()) return false;
+                    final Punto p = ring.punto;
+                    ring = new Ring(rate * 2, xf, new Punto(p.src, p.durUs, 0, pos, 1, pos)); moverA = pos; mover = true;
+                }
+                despierta(); return true;
+            }
+            List<Item> resto() { synchronized (cambio) { final ArrayList<Item> l = new ArrayList<>(dentro); l.addAll(cola); return l; } }
+            void oida(Item it) { synchronized (cambio) { dentro.removeFirstOccurrence(it); } }
+            /** Las siguientes, en orden. Las que ya están dentro no se repiten. */
+            void cola(List<Item> l) {
+                synchronized (cambio) {
+                    cola.clear(); if (l != null) for (Item x : l) if (x != null && x.src != null && !x.src.isEmpty()) cola.add(x);
+                    for (Item d : dentro) if (!cola.isEmpty() && cola.peek().src.equals(d.src)) { final Item x = cola.poll(); if (!Float.isNaN(x.g)) gana(x.src, x.g); }
+                }
+            }
+            private Item siguiente() { synchronized (cambio) { return cola.peek(); } }
+            private void quita(Item it) { synchronized (cambio) { if (cola.peek() == it) cola.poll(); } }
+            /** Se queda con la siguiente para hacer el cambio. false si justo ahora se ha movido la barra o ha cambiado la cola. */
+            private boolean coge(Item it, Ring r) {
+                synchronized (cambio) {
+                    if (mover || ring != r || cola.peek() != it) return false;
+                    cola.poll(); dentro.add(it); cruzando = true; if (!Float.isNaN(it.g)) gana(it.src, it.g);
+                    return true;
+                }
+            }
+
+            /* 8.4 beta 16 · con el depósito lleno (2 s de música), el que descodifica duerme hasta que se ha gastado medio segundo,
+               y entonces lo repone de una vez: el móvil descansa. */
+            private final Object hueco = new Object();
+            private volatile boolean duerme;
+            private void lleno(Ring r) throws InterruptedException {
+                synchronized (hueco) {
+                    duerme = true;
+                    try { while (viva && running && !mover && ring == r && r.space() < rate / 2) hueco.wait(3000); } finally { duerme = false; }
+                }
+            }
+            void despierta() { if (duerme) synchronized (hueco) { hueco.notifyAll(); } }
+
+            // ---- la siguiente, abierta con tiempo
+            /** Se abre en su propio hilo 15 segundos antes de hacer falta: una tarjeta de memoria lenta o un archivo por internet tardan, y no se debe notar. */
+            private final class Abierta implements Runnable {
+                final String src; final double st; Decoder d; volatile boolean hecha; private boolean tirada;
+                Abierta(String src, double st) { this.src = src; this.st = st; }
+                @Override public void run() {
+                    Decoder x = null;
+                    try { x = factory.open(src); if (st > 0.0005) x.seekUs((long) (st * 1e6)); } catch (Throwable e) { cierra(x); x = null; }
+                    synchronized (this) { if (tirada) cierra(x); else d = x; hecha = true; }
+                    despierta();
+                }
+                synchronized void tira() { tirada = true; cierra(d); d = null; }
+            }
+            private Abierta prepara(Item it, double st) {
+                if (lista != null && !lista.src.equals(it.src)) suelta();
+                if (lista == null) { lista = new Abierta(it.src, st); final Thread h = new Thread(lista, "orbita-abre-" + id); h.setPriority(Thread.MAX_PRIORITY - 1); h.start(); }
+                return lista;
+            }
+            private void suelta() { if (lista != null) { lista.tira(); lista = null; } }
+            private Pista estrena(Item it, double st, Resampler sigue) throws Exception {
+                final Abierta l = lista; lista = null; final Pista b = new Pista(it.src, l.d, gana(it.src));
+                if (Math.abs(l.st - st) > 0.0005) b.d.seekUs((long) (st * 1e6));
+                b.pos = st; if (sigue != null && sigue.rate() == b.d.sampleRate()) b.rs = sigue;
+                return b;
+            }
+
+            // ---- una canción que se está leyendo
+            private final class Pista {
+                final String src; final Decoder d; final double dur; final Fifo f = new Fifo(); final Fuerza fuerza = new Fuerza();
+                Resampler rs; Stretch ts;
+                double pos, vel = 1, vuelve;      // por qué segundo de su archivo va, a qué velocidad y cuánto se acerca a la suya en cada trama
+                boolean leida; float g;
+                double entra = 1, sube;           // (para entrar sin mezcla: cuánto ha entrado y cuánto sube en cada trama)
+                double callada;                   // segundos seguidos sin oírse nada
+                Pista(String src, Decoder d, float g) { this.src = src; this.d = d; this.g = g; dur = d.durationUs() / 1e6; }
+                boolean acabada() { return leida && f.frames() == 0; }
+                /** Lee hasta tener n tramas (o hasta el final). false si ahora mismo no hay nada que leer. */
+                boolean llena(int n) throws Exception {
+                    while (!leida && f.frames() < n) {
+                        final int ch = Math.max(1, d.channels());
+                        if (rs == null || rs.rate() != d.sampleRate()) { rs = new Resampler(d.sampleRate(), rate); if (ts == null) rs.setSpeed(vel); }
+                        final int k = d.read(in, Math.min(4096, in.length / ch));
+                        if (k == 0) return f.frames() > 0;
+                        if (k < 0) { leida = true; if (ts != null) { final float[] o = ts.flush(); if (ts.outFrames() > 0) f.push(o, ts.outFrames()); } break; }
+                        final float[] o = rs.process(toStereo(in, k, ch), k);
+                        if (ts != null) { final float[] s = ts.process(o, rs.outFrames()); if (ts.outFrames() > 0) f.push(s, ts.outFrames()); } else f.push(o, rs.outFrames());
+                    }
+                    return true;
+                }
+                void salta(double a) throws Exception {
+                    d.seekUs((long) (a * 1e6)); f.clear(); leida = false; pos = a; ts = null; if (rs != null) rs.reset(); corre(1); vuelve = 0; callada = 0; entra = 1;
+                }
+                void corre(double v) { vel = v; if (ts != null) ts.setTempo(v); else if (rs != null) rs.setSpeed(v); }
+                void gasta(int m) { f.drop(m); pos += m * vel / rate; }
+                /** El volumen igualado se mueve hacia el que toca, 3 dB por segundo como mucho. */
+                float iguala(int m) {
+                    final float meta = gana(src); if (g == meta) return g;
+                    final double k = Math.pow(10, 3.0 / 20 * m / rate);
+                    return g = (float) (meta > g ? Math.min(meta, Math.max(g, 0.001) * k) : Math.max(meta, g / k));
+                }
+                /** Después de una mezcla con el ritmo cuadrado, vuelve a su velocidad: en 32 s si no cambia el tono, en 16 si cambia (muy poco). */
+                void vuelveAlSuyo() { if (Math.abs(vel - 1) > 1e-4) vuelve = (1 - vel) / ((ts != null ? 32.0 : 16.0) * rate); else corre(1); }
+            }
+
+            private final float[] in = new float[4096 * 8];
+            private float[] sale = new float[4096 * 2], estereo = new float[0];
+            private float[] toStereo(float[] de, int frames, int ch) {
+                if (ch == 2) return de;
+                if (estereo.length < frames * 2) estereo = new float[frames * 2];
+                for (int i = 0; i < frames; i++) { estereo[2 * i] = de[i * ch]; estereo[2 * i + 1] = de[i * ch + (ch == 1 ? 0 : 1)]; }
+                return estereo;
+            }
+
+            // ---- las marcas del anillo
+            private long anclaF = Long.MIN_VALUE / 4; private double anclaV = 1, desde;
+            /** «Aquí empieza esta canción». */
+            private void empieza(Ring r, Item it, Pista p) {
+                desde = p.pos; anclaV = p.vel; anclaF = r.escrito();
+                r.marca(new Marca(r.escrito(), new Punto(p.src, p.d.durationUs(), r.escrito(), p.pos, p.vel, p.pos), it, 0));
+            }
+            /** 6.2 · Un «ancla»: a partir de aquí, lo que suena va por este segundo y a esta velocidad (así la barra, la letra y las
+             *  luces no se despistan). Solo hace falta con la velocidad cambiada (cada 1/8 s) y una vez más al volver a la normal. */
+            private void ancla(Ring r, Pista p) {
+                final long w = r.escrito(); if (p.vel == 1 && anclaV == 1 || p.vel != 1 && Math.abs(p.vel - anclaV) < 0.002 && w - anclaF < rate / 8) return;
+                anclaF = w; anclaV = p.vel;
+                r.marca(new Marca(w, new Punto(p.src, p.d.durationUs(), w, p.pos, p.vel, desde), null, 0));
+            }
+
+            // ---- el hilo que descodifica: llena el anillo por delante de lo que suena y hace los cambios entre canciones
+            @Override public void run() {
+                Pista a = null; Cruce x = null; double alFinal = -1;   // (≥ 0: la que tocaba no se pudo abrir; la de después entra suave antes de ese segundo)
+                try {
+                    if (!viva) return;
+                    a = new Pista(primera, factory.open(primera), gana(primera));
+                    synchronized (cambio) { final Punto p = ring.punto; ring.punto = new Punto(p.src, a.d.durationUs(), p.f, p.pos, p.v, p.de); desde = p.de; a.pos = p.pos; }
+                    if (viva) emit("loaded", id, primera, a.pos, a.dur, null);
+                    while (viva && running) {
+                        final Ring r; double to = Double.NaN;
+                        synchronized (cambio) { r = ring; if (mover) { mover = false; to = moverA; } }
+                        if (!Double.isNaN(to)) {
+                            a.salta(to); desde = to; anclaV = 1; anclaF = Long.MIN_VALUE / 4; alFinal = -1;
+                            if (viva) emit("seeked", id, a.src, to, a.dur, null);
+                            continue;
+                        }
+                        final int cabe = r.space();
+                        if (cabe < 256) { lleno(r); continue; }
+                        if (x != null) {
+                            if (!x.toca(r, cabe)) Thread.sleep(1);
+                            if (x.hecho) { a = x.b; x = null; synchronized (cambio) { cruzando = false; } }
+                            continue;
+                        }
+
+                        // ¿toca ya pasar a la siguiente? (en segundos del archivo de esta)
+                        final Item nx = siguiente(); double at = -1, fin = a.dur; boolean suave = alFinal >= 0;
+                        if (nx != null && !a.leida) {
+                            if (suave) { fin = alFinal; at = Math.max(0.01, fin - 4); }
+                            else if (nx.xf > 0.05) {
+                                if (nx.fin > 0) fin = a.dur > 0 ? Math.min(nx.fin, a.dur) : nx.fin;
+                                at = nx.at > 0 ? nx.at : fin > 0 ? Math.max(0.01, fin - nx.xf) : -1;
+                                /* si ya se ha pasado el momento (se ha movido la barra, o la siguiente ha tardado en abrirse), nada de
+                                   prisas: la canción sigue hasta casi su final y ahí entra la otra, suave */
+                                if (at > 0 && a.pos > at + 0.25) { suave = true; at = Math.max(0.01, fin - 4); }
+                                // sin analizar no se sabe dónde deja de oírse: si lleva un segundo callada, ya
+                                if (nx.fin <= 0 && a.callada >= 1 && a.dur > 0 && a.pos > a.dur - 20) { suave = true; at = 0.01; fin = a.pos; }
+                            } else at = nx.at > 0 ? nx.at : -1;
+                        }
+                        if (nx != null) { final double falta = (at > 0 ? at : a.dur > 0 ? a.dur : a.pos) - a.pos; if (falta < 15 || a.leida) prepara(nx, suave && nx.sa >= 0 ? nx.sa : nx.st); }
+                        if (at > 0 && a.pos >= at - 1e-6 && lista.hecha) {
+                            if (lista.d == null) { suelta(); quita(nx); if (nx.xf > 0.05) alFinal = fin; continue; }   // no se puede abrir: la de después
+                            if (nx.xf <= 0.05 && !suave) { a.leida = true; a.f.clear(); }                              // un corte seco: esta acaba aquí
+                            else if (coge(nx, r)) {
+                                x = new Cruce(a, nx, at, fin, suave); alFinal = -1;
+                                r.marca(new Marca(r.escrito(), null, null, 1));
+                                continue;
+                            } else continue;
+                        }
+                        if (!a.llena(2048)) { Thread.sleep(2); continue; }
+                        if (a.f.frames() > 0) {
+                            int m = Math.min(Math.min(a.f.frames(), cabe), a.vuelve != 0 ? 1024 : 4096);
+                            if (at > a.pos) m = (int) Math.max(1, Math.min(m, Math.ceil((at - a.pos) * rate / a.vel)));
+                            solo(a, r, m, nx != null && nx.xf <= 0.05 ? at : -1);
+                            continue;
+                        }
+
+                        // se acabó esta: la siguiente, pegada
+                        if (nx == null) {
+                            /* 3.6 · aún no hay siguiente: mientras suena lo ya escrito (hasta 2 s) se espera, por si llega la lista (la
+                               app despertando, repetir una, otra vuelta de la lista) */
+                            synchronized (cambio) { if (mover || !cola.isEmpty()) continue; if (r.available() <= rate / 20) { eof = true; return; } }
+                            Thread.sleep(15); continue;
+                        }
+                        if (!lista.hecha) { Thread.sleep(4); continue; }
+                        if (lista.d == null) { suelta(); quita(nx); continue; }
+                        if (!coge(nx, r)) continue;
+                        final boolean pegada = nx.xf <= 0.05 && nx.at <= 0;
+                        final Pista b = estrena(nx, !pegada && nx.sa >= 0 && nx.xf > 0.05 ? nx.sa : nx.st, pegada && a.vel == 1 && a.ts == null ? a.rs : null);
+                        if (!pegada || b.pos > 0) { b.entra = 0; b.sube = 1 / ((nx.xf > 0.05 ? 0.15 : 0.005) * rate); }
+                        cierra(a.d); a = b; alFinal = -1; empieza(r, nx, a);
+                        synchronized (cambio) { cruzando = false; }
+                    }
+                } catch (InterruptedException e) {
+                    // cambio de canción
+                } catch (Throwable t) {
+                    if (viva && toma == this) { failed = true; emit("error", id, a == null ? primera : a.src, posicion(0), a == null ? 0 : a.dur, String.valueOf(t.getMessage())); }
+                } finally {
+                    if (a != null) cierra(a.d);
+                    if (x != null) cierra(x.b.d);
+                    suelta();
+                }
+            }
+
+            /** Escribe m tramas de una canción que suena sola. corte: dónde se cambia en seco (−1: en ningún sitio). */
+            private void solo(Pista a, Ring r, int m, double corte) {
+                final float g0 = a.g, g1 = a.iguala(m); float pico = 0;
+                for (int i = 0; i < m; i++) {
+                    float q = g0 + (g1 - g0) * i / m;
+                    if (a.entra < 1) { a.entra = Math.min(1, a.entra + a.sube); q *= curva(a.entra); }
+                    if (corte > 0) { final double c = (corte - a.pos) * rate / a.vel - i; if (c < rate / 100) q *= (float) Math.max(0, c / (rate / 100)); }
+                    final float l = a.f.l(i) * q, d = a.f.r(i) * q; sale[2 * i] = l; sale[2 * i + 1] = d; a.fuerza.oye(l, d);
+                    final float v = Math.max(Math.abs(l), Math.abs(d)); if (v > pico) pico = v;
+                }
+                a.fuerza.junta(rate); a.callada = pico < 0.0015f ? a.callada + m / (double) rate : 0;
+                r.write(sale, m); a.gasta(m); ancla(r, a);
+                if (a.vuelve != 0) {
+                    double v = a.vel + a.vuelve * m; if (a.vuelve > 0 ? v >= 1 : v <= 1) { v = 1; a.vuelve = 0; }
+                    a.corre(v);
+                }
+            }
+
+            // ---------------------------------------------------------------- un cambio de canción
+            /** El cambio a medias: las dos canciones y la partitura, por donde va (t: segundos de la que se va desde el principio del cambio). */
+            private final class Cruce {
+                final Pista a, b; final Item it; boolean hecho;
+                private float[] p; private int fila; private double t, xf, espera, marca, ultima; private boolean marcada, cuadra;
+                private final double rate0;
+                // lo que dice la partitura ahora mismo, y por dónde va de verdad (nada cambia de golpe)
+                private double ua, ub, ha, la, hb; private float gA = 1f, gB = 0f, h = 1f, dA, dB, dh, wA, wL, wB;
+                private final Biquad hpA = new Biquad(), lpA = new Biquad(), hpB = new Biquad();
+                private final Fuerza fa = new Fuerza(), fb = new Fuerza();
+                // el eco: su memoria (el último pulso), por dónde se escribe, por dónde va y sus filtros
+                private float[] ec; private int ecN, ecW, ecQ = -1; private float ecL, ecR; private final Biquad ecH = new Biquad(); private double ecoT = -1;
+
+                Cruce(Pista a, Item it, double at, double fin, boolean suave) throws Exception {
+                    this.a = a; this.it = it; double st = it.st;
+                    if (suave) {
+                        xf = Math.max(0.3, Math.min(4, fin - a.pos)); p = suave(xf); marca = xf / 2; if (it.sa >= 0) st = it.sa; rate0 = 1;
+                    } else {
+                        xf = it.xf; p = it.pts != null && it.pts.length >= 12 ? it.pts : suave(xf); espera = it.wait; marca = it.mark >= 0 ? Math.min(it.mark, xf) : xf / 2;
+                        cuadra = it.beatA > 0 && it.beatB > 0; rate0 = cuadra ? it.rate : 1; t = Math.max(0, a.pos - at);
+                        st += Math.max(0, t - espera) * rate0;   // (si llega un pelín tarde, la nueva también: no se descuadran)
+                        if (it.ecoT > 0 && it.ecoBeat > 0.05 && t < it.ecoT) { ecoT = it.ecoT; ecN = (int) Math.round(it.ecoBeat * rate); ec = new float[ecN * 2]; ecH.now(Biquad.HIGHPASS, 250, rate); }
+                    }
+                    for (int i = 0; i < p.length; i += 6) if (p[i + 1] > 0.01f) ultima = i + 6 < p.length ? p[i + 6] : xf;
+                    b = estrena(it, st, null); final double v = cuadra ? rate0 * a.vel : 1;
+                    if (Math.abs(v - 1) > 0.012) b.ts = new Stretch(rate);
+                    b.corre(v); a.fuerza.junta(rate); fa.p = a.fuerza.p;
+                }
+
+                private void lee() {
+                    while (fila + 12 <= p.length && p[fila + 6] <= t) fila += 6;
+                    if (fila + 12 > p.length || t <= p[fila]) { ua = p[fila + 1]; ub = p[fila + 2]; ha = p[fila + 3]; la = p[fila + 4]; hb = p[fila + 5]; return; }
+                    final int q = fila + 6; final double k = (t - p[fila]) / Math.max(1e-6, p[q] - p[fila]);
+                    ua = p[fila + 1] + (p[q + 1] - p[fila + 1]) * k; ub = p[fila + 2] + (p[q + 2] - p[fila + 2]) * k;
+                    ha = va(p[fila + 3], p[q + 3], k); la = va(p[fila + 4], p[q + 4], k); hb = va(p[fila + 5], p[q + 5], k);
+                }
+                private double va(float x, float y, double k) { return x == y ? x : x * Math.pow(y / x, k); }
+                private float hacia(float w, boolean on) { final float k = 1f / (0.03f * rate); return on ? Math.min(1f, w + k) : Math.max(0f, w - k); }
+
+                /** Toca un trocito del cambio (10 ms como mucho). false si ahora mismo no hay sonido que tocar. */
+                boolean toca(Ring r, int cabe) throws Exception {
+                    final boolean conA = t < ultima + 0.02;
+                    if (conA && !a.llena(480)) return false;
+                    /* la que se va se ha acabado antes de lo previsto (el archivo dura menos de lo que dice): la nueva sube del todo en
+                       0,4 s desde donde esté, sin esperar a la partitura */
+                    if (a.acabada() && ultima - t > 0.5) {
+                        lee();
+                        if (ub < 0.95 || t < espera) {
+                            p = new float[] { (float) t, 0f, (float) ub, 16f, 20000f, (float) hb, (float) (t + 0.4), 0f, 1f, 16f, 20000f, 16f };
+                            fila = 0; xf = t + 0.4; espera = Math.min(espera, t); marca = Math.min(marca, t); ecoT = -1; ultima = t;
+                        }
+                    }
+                    final boolean conB = t >= espera - 1e-6;
+                    if (conB && !b.llena(480)) return false;
+                    if (conB && b.fuerza.p == 0 && fb.p == 0) { b.fuerza.de(b.f, b.g); fb.p = b.fuerza.p; }
+                    if (conB && !marcada && t >= marca - 1e-6) { marcada = true; empieza(r, it, b); }
+                    if (t >= xf - 1e-6 || conB && b.acabada()) { acaba(r); return true; }
+                    int m = Math.min(cabe, 480);
+                    if (conA && !a.acabada()) m = Math.min(m, a.f.frames());
+                    if (conB) m = Math.min(m, b.f.frames());
+                    m = hasta(m, espera); m = hasta(m, marca); m = hasta(m, xf); m = hasta(m, ecoT);
+                    if (m <= 0) return false;
+
+                    final float ga0 = a.g, ga1 = conA ? a.iguala(m) : a.g, gb0 = b.g, gb1 = conB ? b.iguala(m) : b.g; final double paso = a.vel / rate, t0 = t;
+                    final int quedaA = a.leida ? a.f.frames() : Integer.MAX_VALUE; final boolean eco = ecoT >= 0 && t >= ecoT - 1e-6;
+                    for (int i = 0; i < m; i++) {
+                        if ((i & 31) == 0) compas(t0 + i * paso, Math.min(32, m - i));
+                        gA += dA; gB += dB; h += dh;
+                        float al = 0, ar = 0, bl = 0, br = 0;
+                        if (conA && i < a.f.frames()) {
+                            float q = ga0 + (ga1 - ga0) * i / m; if (quedaA - i < 240) q *= (quedaA - i) / 240f;   // (si el archivo acaba en seco, sin «clic»)
+                            al = a.f.l(i) * q; ar = a.f.r(i) * q; a.fuerza.oye(al, ar);
+                            if (ec != null && ecQ < 0 && !eco) { ec[2 * ecW] = al; ec[2 * ecW + 1] = ar; if (++ecW == ecN) ecW = 0; }
+                            /* 4.0b3 · los filtros oyen la canción desde el principio y entran y salen mezclándose en 30 ms: sin chasquidos */
+                            float fl = hpA.l(al), fr = hpA.r(ar); wA = hacia(wA, ha > 17); al += (fl - al) * wA; ar += (fr - ar) * wA;
+                            fl = lpA.l(al); fr = lpA.r(ar); wL = hacia(wL, la < 19000); al += (fl - al) * wL; ar += (fr - ar) * wL;
+                            fa.oye(al, ar);
+                        }
+                        if (conB) {
+                            final float q = gb0 + (gb1 - gb0) * i / m; bl = b.f.l(i) * q; br = b.f.r(i) * q; b.fuerza.oye(bl, br);
+                            final float fl = hpB.l(bl), fr = hpB.r(br); wB = hacia(wB, hb > 17); bl += (fl - bl) * wB; br += (fr - br) * wB;
+                            fb.oye(bl, br);
+                        }
+                        final float qa = gA * h, qb = gB * h; sale[2 * i] = al * qa + bl * qb; sale[2 * i + 1] = ar * qa + br * qb;
+                        if (eco) eco(i);
+                    }
+                    r.write(sale, m);
+                    if (conA && !a.acabada()) a.gasta(m); else a.pos += m * paso;
+                    if (conB) b.gasta(m);
+                    t = t0 + m * paso;
+                    if (marcada) ancla(r, b); else ancla(r, a);
+                    if (cuadra && conB && t < ultima) {
+                        /* los pulsos de las dos, en fase (como un DJ que toca el plato): una corrección pequeña y suave */
+                        double err = (a.pos - it.gridA) / it.beatA - (b.pos - it.gridB) / it.beatB; err -= Math.floor(err); if (err > 0.5) err -= 1;
+                        final double quiere = rate0 * a.vel * (1 + Math.max(-0.008, Math.min(0.008, err * 0.12)));
+                        b.corre(b.vel + (quiere - b.vel) * 0.12);
+                    }
+                    return true;
+                }
+                private int hasta(int m, double s) { return s > t + 1e-6 ? (int) Math.max(1, Math.min(m, Math.ceil((s - t) * rate / a.vel - 1e-6))) : m; }
+
+                /** Cada 32 tramas: lo que pide la partitura y el margen (con las dos fuertes a la vez, bajan juntas lo justo para que no suene más fuerte que una sola). */
+                private void compas(double s, int n) {
+                    t = s; lee();
+                    if (ha > 17 || wA > 0) hpA.now(Biquad.HIGHPASS, Math.max(16, ha), rate); if (la < 19000 || wL > 0) lpA.now(Biquad.LOWPASS, Math.min(la, rate * 0.45), rate); if (hb > 17 || wB > 0) hpB.now(Biquad.HIGHPASS, Math.max(16, hb), rate);
+                    a.fuerza.junta(rate); b.fuerza.junta(rate); fa.junta(rate); fb.junta(rate);
+                    final double S = gA * gA * fa.p + gB * gB * fb.p, T = 1.12 * Math.max(a.fuerza.p, b.fuerza.p); final float hq = S > T && S > 0 ? (float) Math.sqrt(T / S) : 1f, tope = 1f / (0.008f * rate);
+                    dA = clamp((curva(ua) - gA) / n, -tope, tope); dB = clamp((curva(ub) - gB) / n, -tope, tope); dh = (hq - h) * (n / (0.05f * rate)) / n;
+                }
+
+                private void eco(int i) {
+                    if (ecQ < 0) { ecQ = 0; ecL = ecR = 0; }
+                    final int k = ecQ / ecN, j = ecQ % ecN; if (k > 5) return;
+                    final int borde = rate / 200; final float e = (float) (it.ecoG * Math.pow(0.5, k)) * Math.min(1f, Math.min(j, ecN - 1 - j) / (float) borde), q = (float) (1 - Math.exp(-2 * Math.PI * 6000 * Math.pow(0.6, k) / rate));
+                    final int o = ((ecW + j) % ecN) * 2; ecL += (ec[o] - ecL) * q; ecR += (ec[o + 1] - ecR) * q; ecQ++;
+                    sale[2 * i] += ecH.l(ecL * e); sale[2 * i + 1] += ecH.r(ecR * e);
+                }
+
+                /** Hecho: la nueva sigue sola (y si iba acelerada o frenada, vuelve despacio a su velocidad). */
+                private void acaba(Ring r) {
+                    if (!marcada) { marcada = true; empieza(r, it, b); }
+                    r.marca(new Marca(r.escrito(), null, null, -1));
+                    b.g *= h * gB; b.vuelveAlSuyo(); cierra(a.d); hecho = true;
+                }
             }
         }
     }
+    private static void cierra(Decoder d) { if (d != null) try { d.close(); } catch (Throwable ignored) { } }
 
     // ---------------------------------------------------------------- piezas de sonido
-    /** Un anillo de muestras estéreo (un escritor y un lector). */
+    /** Por dónde va lo que suena: en la trama f del anillo, el segundo pos de la canción src, a velocidad v (y nunca antes de «de», donde empezó). */
+    private static final class Punto {
+        final String src; final long durUs, f; final double pos, v, de;
+        Punto(String src, long durUs, long f, double pos, double v, double de) { this.src = src; this.durUs = durUs; this.f = f; this.pos = pos; this.v = v; this.de = de; }
+        double en(long t, int rate) { return Math.max(de, pos + (t - f) * v / rate); }
+    }
+    /** Algo que pasa al llegar a una trama del anillo: por dónde va lo que suena, empieza otra canción (it), o empiezan (1) o dejan (−1) de sonar dos a la vez. */
+    private static final class Marca {
+        final long f; final Punto p; final Item it; final int dos;
+        Marca(long f, Punto p, Item it, int dos) { this.f = f; this.p = p; this.it = it; this.dos = dos; }
+    }
+    /** Un anillo de muestras estéreo (un escritor y un lector) que sabe qué canción va en cada trama. */
     static final class Ring {
         private final float[] buf;
         private final int cap;
         private volatile long w, r;
-        Ring(int frames) { cap = frames; buf = new float[frames * 2]; }
+        /** En cuántos segundos se va lo que sonaba antes que esto (0: ya). */
+        final double xf;
+        volatile Punto punto;
+        private final ArrayDeque<Marca> marcas = new ArrayDeque<>();
+        Ring(int frames, double xf, Punto p) { cap = frames; buf = new float[frames * 2]; this.xf = xf; punto = p; }
         int available() { return (int) (w - r); }
         int space() { return cap - available(); }
-        long written() { return w; }
-        long readTotal() { return r; }
-        synchronized void clear() { r = w; }
+        long escrito() { return w; }
+        long leido() { return r; }
+        void marca(Marca m) { synchronized (marcas) { marcas.add(m); } }
+        /** La siguiente marca, si ya ha salido la trama en la que va. */
+        Marca toca(long va) { synchronized (marcas) { final Marca m = marcas.peek(); return m != null && m.f <= va ? marcas.poll() : null; } }
         void write(float[] src, int frames) {
-            for (int i = 0; i < frames; i++) { int p = (int) ((w + i) % cap) * 2; buf[p] = src[2 * i]; buf[p + 1] = src[2 * i + 1]; }
+            int p = (int) (w % cap), k = Math.min(frames, cap - p);
+            System.arraycopy(src, 0, buf, p * 2, k * 2); if (frames > k) System.arraycopy(src, k * 2, buf, 0, (frames - k) * 2);
             w += frames;
         }
-        synchronized int read(float[] dst, int frames) {
-            int n = Math.min(frames, available());
-            for (int i = 0; i < n; i++) { int p = (int) ((r + i) % cap) * 2; dst[2 * i] = buf[p]; dst[2 * i + 1] = buf[p + 1]; }
+        int read(float[] dst, int frames) {
+            final int n = Math.min(frames, available()), p = (int) (r % cap), k = Math.min(n, cap - p);
+            System.arraycopy(buf, p * 2, dst, 0, k * 2); if (n > k) System.arraycopy(buf, 0, dst, k * 2, (n - k) * 2);
             r += n;
             return n;
         }

@@ -1,4 +1,5 @@
 // 6.2 · Prueba en el ordenador del motor de sonido (sin Android): la velocidad sin cambiar el tono y la mezcla larga.
+// 9.0 · Con las partituras del motor nuevo escritas a mano (las que piensa la app se prueban en fundido.sh).
 // Uso: pruebas/mezcla/correr.sh   (compila NovaAudioEngine.java sin su paquete y esta prueba)
 import java.util.*;
 
@@ -117,7 +118,16 @@ public class PruebaMezcla {
     }
 
     // ---------------------------------------------------------------- 2 · una mezcla entera con el motor
-    static void pruebaMezcla(String name, boolean stretch, double bpmB) throws Exception {
+    /** Una partitura: filas de [segundo, cuánto se oye la que se va, cuánto la que entra, paso alto y paso bajo de la que se va, paso alto de la que entra]. */
+    static float[] partitura(double... v) { float[] f = new float[v.length]; for (int i = 0; i < v.length; i++) f[i] = (float) v[i]; return f; }
+    /** Como un DJ: las dos a la vez y los graves cambian de manos a la mitad. */
+    static NovaAudioEngine.Item dj(double xf, double at, double bpmB) {
+        double m = xf / 2; NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", xf, at, 0, Float.NaN);
+        it.rate = 120 / bpmB; it.gridA = 0; it.beatA = 0.5; it.gridB = 0; it.beatB = 60 / bpmB; it.mark = m; it.fin = at + xf;
+        it.pts = partitura(0, 1, 0, 16, 20000, 280,  m - 0.375, 1, 0.9, 40, 20000, 100,  m, 1, 1, 250, 20000, 16,  xf, 0, 1, 250, 6000, 16);
+        return it;
+    }
+    static void pruebaMezcla(String name, boolean larga, double bpmB) throws Exception {
         SONGS.clear();
         Song a = new Song(70, 120, 1500, 0.5f, 440, 0), b = new Song(100, bpmB, 4000, 0.5f, 660, 50.0);
         SONGS.put("a", a); SONGS.put("b", b);
@@ -128,9 +138,8 @@ public class PruebaMezcla {
             public void onSpectrum(byte[] bins) { }
         });
         out.eng = eng;
-        double beatA = 0.5, rateB = 120 / bpmB, at = 20, bars = stretch ? 16 : 8, xf = bars * 4 * beatA, swap = xf / 2;
-        NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", xf, at, 0, Float.NaN);
-        it.style = NovaAudioEngine.Item.DJ; it.rate = rateB; it.swap = swap; it.gridA = 0; it.beatA = beatA; it.gridB = 0; it.beatB = 60 / bpmB; it.stretch = stretch;
+        double beatA = 0.5, rateB = 120 / bpmB, at = 20, bars = larga ? 16 : 8, xf = bars * 4 * beatA; boolean stretch = Math.abs(rateB - 1) > 0.012;
+        NovaAudioEngine.Item it = dj(xf, at, bpmB);
         eng.start();
         eng.load(0, "a", 0, true);
         eng.setItems(0, Collections.singletonList(it));
@@ -142,8 +151,8 @@ public class PruebaMezcla {
         // (lo que tardó en empezar a sonar: el hilo que decodifica arranca en frío)
         int z = 0; while (z < n && Math.abs(all[2 * z]) < 1e-6) z++;
         double gt = ev.isEmpty() ? -1 : ev.get(0)[0];
-        double wantG = z / (double) OUT + (stretch ? at + swap : at);
-        check(name + ": la nueva pasa a ser «la que suena» " + (stretch ? "con los graves" : "al empezar"), Math.abs(gt - wantG) < 0.03, String.format("a los %.3f s (toca %.3f)", gt, wantG));
+        double wantG = z / (double) OUT + at + xf / 2;
+        check(name + ": la nueva pasa a ser «la que suena» con los graves", Math.abs(gt - wantG) < 0.03, String.format("a los %.3f s (toca %.3f)", gt, wantG));
         // los golpes de las dos, juntos: la rejilla de A sale de antes de la mezcla
         int win = 240, hop = 48;
         ArrayList<Double> oa = onsets(band(all, n, 1500, win, hop), hop, 1e3, 60, win);
@@ -153,9 +162,9 @@ public class PruebaMezcla {
         for (double t : ob) if (t > at + 0.35 * xf && t < at + xf - 0.5) { double e = t - off - Math.round((t - off) / beatA) * beatA; maxE = Math.max(maxE, Math.abs(e)); sumE += Math.abs(e); cb++; }
         check(name + ": los golpes de la nueva caen con los de la otra", cb >= 8 && maxE < 0.012, String.format("%d golpes · desvío medio %.1f ms, máximo %.1f ms", cb, 1000 * sumE / Math.max(1, cb), 1000 * maxE));
         // el tono de la nueva, ya sola y aún acelerada
-        double t0 = at + xf + 1, f = pitch(all, t0, t0 + 1.5, 600, 760);
+        double t0 = at + xf + (stretch ? 1 : -1.6), f = pitch(all, t0, t0 + 1.5, 600, 760);
         double wantF = stretch ? 660 : 660 * rateB;
-        check(name + ": el tono de la nueva " + (stretch ? "no cambia" : "cambia con la velocidad (como en la 6.1)"), Math.abs(f - wantF) <= 3, String.format("%.0f Hz (toca %.0f)", f, wantF));
+        check(name + ": el tono de la nueva " + (stretch ? "no cambia" : "cambia lo que la velocidad: menos de un 1,2 % no se nota"), Math.abs(f - wantF) <= 3, String.format("%.0f Hz (toca %.0f)", f, wantF));
         // la barra: cuando suena la marca de la nueva (su segundo 50), la posición dice 50
         ArrayList<Double> om = onsets(band(all, n, 2000, 480, 96), 96, 1e4, 500, 480);
         double tm = -1; for (double t : om) if (t > at + 5) { tm = t; break; }
@@ -178,8 +187,7 @@ public class PruebaMezcla {
         });
         out.eng = eng;
         java.util.function.Supplier<List<NovaAudioEngine.Item>> items = () -> {
-            NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", 32, 20, 0, Float.NaN);
-            it.style = NovaAudioEngine.Item.DJ; it.rate = 120 / 112.0; it.swap = 16; it.gridA = 0; it.beatA = 0.5; it.gridB = 0; it.beatB = 60 / 112.0; it.stretch = true;
+            NovaAudioEngine.Item it = dj(32, 20, 112); it.fin = 70;   // (la canción acaba en el 70)
             return Arrays.asList(it, NovaAudioEngine.Item.plain("c"));
         };
         eng.start(); eng.load(0, "a", 0, true); eng.setItems(0, items.get());
@@ -187,12 +195,13 @@ public class PruebaMezcla {
         eng.setItems(0, items.get());                 // la app vuelve a mandar la cola en mitad de la mezcla
         while (out.n < 30 * OUT) Thread.sleep(5);
         String srcMid = eng.source(0); double posMid = eng.position(0);
-        eng.seek(0, 27.0);                            // y salta un poco atrás, aún en la primera mitad
-        while (out.n < 110 * OUT && ev.stream().noneMatch(e -> e.startsWith("ended"))) Thread.sleep(5);
+        eng.seek(0, 27.0);                            // y salta un poco atrás, pasado ya el punto donde empezaba: la canción sigue hasta el final
+        while (out.n < 170 * OUT && ev.stream().noneMatch(e -> e.startsWith("ended"))) Thread.sleep(5);
         eng.release();
+        double tb = ev.stream().filter(e -> e.startsWith("gapless:b")).map(e -> Double.parseDouble(e.substring(e.indexOf('@') + 1).replace(',', '.'))).findFirst().orElse(-1.0);
         long gb = ev.stream().filter(e -> e.startsWith("gapless:b")).count(), gc = ev.stream().filter(e -> e.startsWith("gapless:c")).count();
-        check("Tocar en mitad de la mezcla larga: sigue sonando la de antes, luego entra la nueva una vez y después la siguiente",
-            "a".equals(srcMid) && Math.abs(posMid - 30) < 0.2 && gb == 1 && gc == 1 && ev.stream().anyMatch(e -> e.startsWith("ended:c")) && ev.stream().noneMatch(e -> e.startsWith("error")),
+        check("Tocar en mitad de la mezcla larga: sigue sonando la de antes hasta su final, luego entra la nueva una vez y después la siguiente",
+            "a".equals(srcMid) && Math.abs(posMid - 30) < 0.2 && tb > 66 && tb < 74 && gb == 1 && gc == 1 && ev.stream().anyMatch(e -> e.startsWith("ended:c")) && ev.stream().noneMatch(e -> e.startsWith("error")),
             "a los 30 s suena " + srcMid + " (" + String.format("%.2f", posMid) + ") · " + ev);
     }
 
@@ -203,7 +212,7 @@ public class PruebaMezcla {
         for (int i = s0; i < s1; i++) { double q0 = a[i * 2] + k * q1 - q2; q2 = q1; q1 = q0; }
         double n = Math.max(1, s1 - s0); return (q1 * q1 + q2 * q2 - k * q1 * q2) / (n * n);
     }
-    static float[] efecto(int style, double xf, double bpmB, int[] zOut) throws Exception {
+    static float[] efecto(NovaAudioEngine.Item it, double bpmB, int[] zOut) throws Exception {
         SONGS.clear();
         SONGS.put("a", new Song(60, 120, 1500, 0.5f, 440, 0)); SONGS.put("b", new Song(60, bpmB, 4000, 0.5f, 660, 0));
         Out out = new Out();
@@ -212,8 +221,6 @@ public class PruebaMezcla {
             public void onSpectrum(byte[] bins) { }
         });
         out.eng = eng;
-        NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", xf, 20, 0, Float.NaN);
-        it.style = style; it.rate = style == NovaAudioEngine.Item.GOLPES ? 120 / bpmB : 1; it.gridA = 0; it.beatA = 0.5; it.gridB = 0; it.beatB = 60 / bpmB;
         eng.start(); eng.load(0, "a", 0, true); eng.setItems(0, Collections.singletonList(it));
         while (out.n < 30 * OUT) Thread.sleep(20);
         eng.release();
@@ -223,7 +230,14 @@ public class PruebaMezcla {
     static void pruebaEfectos() throws Exception {
         int[] z = { 0 };
         // a golpes: 2 compases (4 s); en cada corchea suena una u otra, según el dibujo, y luego se queda la nueva
-        float[] all = efecto(NovaAudioEngine.Item.GOLPES, 4.0, 117, z);
+        NovaAudioEngine.Item it = new NovaAudioEngine.Item("b", 4.05, 20, 0, Float.NaN); ArrayList<Double> v = new ArrayList<>(); boolean era = true;
+        v.addAll(Arrays.asList(0.0, 1.0, 0.0, 16.0, 20000.0, 16.0));
+        for (int e = 1; e < 16; e++) {
+            boolean deA = e < 8 ? (e / 2) % 2 == 0 : e < 12 && e % 2 == 0; if (deA == era) continue; era = deA;
+            for (int k = -1; k <= 1; k += 2) { boolean a = (k > 0) == deA; v.addAll(Arrays.asList(e * 0.25 + k * 0.004, a ? 1.0 : 0.0, a ? 0.0 : 1.0, 16.0, 20000.0, 16.0)); }
+        }
+        it.pts = partitura(v.stream().mapToDouble(Double::doubleValue).toArray()); it.rate = 120 / 117.0; it.gridA = 0; it.beatA = 0.5; it.gridB = 0; it.beatB = 60 / 117.0; it.mark = 2.75; it.fin = 24.05;
+        float[] all = efecto(it, 117, z);
         double t0 = z[0] / (double) OUT + 20;
         StringBuilder got = new StringBuilder(), want = new StringBuilder(); int ok = 0;
         for (int e = 0; e < 16; e++) {
@@ -239,7 +253,9 @@ public class PruebaMezcla {
         int zero = 0, run = 0; for (int i = OUT; i < 29 * OUT; i++) { if (all[2 * i] == 0f) { run++; if (run == 32) zero++; } else run = 0; }
         check("A golpes: sin cortes", zero == 0, zero + " trozos en silencio");
         // subida: la que se va pierde los graves poco a poco y la nueva entra de golpe al final, en el pulso
-        all = efecto(NovaAudioEngine.Item.SUBIDA, 4.0, 128, z);
+        it = new NovaAudioEngine.Item("b", 4.25, 20, 0, Float.NaN); it.wait = 4; it.mark = 4; it.fin = 24.25;
+        it.pts = partitura(0, 1, 0, 16, 20000, 16,  2, 1, 0, 60, 20000, 16,  3.996, 1, 0, 200, 20000, 16,  4.004, 0, 1, 200, 20000, 16,  4.25, 0, 1, 200, 20000, 16);
+        all = efecto(it, 128, z);
         t0 = z[0] / (double) OUT + 20;
         double bassBefore = pw(all, t0 - 2, t0 - 1, 55), bassEnd = pw(all, t0 + 3.3, t0 + 3.9, 55);
         double toneMid = pw(all, t0 + 1, t0 + 2, 440), toneBefore = pw(all, t0 - 2, t0 - 1, 440);
@@ -258,7 +274,8 @@ public class PruebaMezcla {
         pruebaStretch();
         pruebaMezcla("Mezcla larga (+7 %)", true, 112);
         pruebaMezcla("Mezcla larga (−6 %)", true, 128);
-        pruebaMezcla("Mezcla de siempre (+2,6 %)", false, 117);
+        pruebaMezcla("Mezcla normal (+2,6 %)", false, 117);
+        pruebaMezcla("Mezcla normal (+0,8 %)", false, 119);
         System.out.println(fails == 0 ? "TODO BIEN" : fails + " MAL");
         System.exit(fails == 0 ? 0 : 1);
     }

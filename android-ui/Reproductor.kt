@@ -5,20 +5,19 @@ import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * Fase 4, parte 2 · El reproductor (lo de «Playback», «naSyncNext» y compañía de la parte web), entero en Android.
  * Las canciones las toca el motor de siempre ([NovaCore]) con la cola entera y las mezclas planeadas aquí (también con
- * la pantalla apagada); los cambios a mano se hacen con un fundido corto entre sus dos «platos».
+ * la pantalla apagada); los cambios a mano, pausar y seguir se hacen también en el motor, con un fundido corto.
  */
 object Player {
-    const val MANUAL_XF = 0.8
+    const val MANUAL_XF = NovaCore.A_MANO
     private const val NA_MAX = 120
+    /** 9.0 · De cuántas se piensa ya el cambio (las de más allá, cuando se acerquen: la cola se vuelve a mandar en cada canción). */
+    private const val NA_PLAN = 8
 
     var queue: List<String> = emptyList(); private set
     /** Dónde suena lo de ahora: 0 el motor (tus canciones), 2 de internet (radio, muestras: [Calle]), 3 YouTube ([Tubo]). */
@@ -159,9 +158,8 @@ object Player {
         }
         Voz.stop()
         if (!autoplay) {
-            NovaCore.load(slot, src, at, false)
-            NovaCore.eng().setVolume(slot, 1f)
             applyNorm(slot, t)
+            NovaCore.load(slot, src, desde(t, at), false)
             playing = false
             plKey = ""; syncPlaylist()
             begin(t, silent = true)
@@ -177,8 +175,7 @@ object Player {
     /** El motor se calla y suena lo de internet (con una dirección fresca, si es una muestra). */
     private fun loadNet(t: Track, autoplay: Boolean, at: Double, my: Int) {
         Voz.stop()
-        cancelFades()
-        if (mode == 0) try { NovaCore.pause(0); NovaCore.pause(1) } catch (ignored: Throwable) { }
+        if (mode == 0) try { NovaCore.pausaSuave(250) } catch (ignored: Throwable) { }
         plKey = ""
         val talk = pendingTalk; pendingTalk = null
         if (t.kind == "yt") {
@@ -279,41 +276,17 @@ object Player {
         Memoria.record(Memoria.makeEvent(id, acc, netManual, t.title, t.artist, if (t.kind == "radio") 0.0 else t.duration, true, netSrc, System.currentTimeMillis()))
     }
 
-    /** «startOn»: la canción nueva en el otro plato y un fundido de igual potencia (o en el mismo, si no sonaba nada). */
+    /**
+     * «startOn»: pone la canción. 9.0 · Todo en el mismo plato: lo que sonaba sigue hasta que la nueva tiene sonido de verdad y se va
+     * en xf segundos (lo hace el motor: sin hueco aunque el móvil tarde en abrirla, y sin escalones aunque la pantalla esté ocupada).
+     */
     private fun startOn(src: String, t: Track, xf: Double, at: Double = 0.0) {
-        val old = slot
-        val busy = playing && NovaCore.position(old).optBoolean("playing")
-        cancelFades()
-        if (!busy || xf <= 0) {
-            val other = 1 - old
-            try { NovaCore.eng().setVolume(other, 0f); NovaCore.pause(other) } catch (ignored: Throwable) { }
-            NovaCore.eng().setVolume(old, 1f)
-            applyNorm(old, t)
-            NovaCore.load(old, src, at, true)
-            playing = true; Bar.playing = true
-            return
-        }
-        val nw = 1 - old
-        NovaCore.eng().setVolume(nw, 0f)
-        applyNorm(nw, t)
-        NovaCore.load(nw, src, at, true)
-        slot = nw
+        applyNorm(slot, t)
+        NovaCore.load(slot, src, desde(t, at), true, if (playing && xf > 0) xf else 0.12)
         playing = true; Bar.playing = true
-        val ms = (xf * 1000).toLong(); val t0 = SystemClock.uptimeMillis()
-        val step = object : Runnable {
-            override fun run() {
-                val k = min(1.0, (SystemClock.uptimeMillis() - t0).toDouble() / max(1L, ms))
-                try { NovaCore.eng().setVolume(old, cos(k * PI / 2).toFloat()); NovaCore.eng().setVolume(nw, sin(k * PI / 2).toFloat()) } catch (ignored: Throwable) { }
-                if (k < 1) main.postDelayed(this, 25)
-                else main.postDelayed({ if (slot != old) { try { NovaCore.pause(old); NovaCore.eng().setVolume(old, 1f) } catch (ignored: Throwable) { } } }, 100)
-            }
-        }
-        fadeRun = step
-        main.post(step)
     }
-
-    private var fadeRun: Runnable? = null
-    private fun cancelFades() { fadeRun?.let { main.removeCallbacks(it) }; fadeRun = null }
+    /** Por dónde empieza: la que tiene un rato de silencio al principio, donde ya se oye. */
+    private fun desde(t: Track, at: Double): Double { val i = Analizador.get(t)?.introStart ?: 0.0; return if (at <= 0.0 && i > 0.3 && i < 4 && !Mezcla.Aud.direct) i - 0.03 else at }
 
     /** Una canción que se borra: fuera de la cola (y si sonaba, se para). */
     fun removed(id: String) {
@@ -323,7 +296,8 @@ object Player {
         plKey = ""; barSync()
     }
 
-    fun applyNorm(sl: Int, t: Track) { try { NovaCore.eng().setSongGain(sl, Mezcla.normGain(Analizador.get(t)).toFloat()) } catch (ignored: Throwable) { } }
+    /** El volumen igualado de una canción (va con su nombre: nunca se le pega a otra). */
+    fun applyNorm(sl: Int, t: Track) { try { Lib.src(t)?.let { NovaCore.eng().setSongGain(sl, it, Mezcla.normGain(Analizador.get(t)).toFloat()) } } catch (ignored: Throwable) { } }
 
     fun applyEq() {
         try {
@@ -352,8 +326,8 @@ object Player {
         Analizador.get(t)?.let { if (!silent) applyNorm(slot, t) } ?: main.postDelayed({ Analizador.schedule(t) { if (current() === t) { applyNorm(slot, t); plKey = ""; syncPlaylist() } } }, 1500)
         // (8.4 beta 3 · analizada antes de las mezclas por frases: se vuelve a escuchar, y la mezcla con la siguiente se rehace)
         if (Analizador.viejo(t)) main.postDelayed({ Analizador.schedule(t) { if (current() === t) { plKey = ""; syncPlaylist() } } }, 2500)
-        val nx = queue.getOrNull(qi + 1)?.let { Lib.byId(it) }
-        if (nx != null) main.postDelayed({ Analizador.schedule(nx) { plKey = ""; syncPlaylist() } }, 4000)
+        // (9.0 · las tres siguientes: así el cambio se piensa con tiempo, aunque se salte una)
+        main.postDelayed({ if (current() === t) for (k in 1..3) queue.getOrNull(qi + k)?.let { Lib.byId(it) }?.let { nx -> Analizador.schedule(nx) { plKey = ""; syncPlaylist() } } }, 4000)
         if (!silent) Nova.onBegin(t, talk, again)
         saveSession(true)
         Nativo.onTrack(t)
@@ -361,20 +335,29 @@ object Player {
 
     // ---------------------------------------------------------------- la cola que sigue el motor
     private fun own(t: Track?): Boolean = t != null && !t.net && (if (t.demo) Demos.file(t.id) != null else Lib.src(t) != null)
-    private fun albumPair(a: Track?, b: Track?): Boolean = a != null && b != null && a.dev && b.dev && Biblio.norm(a.album).isNotEmpty() &&
-        Biblio.norm(a.album) == Biblio.norm(b.album) && Biblio.artistKey(a.artist) == Biblio.artistKey(b.artist)
+    private fun pegadas(a: Track, b: Track): Boolean = a.dev && b.dev && Mezcla.pegadas(Biblio.norm(a.album), Biblio.norm(b.album), Biblio.artistKey(a.artist), Biblio.artistKey(b.artist), Biblio.norm(a.folder), a.pista, b.pista)
 
-    private fun item(t: Track, prev: Track?): PItem? {
-        val src = Lib.src(t) ?: return null
-        val j = JSONObject()
-        j.put("src", src); j.put("id", t.id); j.put("title", t.title); j.put("artist", t.artist); j.put("album", t.album); j.put("dur", t.duration)
-        j.put("g", Mezcla.normGain(Analizador.get(t)))
-        val f = if (prev == null) Mezcla.Fade() else Mezcla.fade(Analizador.get(prev), Analizador.get(t), prev.duration, albumPair(prev, t), seed = (prev.id + ">" + t.id).hashCode())
-        j.put("xf", f.xf); j.put("at", f.at); j.put("st", f.st)
-        f.style?.let { j.put("style", it) }; f.beatA?.let { j.put("beatA", it) }; f.rate?.let { j.put("rate", it) }; f.swap?.let { j.put("swap", it) }
-        f.gridA?.let { j.put("gridA", it) }; f.gridB?.let { j.put("gridB", it) }; f.beatB?.let { j.put("beatB", it) }
-        if (f.stretch) j.put("stretch", true)
-        return PItem.fromJson(j)
+    /** Una de la cola, con su volumen y su cambio desde la de antes (piensa: con sus análisis; si no, un fundido suave de momento). */
+    private fun item(t: Track, prev: Track?, piensa: Boolean): PItem? {
+        val src = Lib.src(t) ?: return null; val a = if (piensa) Analizador.get(t) else null
+        val it = PItem(); it.src = src; it.id = t.id; it.title = t.title; it.artist = t.artist; it.album = t.album; it.dur = t.duration; it.g = Mezcla.normGain(a).toFloat()
+        val f = if (prev == null) Mezcla.fade(null, a, 0.0, false) else Mezcla.fade(if (piensa) Analizador.get(prev) else null, a, prev.duration, pegadas(prev, t), seed = (prev.id + ">" + t.id).hashCode())
+        it.cruce = delMotor(src, f, it.g)
+        return it
+    }
+    /** El cambio que ha pensado [Mezcla.fade], para el motor. */
+    fun delMotor(src: String, f: Mezcla.Fade, g: Float) = NovaAudioEngine.Item(src, f.xf, f.at, f.st, g).also {
+        it.rate = f.rate; it.gridA = f.gridA; it.beatA = f.beatA; it.gridB = f.gridB; it.beatB = f.beatB; it.pts = f.pts
+        it.wait = f.wait; it.mark = f.mark; it.fin = f.fin; it.sa = f.sa; it.ecoT = f.ecoT; it.ecoBeat = f.ecoBeat; it.ecoG = f.ecoG
+    }
+    /** Lo que distingue a una cola de otra, en un número (para no mandar dos veces la misma). */
+    private fun firma(l: List<PItem>): Long {
+        var h = l.size.toLong(); fun m(x: Long) { h = h * 1000003L + x }
+        for (it in l) {
+            m(it.src.hashCode().toLong()); m(it.title.hashCode().toLong()); m(it.artist.hashCode().toLong()); m(it.album.hashCode().toLong()); m(it.dur.toBits()); m(it.g.toRawBits().toLong())
+            it.cruce?.let { c -> m(c.xf.toBits()); m(c.at.toBits()); m(c.st.toBits()); m(c.rate.toBits()); m(c.wait.toBits()); m(c.mark.toBits()); m(c.fin.toBits()); m(c.sa.toBits()); m(c.ecoT.toBits()); m(c.pts.contentHashCode().toLong()) }
+        }
+        return h
     }
 
     /** «naSyncNext»: unas pocas antes (para «anterior» en el aviso), esta y hasta 120 después, con su mezcla cada una. */
@@ -397,14 +380,14 @@ object Player {
             if (!wrap && k >= L) break
             val n = Lib.byId(queue[k % L])
             if (!own(n)) { if (skipOthers && k > qi) { k++; continue }; break }
-            val it = item(n!!, prevT) ?: break
+            val it = item(n!!, prevT, k <= qi + NA_PLAN) ?: break
             items.add(it); prevT = n; k++
         }
         if (items.isEmpty()) return
         val index = qi - from
         val repeat = if (rp == "one") "one" else if (wrap) "all" else "off"
         val cycle = if (wrap && L <= NA_MAX) L else 0
-        val key = "$slot|$index|$repeat$cycle|" + items.joinToString(",") { it.toJson().toString() }
+        val key = "$slot|$index|$repeat$cycle|${firma(items)}"
         if (key == plKey) return
         plKey = key
         NovaCore.setPlaylist(items, index, slot, NovaQueue.repeatOf(repeat), cycle)
@@ -417,53 +400,27 @@ object Player {
         if (playing) fadePause() else resume()
     }
 
-    private var fadeGen = 0
     /** Pausa con un fundido corto; si mientras tanto se pide otra cosa (otra canción, «play»), manda eso. */
     fun fadePause(ms: Long = 160, suya: Boolean = false) {
         if (!suya && Previa.manda()) { Previa.pausa(); return }
         Voz.stop()
         if (mode == 2) { Calle.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
         if (mode == 3) { Tubo.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
-        val my = ++fadeGen; val k = slot; val t0 = SystemClock.uptimeMillis()
         playing = false; Bar.playing = false
-        val step = object : Runnable {
-            override fun run() {
-                if (my != fadeGen || slot != k) return
-                val x = min(1.0, (SystemClock.uptimeMillis() - t0).toDouble() / ms)
-                try { NovaCore.eng().setVolume(k, (1 - x * x * (3 - 2 * x)).toFloat()) } catch (ignored: Throwable) { }
-                if (x < 1) { main.postDelayed(this, 16); return }
-                // (los dos platos: si una mezcla estaba a medias, también el que se iba)
-                try { NovaCore.pause(0); NovaCore.pause(1); NovaCore.eng().setVolume(k, 1f) } catch (ignored: Throwable) { }
-                saveSession(true)
-            }
-        }
-        main.post(step)
+        try { NovaCore.pausaSuave(ms.toInt()) } catch (ignored: Throwable) { }
+        saveSession(true)
     }
 
     fun resume() {
         if (Previa.manda()) { if (!Previa.suena()) Previa.play(); return }
         val t = current() ?: return
         Previa.pausa()
-        ++fadeGen
         if (mode == 2) { if (Calle.resume()) { playing = true; Bar.playing = true; netState(true) } else loadCurrent(true); return }
         if (mode == 3) { Tubo.resume(); playing = true; Bar.playing = true; netState(true); return }
         if (t.net) { loadCurrent(true); return }
         if (Lib.src(t) == null && !t.demo) return
-        try {
-            NovaCore.eng().setVolume(slot, 0f)
-            NovaCore.play(slot)
-        } catch (ignored: Throwable) { }
+        try { NovaCore.sigueSuave(slot, 240) } catch (ignored: Throwable) { }
         playing = true; Bar.playing = true
-        val my = fadeGen; val t0 = SystemClock.uptimeMillis(); val k = slot
-        val step = object : Runnable {
-            override fun run() {
-                if (my != fadeGen || slot != k) { try { NovaCore.eng().setVolume(k, 1f) } catch (ignored: Throwable) { }; return }
-                val x = min(1.0, (SystemClock.uptimeMillis() - t0) / 240.0)
-                try { NovaCore.eng().setVolume(k, (x * x * (3 - 2 * x)).toFloat()) } catch (ignored: Throwable) { }
-                if (x < 1) main.postDelayed(this, 16)
-            }
-        }
-        main.post(step)
     }
 
     /** La siguiente («auto»: porque acabó la anterior). */
@@ -535,9 +492,12 @@ object Player {
     }
 
     // ---------------------------------------------------------------- lo que cuenta el motor
+    private val DEL_MOTOR = setOf("jump", "gapless", "state", "ended", "error")
     private fun onAudio(o: JSONObject) {
         val type = o.optString("type")
         val sl = o.optInt("slot", -1)
+        // (9.0 · con la radio o YouTube puestos, el motor puede estar aún bajando para callarse: lo que diga ya no es de lo que suena)
+        if (mode != 0 && type in DEL_MOTOR) return
         when (type) {
             "jump", "gapless" -> {
                 if (sl >= 0 && sl != slot) return
