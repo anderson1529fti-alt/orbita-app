@@ -264,6 +264,7 @@ internal object Mascota {
 
     // el color de la portada: cuánto girar el tono (en radianes, desde el azul de Nova) y cuánto color dejar
     private const val TONO_NOVA = 226f
+    private var conLuz = false   // (del hilo del dibujo)
     private var colorVisto = 0L; private var colorSi = false
     private fun color(now: Long, id: String) {
         if (now - colorVisto > 1000) { colorVisto = now; colorSi = colorOn() }
@@ -279,6 +280,13 @@ internal object Mascota {
         while (q > PI) q -= (2 * PI).toFloat(); while (q < -PI) q += (2 * PI).toFloat()
         tonoObj = q; saturObj = if (s < 0.22f) 0.3f else 1f
     }
+
+    // 9.0 · al abrir Órbita la lleva la animación ([Estreno]): la luz que deja en el suelo, lo clara que se ve, cuánto color, si está
+    // a oscuras (su cuerpo y sus ojos), qué hace (0 tranquila, 4 dormida, -1 lo suyo) y adónde mira. Nada: lo de siempre
+    class Candil { @Volatile var suelo = 1f; @Volatile var claridad = 1f; @Volatile var color = 1f; @Volatile var cuerpo = 1f; @Volatile var ojos = 1f; @Volatile var modo = -1; @Volatile var sigue = false; @Volatile var x = 0f; @Volatile var y = 0f }
+    @Volatile var candil: Candil? = null
+    /** Saluda al acabar de abrirse Órbita (y ya no hace falta que salude después). */
+    fun saludo() { saludada = true; if (forzado.isEmpty()) pasa(Suceso.SALUDA, vale = 2500L) }
 
     // ---------------------------------------------------------------- en cada fotograma (en el hilo del dibujo)
     /** Lo que Nova tiene que saber para este fotograma ([dt]: segundos desde el anterior; [adelanto]: los que tardará en verse). */
@@ -296,10 +304,11 @@ internal object Mascota {
         ritmo(n, c, dt, adelanto); sonido(n, c, m, dt)
         n.habla = if (m == "habla") Boca.ahora(now, dt, adelanto) else 0f
         n.canta = if (m == "baila" && now < cantaHasta) Boca.cantando(now, dt) else -1f
+        val lz = candil; if (lz != null) { n.enciende(lz.suelo, lz.claridad, lz.color, lz.cuerpo, lz.ojos); if (lz.modo >= 0) { n.modo = lz.modo; n.pasoFijo = null }; if (lz.modo == 4 && !conLuz) n.duermete(); conLuz = true } else if (conLuz) { conLuz = false; n.enciende(1f, 1f, 1f, 1f, 1f) }
         // el color: va despacio, por el camino corto
         var d = tonoObj - tono; while (d > PI) d -= (2 * PI).toFloat(); while (d < -PI) d += (2 * PI).toFloat()
         val k = 1f - exp(-dt / .8f); tono += d * k; if (tono > PI) tono -= (2 * PI).toFloat() else if (tono < -PI) tono += (2 * PI).toFloat(); satur += (saturObj - satur) * k; n.tono = tono; n.satur = satur
-        if (now < dedoHasta) n.mira(dedoX, dedoY, .3f) else if (leyendo) n.mira(-.55f + renglon, -1.25f, .3f)
+        if (lz != null && lz.sigue) n.mira(lz.x, lz.y, .3f) else if (now < dedoHasta) n.mira(dedoX, dedoY, .3f) else if (leyendo) n.mira(-.55f + renglon, -1.25f, .3f)
         n.inclina(incX, incY)
         golpes = n.golpes; paso = if (n.modo == 1) n.paso.name else ""; cara = (n.caraFija ?: n.cara).name; gesto = n.haciendo.name
     }
@@ -489,10 +498,11 @@ internal object Boca {
 /**
  * Nova, con cuerpo y animada. [tam]: lo que mide de lado su dibujo (su cuerpo es algo menos de la mitad: el resto es para el
  * aro, los brazos y lo que flota alrededor); [toque]: si reacciona al tocarla o acariciarla; [claro]: si lo de detrás es
- * claro; [activa]: si se ve (si algo la tapa, se queda quieta y no gasta).
+ * claro; [estreno]: si al abrir Órbita la trae la animación ([Estreno]); [activa]: si se ve (si algo la tapa, se queda quieta y no
+ * gasta).
  */
 @Composable
-internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean = false, claro: Boolean = UiState.look.light, activa: () -> Boolean = { true }) {
+internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean = false, claro: Boolean = UiState.look.light, estreno: Boolean = false, activa: () -> Boolean = { true }) {
     val act by rememberUpdatedState(activa)
     var m = modifier.size(tam).semantics { contentDescription = "Nova" }
     if (toque) m = m.pointerInput(Unit) { mimos() }
@@ -503,7 +513,7 @@ internal fun NovaMascota(tam: Dp, modifier: Modifier = Modifier, toque: Boolean 
     Box(m) {
         AndroidView(factory = { c -> MascotaVista(c).also { v ->
                 vista[0] = v; v.activa(act())
-                v.alPrimero = { cs.launch { if (estrenada || Mascota.calma) sale.animateTo(1f, tween(180)) else { estrenada = true; sale.animateTo(1f, spring(dampingRatio = .52f, stiffness = 210f)) } } }
+                v.alPrimero = { Estreno.novaLista(); cs.launch { if (estreno && Estreno.esperando) { estrenada = true; if (Estreno.obra == null) sale.snapTo(1f) else sale.animateTo(1f, tween(180)) } else if (estrenada || Mascota.calma) sale.animateTo(1f, tween(180)) else { estrenada = true; sale.animateTo(1f, spring(dampingRatio = .52f, stiffness = 210f)) } } }
             } },
             modifier = Modifier.matchParentSize().graphicsLayer { val x = sale.value; alpha = (x * 1.7f).coerceIn(.01f, 1f); val s = if (estrenada && x < 1f || x > 1f) .7f + .3f * x else 1f; scaleX = s; scaleY = s },
             update = { it.claro = claro })

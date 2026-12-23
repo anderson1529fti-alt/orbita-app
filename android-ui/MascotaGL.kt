@@ -267,7 +267,7 @@ internal object MascotaGL {
         // a 60–90 fotogramas por segundo; flotando sin hacer nada, con algo menos se ve igual (y con el ahorro de batería del
         // móvil, con menos); con movimientos suaves, dormida o si el móvil no llega, a 30 (y en uno sin tarjeta gráfica, casi quieta)
         val mueve = nucleo.modo == 1 || nucleo.modo == 2 || nucleo.haciendo != Gesto.NADA || Mascota.conDedo
-        val quiere = if (nivel >= 3 || Mascota.calma || Mascota.dormida) 30f else if (Mascota.ahorro) (if (mueve) 45f else 30f) else if (mueve) 72f else 50f
+        val quiere = if (nivel < 3 && Mascota.candil != null) 72f else if (nivel >= 3 || Mascota.calma || Mascota.dormida) 30f else if (Mascota.ahorro) (if (mueve) 45f else 30f) else if (mueve) 72f else 50f
         if (!escalera.toca(quiere)) { pide(); return }
         val real = if (ult == 0L) 1f / 60 else ((ns - ult) / 1e9f).coerceIn(0f, 3.2f); ult = ns
         // lo que se verá, se verá dentro de un poco: baila con ese adelanto

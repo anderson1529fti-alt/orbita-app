@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -201,7 +203,9 @@ private class PlatoMem {
     val col = IntArray(N); var colDe = ""
     val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG); val pl = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
     var brillos: SweepGradient? = null; var brillosDe = 0; var blancos: SweepGradient? = null; var reflejo: RadialGradient? = null; var reflejoDe = ""; var halo: RadialGradient? = null; var haloDe = ""; var arco: LinearGradient? = null; var arcoDe = ""
-    val rf = RectF()
+    val rf = RectF(); val ag = FloatArray(2); private val borde = android.graphics.Path()
+    /** Un círculo del plato de radio [q], tal como se ve (tumbado y de lejos es una elipse). */
+    fun corte(t: Tumbado, q: Float): android.graphics.Path { val a = max(.5f, q); val e = a * (t.w(a) - 1f) / t.w(a); val an = a / sqrt(max(.05f, 1f - (e / a) * (e / a))); borde.rewind(); borde.addOval(t.cx - an, t.y(-a), t.cx + an, t.y(a), android.graphics.Path.Direction.CW); return borde }
 
     /** Un paso: cuánto gira, qué canción se ve en la etiqueta, por dónde va y cómo están las barras. */
     fun paso(n: Long, dt: Float, modo: String, barras: Boolean) {
@@ -210,7 +214,7 @@ private class PlatoMem {
         for (o in ondas) if (o[0] < 1f) { o[0] = min(1f, o[0] + dt / .85f); o[1] = 1f - o[0] }
         // el giro: con la ruleta, el de sus cuentas; si no, a su paso (y del final de la ruleta a su paso, sin tirón)
         if (Nova.spinning && Nova.giroT > 0L) { val t = (up - Nova.giroT) / 1000f; Plato.vel = Giro.velocidad(Nova.giroV, t); Plato.ang += Plato.vel * dt }
-        else if (!Plato.manda) { val a = if (suena && lv > 0) Giro.SUENA else 0f; Plato.vel += (a - Plato.vel) * (1f - exp(-dt * (if (a == 0f) 2.2f else 3.2f))); if (abs(Plato.vel) < .4f && a == 0f) Plato.vel = 0f; Plato.ang += Plato.vel * dt }
+        else if (!Plato.manda && Estreno.obra != null) { val e = Estreno.obra!!; if (Estreno.id == "funda" && e.plato <= 0f) { Plato.ang = 0f; Plato.vel = 0f } else Plato.vel = Giro.SUENA * e.giro } else if (!Plato.manda) { val a = if (suena && lv > 0) Giro.SUENA else 0f; Plato.vel += (a - Plato.vel) * (1f - exp(-dt * (if (a == 0f) 2.2f else 3.2f))); if (abs(Plato.vel) < .4f && a == 0f) Plato.vel = 0f; Plato.ang += Plato.vel * dt }
         if (abs(Plato.ang) > 36000f) Plato.ang %= 360f
         // la etiqueta: la canción que suena o la que va pasando en la ruleta
         val ve = if (Nova.spinning) Nova.giroIds.getOrNull(Giro.cual(Nova.giroV, (up - Nova.giroT) / 1000f)) ?: "" else (Bar.track?.id ?: "")
@@ -241,7 +245,7 @@ private fun curva(x: Float): Float { val u = x.coerceIn(0f, 1f); return u * u * 
  * caída del plato al abrir la app (de 0 a 1).
  */
 @Composable
-internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, modifier: Modifier = Modifier, alto: () -> Float = { alto0 }, baja: () -> Float = { 0f }, entra: () -> Float = { 1f }, visible: () -> Boolean = { true }, onElige: () -> Unit = {}) {
+internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, modifier: Modifier = Modifier, alto: () -> Float = { alto0 }, baja: () -> Float = { 0f }, visible: () -> Boolean = { true }, onElige: () -> Unit = {}) {
     val d = LocalDensity.current.density; val ctx = LocalContext.current; val p = sk.pal
     val lado = if (limpia) min(1.24f * ancho, 1.62f * alto0) else min(.96f * ancho, 1.62f * alto0)   // el plato
     val nova = if (limpia) min(1.2f * alto0, 1.12f * ancho) else 1.5f * alto0; val novaAbajo = (if (limpia) -.035f else -.12f) * alto0
@@ -253,6 +257,13 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
     val fijoLuz = remember(w, r, claro, limpia, esLuz) { if (esLuz || mem.luz > 0f) PlatoFijo.de(w, r, d, true, claro, !limpia) else null }
     val et = remember(d, if (Bar.track == null) p.accent else null) { Etiquetas(d, tf, p.accent.toArgb(), p.accent2.toArgb()) }
     val tum = remember(w, cy, d) { Tumbado(w / 2f, cy, d) }; val mat = remember(tum) { tum.matriz() }
+    // (al abrir Órbita con «Funda», el disco que sale de ella es este: con su etiqueta o, si va entera, con la portada)
+    if (Estreno.esperando) SideEffect {
+        Estreno.etiqueta = { c, q ->
+            val x = if (modo == "portada") q / .46f else q; val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG); pt.shader = et.de(Bar.track?.id ?: "", x, x, x > q); c.drawCircle(0f, 0f, x, pt)
+            if (x > q) { pt.shader = barrido(0x57FFFFFF, 0xFFFFFF, 24f, 52f); c.drawCircle(0f, 0f, x, pt) }
+        }
+    }
     val cs = rememberCoroutineScope(); val aprieta = remember { Animatable(0f) }; val bota = remember { Animatable(0f) }
     LaunchedEffect(Plato.botaAt.longValue) { if (SystemClock.uptimeMillis() - Plato.botaAt.longValue < 400 && Mov.nivel() > 0) { bota.snapTo(1f); bota.animateTo(0f, spring(dampingRatio = .42f, stiffness = 520f)) } }
     // las portadas: la de lo que suena, grande; las de la ruleta, pequeñas
@@ -264,9 +275,9 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
             if (Tapa.on || !Nativo.awake || !ve()) { mem.ant = 0L; delay(260); continue }
             withFrameNanos { n ->
                 // (como mucho unas 72 por segundo: en un móvil de 144 no se nota la diferencia y gasta la mitad)
-                if (mem.ant == 0L || n - mem.ant >= 11_000_000L) { val dt = if (mem.ant == 0L) .016f else min(.05f, (n - mem.ant) / 1e9f); mem.ant = n; mem.paso(n, dt, modo, !limpia); cuadro.longValue = n }
+                if (mem.ant == 0L || Cuadros.toca(n)) { val dt = if (mem.ant == 0L) .016f else min(.05f, (n - mem.ant) / 1e9f); mem.ant = n; mem.paso(n, dt, modo, !limpia); cuadro.longValue = n }
             }
-            if (Mov.nivel() == 0) delay(450) else if (!Bar.playing && !mem.vivo()) delay(66)
+            if (Estreno.viva) continue; if (Mov.nivel() == 0) delay(450) else if (!Bar.playing && !mem.vivo()) delay(66)
         }
     }
     val abre = { if (Player.has()) Ventanas.open("np") else Nova.spinRoulette() }
@@ -274,7 +285,7 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
             val h = (alto() * d).roundToInt(); val q = m.measure(c.copy(minHeight = 0, maxHeight = (alto0 * d).roundToInt()))
             layout(c.maxWidth, h) { q.placeWithLayer((c.maxWidth - q.width) / 2, h - q.height) { val k = alto() / alto0 * (1f - baja() * .16f); scaleX = k; scaleY = k; transformOrigin = TransformOrigin(.5f, 1f); translationY = baja() * 22 * d } }
         }) {
-        Box(Modifier.requiredSize(ancho.dp, alto0.dp).spot("escena").onGloballyPositioned { c -> val o = c.positionInWindow(); Plato.sitio = floatArrayOf(o.x + w / 2f, o.y + cy, .82f * r) }
+        Box(Modifier.requiredSize(ancho.dp, alto0.dp).spot("escena").onGloballyPositioned { c -> val o = c.positionInWindow(); Plato.sitio = floatArrayOf(o.x + w / 2f, o.y + cy, .82f * r); Estreno.sitioPlato((o.x + w / 2f) / d, (o.y + cy) / d, lado, o.y / d + alto0 - novaAbajo - nova / 2, nova, alto0) }
             .semantics {
                 contentDescription = "Nova, sobre su tocadiscos"; onClick("Abrir el reproductor") { abre(); true }
                 customActions = listOf(CustomAccessibilityAction("Girar la ruleta") { Nova.spinRoulette(); true }, CustomAccessibilityAction("Elegir qué hay debajo de Nova") { elige(); true })
@@ -283,15 +294,23 @@ internal fun Tocadiscos(sk: Skin, ancho: Float, alto0: Float, limpia: Boolean, m
                 gestos(r * .82f, w / 2f, (alto0 - novaAbajo - nova / 2) * d, nova * d / (2 * Mascota.CAMPO), { si -> cs.launch { if (si) aprieta.animateTo(1f, tween(330, easing = CURVA)) else aprieta.animateTo(0f, spring(dampingRatio = .55f, stiffness = 420f)) } }, { elige() }, abre)
             }) {
             // el plato
-            Spacer(Modifier.fillMaxSize().graphicsLayer {
-                val e = entra(); val k = (1f - .07f * aprieta.value) * (.8f + .2f * e); scaleX = k; scaleY = k; alpha = e.coerceIn(0f, 1f)
-                translationY = -70 * d * (1 - e) + 5 * d * bota.value; transformOrigin = TransformOrigin(.5f, .665f); clip = false
-            }.drawBehind { cuadro.longValue; plato(mem, tum, mat, fijo, fijoLuz, et, r, d, p, limpia) })
+            // (con sitio de sobra alrededor: medio transparente, lo que se saliera de su recuadro se vería cortado)
+            val lados = (28 * d).roundToInt(); val bajo = (90 * d).roundToInt()
+            Spacer(Modifier.layout { m, c -> val q = m.measure(Constraints.fixed(c.maxWidth + 2 * lados, c.maxHeight + bajo)); layout(c.maxWidth, c.maxHeight) { q.place(-lados, 0) } }.graphicsLayer {
+                val k = 1f - .07f * aprieta.value; scaleX = k; scaleY = k; val e = if (Estreno.viva) { Estreno.tic.longValue; Estreno.obra } else null
+                alpha = e?.plato?.coerceIn(0f, 1f) ?: 1f; translationY = 5 * d * bota.value + (e?.platoY ?: 0f) * d; transformOrigin = TransformOrigin(.5f, .665f * (size.height - bajo) / size.height); clip = false
+            }.drawBehind { cuadro.longValue; if (Estreno.viva) Estreno.tic.longValue; translate(lados.toFloat(), 0f) { plato(mem, tum, mat, fijo, fijoLuz, et, r, d, p, limpia, Estreno.obra) } })
             // y lo que cambia con el modo de luz, tumbado en el plato
-            if (esLuz) AstroCapa(modo, sk, ancho, alto0, lado, Modifier.graphicsLayer { val k = 1f - .07f * aprieta.value; scaleX = k; scaleY = k; alpha = entra().coerceIn(0f, 1f) }, visible)
+            if (esLuz) AstroCapa(modo, sk, ancho, alto0, lado, Modifier.graphicsLayer { val k = 1f - .07f * aprieta.value; scaleX = k; scaleY = k; if (Estreno.viva) { Estreno.tic.longValue; Estreno.obra?.let { alpha = if (it.corte >= 0f || it.hueco > 0f) 0f else it.plato.coerceIn(0f, 1f); translationY = it.platoY * d } } }, visible)
+            // (lo que la animación al abrir pinta encima del plato)
+            if (Estreno.viva) { val yo = remember { FloatArray(2) }; Spacer(Modifier.fillMaxSize().onGloballyPositioned { c -> val o = c.positionInWindow(); yo[0] = o.x; yo[1] = o.y }.drawBehind { Estreno.tic.longValue; drawIntoCanvas { Estreno.pintaMedio(it.nativeCanvas, yo[0], yo[1]) } }) }
             // Nova
-            val cuerpo = Modifier.graphicsLayer { val k = 1f - .03f * aprieta.value; scaleX = k; scaleY = k; alpha = (entra() * 1.4f - .4f).coerceIn(0f, 1f) }
-            if (Mascota.on()) NovaMascota(nova.dp, Modifier.sobresale(nova, nova, novaAbajo).then(cuerpo), activa = { !Tapa.on && visible() })
+            val cuerpo = Modifier.graphicsLayer {
+                val k = 1f - .03f * aprieta.value; scaleX = k; scaleY = k
+                // (al abrir Órbita, donde diga la entrada; nunca del todo transparente: si no se la dibuja, no llega su primer dibujo)
+                if (Estreno.viva) { Estreno.tic.longValue; Estreno.obra?.nova?.let { alpha = it.alfa.coerceIn(.01f, 1f); translationX = it.dx * d; translationY = it.dy * d; scaleX = k * it.sx; scaleY = k * it.sy; rotationZ = it.giro } }
+            }
+            if (Mascota.on()) NovaMascota(nova.dp, Modifier.sobresale(nova, nova, novaAbajo).then(cuerpo), estreno = true, activa = { !Tapa.on && visible() })
             else Box(Modifier.sobresale(alto0 * .62f, alto0 * .62f, alto0 * .36f).then(cuerpo), contentAlignment = Alignment.Center) { BigAvatar(sk, alto0 * .5f) }
         }
     }
@@ -303,9 +322,12 @@ internal fun Modifier.sobresale(an: Float, al: Float, abajo: Float): Modifier = 
     layout(c.maxWidth, c.maxHeight) { q.place((c.maxWidth - q.width) / 2, c.maxHeight - q.height - (abajo * density).roundToInt()) }
 }
 
-private fun DrawScope.plato(m: PlatoMem, tum: Tumbado, mat: Matrix, fijo: PlatoFijo.Hecho, fijoLuz: PlatoFijo.Hecho?, et: Etiquetas, r: Float, d: Float, p: Pal, limpia: Boolean) = drawIntoCanvas { lienzo ->
+private fun DrawScope.plato(m: PlatoMem, tum: Tumbado, mat: Matrix, fijo: PlatoFijo.Hecho, fijoLuz: PlatoFijo.Hecho?, et: Etiquetas, r: Float, d: Float, p: Pal, limpia: Boolean, ob: Obertura? = null) = drawIntoCanvas { lienzo ->
     val c = lienzo.nativeCanvas; val pt = m.pt; val v = .82f * r; val luces = Luces.on() && Bar.playing
     val a1 = p.accent.toArgb(); val rgb = a1 and 0xFFFFFF
+    // (al abrir Órbita, el plato sale recortado: un círculo que crece o un hueco que se cierra; las barras, no)
+    val corta = ob != null && (ob.corte >= 0f || ob.hueco > 0f)
+    if (corta) { c.save(); if (ob!!.corte >= 0f) c.clipPath(m.corte(tum, ob.corte * d)); if (ob.hueco > 0f) @Suppress("DEPRECATION") c.clipPath(m.corte(tum, ob.hueco * d), android.graphics.Region.Op.DIFFERENCE) }
     // 1 · detrás del plato, su luz (late con la música) y las ondas del bombo, que se abren por el suelo
     val hc = "$a1 ${p.light} ${r.toInt()}"; if (m.haloDe != hc) { m.haloDe = hc; m.halo = RadialGradient(0f, 0f, 1.34f * r, intArrayOf(rgb, rgb, 0xFF000000.toInt() or rgb, rgb), floatArrayOf(0f, .5f, .62f, 1f), Shader.TileMode.CLAMP) }
     c.save(); c.concat(mat)
@@ -345,16 +367,18 @@ private fun DrawScope.plato(m: PlatoMem, tum: Tumbado, mat: Matrix, fijo: PlatoF
         pt.color = if (p.light) a1 else -1; val x = a * PI.toFloat() / 180f; if (Bar.track != null) c.drawCircle(cos(x) * q, sin(x) * q, .027f * r, pt); pt.color = -1
     } else if (por > 0f) { val q = .848f * r; m.rf.set(-q, -q, q, q); m.pl.shader = null; m.pl.strokeWidth = .025f * r; m.pl.color = a1; c.drawArc(m.rf, 90f, 360f * por, false, m.pl) }
     c.restore()
+    if (corta) c.restore()
     // 6 · las barras de la música (rectas y sin inclinar el lienzo: cada una con el grosor con el que se vería)
     if (!limpia) {
         val cc = "${p.h} ${p.d2} $a1"
         if (m.colDe != cc) { m.colDe = cc; for (i in 0 until N) { val j = (if (i <= N / 2) i else N - i) / 36f; m.col[i] = androidx.compose.ui.graphics.lerp(p.accent, p.accent2, j).toArgb() and 0xFFFFFF } }
         val gira = (Plato.ang * .0009f); val g0 = gira - floor(gira / 6.2832f) * 6.2832f; m.pl.shader = null
         for (i in 0 until N) {
-            val a = i * (6.2832f / N) + PI.toFloat() / 2 + g0 % (6.2832f / N); val x = cos(a); val y = sin(a); val z = m.v[i].coerceIn(0f, 1f)
+            val a = i * (6.2832f / N) + PI.toFloat() / 2 + g0 % (6.2832f / N); var se = 1f; var mas = 0f; if (ob != null) { ob.aguja(a, m.ag); se = m.ag[0]; mas = m.ag[1]; if (se <= .004f) continue }
+            val x = cos(a); val y = sin(a); val z = (m.v[i] + mas).coerceIn(0f, 4f)
             val r1 = .885f * r; val r2 = r1 + r * (.018f + .15f * z); val ym = (r1 + r2) / 2 * y; val xm = (r1 + r2) / 2 * x; val w = tum.w(ym); val k = w * w * SEN / (1100f * d)
             val px = -y * w + xm * k * x; val py = COS * (x * w + ym * k * x); val qx = x * w + xm * k * y; val qy = COS * (y * w + ym * k * y)
-            m.pl.strokeWidth = .017f * r * abs(px * qy - py * qx) / max(.01f, sqrt(qx * qx + qy * qy)); m.pl.color = ((255 * (.3f + .9f * z).coerceAtMost(1f)).roundToInt() shl 24) or m.col[i]
+            m.pl.strokeWidth = .017f * r * abs(px * qy - py * qx) / max(.01f, sqrt(qx * qx + qy * qy)); m.pl.color = ((255 * se * (.3f + .9f * z).coerceAtMost(1f)).roundToInt() shl 24) or m.col[i]
             c.drawLine(tum.x(r1 * x, r1 * y), tum.y(r1 * y), tum.x(r2 * x, r2 * y), tum.y(r2 * y), m.pl)
         }
     }

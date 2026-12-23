@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -46,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +71,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -113,7 +110,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -152,10 +148,10 @@ internal fun InicioNueva(sk: Skin) {
     // elegir lo que hay debajo de Nova (se va solo a los 6 segundos sin tocarlo)
     var elige by remember { mutableStateOf(false) }; var eligeN by remember { mutableIntStateOf(0) }
     if (elige) LaunchedEffect(eligeN) { delay(6000); elige = false }
-    // la llegada, solo al abrir la app
-    LaunchedEffect(Unit) { Estreno.llega() }
-    LaunchedEffect(Unit) { delay(7000); if (!elige && !pide) Consejos.disco() }
-    LaunchedEffect(Unit) { delay(4000); MezclaDj.prepara() }
+    // (lo que puede esperar, cuando la animación al abrir ya ha acabado)
+    LaunchedEffect(Unit) { Estreno.espera(6000); if (!elige && !pide) Consejos.disco() }
+    LaunchedEffect(Unit) { Estreno.espera(2500); MezclaDj.prepara() }
+    LaunchedEffect(sk.pal) { Estreno.colores(sk.pal) }
     // el disco de una funda, volando hasta el plato
     var vuelo by remember { mutableStateOf<Vuelo?>(null) }; val aire = remember { Animatable(0f) }; val raiz = remember { FloatArray(2) }
     val pon: (Funda, FloatArray?) -> Unit = { f, desde ->
@@ -180,20 +176,20 @@ internal fun InicioNueva(sk: Skin) {
             val e1 by animateFloatAsState((cabe - 236f).coerceIn(96f, 190f), tween(240, easing = CURVA), label = "escena")
             val escena = { e0 + (min(e0, e1) - e0) * recoge.value }
             val hasta = (if (limpia) 80f else 138f) + e0
-            Column(Modifier.fillMaxSize().verticalScroll(rollo).pointerInput(Unit) { detectTapGestures { foco.clearFocus(); elige = false } }) {
+            Column(Modifier.fillMaxSize().holgada().verticalScroll(rollo).holgura().pointerInput(Unit) { detectTapGestures { foco.clearFocus(); elige = false } }) {
                 Spacer(Modifier.height(if (limpia) 14.dp else 52.dp))   // (la cabecera va encima, quieta)
                 val avisos = top.arr("ban")
-                if (avisos.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (limpia) 46.dp else 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (b in avisos) Banner(b, sk) }
+                if (avisos.isNotEmpty()) Column(Modifier.pieza().fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (limpia) 46.dp else 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { for (b in avisos) Banner(b, sk) }
                 Titulo(sk, top, ancho, alto, limpia, s, pid)
-                Tocadiscos(sk, ancho, e0, limpia, Modifier.padding(top = if (limpia) 0.dp else 10.dp), escena, baja, { Estreno.plato() }, { rollo.value < hasta * d }) { elige = !elige; eligeN++ }
+                Tocadiscos(sk, ancho, e0, limpia, Modifier.padding(top = if (limpia) 0.dp else 10.dp), escena, baja, { rollo.value < hasta * d }) { elige = !elige; eligeN++ }
                 if (limpia) PlayGrande(sk, pid, baja)
                 Spacer(Modifier.pliega { (if (limpia) 0f else 3f) + 14f * recoge.value })
                 LoQueDice(sk, top, ancho, limpia, elige, pid) { eligeN++ }
                 Pedir(sk, limpia, pid) { pide = it; if (it) elige = false }
-                if (limpia) Box(Modifier.padding(top = 23.dp).fillMaxWidth().graphicsLayer { alpha = (1f - s()) * (1f - recoge.value) }, contentAlignment = Alignment.TopCenter) { Box(Modifier.size(40.dp, 5.dp).background(ink(.2f), CircleShape)) }
+                if (limpia) Box(Modifier.padding(top = 23.dp).pieza().fillMaxWidth().graphicsLayer { alpha = (1f - s()) * (1f - recoge.value) }, contentAlignment = Alignment.TopCenter) { Box(Modifier.size(40.dp, 5.dp).background(ink(.2f), CircleShape)) }
                 else Botones(sk, alto, pid)
                 val cinta = UiState.hTick
-                if (cinta != null && !cinta.on("off")) Box(Modifier.padding(top = 22.dp, bottom = 6.dp)) { Ticker(cinta, sk) }
+                if (cinta != null && !cinta.on("off")) Box(Modifier.padding(top = 22.dp, bottom = 6.dp).pieza()) { Ticker(cinta, sk) }
                 ParaTiHoy(sk, alto, limpia, s, vuelo?.funda?.id, pon)
                 Spacer(Modifier.height(if (Tubo.docked) 300.dp else if (limpia) 34.dp else 22.dp))
             }
@@ -204,27 +200,7 @@ internal fun InicioNueva(sk: Skin) {
     }
 }
 
-// ================================================================ la llegada (solo al abrir la app)
-/** Un reloj para toda la pantalla (en segundos): cada cosa sale a su tiempo. Después, se queda al final y no cuesta nada. */
-internal object Estreno {
-    @Volatile var hecho = false
-    val t = mutableFloatStateOf(9f)
-    private val CAE = CubicBezierEasing(.2f, 1.25f, .4f, 1f)
-    fun de(desde: Float, dura: Float): Float { val x = (t.floatValue - desde) / dura; return if (x >= 1f) 1f else if (x <= 0f) 0f else CURVA.transform(x) }
-    /** La caída del plato. */
-    fun plato(): Float { val x = (t.floatValue - .12f) / .8f; return if (x >= 1f) 1f else if (x <= 0f) 0f else CAE.transform(x) }
-    suspend fun llega() {
-        if (hecho) return
-        hecho = true; if (Mov.nivel() == 0) return
-        t.floatValue = 0f
-        try { while (Intro.up) delay(16); val a = Animatable(0f); a.animateTo(1.4f, tween(1400, easing = LinearEasing)) { t.floatValue = value } } finally { t.floatValue = 9f }
-    }
-}
-/** Llega subiendo un poco, a los [desde] segundos. */
-private fun Modifier.estrena(desde: Float, dura: Float = .6f): Modifier = graphicsLayer {
-    val x = Estreno.de(desde, dura); if (x < 1f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = x; translationY = (1f - x) * 26 * density }
-}
-
+// ================================================================ consejos
 /** Lo que Nova enseña sola de vez en cuando, pocas veces y nunca si ya se sabe. */
 internal object Consejos {
     fun disco() {
@@ -261,7 +237,7 @@ private fun Cabecera(sk: Skin, top: JSONObject, limpia: Boolean, s: () -> Float)
             T(dia, 17f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.03f, maxLines = 1, brush = remember(p.fg, p.accent) { Degradado(100f, 0f to p.fg, 1f to p.accent) })
         }
         Row(Modifier.fillMaxWidth().height(alto.dp).padding(start = 20.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!limpia) {
+            if (!limpia) Row(Modifier.pieza(), verticalAlignment = Alignment.CenterVertically) {
                 // (el punto late con lo que suena; va con el reloj del tocadiscos: no gasta uno suyo)
                 Spacer(Modifier.size(8.dp).drawBehind {
                     if (Bar.playing) { val x = (Plato.cuadro.longValue / 1_000_000L % 1900) / 1900f; val k = .5f - .5f * cos(2f * PI.toFloat() * x); drawCircle(p.accent, size.width / 2 + 6 * density * k, alpha = .22f) }
@@ -272,25 +248,23 @@ private fun Cabecera(sk: Skin, top: JSONObject, limpia: Boolean, s: () -> Float)
             }
             Spacer(Modifier.weight(1f))
             val hora = top.str("alarm")
-            if (hora.isNotEmpty()) Row(Modifier.spot("inicio-alarma").semantics { contentDescription = "Despertador a las $hora. Cambiarlo" }.press(feel = true) { tap("#alarmPill") }.height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (hora.isNotEmpty()) Row(Modifier.pieza().spot("inicio-alarma").semantics { contentDescription = "Despertador a las $hora. Cambiarlo" }.press(feel = true) { tap("#alarmPill") }.height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Dibuja(Dib.RELOJ, 18f, p.accent); T(hora, 14f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1, num = true)
             }
-            Box(Modifier.size(44.dp).spot("inicio-ajustes").semantics { contentDescription = "Ajustes"; role = Role.Button }.press(.86f, feel = true) { tap(".hero-top .gear") }, contentAlignment = Alignment.Center) { Dibuja(Dib.AJUSTES, 22f, p.fg) }
+            Box(Modifier.pieza().size(44.dp).spot("inicio-ajustes").semantics { contentDescription = "Ajustes"; role = Role.Button }.press(.86f, feel = true) { tap(".hero-top .gear") }, contentAlignment = Alignment.Center) { Dibuja(Dib.AJUSTES, 22f, p.fg) }
         }
     }
 }
 
 @Composable
 private fun Titulo(sk: Skin, top: JSONObject, ancho: Float, alto: Float, limpia: Boolean, s: () -> Float, pid: () -> Float) {
-    val p = sk.pal; val d = LocalDensity.current.density; val dia = top.str("day").uppercase(Locale("es")); val tm = rememberTextMeasurer(2)
+    val p = sk.pal; val dia = top.str("day").uppercase(Locale("es"))
     val tope = if (limpia) min(64f, .083f * alto) else min(50f, .064f * alto); val sitio = ancho - (if (limpia) 92f else 40f)
-    val st = style(tope, p.fg, sk.display, sk.displayWeight, .98f, -.045f)
-    val tam = remember(dia, st, sitio, d) { val w = tm.measure(dia, st, softWrap = false, maxLines = 1).size.width / d; if (w > sitio) tope * sitio / w * .995f else tope }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).graphicsLayer {
         val x = s(); if (x > 0f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (1f - 1.1f * x).coerceIn(0f, 1f); translationY = 26 * x * density; val k = 1f - .12f * x; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) }
     }) {
-        T(dia, tam, p.fg, Modifier.estrena(0f, .7f).semantics { heading() }, family = sk.display, weight = sk.displayWeight, lh = .98f, ls = -.045f, maxLines = 1, brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .06f to p.fg, .52f to p.accent, 1f to p.accent2) })
-        if (!limpia) Box(Modifier.pliega(pid, true).estrena(.08f, .7f).padding(top = 4.dp)) { Contorno(top.str("frag"), 20f * sk.tk, sk, p.accent2) }
+        DiaGrande(dia, tope, sitio, sk)
+        if (!limpia) Box(Modifier.pieza().pliega(pid, true).padding(top = 4.dp)) { Contorno(top.str("frag"), 20f * sk.tk, sk, p.accent2) }
     }
 }
 
@@ -374,7 +348,7 @@ private fun LoQueDice(sk: Skin, top: JSONObject, ancho: Float, limpia: Boolean, 
     if (limpia) LaunchedEffect(dicho, gira) { if (dicho.isEmpty()) { habla = false; return@LaunchedEffect }; habla = true; if (gira) return@LaunchedEffect; delay(2400L + 270L * dicho.count { it == ' ' }); while (Voz.speaking) delay(300); habla = false }
     val frase = !limpia || habla || gira || t == null
     val cual = animateFloatAsState(if (frase) 1f else 0f, tween(Mov.ms(lv, 450), easing = CURVA), label = "habla"); val dedo = remember { Arrastre() }
-    Box(Modifier.fillMaxWidth().pliega(pid, true).estrena(.4f).padding(top = if (limpia) 8.dp else 0.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.pieza().fillMaxWidth().pliega(pid, true).padding(top = if (limpia) 8.dp else 0.dp), contentAlignment = Alignment.Center) {
         val caja = if (limpia) Modifier.height(56.dp) else Modifier.heightIn(min = 54.dp)
         if (limpia && t != null) Column(caja.fillMaxWidth().padding(horizontal = 20.dp).graphicsLayer { val x = cual.value; alpha = (1f - x) * (1f - abre.value); translationY = x * 12 * density }.sigueDedo(dedo).deslizaCancion(dedo, !frase && !elige).semantics { contentDescription = "${t.title}, de ${t.artist}. Abrir el reproductor" }.press(.98f, enabled = !frase && !elige) { Nativo.onUi("np-open", JSONObject()) },
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -383,7 +357,7 @@ private fun LoQueDice(sk: Skin, top: JSONObject, ancho: Float, limpia: Boolean, 
         }
         Box(caja.fillMaxWidth().padding(horizontal = 20.dp).graphicsLayer { val x = if (limpia) cual.value else 1f; alpha = x * (1f - abre.value); translationY = -(1f - x) * 12 * density }.spot("inicio-frase").press(.98f, enabled = frase && !elige) { Nativo.go("chat") }.padding(horizontal = 8.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
             if (gira) T(Nova.slotText, 18f * sk.tk, p.accent, family = sk.display, weight = sk.displayBold, lh = 1.25f, ls = -.03f, maxLines = 2, align = TextAlign.Center)
-            else Palabras(texto, if (dicho.isEmpty()) { { Int.MAX_VALUE } } else { { Nova.bubShown } }, sk, min(ancho, 640f) - 56f)
+            else { val llega = remember { Estreno.esperando }; val hasta = remember(dicho.isEmpty()) { { if (Estreno.callada) 0 else if (dicho.isEmpty()) Int.MAX_VALUE else Nova.bubShown } }; Palabras(texto, hasta, sk, min(ancho, 640f) - 56f, entra = llega) }
         }
         if (elige || hay) Elige(sk, elige, { abre.value }, Modifier.height(56.dp), sigue)
     }
@@ -435,7 +409,7 @@ private fun Pedir(sk: Skin, limpia: Boolean, pid: () -> Float, foco: (Boolean) -
     val hay = UiState.homeDraft.isNotBlank(); val para = dj.on("busy") && !hay; val mic = dj.on("mic")
     fun manda(t: String) { val v = t.trim(); if (v.isEmpty()) return; fm.clearFocus(); UiState.homeDraft = ""; UiState.send("hAsk") { it.put("text", v) } }
     val luz = animateFloatAsState(if (dentro) 1f else 0f, tween(220), label = "foco"); val k = animateFloatAsState(if (hay || para) 1f else 0f, spring(dampingRatio = .7f, stiffness = 600f), label = "manda")
-    Box(Modifier.fillMaxWidth().estrena(.45f), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.pieza().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
             Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(54.dp).spot("inicio-pide").clip(RoundedCornerShape(27.dp)).background(ink(.085f))
                 .drawBehind { val x = luz.value; if (x > 0f) { val w = 1.5f * density; drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), alpha = x, style = Stroke(w)) } }, contentAlignment = Alignment.CenterStart) {
@@ -469,7 +443,7 @@ private fun Pedir(sk: Skin, limpia: Boolean, pid: () -> Float, foco: (Boolean) -
 @Composable
 private fun Botones(sk: Skin, alto: Float, pid: () -> Float) {
     val radio = UiState.hDj.on("radio"); val h = if (Uso.big) 78f else (alto * .086f).coerceIn(58f, 70f)
-    Box(Modifier.fillMaxWidth().pliega(pid, true).estrena(.52f), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().pliega(pid, true), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Boton(sk, "ruleta", "Ruleta", Dib.RULETA, h, principal = true) { Nova.spinRoulette() }
             Boton(sk, "radio", "Radio", Dib.RADIO, h, puesto = radio) { Nova.radioButton() }
@@ -483,7 +457,7 @@ private fun Botones(sk: Skin, alto: Float, pid: () -> Float) {
 private fun androidx.compose.foundation.layout.RowScope.Boton(sk: Skin, id: String, nombre: String, dib: Dibujo, alto: Float, principal: Boolean = false, puesto: Boolean = false, van: () -> Float = { 0f }, hace: () -> Unit) {
     val p = sk.pal; val cs = rememberCoroutineScope(); val vuelta = remember { Animatable(0f) }; val on = animateFloatAsState(if (puesto) 1f else 0f, tween(250), label = id)
     val col = if (principal) p.onAccent else if (puesto) p.accent else p.fg; val g = if (Uso.big) 28f else 24f
-    Column(Modifier.weight(1f).height(alto.dp).spot("inicio-$id").semantics { contentDescription = if (id == "radio") (if (puesto) "Apagar la radio" else "Modo radio") else if (id == "mezcla") "Mezcla de DJ" else nombre; role = Role.Button; if (id == "radio") selected = puesto }
+    Column(Modifier.weight(1f).height(alto.dp).pieza().spot("inicio-$id").semantics { contentDescription = if (id == "radio") (if (puesto) "Apagar la radio" else "Modo radio") else if (id == "mezcla") "Mezcla de DJ" else nombre; role = Role.Button; if (id == "radio") selected = puesto }
         .press(feel = true) { if (Mov.nivel() > 0) cs.launch { vuelta.snapTo(0f); vuelta.animateTo(360f, tween(700, easing = CURVA)); vuelta.snapTo(0f) }; hace() }
         .clip(sk.r(18f)).then(if (principal) Modifier.aColor(p, 120f) else Modifier.background(ink(.06f)).drawBehind { val x = on.value; if (x > 0f) drawRect(p.accent, alpha = .2f * x); val v = van(); if (v > 0f) drawRect(cssLinear(90f, size, 0f to p.accent, 1f to p.accent2), Offset(0f, size.height - 3 * density), Size(size.width * v, 3 * density)) }),
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -496,7 +470,7 @@ private fun androidx.compose.foundation.layout.RowScope.Boton(sk: Skin, id: Stri
 @Composable
 private fun PlayGrande(sk: Skin, pid: () -> Float, baja: () -> Float) {
     val p = sk.pal; val fondo = p.bg
-    Box(Modifier.fillMaxWidth().pliega(pid, true).estrena(.4f).layout { m, c -> val q = m.measure(c); val sube = (26 * density).roundToInt(); layout(q.width, q.height - sube) { q.place(0, -sube) } }, contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.pieza().fillMaxWidth().pliega(pid, true).layout { m, c -> val q = m.measure(c); val sube = (26 * density).roundToInt(); layout(q.width, q.height - sube) { q.place(0, -sube) } }, contentAlignment = Alignment.TopCenter) {
         val suena = Bar.playing
         Box(Modifier.size(60.dp).spot("inicio-play").semantics { contentDescription = if (suena) "Pausar" else "Reproducir"; role = Role.Button }.press(.9f, feel = true) { if (Player.has()) Nativo.onUi("toggle", JSONObject()) else Nova.spinRoulette() }
             // (al bajar, el plato se le acerca: un hueco alrededor lo separa)
@@ -519,13 +493,13 @@ internal fun PlayPausa(suena: Boolean, tam: Float, color: Color) {
 private fun ParaTiHoy(sk: Skin, alto: Float, limpia: Boolean, s: () -> Float, fuera: String?, pon: (Funda, FloatArray?) -> Unit) {
     val l = UiState.fundas; if (l.isEmpty()) return
     val p = sk.pal; val st = UiState.fundasList
-    Column(Modifier.fillMaxWidth().estrena(.6f)) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = if (limpia) 6.dp else ((alto * .028f).coerceIn(16f, 26f) - 8f).dp).graphicsLayer { if (limpia) alpha = (s() * 1.4f - .4f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.pieza().fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = if (limpia) 6.dp else ((alto * .028f).coerceIn(16f, 26f) - 8f).dp).graphicsLayer { if (limpia) alpha = (s() * 1.4f - .4f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
             T("Para ti hoy", (if (limpia) 18f else 20f) * sk.tk, p.fg, Modifier.weight(1f).semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.035f, maxLines = 1)
             Box(Modifier.height(40.dp).spot("inicio-todo").semantics { contentDescription = "Ver todo lo de hoy"; role = Role.Button }.press(feel = true) { Ventanas.open("parati") }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { T("Ver todo", 14f * sk.tk, p.muted, weight = FontWeight.SemiBold, maxLines = 1) }
         }
         LazyRow(Modifier.fillMaxWidth().spot("inicio-fundas"), st, PaddingValues(start = 20.dp, end = 34.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), flingBehavior = rememberSnapFlingBehavior(st, SnapPosition.Start)) {
-            items(l, key = { it.id }) { f -> FundaVista(f, sk, fuera == f.id, Modifier.animateItem(), pon) }
+            items(l, key = { it.id }) { f -> FundaVista(f, sk, fuera == f.id, Modifier.animateItem().pieza(f === l.firstOrNull()), pon, f === l.firstOrNull()) }
         }
     }
 }
@@ -548,7 +522,7 @@ private object ViniloChico {
 }
 
 @Composable
-private fun FundaVista(f: Funda, sk: Skin, fuera: Boolean, modifier: Modifier, pon: (Funda, FloatArray?) -> Unit) {
+private fun FundaVista(f: Funda, sk: Skin, fuera: Boolean, modifier: Modifier, pon: (Funda, FloatArray?) -> Unit, primera: Boolean) {
     val p = sk.pal; val d = LocalDensity.current.density; val asoma = remember { Animatable(0f) }; val cs = rememberCoroutineScope(); val lv = Mov.nivel()
     val va by rememberUpdatedState(f); val toca by rememberUpdatedState(pon); val donde = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val vinilo = remember(d) { ViniloChico.de((128 * d).roundToInt(), d) }; val et = hsl(f.tono, .75f, .55f)
@@ -560,7 +534,7 @@ private fun FundaVista(f: Funda, sk: Skin, fuera: Boolean, modifier: Modifier, p
         }) {
         Box(Modifier.size(136.dp)) {
             // el disco: asoma por la derecha, y al tocarla sale un poco más y gira
-            Box(Modifier.offset(27.dp, 4.dp).size(128.dp).onGloballyPositioned { donde[0] = it }.graphicsLayer { val x = asoma.value; translationX = 12 * x * density; rotationZ = 30f * x; alpha = if (fuera) 0f else 1f }
+            Box(Modifier.offset(27.dp, 4.dp).size(128.dp).onGloballyPositioned { donde[0] = it }.graphicsLayer { val x = asoma.value; translationX = 12 * x * density; rotationZ = 30f * x; alpha = if (fuera) 0f else 1f; if (primera && Estreno.viva) { Estreno.tic.longValue; translationX += (Estreno.obra?.vinilo ?: 0f) * density } }
                 .drawBehind { drawImage(vinilo); drawCircle(et, size.width * .19f * .7071f) })
             Box(Modifier.fillMaxSize().glow(Color(0x77000000), 5.dp, 10.dp, 1.dp, 0.dp).clip(RoundedCornerShape((5f * sk.round).dp))) {
                 if (f.caras.size >= 4) Column { for (i in 0..1) Row { for (j in 0..1) HCover(f.caras[i * 2 + j], sk, Modifier.size(68.dp), 22f, 76) } }
@@ -568,8 +542,9 @@ private fun FundaVista(f: Funda, sk: Skin, fuera: Boolean, modifier: Modifier, p
                 if (f.suena) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) { EqBarras(sk) }
             }
         }
-        T(f.titulo, 15f * sk.tk, if (f.suena) p.accent else p.fg, Modifier.padding(top = 9.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 2)
-        T(f.linea, 13.5f * sk.tk, p.muted, Modifier.padding(top = 2.dp), lh = 1.3f, maxLines = 2)
+        val escrito = if (primera) Modifier.graphicsLayer { if (Estreno.viva) { Estreno.tic.longValue; (Estreno.obra as? EnFunda)?.let { alpha = it.rotulo } } } else Modifier
+        T(f.titulo, 15f * sk.tk, if (f.suena) p.accent else p.fg, escrito.padding(top = 9.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 2)
+        T(f.linea, 13.5f * sk.tk, p.muted, escrito.padding(top = 2.dp), lh = 1.3f, maxLines = 2)
         if (f.van >= 0f) { val v by animateFloatAsState(f.van, tween(600, easing = CURVA), label = "van"); Spacer(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(ink(.14f)).drawBehind { drawRoundRect(p.accent, size = Size(size.width * v, size.height), cornerRadius = CornerRadius(size.height / 2)) }) }
     }
 }

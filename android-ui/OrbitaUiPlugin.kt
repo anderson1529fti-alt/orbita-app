@@ -273,7 +273,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     private fun natInfoObj(): JSObject {
         val r = JSObject()
         r.put("on", Nativo.on); r.put("ready", Nativo.ready); r.put("songs", UiState.tracks.size); r.put("lib", Lib.tracks.size)
-        r.put("intro", introState); r.put("introT", Intro.times()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
+        r.put("intro", introState); r.put("introT", Intro.times()); r.put("estreno", Estreno.info()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
             val b = JSObject(); val c = Buscar.cur
@@ -501,42 +501,43 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         host?.let { if (it.visibility != View.GONE) it.visibility = vis }
     }
 
-    // ---------------------------------------------------------------- la animación de entrada de siempre (6.1: la dibuja Android)
-    @Volatile private var introUp = false
+    // ---------------------------------------------------------------- la animación con la que se abre (9.0: una de ocho, que acaba en tu Inicio)
+    private var introUp = false
     /** (diagnóstico y pruebas) «» aún nada, «sale», «hecho», «no» (quitada o pantalla vuelta a crear) */
     @Volatile var introState = ""; private set
-    private var introView: IntroView? = null
+    private var introView: IntroView? = null; private var telon: Telon? = null
     /**
-     * La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. 8.1 · [warm]: Órbita
-     * ya estaba en marcha (se vuelve a abrir desde su icono): se pone en esta pantalla cuando la entrada ya ha entrado.
+     * La pone encima de todo; [go] (arrancar Órbita) en cuanto su primer fotograma está en pantalla. 8.1 · [warm]: Órbita ya estaba
+     * en marcha (se vuelve a abrir desde su icono): se pone en esta pantalla un momento después. Falso si no hay que poner ninguna.
      */
-    private fun introShow(go: () -> Unit, warm: Boolean) {
-        introUp = true; introState = "sale"
-        Intro.reset(warm)
-        // (sin movimiento con «Animaciones: ligeras» o con las animaciones del móvil quitadas —salvo que en Ajustes se pida
-        //  animar Órbita igualmente—)
-        val rm = try { Prefs.str("anim", "full") == "lite" || Escala.quitadas() } catch (t: Throwable) { false }
+    private fun introShow(go: () -> Unit, warm: Boolean): Boolean {
+        Nativo.look()   // (los colores con los que va a salir)
+        if (!Estreno.empieza(activity) { introHide() }) return false
+        introUp = true; introState = "sale"; Intro.reset(warm); Nativo.barras()
+        try { if (Mascota.on() && !Estreno.quieta) MascotaGL.prepara() } catch (ignored: Throwable) { }
         val start = { if (warm) Intro.whenCalm { go() } else go() }
-        val v = IntroView(activity, rm, start) { introHide() }
-        v.translationZ = 300f   // (encima de la pantalla nativa, el fondo, la barra y las ventanas)
-        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        introView = v
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
-        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; si no avisa de que ha entrado,
-        //  lo de debajo no espera más de 2,5 s; y por si no termina sola)
+        val lp = { ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }; val sitio = stage.parent as ViewGroup
+        // (lo que va por delante de todo, encima de la pantalla nativa, el fondo, la barra y las ventanas; y encima, la capa que tapa)
+        sitio.clipChildren = false   // (Nova salta por encima de la hora, y tu Inicio llega hasta la barra, que aún está subiendo)
+        val t = Telon(activity); t.translationZ = 290f; sitio.addView(t, lp()); telon = t
+        val v = IntroView(activity, start); v.translationZ = 300f; sitio.addView(v, lp()); introView = v
+        Estreno.pon(v, t); Estreno.anda()
+        // (si su capa tarda en salir, Órbita arranca igual, poco después de verse la pantalla; si no avisa, lo de debajo no espera
+        //  más de segundo y medio; y por si no termina sola)
+        val h = android.os.Handler(android.os.Looper.getMainLooper()); val g = Intro.gen
         stage.post { h.postDelayed({ start() }, 300) }
-        val g = Intro.gen
-        h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 2500)
-        h.postDelayed({ introHide() }, 10000)
+        h.postDelayed({ if (Intro.gen == g) Intro.calm() }, 1500)
+        h.postDelayed({ if (Intro.gen == g) introHide() }, 14000)
+        return true
     }
     private fun introHide() {
         if (!introUp) return
-        introUp = false; introState = "hecho"
+        introUp = false; introState = "hecho"; Intro.gone = Intro.now()
         // (8.2 · cómo ha ido, en el registro de Android: así se puede medir también sin la página de las pruebas)
-        try { android.util.Log.i("Orbita", "entrada " + Intro.times()) } catch (ignored: Throwable) { }
-        val v = introView; introView = null
-        if (v != null) try { v.stop(); (v.parent as? ViewGroup)?.removeView(v) } catch (ignored: Throwable) { }
-        Intro.down()
+        try { android.util.Log.i("Orbita", "entrada " + Intro.times() + " " + Estreno.info()) } catch (ignored: Throwable) { }
+        val v = introView; introView = null; val t = telon; telon = null
+        try { (stage.parent as? ViewGroup)?.clipChildren = true; v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
+        Intro.down(); Estreno.acaba()
     }
 
     /** 6.1 · Si Órbita no puede arrancar: lo dice (como la página de arranque de antes), en vez de quedarse en negro. */
@@ -580,7 +581,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
                 try { Nativo.start(activity, this) } catch (t: Throwable) { introHide(); fallo(t) }
             }
         }
-        // la animación de entrada de siempre, si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto
+        // la animación al abrir (una de las ocho), si no está quitada en Ajustes, encima de todo; Órbita arranca debajo en cuanto
         // se ve. La primera vez en este proceso y (8.1) cada vez que se abre Órbita desde su icono, aunque ya estuviera en
         // marcha (con la música sonando, por ejemplo); no si Android solo ha vuelto a crear la pantalla (al girar el móvil)
         // ni si se abre por otra cosa con Órbita en marcha (la notificación, el despertador, algo compartido)
@@ -589,7 +590,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val intro = (!warm || (fresh && icon)) && !(try { Prefs.bool("introOff", false) } catch (t: Throwable) { false })
         // (sin ella, Órbita arranca justo después de verse la pantalla: así no se queda la de inicio de Android más rato)
         if (intro) {
-            try { introShow(go, warm) } catch (t: Throwable) { introState = "no"; Intro.down(); stage.post { go() } }
+            val si = try { introShow(go, warm) } catch (t: Throwable) { Nativo.note("entrada: $t"); introHide(); false }
+            if (!si) { introState = "no"; Intro.down(); stage.post { go() } }
         } else {
             introState = "no"
             Intro.up = false

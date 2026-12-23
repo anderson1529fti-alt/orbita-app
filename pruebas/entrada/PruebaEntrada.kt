@@ -163,6 +163,45 @@ private fun reloj() {
     mira("ninguna se suelta sin que se haya visto lo que hay antes", OCHO.mapNotNull { Oberturas.de(it) }.all { it.minimo in .2f..1.1f })
 }
 
+/** Un móvil de mentira para el relevo: cada cuánto dibuja ([ms]), cuándo está todo listo y cuándo contesta la capa de encima. */
+private class Movil9(val o: Obertura, val r: Relevo, val ms: Float = 16.7f, val lista: Float = 1f, val nova: Float = 1f, val revela: Boolean = true, val contesta: Float = .03f, val capa: Boolean = true) {
+    var v = 0f; val marcas = ArrayList<Marca>(); val fases = ArrayList<Relevo.Fase>(); val cuando = HashMap<Relevo.Fase, Float>(); var pedida = -1f; var saltos = 0f; var antes = true
+    fun corre(hasta: Float, cada: (Movil9) -> Unit = {}) {
+        while (v < hasta && r.fase != Relevo.Fase.FIN) {
+            v += ms / 1000; val t0 = o.t; val ant = r.fase; if (pedida >= 0f && capa && v - pedida >= contesta) r.quitada((v * 1e9).toLong())
+            val f = r.paso((v * 1e9).toLong(), v, v >= lista, v >= nova, revela) { marcas.add(it) }
+            if (fases.lastOrNull() != f) { fases.add(f); cuando[f] = v }; if (f == Relevo.Fase.QUITA && pedida < 0f) pedida = v
+            if (f != Relevo.Fase.CORRE && f != Relevo.Fase.FIN && o.t != o.t0) antes = false; if (f == Relevo.Fase.CORRE && ant == f) saltos = max(saltos, o.t - t0); cada(this) // (al soltarla, «Letras» entra por donde iba su vuelta)
+        }
+    }
+}
+private fun relevo() {
+    fun nuevo(id: String, quieta: Boolean = false): Pair<Obertura, Relevo> { val o = Oberturas.de(id)!!; o.prepara(SITIOS.values.first()); return o to Relevo(o, quieta) }
+    val E = Relevo.Fase.ESPERA; val N = Relevo.Fase.ENSAYO; val P = Relevo.Fase.PULSO; val Q = Relevo.Fase.QUITA; val C = Relevo.Fase.CORRE; val V = Relevo.Fase.VELO; val F = Relevo.Fase.FIN
+    for (id in OCHO) {
+        val (o, r) = nuevo(id); val ens = ArrayList<Int>(); val m = Movil9(o, r, lista = .4f, nova = .5f); m.corre(12f) { if (r.fase == N) ens.add(r.ensayo) }
+        mira("$id: espera, ensaya a oscuras, coge el paso, se quita la capa y corre", m.fases == listOf(E, N, P, Q, C, F), m.fases)
+        mira("$id: hasta que se quita la capa, quieta en su primer momento", m.antes); mira("$id: ensaya cada momento una vez", ens == ens.indices.toList() && ens.size in 6..12, ens)
+        mira("$id: se ha visto lo que hay antes, y no se hace esperar", (m.cuando[Q] ?: 0f) >= o.minimo && (m.cuando[C] ?: 9f) < max(o.minimo, .5f) + .5f, "${m.cuando[Q]} ${m.cuando[C]} ${o.minimo}")
+        mira("$id: con la capa quitada, todo pasa y en su orden", m.marcas == o.guion.toList() && m.saltos < .051f, "${m.marcas.size} ${m.saltos}")
+    }
+    run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = 3f, nova = 3f); m.corre(2.9f); mira("mientras Órbita no está lista, no se va", m.fases == listOf(E) && o.t == o.t0, m.fases) }
+    run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = 99f); m.corre(12f); mira("si Órbita no llega nunca, a los ocho segundos se desvanece", m.fases == listOf(E, P, Q, V, F) && (m.cuando[Q] ?: 0f) in 8f..8.8f, "${m.fases} ${m.cuando[Q]}") }
+    run { val (o, r) = nuevo("onda"); val m = Movil9(o, r, lista = .5f, nova = 99f); m.corre(12f); mira("si Nova no llega, no se la espera más de un rato", m.fases.last() == F && C in m.fases && (m.cuando[N] ?: 9f) in 1.5f..1.9f, m.cuando[N]) }
+    run { val (o, r) = nuevo("onda"); val m = Movil9(o, r, lista = .5f, nova = 99f, revela = false); m.corre(12f); mira("si se abre en otra pantalla no hay nada que esperar: se desvanece", m.fases == listOf(E, P, Q, V, F) && (m.cuando[P] ?: 9f) < .55f && o.t == o.t0, "${m.fases} ${m.cuando[P]}")
+        mira("y Nova dice su frase igual, y saluda", m.marcas.map { it.que } == listOf(Que.FRASE, Que.SUCESO) && m.marcas.last().cual == "SALUDA", m.marcas.map { it.cual }) }
+    run { val (o, r) = nuevo("planeta", quieta = true); o.pon(1.43f, 1.6f); val m = Movil9(o, r, lista = .2f); var movida = false; m.corre(12f) { if (o.t != 1.43f || o.v != 1.6f) movida = true }
+        mira("sin animaciones: una imagen quieta que se desvanece", m.fases == listOf(E, P, Q, V, F) && !movida && (m.cuando[V] ?: 0f) >= .45f && m.cuando[F]!! - m.cuando[V]!! < .4f, "${m.fases} $movida ${m.cuando[V]}") }
+    run { val (o, r) = nuevo("luz"); val m = Movil9(o, r, lista = 1f); m.corre(.3f); r.toca(); m.corre(.9f); val quieta = r.fase == E; m.corre(12f); mira("tocarla mientras espera: en cuanto está lista, se desvanece deprisa", quieta && m.fases == listOf(E, P, Q, V, F) && m.cuando[F]!! - m.cuando[V]!! < .34f && m.cuando[V]!! < 1.3f, "${m.fases} ${m.cuando}") }
+    run { val (o, r) = nuevo("luz"); val m = Movil9(o, r, lista = .2f, nova = .2f); m.corre(12f) { if (it.cuando[P] != null && it.pedida < 0f) r.toca() }; mira("tocarla con todo casi listo, también", m.fases.takeLast(3) == listOf(Q, V, F) && C !in m.fases, m.fases) }
+    run { val (o, r) = nuevo("planeta"); val m = Movil9(o, r, lista = .2f, nova = .2f, contesta = .2f); m.corre(12f) { if (r.fase == Q) r.toca() }; mira("tocarla justo en el relevo: corre, pero deprisa", m.fases.last() == F && C in m.fases && m.cuando[F]!! - m.cuando[C]!! < .8f && m.marcas.size == o.guion.size, "${m.cuando[F]!! - m.cuando[C]!!} ${m.marcas.size}") }
+    run { val (o, r) = nuevo("barras"); val m = Movil9(o, r, lista = .2f, nova = .2f); m.corre(12f) { if (r.fase == C && o.t > 1f) r.toca() }; mira("tocarla mientras se abre: lo que queda, deprisa", m.cuando[F]!! - m.cuando[C]!! < o.dura - o.t0 - .8f && m.marcas == o.guion.toList(), "${m.cuando[F]!! - m.cuando[C]!!}") }
+    run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f, capa = false); m.corre(12f); mira("si la capa de encima no contesta, sigue igual", m.fases.last() == F && m.cuando[C]!! - m.cuando[Q]!! in .4f.. .7f, "${m.cuando[C]!! - m.cuando[Q]!!}") }
+    run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f, ms = 90f); m.corre(20f); mira("en un móvil lento tampoco se queda esperando el paso", m.fases.last() == F && m.cuando[Q]!! - m.cuando[P]!! < .85f, "${m.cuando[Q]!! - m.cuando[P]!!}") }
+    run { val (o, r) = nuevo("funda"); val m = Movil9(o, r, lista = .2f, nova = .2f); m.corre(1.2f); r.acaba(); mira("si algo se abre encima, se acaba ahí", r.fase == F && r.paso(2_000_000_000L, 2f, true, true, true) {} == F) }
+    run { val (o, r) = nuevo("gota"); val m = Movil9(o, r, lista = .2f, revela = false); val us = ArrayList<Float>(); m.corre(12f) { if (r.fase == V) us.add(r.u) }; mira("se desvanece poco a poco, de 0 a 1", us.size > 20 && us.first() < .1f && us.last() > .9f && us.zipWithNext().all { it.second > it.first }, us) }
+}
+
 private fun cual() {
     val r = Random(5); var bolsa = ""; var ult = ""; val sale = ArrayList<String>()
     repeat(160) { val s = Oberturas.toca("azar", bolsa, ult, true, r)!!; bolsa = s.bolsa; ult = s.sale; sale.add(s.sale) }
@@ -183,6 +222,6 @@ private fun sitio() {
 }
 
 fun main(a: Array<String>) {
-    cadaUna(); letras(); reloj(); cual(); sitio(); nombres(File(a[0]))
+    cadaUna(); letras(); reloj(); relevo(); cual(); sitio(); nombres(File(a[0]))
     println("\n$van pruebas, $fallos mal"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
@@ -21,9 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -33,7 +34,6 @@ import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.layout
@@ -127,9 +127,11 @@ fun OrbitaBase() {
                 val nueva = UiState.screen == "inicio" && !Diseno.limpia; val sube = animateFloatAsState(if (nueva) 66f else 0f, tween(if (Mov.nivel() == 0) 0 else 500), label = "ondas")
                 if (!enCanta) Ambiente(ns.pal.accent, ns.pal.accent2, floor = { Bar.topWin - sube.value * dens }, debajo = true, conMusica = nueva)
             }
+            // 9.0 · al abrir Órbita, lo oscuro que se va abriendo (y lo que la animación pinta en el suelo)
+            if (Estreno.viva) Spacer(Modifier.fillMaxSize().drawBehind { Estreno.tic.longValue; drawIntoCanvas { Estreno.pintaFondo(it.nativeCanvas, size.width, size.height) } })
             // 6.2 beta 7 · con dos columnas (tablet o móvil en horizontal), el reproductor a la derecha y las pestañas abajo a la izquierda
             if (Dos.on) DosBase(ns)
-            else Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = Canta.baja * 1.1f * size.height }) { NatBar(if (enCanta) pielCanta(ns) else ns, Bar.inset.toFloat()) }
+            else Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = (Canta.baja + 1f - (if (Estreno.viva) { Estreno.tic.longValue; Estreno.obra?.barra ?: 1f } else 1f)) * 1.1f * size.height }) { NatBar(if (enCanta) pielCanta(ns) else ns, Bar.inset.toFloat()) }
         }
         return
     }

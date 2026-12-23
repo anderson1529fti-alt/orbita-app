@@ -14,6 +14,8 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -95,8 +97,8 @@ internal class Letrero(val texto: String, tf: Typeface?, ls: Float = -.045f) {
 internal class Pinceles(val d: Float) {
     var g: Croquis = Croquis.de(393f, 851f, 40f, false)
     var col = Pintura(0xFFFF9A3D.toInt(), 0xFFFF4D8D.toInt(), 0xFFF7F2FF.toInt(), 24f, -45f, false)
-    /** Por dónde se corta tu Inicio por abajo (el borde de la barra), lo redondas que son las fundas y si Nova es la mascota. */
-    var suelo = 9999f; var esquina = 5f; var conNova = true
+    /** Lo redondas que son las fundas, y si Nova es la mascota. */
+    var esquina = 5f; var conNova = true
     val lleno = Paint(Paint.ANTI_ALIAS_FLAG); val raya = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val luz = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG); private val foto = Paint(Paint.FILTER_BITMAP_FLAG)
     val traza = Path(); val borde = Path(); val mt = Matrix(); val rf = RectF()
@@ -119,17 +121,59 @@ internal class Pinceles(val d: Float) {
         if (al <= .004f || r <= .5f) return
         luz.shader = foco(col and 0xFFFFFF); luz.alpha = (255 * cl(al) + .5f).toInt(); c.save(); c.translate(x, y); c.scale(r, r * achata); c.drawRect(-1f, -1f, 1f, 1f, luz); c.restore()
     }
-    private var fija: Bitmap? = null; private var fijaDe = ""
-    /** Una luz grande que no cambia de tamaño: el procesador la calcula una vez (la gráfica, siempre: para ella no es nada). */
-    fun brilloFijo(c: Canvas, x: Float, y: Float, r: Float, col: Int, al: Float, achata: Float = 1f) {
-        if (al <= .004f) return
-        if (c.isHardwareAccelerated) { brillo(c, x, y, r, col, al, achata); return }
-        val de = "$r $col $achata"; var b = fija
-        if (b == null || fijaDe != de) {
-            val an = ceil(2 * r * d).toInt(); val h = ceil(2 * r * achata * d).toInt(); b = Bitmap.createBitmap(max(1, an), max(1, h), Bitmap.Config.ARGB_8888); val k = Canvas(b); k.translate(an / 2f, h / 2f); k.scale(d, d); brillo(k, 0f, 0f, r, col, 1f, achata); fija = b; fijaDe = de
-        }
-        foto.alpha = (255 * cl(al) + .5f).toInt(); c.save(); c.translate(x - r, y - r * achata); c.scale(1 / d, 1 / d); c.drawBitmap(b, 0f, 0f, foto); c.restore()
+    /** Una luz grande que no cambia de tamaño ([c] nulo: solo la deja hecha). */
+    fun brilloFijo(c: Canvas?, x: Float, y: Float, r: Float, col: Int, al: Float, achata: Float = 1f) {
+        val luz = { k: Canvas, f: Float -> brillo(k, 0f, 0f, r, col, f, achata) }; val de = "$r $col $achata"
+        if (c == null) guarda(de, x, y, r, r * achata, luz) else estampa(c, de, x, y, r, r * achata, al, 1f, luz)
     }
+
+    // ---- lo que le cuesta al procesador (la gráfica, esto lo hace sin enterarse)
+    /** Un dibujo ya hecho, y lo que se le corrió (menos de un píxel) para que caiga justo donde va. */
+    class Estampa(val b: Bitmap, val x: Float, val y: Float)
+    private val estampas = HashMap<String, Estampa?>()
+    /**
+     * Un [dibujo] que no cambia (con su centro en el (0, 0); le llega cuánto se ve), en ([x], [y]) y de [k] de tamaño. El procesador lo
+     * hace una vez en una imagen, de [ax] × [ay] dp a cada lado del centro, y luego la pone en píxeles enteros: diez veces menos trabajo
+     * que volver a calcular sus degradados. (La primera vez no la guarda: si lo que se pide cambia a cada paso, no vale la pena.)
+     */
+    fun estampa(c: Canvas, de: String, x: Float, y: Float, ax: Float, ay: Float, ve: Float, k: Float = 1f, dibujo: (Canvas, Float) -> Unit) {
+        if (ve <= .004f || k <= 0f) return
+        if (c.isHardwareAccelerated || !estampas.containsKey(de)) {
+            if (!c.isHardwareAccelerated) { if (estampas.size > 8) estampas.clear(); estampas[de] = null }
+            c.save(); c.translate(x, y); if (k != 1f) c.scale(k, k); dibujo(c, ve); c.restore(); return
+        }
+        val e = estampas[de] ?: guarda(de, x, y, ax, ay, dibujo)
+        foto.alpha = (255 * cl(ve) + .5f).toInt(); c.save()
+        if (abs(k - 1f) < .002f) { c.translate((x * d - e.x).roundToInt() / d, (y * d - e.y).roundToInt() / d); c.scale(1 / d, 1 / d) } else { c.translate(x, y); c.scale(k / d, k / d); c.translate(-e.x, -e.y) }
+        c.drawBitmap(e.b, 0f, 0f, foto); c.restore()
+    }
+    /** Hace ya la imagen de una [estampa] (y así no la hace a mitad de la animación). */
+    fun guarda(de: String, x: Float, y: Float, ax: Float, ay: Float, dibujo: (Canvas, Float) -> Unit): Estampa {
+        val b = Bitmap.createBitmap(ceil(2 * ax * d).toInt() + 2, ceil(2 * ay * d).toInt() + 2, Bitmap.Config.ARGB_8888); val px = x * d - b.width / 2; val py = y * d - b.height / 2
+        val e = Estampa(b, b.width / 2 + px - floor(px), b.height / 2 + py - floor(py)); val q = Canvas(b); q.translate(e.x, e.y); q.scale(d, d); dibujo(q, 1f); estampas[de] = e; return e
+    }
+    private val ida = FloatArray(9); private val vuelta = FloatArray(9); private val afin = FloatArray(9); private val mt2 = Matrix(); private val ex = FloatArray(4); private val ey = FloatArray(4)
+    /**
+     * Una imagen de [lado] × [lado] dp, con su centro en el (0, 0), vista con la perspectiva de [m]: a cuadros pequeños, cada uno como si no
+     * tuviera perspectiva (ahí no se nota, y sin ella al procesador le cuesta mucho menos). La imagen lleva un borde
+     * transparente: de él le salen suaves las orillas.
+     */
+    fun aCuadros(c: Canvas, b: Bitmap, m: Matrix, lado: Float, ve: Float) {
+        if (ve <= .004f || !m.invert(mt2)) return
+        m.getValues(ida); mt2.getValues(vuelta); val h = lado / 2; var x0 = 1e9f; var x1 = -1e9f; var y0 = 1e9f; var y1 = -1e9f
+        for (i in 0..3) { val u = if (i % 2 == 0) -h else h; val v = if (i < 2) -h else h; val w = ida[6] * u + ida[7] * v + ida[8]; val x = (ida[0] * u + ida[1] * v + ida[2]) / w; val y = (ida[3] * u + ida[4] * v + ida[5]) / w; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+        val t = CUADRO / d; foto.alpha = (255 * cl(ve) + .5f).toInt(); rf.set(-h, -h, h, h)
+        for (j in floor(max(0f, y0) / t).toInt()..floor(min(g.H, y1) / t).toInt()) for (i in floor(max(0f, x0) / t).toInt()..floor(min(g.W, x1) / t).toInt()) {
+            for (e in 0..3) { val x = (i + e % 2) * t; val y = (j + e / 2) * t; val w = vuelta[6] * x + vuelta[7] * y + vuelta[8]; ex[e] = (vuelta[0] * x + vuelta[1] * y + vuelta[2]) / w; ey[e] = (vuelta[3] * x + vuelta[4] * y + vuelta[5]) / w }
+            if (fuera(ex, h) || fuera(ey, h)) continue
+            // (cómo cambia la imagen justo en el centro del cuadro)
+            val x = (i + .5f) * t; val y = (j + .5f) * t; val q = vuelta[6] * x + vuelta[7] * y + vuelta[8]; val u = (vuelta[0] * x + vuelta[1] * y + vuelta[2]) / q; val v = (vuelta[3] * x + vuelta[4] * y + vuelta[5]) / q; val w = ida[6] * u + ida[7] * v + ida[8]
+            afin[0] = (ida[0] - ida[6] * x) / w; afin[1] = (ida[1] - ida[7] * x) / w; afin[3] = (ida[3] - ida[6] * y) / w; afin[4] = (ida[4] - ida[7] * y) / w
+            afin[2] = x - afin[0] * u - afin[1] * v; afin[5] = y - afin[3] * u - afin[4] * v; afin[6] = 0f; afin[7] = 0f; afin[8] = 1f; mt2.setValues(afin)
+            c.save(); c.clipRect(i * t, j * t, (i + 1) * t, (j + 1) * t); c.concat(mt2); c.drawBitmap(b, null, rf, foto); c.restore()
+        }
+    }
+    private fun fuera(e: FloatArray, h: Float): Boolean = (e[0] < -h && e[1] < -h && e[2] < -h && e[3] < -h) || (e[0] > h && e[1] > h && e[2] > h && e[3] > h)
     fun bola(c: Canvas, x: Float, y: Float, r: Float, col: Int) { if (r <= 0f || (col ushr 24) == 0) return; lleno.shader = null; lleno.color = col; c.drawCircle(x, y, r, lleno) }
     /** Una raya que sale de un punto hacia el ángulo [a], de [r0] a [r1]. */
     fun rayo(c: Canvas, x: Float, y: Float, a: Float, r0: Float, r1: Float, col: Int, achata: Float = 1f) { raya.shader = null; raya.color = col; raya.strokeWidth = 2.6f; val ca = cos(a); val sa = sin(a) * achata; c.drawLine(x + ca * r0, y + sa * r0, x + ca * r1, y + sa * r1, raya) }
@@ -184,7 +228,11 @@ internal class Pinceles(val d: Float) {
         if (al <= .004f || r <= 1f) return
         val k = con(col, al); val n = 96; for (i in 0 until n) { punto(i * VUELTA / n, r); xs[i] = px; ys[i] = py; cs[i] = k }; cinta(c, n, true, an)
     }
-    companion object { const val MAX = 240 }
+    companion object {
+        const val MAX = 240
+        /** Lo que mide cada cuadro de [aCuadros], en píxeles. */
+        const val CUADRO = 64f
+    }
 }
 
 // ================================================================ las láminas
@@ -193,6 +241,8 @@ internal abstract class Escenografia(protected val p: Pinceles) {
     open fun detras(c: Canvas) {}
     open fun medio(c: Canvas) {}
     open fun delante(c: Canvas) {}
+    /** Lo que se hace una sola vez y tarda: justo después de que se vea su primer fotograma, antes de que nada se mueva. */
+    open fun prepara() {}
     /** Lo que se mueve mientras se espera (dp): solo eso se vuelve a pintar. */
     open fun zona(r: RectF) { r.set(0f, 0f, p.g.W, p.g.H) }
     /** Las dos ondas del suelo cuando ella cae en su disco. */
@@ -367,24 +417,36 @@ private class DeFunda(private val o: EnFunda, p: Pinceles, private val tf: Typef
     private val foto = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG); private val lustre = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x00FFFFFF, 0x33FFFFFF, 0x47FFFFFF, 0x00FFFFFF), floatArrayOf(0f, .45f, .5f, 1f), Shader.TileMode.CLAMP); private val v9 = FloatArray(9)
     override fun zona(r: RectF) { val g = p.g; val s = o.S; val y = g.ny - g.r * .1f + s / 2; r.set(g.cx - .66f * s, y - .68f * s, g.cx + .66f * s, y + .98f * s) }
     /** El lienzo, con el centro de lo que vuela en el (0, 0) y vuelto como va: primero su giro, luego la cabezada, luego el ladeo, y con [lejos] de perspectiva. */
-    private fun coloca(c: Canvas, x: Volante, lejos: Float) {
+    private fun coloca(c: Canvas, x: Volante, lejos: Float) { postura(x, lejos); c.concat(p.mt) }
+    private fun postura(x: Volante, lejos: Float) {
         val a = x.ladea / 57.29578f; val b = x.cabecea / 57.29578f; val e = x.giro / 57.29578f; val ca = cos(a); val sa = sin(a); val cb = cos(b); val sb = sin(b); val ce = cos(e); val se = sin(e)
         // (columnas: adónde van «derecha» y «abajo» de lo que vuela)
         val x1 = ca * ce + sa * sb * se; val y1 = cb * se; val z1 = -sa * ce + ca * sb * se; val x2 = -ca * se + sa * sb * ce; val y2 = cb * ce; val z2 = sa * se + ca * sb * ce; val k = -1f / lejos
-        v9[0] = x1 + x.x * z1 * k; v9[1] = x2 + x.x * z2 * k; v9[2] = x.x; v9[3] = y1 + x.y * z1 * k; v9[4] = y2 + x.y * z2 * k; v9[5] = x.y; v9[6] = z1 * k; v9[7] = z2 * k; v9[8] = 1f; p.mt.setValues(v9); c.concat(p.mt)
+        v9[0] = x1 + x.x * z1 * k; v9[1] = x2 + x.x * z2 * k; v9[2] = x.x; v9[3] = y1 + x.y * z1 * k; v9[4] = y2 + x.y * z2 * k; v9[5] = x.y; v9[6] = z1 * k; v9[7] = z2 * k; v9[8] = 1f; p.mt.setValues(v9)
     }
+    private var lisa: Bitmap? = null; private var haz: Bitmap? = null; private var conHaz: Bitmap? = null; private val copia = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+    /** (para el procesador) La funda, de [n] píxeles, con sus esquinas redondas, una orla transparente y el brillo que la cruza. */
+    private fun lamina(n: Int): Bitmap {
+        val q = ceil(7f * p.d).toInt(); val m = ORLA; val l = .325f * n / 2; fun hoja(an: Int, al: Int, f: (Canvas) -> Unit) = Bitmap.createBitmap(an, al, Bitmap.Config.ARGB_8888).also { f(Canvas(it)) }
+        val b = lisa ?: hoja(n + 2 * m, n + 2 * m) { it.translate(m + n / 2f, m + n / 2f); cartulina(it, FundaDibujo.arte(n, tf), n / 2f, 7f * p.d, 1f) }.also { lisa = it }
+        val z = haz ?: hoja(ceil(.6f * n + 2 * l).toInt(), n) { p.mt.setScale(.6f * n, 1f); p.mt.postSkew(-.325f, 0f); p.mt.postTranslate(l, n / 2f); lustre.setLocalMatrix(p.mt); val f = p.lleno; f.shader = lustre; f.color = -1; it.drawPaint(f); f.shader = null }.also { haz = it }
+        val r = conHaz ?: hoja(b.width, b.height) {}.also { conHaz = it }; if (o.lustre <= 0f || o.lustre >= 1f) return b
+        val c = Canvas(r); c.drawBitmap(b, 0f, 0f, copia); val x = m + (n * mez(-.85f, 1.05f, o.lustre) - l).roundToInt().toFloat()
+        fun franja(x0: Int, y0: Int, x1: Int, y1: Int) { c.save(); c.clipRect(m + x0, m + y0, m + x1, m + y1); c.drawBitmap(z, x, m.toFloat(), null); c.restore() }
+        franja(0, q, n, n - q); franja(q, 0, n - q, q); franja(q, n - q, n - q, n); return r
+    }
+    override fun prepara() { lamina((o.S * p.d).roundToInt()) }
     private fun tapa(c: Canvas) {
         val t = o.tapa; if (t.alfa <= 0f) return
-        val s = t.lado; val h = s / 2; val dorso = t.ladea < -90f; p.brillo(c, t.x, t.y + 26f, s * .95f, 0xFF000000.toInt(), .5f * t.alfa * o.luz); c.save(); coloca(c, t, 900f); if (dorso) c.scale(-1f, 1f)
+        val s = t.lado; val h = s / 2; val dorso = t.ladea < -90f; p.brillo(c, t.x, t.y + 26f, s * .95f, 0xFF000000.toInt(), .5f * t.alfa * o.luz)
+        if (!dorso && !c.isHardwareAccelerated) { val n = (o.S * p.d).roundToInt(); val b = lamina(n); postura(t, 900f); p.aCuadros(c, b, p.mt, s * b.width / n, t.alfa); return }
+        c.save(); coloca(c, t, 900f); if (dorso) c.scale(-1f, 1f)
         val b = (if (dorso) FundaDibujo.cara else null) ?: FundaDibujo.arte((o.S * p.d).roundToInt(), tf); val q = mez(7f, p.esquina, tr(-t.ladea, 90f, 180f)); cartulina(c, b, h, q, t.alfa)
         if (o.lustre > 0f && o.lustre < 1f && !dorso) { val x = -h + s * mez(-.85f, 1.05f, o.lustre); p.mt.setScale(s * .6f, 1f); p.mt.postSkew(-.325f, 0f); p.mt.postTranslate(x, 0f); lustre.setLocalMatrix(p.mt); p.lleno.shader = lustre; p.lleno.color = -1; p.lleno.alpha = (255 * t.alfa).toInt(); c.drawRoundRect(p.rf, q, q, p.lleno); p.lleno.shader = null }
         c.restore()
     }
     /** Una portada con las esquinas redondas, con su centro en el (0, 0). */
     private fun cartulina(c: Canvas, b: Bitmap, h: Float, q: Float, al: Float) { p.rf.set(-h, -h, h, h); foto.color = -1; foto.alpha = (255 * al).toInt(); foto.shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { val m = Matrix(); m.setScale(2 * h / b.width, 2 * h / b.height); m.postTranslate(-h, -h); setLocalMatrix(m) }; c.drawRoundRect(p.rf, q, q, foto); foto.shader = null }
-    /** Ya en su sitio: tu Inicio acaba donde empieza la barra, así que lo que asoma por debajo se dibuja aquí hasta que la barra sube y lo tapa. */
-    private fun asoma(c: Canvas) { val b = FundaDibujo.cara; if (b == null || o.tapa.alfa > 0f || o.t <= o.tV || o.barra >= 1f) return; val g = p.g; c.save(); c.clipRect(0f, p.suelo, g.W, g.H); c.translate(g.ax, g.ay); cartulina(c, b, g.aw / 2, p.esquina, 1f); c.restore() }
-    override fun detras(c: Canvas) = asoma(c)
     private fun vinilo(c: Canvas) {
         val t = o.disco; val b = FundaDibujo.disco; if (t.alfa <= 0f || b == null) return
         c.save(); val x = t.giro; t.giro += Plato.ang; coloca(c, t, 1100f); t.giro = x; val h = t.lado / 2; p.rf.set(-h, -h, h, h); foto.color = -1; foto.alpha = (255 * t.alfa).toInt(); c.drawBitmap(b, null, p.rf, foto); c.restore()
@@ -392,7 +454,7 @@ private class DeFunda(private val o: EnFunda, p: Pinceles, private val tf: Typef
     // (el disco pasa por delante de Nova al volar; se le mete debajo cuando ella está en lo alto del salto y no se tocan)
     override fun medio(c: Canvas) { if (o.t >= BAJO) vinilo(c) }
     override fun delante(c: Canvas) { if (o.t < BAJO) vinilo(c); tapa(c); ondas(c, o.caida0) }
-    private companion object { const val BAJO = 1.42f }
+    private companion object { const val BAJO = 1.42f; const val ORLA = 2 }
 }
 
 // ================================================================ 4 · las letras
@@ -446,12 +508,16 @@ private class DePlaneta(private val o: EnPlaneta, p: Pinceles, private val l: Le
             if (m > 0 && (!si || i == n)) { if (m > 1) p.cinta(c, m, false, an, an / 2 + 1f, .5f); punta(0); punta(m - 1) }; if (!si) m = 0
         }
     }
+    private fun redondo(c: Canvas, s: Shader, al: Float) { val r = o.Rp; val f = p.lleno; c.save(); c.scale(r, r); f.shader = s; f.color = -1; f.alpha = (255 * al).toInt(); c.drawCircle(0f, 0f, 1f, f); f.shader = null; c.restore() }
+    private val suPiel = { c: Canvas, al: Float -> redondo(c, piel, al) }; private val suSombra = { c: Canvas, al: Float -> redondo(c, sombra, al) }; private val suLuz = { c: Canvas, al: Float -> p.brillo(c, 0f, 0f, o.Rp * 2.6f, 0xFFFF5C8A.toInt(), al) }
+    override fun prepara() { val r = o.Rp; p.guarda("luz", o.px, o.py, r * 2.6f, r * 2.6f, suLuz); p.guarda("piel", o.px, o.py, r + 1f, r + 1f, suPiel); p.guarda("sombra", o.px, o.py, r + 1f, r + 1f, suSombra) }
     private fun planeta(c: Canvas) {
         val k = o.planeta; if (k <= .01f || o.planetaVe <= 0f) return
-        val r = o.Rp; p.brilloFijo(c, o.px, o.py, r * 2.6f, 0xFFFF5C8A.toInt(), .3f * o.planetaVe * min(1f, k)); c.save(); c.translate(o.px, o.py); c.scale(k * r, k * r); val f = p.lleno; val al = (255 * o.planetaVe).toInt()
-        val t = p.traza; t.rewind(); t.addCircle(0f, 0f, 1f, Path.Direction.CW); f.shader = piel; f.color = -1; f.alpha = al; c.drawCircle(0f, 0f, 1f, f); f.shader = null; c.save(); c.clipPath(t); c.rotate(-24f)
+        val r = o.Rp; val ve = o.planetaVe; p.estampa(c, "luz", o.px, o.py, r * 2.6f, r * 2.6f, .3f * ve * min(1f, k), 1f, suLuz); val f = p.lleno
+        p.estampa(c, "piel", o.px, o.py, r + 1f, r + 1f, ve, k, suPiel)
+        val t = p.traza; t.rewind(); t.addCircle(0f, 0f, 1f, Path.Direction.CW); c.save(); c.translate(o.px, o.py); c.scale(k * r, k * r); c.clipPath(t); c.rotate(-24f)
         for (i in 0..4) { val m = sin(o.v * 2.2f + i * 1.7f) * .12f; val h = .07f + .04f * azar(i); val b = -.72f + i * .36f; f.color = if (i % 2 == 1) con(-1, .13f * o.planetaVe) else con(0x500A5A, .16f * o.planetaVe); c.drawOval(m - 1.3f, b - h, m + 1.3f, b + h, f) }
-        c.restore(); f.shader = sombra; f.color = -1; f.alpha = al; c.drawCircle(0f, 0f, 1f, f); f.shader = null; c.restore()
+        c.restore(); p.estampa(c, "sombra", o.px, o.py, r + 1f, r + 1f, ve, k, suSombra)
         if (o.anillo > 0f && o.hasta > o.desde) { c.save(); t.rewind(); t.addCircle(o.px, o.py, r * k, Path.Direction.CW); c.clipPath(t); arco(c, true, true); c.restore() }
     }
     override fun detras(c: Canvas) {
@@ -484,6 +550,8 @@ private class DePlaneta(private val o: EnPlaneta, p: Pinceles, private val l: Le
 // ================================================================ 6 · la onda
 private class DeOnda(private val o: EnOnda, p: Pinceles) : Escenografia(p) {
     override fun zona(r: RectF) { val g = p.g; r.set(0f, g.cy - 100f, g.W, g.cy + 96f) }
+    override fun prepara() = luz(null, 1f)
+    private fun luz(c: Canvas?, al: Float) = p.brilloFijo(c, p.g.cx, p.g.cy - 2f, p.g.W * .6f, p.col.a, al, .4f)
     private fun linea(c: Canvas, u: Float, an: Float, halo: Float, hf: Float, al: Float) {
         if (al <= .004f) return
         // (mientras está recta, solo lo que cabe en la pantalla)
@@ -495,7 +563,7 @@ private class DeOnda(private val o: EnOnda, p: Pinceles) : Escenografia(p) {
     override fun medio(c: Canvas) { if (o.t >= o.tE) onda(c) }
     private fun onda(c: Canvas) {
         if (o.linea <= 0f) return
-        val g = p.g; val r = o.rosca; val ab = cl(o.largo / (VUELTA * o.Rc)); p.brilloFijo(c, g.cx, g.cy - 2f, g.W * .6f, p.col.a, .16f * (1f - r) * ab, .4f)
+        val r = o.rosca; val ab = cl(o.largo / (VUELTA * o.Rc)); luz(c, .16f * (1f - r) * ab)
         for (k in 3 downTo 1) linea(c, o.t - k * .05f, 2f, 3f, .3f, .16f * (4 - k) / 3f * (1f - r) * o.linea); linea(c, o.t, 3.4f, 8f, .3f, o.linea)
     }
     override fun delante(c: Canvas) { val s = o.t - o.tE; if (s > 0f && s < .4f) { p.punto(PI1 / 2, o.Rc); p.brillo(c, p.px, p.py, 20f + 130f * sale(s / .4f), -1, .9f * (1f - s / .4f), .5f) }; ondas(c, o.caida0) }
@@ -510,11 +578,19 @@ private class DeBarras(private val o: EnBarras, p: Pinceles) : Escenografia(p) {
         val g = p.g; val w = g.W / o.n - 7f; if (de !== p.col) { de = p.col; cuerpo = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(p.col.a, con(p.col.b, .62f), con(p.col.b, .12f)), null, Shader.TileMode.CLAMP) }; val f = p.lleno
         for (i in 0 until o.n) {
             val h = o.alto(i); if (h < 1f) continue
-            val x = i * g.W / o.n + 3.5f; val y = g.H - h; val l = o.pisada(i); p.mt.setScale(1f, max(h, g.H * .3f)); p.mt.postTranslate(0f, y); cuerpo!!.setLocalMatrix(p.mt); f.shader = cuerpo; f.color = -1; c.drawRoundRect(x, y, x + w, g.H + 26f, 13f, 13f, f)
+            val x = i * g.W / o.n + 3.5f; val y = g.H - h; val l = o.pisada(i); p.mt.setScale(1f, max(h, g.H * .3f)); p.mt.postTranslate(0f, y); cuerpo!!.setLocalMatrix(p.mt); f.shader = cuerpo; f.color = -1; if (c.isHardwareAccelerated) c.drawRoundRect(x, y, x + w, g.H + 26f, 13f, 13f, f) else aTiras(c, x, y, w, max(h, g.H * .3f))
             if (l > .02f) { p.mt.setScale(1f, 150f); p.mt.postTranslate(0f, y); blanco.setLocalMatrix(p.mt); f.shader = blanco; f.alpha = (255 * l).toInt(); c.drawRoundRect(x, y, x + w, g.H + 26f, 13f, 13f, f) }; f.shader = null
             if (l > .02f) p.brillo(c, x + w / 2, y, 90f, p.col.a, .6f * l); val m = g.H - o.tope(i) - 12f; f.color = con(-1, .85f * cl(h / 60f)); c.drawRoundRect(x, m, x + w, m + 5f, 2.5f, 2.5f, f)
         }
     }
+    /** La barra, para el procesador: la punta redonda con su degradado y lo demás a tiras de un color (ya mezclado con el fondo: detrás no hay nada más), que le cuesta diez veces menos. */
+    private fun aTiras(c: Canvas, x: Float, y: Float, w: Float, alto: Float) {
+        val d = p.d; val f = p.lleno; val g = p.g; var q = ceil((y + 13f) * d).toInt(); val fin = ceil(g.H * d).toInt()
+        c.save(); c.clipRect(x - 1f, y - 1f, x + w + 1f, q / d); c.drawRoundRect(x, y, x + w, g.H + 26f, 13f, 13f, f); c.restore(); f.shader = null
+        while (q < fin) { f.color = tono(((q + 2) / d - y) / alto); c.drawRect(x, q / d, x + w, (q + 4) / d, f); q += 4 }
+    }
+    /** Su color a la altura [u] (de 0, arriba, a 1). */
+    private fun tono(u: Float): Int { val b = p.col.b; if (u >= .5f) return entre(Estreno.FONDO, b, mez(.62f, .12f, cl(u * 2 - 1f))); val k = cl(u * 2); val al = mez(1f, .62f, k); return entre(Estreno.FONDO, entre(p.col.a, b, .62f * k / al), al) }
     override fun delante(c: Canvas) {
         for (j in 0..2) { val e = o.t - o.cuando[j]; if (e <= 0f || e >= .45f) continue; val i = o.salta[j]; val y = p.g.H - o.alto(i, o.cuando[j]); val u = e / .45f; val r = 24f + 92f * sale(u); for (m in 0..8) p.rayo(c, o.x(i), y, -PI1 * (m + .5f) / 9f, r, r + 16f * (1f - u), con(if (m % 2 == 1) p.col.a else p.col.b, 1f - u), .8f) }
         ondas(c, o.caida0)

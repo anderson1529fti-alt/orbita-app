@@ -11,15 +11,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -525,9 +522,9 @@ fun OrbitaScreens() {
     }
     androidx.compose.runtime.key(scr) {
         val lv = remember { Mov.nivel() }
-        val vin = remember { androidx.compose.animation.core.Animatable(if (lv == 0) 1f else 0f) }
+        val vin = remember { androidx.compose.animation.core.Animatable(if (lv == 0 || Intro.up) 1f else 0f) }   // (al abrir Órbita, llega con su animación: [Estreno])
         LaunchedEffect(Unit) { if (vin.value < 1f) vin.animateTo(1f, tween(Mov.ms(lv, 300), easing = CURVA)) }
-        remember { Cascada.enter(); 0 }
+        remember { if (!Intro.up) Cascada.enter(); 0 }
         Box(Modifier.fillMaxSize().screenIn({ vin.value }, lv, dir)) { OrbitaScreen(scr) }
     }
 }

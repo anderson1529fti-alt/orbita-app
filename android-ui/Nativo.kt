@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import kotlin.math.abs
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -136,25 +135,25 @@ object Nativo {
                 Ventanas.lyOn = Prefs.bool("lyOn", false); Ventanas.vizOn = Prefs.bool("vizNP", false) && !Ventanas.lyOn
                 val start = Prefs.str("startView", "inicio").let { if (it in VIEWS) it else "inicio" }
                 show(start)
-                Cerebro.bgAnalysis()
+                Estreno.despues(500) { Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
                 ui?.nativoBase(bgNow())
                 Player.barSync()
                 note("listo: ${Lib.tracks.size} canciones")
                 // (lo que se compartió con Órbita o se tocó en el widget para abrirla)
                 try { Recibir.onReady(); act?.intent?.let { Recibir.launch(it) } } catch (t: Throwable) { note("compartido: ${t.message}") }
-                if (Biblio.devState() == "granted") main.postDelayed({ Biblio.syncDevice(false) }, 1500)
+                if (Biblio.devState() == "granted") Estreno.despues(1000) { Biblio.syncDevice(false) }
                 try { Alarma.boot() } catch (t: Throwable) { note("despertador: ${t.message}") }
                 // (al rato: la bienvenida a quien acaba de instalarla; si no, lo que dice Nova al abrir, si no suena el despertador)
                 if (Bienvenida.fresh()) main.postDelayed({ if (!Alarma.busy()) Bienvenida.open(false) }, 450)
                 else {
                     if (!Bienvenida.fresh()) Prefs.set("onboarded", true)
-                    main.postDelayed({ if (!Alarma.busy()) try { Novedades.show() } catch (t: Throwable) { note("novedades: ${t.message}") } }, 700)
+                    Estreno.despues(700) { if (!Alarma.busy()) try { Novedades.show() } catch (t: Throwable) { note("novedades: ${t.message}") } }
                     // sus cerebros, en segundo plano unos segundos después de abrir (el grande, más tarde)
-                    main.postDelayed({ try { if (Comprension.usable()) Comprension.init() } catch (t: Throwable) { note("cerebro: ${t.message}") } }, 8000)
-                    main.postDelayed({ try { if (CerebroGrande.usable() && awake) CerebroGrande.init() } catch (t: Throwable) { note("cerebro grande: ${t.message}") } }, 20000)
-                    main.postDelayed({ if (!Alarma.busy()) try { Recuerdos.openGreeting() } catch (t: Throwable) { note("saludo: ${t.message}") } }, 1200)
+                    Estreno.despues(7000) { try { if (Comprension.usable()) Comprension.init() } catch (t: Throwable) { note("cerebro: ${t.message}") } }
+                    Estreno.despues(18000) { try { if (CerebroGrande.usable() && awake) CerebroGrande.init() } catch (t: Throwable) { note("cerebro grande: ${t.message}") } }
+                    Estreno.despues(1200) { if (!Alarma.busy()) try { Recuerdos.openGreeting() } catch (t: Throwable) { note("saludo: ${t.message}") } }
                 }
-                if (System.currentTimeMillis() - Prefs.num("lastUpdateCheck", 0.0) > 3 * 3600 * 1000) main.postDelayed({ Ajustes.checkUpdate(false) }, 6000)
+                if (System.currentTimeMillis() - Prefs.num("lastUpdateCheck", 0.0) > 3 * 3600 * 1000) Estreno.despues(5000) { Ajustes.checkUpdate(false) }
             }
         }
     }
@@ -193,11 +192,11 @@ object Nativo {
             !light && (amoled || Prefs.str("lkBg", "aurora") == "negro"), d2.toFloat(), nh.toFloat(), ns.toFloat(), Prefs.bool("lkGlass", false), amoled, light)
         barras()
     }
-    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…). */
+    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…) y mientras se abre Órbita. */
     fun barras() {
         var osc: Boolean? = null
         for (id in Ventanas.stack.asReversed()) { osc = when (id) { "karaoke", "cabina", "viz" -> true; "np", "recap", "onb", "alarm" -> false; else -> null }; if (osc != null) break }
-        bars(UiState.look.light && !(osc ?: (UiState.screen == "karaoke" && !Dos.on)))
+        bars(UiState.look.light && !Estreno.oscura && !(osc ?: (UiState.screen == "karaoke" && !Dos.on)))
     }
 
     /** 6.2 beta 8 · Los iconos de arriba (la hora, la batería) y los de abajo: oscuros con el modo claro, claros si no. */
