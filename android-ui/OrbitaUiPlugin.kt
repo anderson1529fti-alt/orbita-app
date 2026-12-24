@@ -299,7 +299,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             r.put("nueve", Pruebas.info())
             r.put("act", System.identityHashCode(activity)).put("reattaches", Nativo.reattaches)
             val chat = Ordenes.log().takeLast(6).map { JSObject().put("who", Json.s(it["who"])).put("text", Json.s(it["text"])) }
-            r.put("chat", JSArray(chat))
+            r.put("chat", JSArray(chat)).put("chatIdeas", JSArray(UiState.chatChips)).put("globo", Nova.bubText)
             // (8.4 beta 13) los mensajes que enseña la pantalla de la conversación
             r.put("chatUi", UiState.chatMsgs.size)
             val ap = JSObject(); for ((k, v) in Aj.alturas(activity.resources.displayMetrics.density)) ap.put(k, v); r.put("ajPos", ap); r.put("ajSec", Aj.sec).put("ajListo", Aj.lleno)

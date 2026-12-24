@@ -305,6 +305,10 @@ public final class NovaAudioEngine {
         public double fin, sa = -1;
         /** El eco: en el segundo ecoT (desde at) la que se va se corta, y sus últimos ecoBeat segundos se repiten cada vez más bajo, empezando en ecoG. */
         public double ecoT = -1, ecoBeat, ecoG;
+        /** 9.0 beta 2 · El truco con que se despide la que se va, con lo último que ha sonado de ella: 1 rodillo (repite el golpe que empieza en
+         *  trS a trocitos cada vez más cortos: medio pulso, un cuarto y, el último pulso, un octavo), 2 freno (el plato se para) y 3 rebobina
+         *  (el plato, hacia atrás). Empieza en el segundo trT (desde at), dura trD, y trP es su pulso. */
+        public int truco; public double trT = -1, trD, trP, trS;
         public Item(String src, double xf, double at, double st, float g) { this.src = src; this.xf = Math.max(0, xf); this.at = at; this.st = Math.max(0, st); this.g = g; }
         public static Item plain(String src) { return new Item(src, 0, 0, 0, Float.NaN); }
     }
@@ -726,6 +730,8 @@ public final class NovaAudioEngine {
                 private final Fuerza fa = new Fuerza(), fb = new Fuerza();
                 // el eco: su memoria (el último pulso), por dónde se escribe, por dónde va y sus filtros
                 private float[] ec; private int ecN, ecW, ecQ = -1; private float ecL, ecR; private final Biquad ecH = new Biquad(); private double ecoT = -1;
+                // el truco: lo último de la que se va (hasta trN tramas), cuántas lleva guardadas, por dónde lee y cuántas lleva tocadas
+                private int truco, trN; private float[] tr; private long trW, trQ; private double trR, trV, finA; private float tl, td; private final Biquad trH = new Biquad(), trL = new Biquad(); private final Fuerza ft = new Fuerza();
 
                 Cruce(Pista a, Item it, double at, double fin, boolean suave) throws Exception {
                     this.a = a; this.it = it; double st = it.st;
@@ -735,9 +741,12 @@ public final class NovaAudioEngine {
                         xf = it.xf; p = it.pts != null && it.pts.length >= 12 ? it.pts : suave(xf); espera = it.wait; marca = it.mark >= 0 ? Math.min(it.mark, xf) : xf / 2;
                         cuadra = it.beatA > 0 && it.beatB > 0; rate0 = cuadra ? it.rate : 1; t = Math.max(0, a.pos - at);
                         st += Math.max(0, t - espera) * rate0;   // (si llega un pelín tarde, la nueva también: no se descuadran)
+                        final double antes = it.truco == 1 ? it.trT - it.trS : it.truco == 3 ? it.trD * 1.3 : 0;   // (lo que necesita de lo que ya ha sonado)
+                        if (it.truco > 0 && it.trT > 0 && it.trD > 0.1 && t <= it.trT - antes) { truco = it.truco; trN = (int) ((Math.max(antes, it.trD) + 0.1) * rate); tr = new float[trN * 2]; trL.now(Biquad.LOWPASS, 5000, rate); }
                         if (it.ecoT > 0 && it.ecoBeat > 0.05 && t < it.ecoT) { ecoT = it.ecoT; ecN = (int) Math.round(it.ecoBeat * rate); ec = new float[ecN * 2]; ecH.now(Biquad.HIGHPASS, 250, rate); }
                     }
                     for (int i = 0; i < p.length; i += 6) if (p[i + 1] > 0.01f) ultima = i + 6 < p.length ? p[i + 6] : xf;
+                    finA = truco == 2 ? it.trT + it.trD * 0.6 : ultima;   // (el plato que se para aún toca un poco más de canción)
                     b = estrena(it, st, null); final double v = cuadra ? rate0 * a.vel : 1;
                     if (Math.abs(v - 1) > 0.012) b.ts = new Stretch(rate);
                     b.corre(v); a.fuerza.junta(rate); fa.p = a.fuerza.p;
@@ -755,7 +764,7 @@ public final class NovaAudioEngine {
 
                 /** Toca un trocito del cambio (10 ms como mucho). false si ahora mismo no hay sonido que tocar. */
                 boolean toca(Ring r, int cabe) throws Exception {
-                    final boolean conA = t < ultima + 0.02;
+                    final boolean conA = t < Math.max(ultima, finA) + 0.02;
                     if (conA && !a.llena(480)) return false;
                     /* la que se va se ha acabado antes de lo previsto (el archivo dura menos de lo que dice): la nueva sube del todo en
                        0,4 s desde donde esté, sin esperar a la partitura */
@@ -763,7 +772,7 @@ public final class NovaAudioEngine {
                         lee();
                         if (ub < 0.95 || t < espera) {
                             p = new float[] { (float) t, 0f, (float) ub, 16f, 20000f, (float) hb, (float) (t + 0.4), 0f, 1f, 16f, 20000f, 16f };
-                            fila = 0; xf = t + 0.4; espera = Math.min(espera, t); marca = Math.min(marca, t); ecoT = -1; ultima = t;
+                            fila = 0; xf = t + 0.4; espera = Math.min(espera, t); marca = Math.min(marca, t); ecoT = -1; ultima = finA = t; truco = 0;
                         }
                     }
                     final boolean conB = t >= espera - 1e-6;
@@ -774,11 +783,11 @@ public final class NovaAudioEngine {
                     int m = Math.min(cabe, 480);
                     if (conA && !a.acabada()) m = Math.min(m, a.f.frames());
                     if (conB) m = Math.min(m, b.f.frames());
-                    m = hasta(m, espera); m = hasta(m, marca); m = hasta(m, xf); m = hasta(m, ecoT);
+                    m = hasta(m, espera); m = hasta(m, marca); m = hasta(m, xf); m = hasta(m, ecoT); if (truco > 0) m = hasta(m, it.trT);
                     if (m <= 0) return false;
 
                     final float ga0 = a.g, ga1 = conA ? a.iguala(m) : a.g, gb0 = b.g, gb1 = conB ? b.iguala(m) : b.g; final double paso = a.vel / rate, t0 = t;
-                    final int quedaA = a.leida ? a.f.frames() : Integer.MAX_VALUE; final boolean eco = ecoT >= 0 && t >= ecoT - 1e-6;
+                    final int quedaA = a.leida ? a.f.frames() : Integer.MAX_VALUE; final boolean eco = ecoT >= 0 && t >= ecoT - 1e-6, juega = truco > 0 && t >= it.trT - 1e-6;
                     for (int i = 0; i < m; i++) {
                         if ((i & 31) == 0) compas(t0 + i * paso, Math.min(32, m - i));
                         gA += dA; gB += dB; h += dh;
@@ -786,6 +795,7 @@ public final class NovaAudioEngine {
                         if (conA && i < a.f.frames()) {
                             float q = ga0 + (ga1 - ga0) * i / m; if (quedaA - i < 240) q *= (quedaA - i) / 240f;   // (si el archivo acaba en seco, sin «clic»)
                             al = a.f.l(i) * q; ar = a.f.r(i) * q; a.fuerza.oye(al, ar);
+                            if (truco > 0 && (truco == 2 || !juega)) { final int w = (int) (trW++ % trN) * 2; tr[w] = al; tr[w + 1] = ar; }
                             if (ec != null && ecQ < 0 && !eco) { ec[2 * ecW] = al; ec[2 * ecW + 1] = ar; if (++ecW == ecN) ecW = 0; }
                             /* 4.0b3 · los filtros oyen la canción desde el principio y entran y salen mezclándose en 30 ms: sin chasquidos */
                             float fl = hpA.l(al), fr = hpA.r(ar); wA = hacia(wA, ha > 17); al += (fl - al) * wA; ar += (fr - ar) * wA;
@@ -798,6 +808,7 @@ public final class NovaAudioEngine {
                             fb.oye(bl, br);
                         }
                         final float qa = gA * h, qb = gB * h; sale[2 * i] = al * qa + bl * qb; sale[2 * i + 1] = ar * qa + br * qb;
+                        if (juega) { truco(); final float q = h * (1 - gA); sale[2 * i] += tl * q; sale[2 * i + 1] += td * q; }
                         if (eco) eco(i);
                     }
                     r.write(sale, m);
@@ -817,10 +828,10 @@ public final class NovaAudioEngine {
 
                 /** Cada 32 tramas: lo que pide la partitura y el margen (con las dos fuertes a la vez, bajan juntas lo justo para que no suene más fuerte que una sola). */
                 private void compas(double s, int n) {
-                    t = s; lee();
+                    t = s; lee(); if (truco > 0 && t >= it.trT - 1e-6) { ua = 0; if (truco == 1) trH.now(Biquad.HIGHPASS, 20 * Math.pow(25, Math.min(1, (t - it.trT) / it.trD)), rate); }
                     if (ha > 17 || wA > 0) hpA.now(Biquad.HIGHPASS, Math.max(16, ha), rate); if (la < 19000 || wL > 0) lpA.now(Biquad.LOWPASS, Math.min(la, rate * 0.45), rate); if (hb > 17 || wB > 0) hpB.now(Biquad.HIGHPASS, Math.max(16, hb), rate);
-                    a.fuerza.junta(rate); b.fuerza.junta(rate); fa.junta(rate); fb.junta(rate);
-                    final double S = gA * gA * fa.p + gB * gB * fb.p, T = 1.12 * Math.max(a.fuerza.p, b.fuerza.p); final float hq = S > T && S > 0 ? (float) Math.sqrt(T / S) : 1f, tope = 1f / (0.008f * rate);
+                    a.fuerza.junta(rate); b.fuerza.junta(rate); fa.junta(rate); fb.junta(rate); ft.junta(rate);
+                    final double S = gA * gA * fa.p + gB * gB * fb.p + (trQ > 0 ? ft.p : 0), T = 1.12 * Math.max(a.fuerza.p, b.fuerza.p); final float hq = S > T && S > 0 ? (float) Math.sqrt(T / S) : 1f, tope = 1f / (0.008f * rate);
                     dA = clamp((curva(ua) - gA) / n, -tope, tope); dB = clamp((curva(ub) - gB) / n, -tope, tope); dh = (hq - h) * (n / (0.05f * rate)) / n;
                 }
 
@@ -830,6 +841,28 @@ public final class NovaAudioEngine {
                     final int borde = rate / 200; final float e = (float) (it.ecoG * Math.pow(0.5, k)) * Math.min(1f, Math.min(j, ecN - 1 - j) / (float) borde), q = (float) (1 - Math.exp(-2 * Math.PI * 6000 * Math.pow(0.6, k) / rate));
                     final int o = ((ecW + j) % ecN) * 2; ecL += (ec[o] - ecL) * q; ecR += (ec[o + 1] - ecR) * q; ecQ++;
                     sale[2 * i] += ecH.l(ecL * e); sale[2 * i + 1] += ecH.r(ecR * e);
+                }
+
+                /** 9.0 beta 2 · Una trama del truco (en tl y td), leída de lo último que ha sonado de la que se va. */
+                private void truco() {
+                    if (trQ == 0) { trV = a.vel; trR = trW - 2; if (truco == 3) trH.now(Biquad.HIGHPASS, 150, rate); }
+                    final double s = trQ++ * trV / rate, u = s / it.trD; float g;   // (segundos de la que se va, y cuánto lleva del truco)
+                    if (u >= 1) { tl = td = 0; ft.oye(0, 0); return; }
+                    if (truco == 1) {
+                        final double x = s / it.trP, falta = it.trD / it.trP - x + 1e-7, corte = falta > 2 ? 0.5 : falta > 1 ? 0.25 : 0.125;
+                        final double e = (corte - (falta - 1e-7) % corte) % corte, en = Math.min(e, corte - e) * it.trP;
+                        trR = trW - (it.trT - it.trS - e * it.trP) * rate / trV; g = (float) Math.min(1, en / 0.003);
+                    } else {
+                        final double v = truco == 2 ? 1 - 0.65 * u - 0.35 * u * u : 3.2 * (u < 0.08 ? u / 0.08 : Math.pow((1 - u) / 0.92, 1.6));
+                        if (truco == 2) trR += v; else trR -= v;
+                        g = (float) Math.min(1, v * (truco == 2 ? 10 : 4));
+                    }
+                    final long k = (long) Math.floor(trR); if (k < 0 || k < trW - trN || k + 1 >= trW) { tl = td = 0; return; }
+                    final int i = (int) (k % trN) * 2, j = (int) ((k + 1) % trN) * 2; final float f = (float) (trR - k);
+                    tl = (tr[i] + (tr[j] - tr[i]) * f) * g; td = (tr[i + 1] + (tr[j + 1] - tr[i + 1]) * f) * g;
+                    if (truco != 2) { tl = trH.l(tl); td = trH.r(td); }
+                    if (truco == 3) { tl = trL.l(tl) * 0.63f; td = trL.r(td) * 0.63f; }
+                    ft.oye(tl, td);
                 }
 
                 /** Hecho: la nueva sigue sola (y si iba acelerada o frenada, vuelve despacio a su velocidad). */

@@ -338,25 +338,34 @@ object Player {
     private fun own(t: Track?): Boolean = t != null && !t.net && (if (t.demo) Demos.file(t.id) != null else Lib.src(t) != null)
     private fun pegadas(a: Track, b: Track): Boolean = a.dev && b.dev && Mezcla.pegadas(Biblio.norm(a.album), Biblio.norm(b.album), Biblio.artistKey(a.artist), Biblio.artistKey(b.artist), Biblio.norm(a.folder), a.pista, b.pista)
 
-    /** Una de la cola, con su volumen y su cambio desde la de antes (piensa: con sus análisis; si no, un fundido suave de momento). */
-    private fun item(t: Track, prev: Track?, piensa: Boolean): PItem? {
+    // 9.0 beta 2 · para no repetir el mismo truco dos veces seguidas: de cada tres canciones, el cambio que había entre las dos primeras cuando se pensó el
+    // siguiente. Se queda apuntado: la cola se manda muchas veces, y lo ya elegido no puede cambiar a media canción
+    private val previos = object : LinkedHashMap<String, Int>(64, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Int>?) = size > 400 }
+    private fun previo(pp: Track?, prev: Track?, t: Track, antes: PItem?): Int {
+        if (pp == null || prev == null || antes == null) return 0
+        val k = "${pp.id}>${prev.id}>${t.id}"; previos[k]?.let { return it }; if (antes.pensado) previos[k] = antes.estilo; return antes.estilo
+    }
+    /** Una de la cola, con su volumen y su cambio desde la de antes (piensa: con sus análisis; si no, un fundido suave de momento). previo: el cambio de antes. */
+    private fun item(t: Track, prev: Track?, piensa: Boolean, previo: Int = 0): PItem? {
         val src = Lib.src(t) ?: return null; val a = if (piensa) Analizador.get(t) else null
         val it = PItem(); it.src = src; it.id = t.id; it.title = t.title; it.artist = t.artist; it.album = t.album; it.dur = t.duration; it.g = Mezcla.normGain(a).toFloat()
-        val f = if (prev == null) Mezcla.fade(null, a, 0.0, false) else Mezcla.fade(if (piensa) Analizador.get(prev) else null, a, prev.duration, pegadas(prev, t), seed = (prev.id + ">" + t.id).hashCode())
-        it.cruce = delMotor(src, f, it.g)
+        val f = if (prev == null) Mezcla.fade(null, a, 0.0, false) else Mezcla.fade(if (piensa) Analizador.get(prev) else null, a, prev.duration, pegadas(prev, t), seed = (prev.id + ">" + t.id).hashCode(),
+            aire = Cerebro.aire(prev), aireB = Cerebro.aire(t), previo = previo)
+        it.cruce = delMotor(src, f, it.g); it.estilo = f.style ?: 0; it.pensado = piensa && a != null && Analizador.get(prev) != null
         return it
     }
     /** El cambio que ha pensado [Mezcla.fade], para el motor. */
     fun delMotor(src: String, f: Mezcla.Fade, g: Float) = NovaAudioEngine.Item(src, f.xf, f.at, f.st, g).also {
         it.rate = f.rate; it.gridA = f.gridA; it.beatA = f.beatA; it.gridB = f.gridB; it.beatB = f.beatB; it.pts = f.pts
         it.wait = f.wait; it.mark = f.mark; it.fin = f.fin; it.sa = f.sa; it.ecoT = f.ecoT; it.ecoBeat = f.ecoBeat; it.ecoG = f.ecoG
+        it.truco = f.truco; it.trT = f.trT; it.trD = f.trD; it.trP = f.trP; it.trS = f.trS
     }
     /** Lo que distingue a una cola de otra, en un número (para no mandar dos veces la misma). */
     private fun firma(l: List<PItem>): Long {
         var h = l.size.toLong(); fun m(x: Long) { h = h * 1000003L + x }
         for (it in l) {
             m(it.src.hashCode().toLong()); m(it.title.hashCode().toLong()); m(it.artist.hashCode().toLong()); m(it.album.hashCode().toLong()); m(it.dur.toBits()); m(it.g.toRawBits().toLong())
-            it.cruce?.let { c -> m(c.xf.toBits()); m(c.at.toBits()); m(c.st.toBits()); m(c.rate.toBits()); m(c.wait.toBits()); m(c.mark.toBits()); m(c.fin.toBits()); m(c.sa.toBits()); m(c.ecoT.toBits()); m(c.pts.contentHashCode().toLong()) }
+            it.cruce?.let { c -> m(c.xf.toBits()); m(c.at.toBits()); m(c.st.toBits()); m(c.rate.toBits()); m(c.wait.toBits()); m(c.mark.toBits()); m(c.fin.toBits()); m(c.sa.toBits()); m(c.ecoT.toBits()); m(c.truco.toLong()); m(c.trT.toBits()); m(c.trD.toBits()); m(c.pts.contentHashCode().toLong()) }
         }
         return h
     }
@@ -374,15 +383,15 @@ object Player {
         val L = queue.size
         val wrap = rp == "all" && L > 1 && source != "radio" && source != "todo" && mixEndless == null && queue.all { own(Lib.byId(it)) }
         val last = if (rp == "one" || sleepTrack) qi else qi + (if (wrap) min(NA_MAX, L) else NA_MAX)
-        val items = ArrayList<PItem>(); var prevT: Track? = null
+        val items = ArrayList<PItem>(); var prevT: Track? = null; var prevPrev: Track? = null
         val skipOthers = !Nativo.awake
         var k = from
         while (k <= last) {
             if (!wrap && k >= L) break
             val n = Lib.byId(queue[k % L])
             if (!own(n)) { if (skipOthers && k > qi) { k++; continue }; break }
-            val it = item(n!!, prevT, k <= qi + NA_PLAN) ?: break
-            items.add(it); prevT = n; k++
+            val it = item(n!!, prevT, k <= qi + NA_PLAN, previo(prevPrev, prevT, n, items.lastOrNull())) ?: break
+            items.add(it); prevPrev = prevT; prevT = n; k++
         }
         if (items.isEmpty()) return
         val index = qi - from
@@ -460,8 +469,8 @@ object Player {
         Bar.pos = pos; netState(true)
     }
 
-    /** Ir a una canción de la cola (desde «A continuación»). */
-    fun jumpTo(i: Int) { if (i !in queue.indices) return; markManual(); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0) }
+    /** Ir a una canción de la cola (desde «A continuación»), por el segundo [at]. */
+    fun jumpTo(i: Int, at: Double = 0.0) { if (i !in queue.indices) return; markManual(); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0, at) }
 
     /** Subir una canción de la cola un puesto, o quitarla. */
     fun queueUp(i: Int) { if (i <= qi + 1 || i >= queue.size) return; val q = queue.toMutableList(); val x = q.removeAt(i); q.add(i - 1, x); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }

@@ -341,6 +341,7 @@ internal object Karaoke {
                     my == gen
                 }
                 ok.writeText(JSONObject().put("frames", h.frames).put("ms", h.ms).put("voz", h.vozRms).put("musica", h.musRms).toString())
+                Analizador.aprende(t, src)
                 sepMs = h.ms; sepSecs = h.frames / SR.toDouble()
                 main.post {
                     if (my != gen) return@post
@@ -418,6 +419,7 @@ internal object Karaoke {
             val h = NovaKaraoke.separa(dec, sp, fi, fv) { n, tot -> sigue = av((n / max(1.0, tot.toDouble())).toFloat().coerceIn(0f, 1f)); sigue }
             if (!sigue) { fi.delete(); fv.delete(); return null }
             ok.writeText(JSONObject().put("frames", h.frames).put("ms", h.ms).put("voz", h.vozRms).put("musica", h.musRms).toString())
+            Analizador.aprende(t, src)
             limpia(d)
             Separada(fi, fv, h.frames, h.vozRms, h.musRms)
         } catch (e: Throwable) {

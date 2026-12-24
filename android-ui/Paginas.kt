@@ -297,7 +297,7 @@ object Paginas {
         // lo que sabe de cómo suenan tus canciones, y las que no quieres oír más
         val (an, tot) = Cerebro.analysedShare()
         val brain = ArrayList<JSONObject>()
-        if (tot > 0) brain.add(note(if (an >= tot) "Conozco cómo suenan tus $tot canciones (ritmo, energía y compases)." else "Conozco cómo suenan $an de tus $tot canciones. Las demás las analizo poco a poco mientras usas la app, y más rápido si el móvil está cargando."))
+        if (tot > 0) brain.add(note(if (an >= tot) "Conozco cómo suenan tus $tot canciones (ritmo, energía y compases)." else "Conozco cómo suenan $an de tus $tot canciones. Las demás las escucho poco a poco mientras usas la app, y seguidas cuando el móvil está cargando, aunque Órbita esté cerrada."))
         val bans = Cerebro.ban.toList().mapNotNull { Lib.byId(it) }
         if (bans.isNotEmpty()) {
             brain.add(eye("No me las pongas más"))

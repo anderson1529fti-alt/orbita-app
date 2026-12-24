@@ -64,7 +64,7 @@ object Bienvenida {
         name = Nova.name(); city = ""
         Prefs.set("devWelcomeDone", true); Inicio.mark()
         // (las novedades de esta versión son para quien actualiza, no para quien acaba de llegar)
-        val mm = Ajustes.version().split(".").take(2).joinToString("."); if (mm.isNotEmpty() && !again0) Prefs.set("newsSeen", mm)
+        val mm = Ajustes.version().split(".").take(2).joinToString("."); if (mm.isNotEmpty() && !again0) Novedades.vistas(mm)
         Ventanas.open("onb")
         show(0)
     }

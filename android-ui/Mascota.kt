@@ -246,11 +246,7 @@ internal object Mascota {
         return Cancion(id, a, bpm, uno, g, donde, slot)
     }
     /** El género de la canción (lo que Nova sabe de ella) o, si no se sabe, el que parece por cómo suena. */
-    private fun generoDe(t: Track?, a: Mezcla.Ana?): Genero {
-        generoPrueba?.let { return it }
-        if (t != null) for (g in Cerebro.trackGenres(t)) Genero.de(g)?.let { return it }
-        return if (a != null) Genero.porSonido(a.bpm.toFloat(), a.energy.toFloat(), a.bright.toFloat()) else Genero.POP
-    }
+    private fun generoDe(t: Track?, a: Mezcla.Ana?): Genero = generoPrueba ?: Cerebro.genero(t, a)
 
     /** 9.0 · La luz que deja en su disco (dos colores, sin transparencia): los de su cuerpo o, con el círculo de siempre, los del momento. */
     private var reflejoDe = Triple(0f, 0f, false); private var reflejoEs = 0xFF4696FF.toInt() to 0xFF285AFF.toInt()

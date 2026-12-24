@@ -139,7 +139,7 @@ internal object MezclaDj {
     }
     private fun cancion(t: Track, gusto: Double = .5): Sesion.Cancion {
         val a = Analizador.get(t)
-        return Sesion.Cancion(t.id, t.title, t.artist, t.duration, a?.bpm ?: 0.0, a?.conf ?: 0.0, Mezcla.anaKey(a), a?.energy ?: .5, gusto, Cerebro.trackGenres(t), a != null)
+        return Sesion.Cancion(t.id, t.title, t.artist, t.duration, a?.bpm ?: 0.0, a?.conf ?: 0.0, Mezcla.anaKey(a), a?.energy ?: .5, gusto, Cerebro.trackGenres(t), a != null, a)
     }
     fun cancion(id: String): Sesion.Cancion? = Lib.byId(id)?.let { cancion(it) }
     /** De 0 a 1, cuánto te gusta: por su estilo, lo que la escuchas y si la tienes en favoritas; menos si la sueles saltar o acaba de sonar. */

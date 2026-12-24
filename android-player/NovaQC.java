@@ -93,14 +93,14 @@ final class NovaQC {
     static int dueno(NovaRemix.Renderer r, double t) {
         int n = r.decks.size();
         if (n == 0 || r.manda.length < n) return -1;
-        if (t < r.manda[0]) return t >= r.decks.get(0).outStart ? 0 : -1;
+        if (t < r.manda[0]) return t >= r.decks.get(0).tIni ? 0 : -1;
         for (int i = 0; i < n; i++) if (t >= r.manda[i] && t < r.acaba[i]) return i;
         return t < r.decks.get(n - 1).outEnd ? n - 1 : -1;
     }
 
     /** El compás (con decimales, de su rejilla) por el que va la canción del plato d cuando el remix va por t (s). */
     static double kDe(NovaRemix.Deck d, double t) {
-        if (d.s.fit) return d.kStart + (t - d.outStart) / (4 * d.beatSec);
+        if (d.s.fit) return d.kStart + d.jAt(t - d.outStart) / 4;   // (con sus rampas de ritmo, si las tiene)
         double ts = d.inAt(t); double[] b = d.s.barT;
         if (b.length < 2) return 0;
         if (ts <= b[0]) return (ts - b[0]) / (b[1] - b[0]);
@@ -145,7 +145,7 @@ final class NovaQC {
      */
     static double nivel(NovaRemix.Plan p, NovaRemix.Deck d, int i, double t, double[] graves) {
         graves[0] = -99;
-        if (t < d.outStart || t >= d.outEnd) return -99;
+        if (t < d.tIni || t >= d.outEnd) return -99;
         double g = d.gain.at(t);
         if (g < 1e-3) return -99;
         NovaRemix.Song s = d.s;

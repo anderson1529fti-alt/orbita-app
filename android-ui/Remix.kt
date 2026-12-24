@@ -570,7 +570,7 @@ internal object Remix {
     fun encaje(a: Track, b: Track): Encaje {
         val x = Analizador.get(a); val y = Analizador.get(b)
         if (x == null || y == null) return Encaje(-1, if (Analizador.busy(b.id) || Analizador.busy(a.id)) "midiéndola…" else "aún no la he medido")
-        if (x.bpm <= 0 || y.bpm <= 0 || x.conf < 1.5 || y.conf < 1.5) return Encaje(0, "su ritmo no está claro: ${Nova.name()} hará un cambio en el drop")
+        if (x.bpm <= 0 || y.bpm <= 0 || x.conf < 1.5 || y.conf < 1.5) return Encaje(0, "su ritmo no está claro: entrará cuando acabe la otra")
         var r = y.bpm / x.bpm
         while (r > 1.45) r /= 2
         while (r < 0.69) r *= 2
@@ -587,30 +587,18 @@ internal object Remix {
         return when {
             dev <= 0.04 && kc >= 0.85 -> Encaje(2, y2)
             dev <= rampa && kcT >= 0.5 -> Encaje(1, y2)
-            dev > rampa -> Encaje(0, "$ritmo: entrará tras un eco, con su intro")
-            else -> Encaje(0, "$tono: ${Nova.name()} usará un cambio en el drop")
+            dev > rampa -> Encaje(0, "$ritmo: entrará cuando la otra acabe su frase")
+            else -> Encaje(0, "$tono: no sonarán a la vez")
         }
     }
     /** 8.4 · (para que se vuelva a dibujar al acabar de medir una) */
     var medidas by mutableStateOf(0)
     /** 8.4 · Mide en segundo plano las que aún no tienen su análisis (pocas cada vez). */
     fun mide(ts: List<Track>) { for (t in ts.take(24)) if (Analizador.get(t) == null && !Analizador.busy(t.id)) Analizador.schedule(t) { medidas++ } }
-    /** 8.4 · El truco del paso i de una mezcla, en palabras. */
+    /** 8.4 · Lo que hace en el paso i de una mezcla, en palabras (9.0 beta 2 · las mismas que en su hoja). */
     fun trucoMez(pl: NovaRemix.Plan, i: Int): String {
-        val tr = pl.trans.getOrNull(i) ?: return ""
-        val x = pl.xBars.getOrNull(i) ?: 0
-        val rampa = tr == 0 && i + 1 < pl.order.size && pl.order[i].tc > 0 && pl.order[i + 1].tc > 0 && abs(ln(pl.order[i + 1].tc / pl.order[i].tc)) > 0.004
-        val nom = when (tr) {
-            NovaRemix.CORTES -> "cortes alternos"
-            NovaRemix.DROP -> if (x >= 2) "salida con eco y la nueva entra con su intro (cambian mucho de ritmo)" else "cambio en el drop"
-            0 -> if (rampa) "fundido cambiando el ritmo poco a poco" else "fundido con los graves cambiados"
-            else -> NovaRemix.TNAME.getOrNull(tr) ?: ""
-        }
-        val cmp = if (tr == NovaRemix.DROP || x <= 0) "" else " de $x compases"
-        val voz = if (pl.vz.getOrNull(i) == 1) ", sin la voz de la que se va" else ""
-        val sube = pl.order.getOrNull(i + 1)?.shift ?: 0
-        val tono = if (sube > 0) ", con la nueva medio tono más aguda" else if (sube < 0) ", con la nueva medio tono más grave" else ""
-        return nom + cmp + voz + tono
+        val j = Sesion.juntas(pl).getOrNull(i) ?: return ""
+        return j.texto.replaceFirstChar { it.lowercase() } + (if (j.sube > 0) ", medio tono más aguda" else if (j.sube < 0) ", medio tono más grave" else "")
     }
     /** 9.0 · De la mezcla que se está haciendo (o la última): el plan, en cuanto lo hay, y dónde entra y manda cada canción (s). */
     var planAhora by mutableStateOf<NovaRemix.Plan?>(null); private set
@@ -638,6 +626,8 @@ internal object Remix {
                 for ((i, id) in ids.withIndex()) {
                     if (stop) throw InterruptedException()
                     val an = hear(id) { title -> set("Escuchando «$title» (${i + 1} de ${ids.size})", 0.02f + 0.33f * i / ids.size) } ?: continue
+                    // (9.0 beta 2 · y qué clase de música es: a cada una, sus trucos)
+                    Lib.byId(id)?.let { an.aire = Cerebro.aire(it).ordinal }
                     songs.add(an)
                     val dice = "«" + an.title.trim().let { x -> if (x.length > 34) x.take(33).trimEnd() + "…" else x } + "»: " + try { an.entiende() } catch (e: Throwable) { "" }
                     main.post { if (entiende.size < 15) entiende.add(dice) }
@@ -662,7 +652,7 @@ internal object Remix {
                 }
                 val spx: NovaRemix.Separator? = sp4 ?: spv
                 sep = sp4 ?: spv
-                val pasos = plan.trans.joinToString(", ") { NovaRemix.TNAME.getOrNull(it) ?: "?" }
+                val pasos = plan.union.indices.joinToString(", ") { NovaDj.nombre(plan, it) }
                 main.post { entiende.add("Pasos: $pasos") }
                 val r = NovaRemix.Renderer(plan, NovaAudioEngine.DecoderFactory { s -> NovaAudioIO.AndroidDecoder(act, s) }, NovaRemix.Voices()).sep(spx)
                 info = plan.info(); partitura = plan.partitura()
@@ -948,16 +938,16 @@ internal object Remix {
         val src = Lib.fuente(t) ?: throw IllegalStateException("No encuentro el archivo de «${t.title}»")
         // (ya escuchada: su análisis, tal cual)
         val known = synchronized(heard) { heard[id]?.takeIf { it.src == src } }
-        if (known != null) return known.copy()
         val a = Analizador.get(t)
+        if (known != null) return known.copy().also { if (it.coro == null) it.coro = a?.coro }
         // (8.0 fase 3) ya escuchada otro día: su análisis guardado (ritmo, compases, partes y frases), sin escucharla otra vez
         val f = try { anaFile(id, src) } catch (e: Throwable) { null }
         val saved = if (f != null) NovaRemix.Song.read(f, t.id, src, t.title, Mezcla.anaKey(a), a?.energy ?: 0.5) else null
         if (saved != null) {
             try { f?.setLastModified(System.currentTimeMillis()) } catch (e: Throwable) {}
             // (8.4 beta 3 · si la has cantado en karaoke, dónde canta lo sabe de verdad, por su voz separada)
-            try { Karaoke.vozMapa(t, src)?.let { saved.vt = it } } catch (e: Throwable) {}
-            anaHits++
+            (vozDeVerdad(t, src) ?: a?.takeIf { it.separada }?.voz?.let { NovaEscucha.deTramos(it, saved.dur) })?.let { saved.vt = it; saved.vp = null }
+            saved.coro = a?.coro; anaHits++
             synchronized(heard) { heard.remove(id); heard[id] = saved.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
             return saved
         }
@@ -968,16 +958,18 @@ internal object Remix {
         val hint = if (a != null && a.bpm > 0 && a.conf >= 1.2) a.bpm else 0.0
         val down = if (a != null && a.barSure >= 0.25 && a.downIn.isFinite()) a.downIn else Double.NaN
         val an = NovaRemix.analyze(t.id, src, t.title, mono, Analizador.SR, hint, down, Mezcla.anaKey(a), a?.energy ?: 0.5)
-        // (8.2 beta 1 · y dónde canta: con sus dos lados; en mono no se sabe)
-        an.vt = try { NovaEscucha.voz(l, r, Analizador.SR) } catch (e: Throwable) { null }
-        // (8.4 beta 3 · y si la has cantado en karaoke, por su voz separada, que es lo seguro: en el reguetón —casi en mono,
-        // con autotune— lo otro casi nunca lo sabe)
-        try { Karaoke.vozMapa(t, src)?.let { an.vt = it } } catch (e: Throwable) {}
+        // (9.0 beta 2 · y dónde canta: lo que ya se sabe de ella o, si no, escuchándolo ahora; con su voz separada, si la has cantado en karaoke)
+        val o = if (a?.voz != null) null else Analizador.oye(t, src, l, r)
+        an.vt = (a?.voz ?: o?.tramos)?.let { NovaEscucha.deTramos(it, l.size / Analizador.SR.toDouble()) }
+        an.vp = if (o != null) NovaEscucha.deLetras(o.letras) else Analizador.seguro(t.id)
+        vozDeVerdad(t, src)?.let { an.vt = it; an.vp = null }; an.coro = a?.coro ?: o?.coro
         Nativo.note("remix: «${t.title}»: ${an.entiende()} · voz: ${NovaEscucha.ultima}")
         if (f != null) try { an.write(f); anaPrune() } catch (e: Throwable) { Nativo.note("remix: el análisis no se guarda: ${e.message}") }
         synchronized(heard) { heard.remove(id); heard[id] = an.copy(); while (heard.size > 40) heard.remove(heard.keys.first()) }
         return an
     }
+
+    private fun vozDeVerdad(t: Track, src: String): FloatArray? = try { Karaoke.vozMapa(t, src) } catch (e: Throwable) { null }
 
     // (8.0 fase 3) los análisis guardados: uno por canción, los 300 últimos usados (unos 80 KB cada uno)
     @Volatile var anaHits = 0
@@ -1669,7 +1661,7 @@ internal object Remix {
         .put("proyecto", proyecto?.let { pj -> org.json.JSONObject().put("modo", pj.modo).put("retoques", pj.retoques.size).put("seed", pj.seed).put("auto", pj.auto).put("habla", pj.habla).put("voz", pj.voz).put("n", pj.ids.size) } ?: org.json.JSONObject())
         .put("tieneProyecto", result.isNotEmpty() && tieneProyecto(result)).put("retocado", retocado).put("retoque", retoque).put("antes", antesId)
         // (8.4) la mezcla de DJ: el modo, sus pasos y cómo encaja cada elegida con la anterior
-        .put("modo", modo).put("mezcla", lastPlan?.takeIf { it.mezcla }?.let { pl -> org.json.JSONObject().put("pasos", org.json.JSONArray(pl.trans.map { NovaRemix.TNAME.getOrNull(it) ?: "?" })).put("n", pl.order.size) } ?: org.json.JSONObject())
+        .put("modo", modo).put("mezcla", lastPlan?.takeIf { it.mezcla }?.let { pl -> org.json.JSONObject().put("pasos", org.json.JSONArray(pl.union.indices.map { NovaDj.nombre(pl, it) })).put("n", pl.order.size) } ?: org.json.JSONObject())
         .put("mashup", org.json.JSONObject().put("plan", lastMash?.let { org.json.JSONObject(it.json()) } ?: org.json.JSONObject()).put("texto", lastMash?.texto() ?: "")
             .put("encaje", if (picked.size == 2) { val a = Lib.byId(picked[0]); val b = Lib.byId(picked[1]); if (a != null && b != null) encajeMash(a, b).nivel else -1 } else -1)
             .put("sepMs", mashSepMs).put("deCache", mashCache).put("voces", Voces.ready()))

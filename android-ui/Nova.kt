@@ -159,6 +159,7 @@ object Nova {
         if (spinning) return
         val order = Cerebro.radioBatch(); val winner = order.firstOrNull()?.let { Lib.byId(it) } ?: pool.random()
         giroV = v0; giroIds = Giro.pasan(pool.map { it.id }, winner.id, Giro.cuantas(v0), kotlin.random.Random.Default); giroT = SystemClock.uptimeMillis()
+        if (winner.demo) Demos.render(winner.id) { }   // (9.0 beta 2 · una pista de prueba sin hacer todavía: se hace mientras gira)
         slotLanded = false; slotSub = ""; slotText = ""; slotOn = true; spinning = true; Mascota.ruleta(false)
         setBubble("Girando la ruleta…")
         Nativo.onHome()

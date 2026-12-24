@@ -135,7 +135,9 @@ object Nativo {
                 Ventanas.lyOn = Prefs.bool("lyOn", false); Ventanas.vizOn = Prefs.bool("vizNP", false) && !Ventanas.lyOn
                 val start = Prefs.str("startView", "inicio").let { if (it in VIEWS) it else "inicio" }
                 show(start)
-                Estreno.despues(500) { Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
+                Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
+                Estreno.despues(12000) { bg.execute { try { Store.app?.let { Noche.pide(it) } } catch (t: Throwable) { note("noche: ${t.message}") } } }   // (lo que falte por escuchar, mientras el móvil carga)
+                Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
                 note("listo: ${Lib.tracks.size} canciones")
@@ -310,6 +312,7 @@ object Nativo {
             "np-open" -> Ventanas.open("np")
             "tab" -> go(o.optString("view"))
             // ---- (pruebas)
+            "anaOlvida" -> bg.execute { Analizador.olvida(); Store.app?.let { Noche.pide(it) } }
             "test-seek" -> NovaCore.eng().seek(Player.slot, o.optDouble("pos", 0.0))
             "buscarRun" -> { Buscar.q = o.optString("q"); Buscar.run(Buscar.q) }
             "buscarTab" -> Buscar.pickTab(o.optString("tab"))
@@ -415,6 +418,7 @@ object Nativo {
 
     /** Lo que se le puede pedir a Nova, si después de contestar no ha propuesto nada. */
     private val CHAT_IDEAS = listOf("¿Quién canta?", "Más movida", "Sáltate esta", "Algo para entrenar", "¿Qué puedes hacer?")
+    private val CHAT_ESTRIBILLO = listOf("Salta al estribillo") + CHAT_IDEAS
     /** (8.4 beta 13) La conversación con Nova, en Android: lo que os habéis dicho, lo que suena y qué se le puede pedir. */
     fun chatSync() {
         UiState.chatName = Nova.name()
@@ -422,7 +426,7 @@ object Nativo {
         UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
         val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
         UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
-        UiState.chatChips = Ordenes.chips.ifEmpty { CHAT_IDEAS }
+        UiState.chatChips = Ordenes.chips.ifEmpty { if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS }
         UiState.chatMic = Oido.available()
     }
     fun onLists() { Paginas.mark("listas") }

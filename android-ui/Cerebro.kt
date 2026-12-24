@@ -84,6 +84,24 @@ object Cerebro {
         genreMemo[key] = out; return out
     }
 
+    /** 9.0 beta 2 · El género de una canción (lo que Nova sabe de ella) o, si no se sabe, el que parece por cómo suena. */
+    internal fun genero(t: Track?, a: Mezcla.Ana? = Analizador.get(t)): Genero {
+        if (t != null) for (g in trackGenres(t)) Genero.de(g)?.let { return it }
+        return if (a != null) Genero.porSonido(a.bpm.toFloat(), a.energy.toFloat(), a.bright.toFloat()) else Genero.POP
+    }
+    /** 9.0 beta 2 · Su aire: qué cambios le van al pasar a otra ([Mezcla.fade]). Las tranquilas, tranquilas, sean de lo que sean. */
+    fun aire(t: Track?): Mezcla.Aire {
+        val a = Analizador.get(t); if (a != null && a.energy < 0.3) return Mezcla.Aire.CALMA
+        val sabe = t != null && trackGenres(t).any { Genero.de(it) != null }
+        return when (genero(t, a)) {
+            Genero.REGUETON, Genero.TRAP, Genero.RAP, Genero.RNB -> Mezcla.Aire.URBANO
+            Genero.ELECTRONICA -> Mezcla.Aire.ELECTRO
+            Genero.FLAMENCO, Genero.SALSA, Genero.BACHATA, Genero.CUMBIA, Genero.CORRIDOS -> Mezcla.Aire.LATINO
+            Genero.JAZZ, Genero.CLASICA, Genero.LOFI, Genero.FOLK, Genero.BALADA -> Mezcla.Aire.CALMA
+            else -> if (sabe) Mezcla.Aire.POP else Mezcla.Aire.NADA
+        }
+    }
+
     /** Cuándo vale una regla («por las mañanas», «el finde»…). */
     fun whenActive(w: Map<String, Any?>?, c: Calendar = Calendar.getInstance()): Boolean {
         if (w == null) return true
@@ -105,7 +123,9 @@ object Cerebro {
     // ---------------------------------------------------------------- el mapa de tu música
     /** «poolTracks»: las que pueden sonar (sin las vetadas, y sin las de «no me pongas…» ahora, si quedan bastantes). */
     fun pool(free: Boolean = false): List<Track> {
-        val base = Biblio.visible().filter { !it.net && it.id !in ban }
+        var base = Biblio.visible().filter { !it.net && it.id !in ban }
+        // (9.0 beta 2 · con música tuya de sobra, las pistas de prueba solo suenan si las pones tú)
+        if (base.count { !it.demo } >= 6) base = base.filter { !it.demo }
         if (free) return base
         val c = Calendar.getInstance(); val out = base.filter { !prefBlocked(it, c) }
         return if (out.size >= min(3, base.size)) out else base
@@ -113,9 +133,8 @@ object Cerebro {
 
     fun vec(t: Track?): DoubleArray? {
         val a = Analizador.get(t) ?: return null
-        val raw = Analizador.rawOf(t) ?: return null
-        if (raw["energy"] !is Number) return null
-        return doubleArrayOf(a.energy, if (raw["bright"] is Number) a.bright else 0.5, min(1.0, max(0.0, ((if (a.bpm != 0.0) a.bpm else 110.0) - 70) / 100)), min(1.0, (if (a.rate != 0.0) a.rate else 3.0) / 8))
+        if (!a.conEnergia) return null
+        return doubleArrayOf(a.energy, if (a.conBrillo) a.bright else 0.5, min(1.0, max(0.0, ((if (a.bpm != 0.0) a.bpm else 110.0) - 70) / 100)), min(1.0, (if (a.rate != 0.0) a.rate else 3.0) / 8))
     }
     fun vdist(a: DoubleArray, b: DoubleArray): Double = Math.sqrt((a[0] - b[0]).let { it * it } + ((a[1] - b[1]) * 0.6).let { it * it } + (a[2] - b[2]).let { it * it } + ((a[3] - b[3]) * 0.5).let { it * it })
 
@@ -186,40 +205,54 @@ object Cerebro {
 
     // ---------------------------------------------------------------- elegir lo que sigue
     class Scored(val t: Track, val s: Double)
+    private class Sabido(val ana: Mezcla.Ana?, val ver: Int, val p: Mezcla.Perfil)
+    private val perfiles = java.util.concurrent.ConcurrentHashMap<String, Sabido>()
+    /** 9.0 beta 2 · Lo que se mira de una canción para ver si casa con otra ([Mezcla.casan]); se guarda mientras no cambie lo que se sabe de ella. */
+    fun perfil(t: Track): Mezcla.Perfil {
+        val a = Analizador.get(t); perfiles[t.id]?.let { if (it.ana === a && it.ver == genreVer) return it.p }
+        return Mezcla.Perfil(a, trackGenres(t)).also { perfiles[t.id] = Sabido(a, genreVer, it) }
+    }
+    fun pieza(t: Track, gusto: Double = 0.0) = Armonia.Pieza(t.id, perfil(t), Biblio.artistKey(t.artist), gusto)
+    /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más). */
+    private val pega: Double get() = if (Mezcla.Aud.long) 1.8 else 1.3
+    /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora, lo que has pedido y la energía que toca ([target]). */
+    private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double): Double {
+        var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore
+        if (target != null) { val e = perfil(t).energia; s -= if (e.isNaN()) 0.25 * strength else abs(e - target) * strength }
+        return s
+    }
+    private fun valen(pool: List<Track>, prev: Track?, exclude: Set<String>) = pool.filter { !it.net && it.id !in ban && it.id !in exclude && (prev == null || it.id != prev.id) }
     fun rank(pool: List<Track>, prev: Track?, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<Scored> {
-        val c = ctx(prev); val pa = Analizador.get(prev)
-        return pool.filter { !it.net && it.id !in ban && it.id !in exclude && (prev == null || it.id != prev.id) }.map { t ->
-            var s = (1 - pSkip(t, c)) * 2 + prefBoost(t)
-            val v = vec(t)
-            if (target != null && v != null) s -= abs(v[0] - target) * strength else if (target != null) s -= 0.25 * strength
-            val a = Analizador.get(t)
-            if (a != null && pa != null && a.bpm != 0.0 && pa.bpm != 0.0 && a.conf >= 2 && pa.conf >= 2) { var r = a.bpm / pa.bpm; if (r > 1.6) r /= 2 else if (r < 0.625) r *= 2; if (abs(r - 1) <= (if (Mezcla.Aud.long) 0.1 else 0.07)) s += if (Mezcla.Aud.long) 0.5 else 0.35 }
-            if (a != null && pa != null) s += (Mezcla.keyCompat(Mezcla.anaKey(pa), Mezcla.anaKey(a)) - 0.5) * 0.5
-            s += Random.nextDouble() * explore
-            Scored(t, s)
-        }.sortedByDescending { it.s }
+        val c = ctx(prev); val p = prev?.let { perfil(it) }; val pg = pega
+        return valen(pool, prev, exclude).map { t -> Scored(t, apetece(t, c, target, explore, strength) + (if (p != null) (Mezcla.casan(p, perfil(t)) - 0.5) * pg else 0.0)) }.sortedByDescending { it.s }
+    }
+    /** 9.0 beta 2 · Las [n] que mejor vienen detrás de [prev], en fila: de las que más apetecen, y cada una casa con la de antes (no solo con la que suena ahora). */
+    fun detras(pool: List<Track>, prev: Track?, n: Int, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<String> {
+        val c = ctx(prev); return Armonia.cadena(valen(pool, prev, exclude).map { pieza(it, apetece(it, c, target, explore, strength)) }, prev?.let { pieza(it) }, n, Random, pega).map { it.id }
     }
 
+    /** Unas ya elegidas (las primeras, las que más pegan con lo que se busca), en el orden en que mejor siguen a [de]. */
+    fun enFila(ids: List<String>, de: Track?, n: Int = ids.size): List<String> = Armonia.cadena(ids.mapNotNull { Lib.byId(it) }.let { l -> l.mapIndexed { i, t -> pieza(t, 0.6 * (l.size - i) / l.size) } }, de?.let { pieza(it) }, n, Random, pega).map { it.id }
+
+    /** Las que suenan como t: su sonido, su estilo, su artista y lo que sueles poner al lado; en un orden en que cada una casa con la de antes. */
     fun similarTo(t: Track, k: Int = 15): List<Track> {
-        val v = vec(t); val c = ctx(t)
-        return pool().filter { it.id != t.id }.map { x ->
-            val cv = vec(x); var s = (1 - pSkip(x, c)) * 0.6
-            s += if (v != null && cv != null) (1.2 - vdist(v, cv) * 2) else -0.3
+        val c = ctx(t); val p = perfil(t); val ak = Biblio.artistKey(t.artist)
+        val l = pool().filter { it.id != t.id }.map { x ->
+            val q = perfil(x); var s = (1 - pSkip(x, c)) * 0.6 + 0.4 * Mezcla.casan(p, q) + (if (p.a != null && q.a != null) Mezcla.parecen(p.a, q.a) * 1.6 else 0.3)
+            if (p.generos.any { it in q.generos }) s += 0.35
             s += 0.6 * (transScore(t.id, x.id) + transScore(x.id, t.id))
-            if (Biblio.artistKey(x.artist).isNotEmpty() && Biblio.artistKey(x.artist) == Biblio.artistKey(t.artist)) s += 0.3
+            if (ak.isNotEmpty() && Biblio.artistKey(x.artist) == ak) s += 0.3
             Scored(x, s + Random.nextDouble() * 0.15)
-        }.sortedByDescending { it.s }.take(k).map { it.t }
+        }.sortedByDescending { it.s }.take(k)
+        val by = l.associateBy { it.t.id }
+        return Armonia.cadena(l.map { pieza(it.t, it.s) }, pieza(t), k, Random, pega).mapNotNull { by[it.id]?.t }
     }
 
     /** La radio que se adapta: saltar aleja la energía de lo saltado; escuchar entera la acerca. */
     fun radioNext(prev: Track?, k: Int = 6): List<String> {
         val pl = pool()
         val recent = HashSet<String>(); recent.addAll(Biblio.history().take(min(12, pl.size / 2))); recent.addAll(Player.queue.subList(max(0, Player.qi - 30), min(Player.queue.size, Player.qi + 1)))
-        var ranked = rank(pl, prev, target, recent)
-        if (ranked.isEmpty()) ranked = rank(pl, prev, target)
-        val out = ArrayList<String>(); val seen = HashSet<String>()
-        for (x in ranked) { val a = Biblio.artistKey(x.t.artist).ifEmpty { x.t.id }; if (a in seen && ranked.size > 12) continue; out.add(x.t.id); seen.add(a); if (out.size >= k) break }
-        return out
+        return detras(pl, prev, k, target, recent).ifEmpty { detras(pl, prev, k, target) }
     }
     fun radioBatch(avoid: List<String> = emptyList()): List<String> {
         val prev = avoid.lastOrNull()?.let { Lib.byId(it) } ?: Player.current()
@@ -312,10 +345,10 @@ object Cerebro {
     @Volatile var ordenFallo: String? = null
     fun arrangeArc(list: List<Track>, key: String, forma: String = "arco"): List<Track> {
         if (list.size <= 1) return list
-        val ps = list.map { t -> val a = Analizador.get(t); Armonia.Pieza(t.id, vec(t)?.get(0), if (a != null && a.conf >= 1.5) a.bpm else 0.0, Mezcla.anaKey(a), Biblio.artistKey(t.artist)) }
+        val ps = list.map { pieza(it) }
         val by = list.associateBy { it.id }
-        val p = if (Mezcla.Aud.long) Armonia.Pesos(ritmo = 1.3) else Armonia.Pesos()
-        val ids = try { Armonia.ordenar(ps, forma, key.hashCode().toLong(), Mezcla::keyCompat, p) } catch (e: Throwable) { ordenFallo = e.toString(); return list }
+        val p = if (Mezcla.Aud.long) Armonia.Pesos(casa = 7.5) else Armonia.Pesos()
+        val ids = try { Armonia.ordenar(ps, forma, key.hashCode().toLong(), p) } catch (e: Throwable) { ordenFallo = e.toString(); return list }
         val out = ids.mapNotNull { by[it] }
         return if (out.size == list.size) out else list
     }
@@ -588,6 +621,12 @@ object Cerebro {
     fun analysedShare(): Pair<Int, Int> { val own = Lib.tracks.filter { !it.net && !it.demo }; return own.count { Analizador.get(it) != null } to own.size }
 
     // ---------------------------------------------------------------- analizar toda la biblioteca, poco a poco
+    /** 9.0 beta 2 · Lo que Nova tiene por escuchar: primero lo que no ha oído nunca y después lo que oyó antes de la 9.0 beta 2; de cada, lo que más suena. (Las pistas de prueba, solo si hay poca música tuya.) */
+    fun porOir(): List<Track> {
+        val todas = synchronized(Lib) { ArrayList(Lib.tracks) }; val propias = todas.count { !it.net && !it.demo }
+        return todas.filter { !it.net && (propias < 6 || !it.demo) && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || Analizador.viejo(it)) && !Analizador.busy(it.id) }
+            .sortedByDescending { Biblio.plays(it) + if (Analizador.get(it) == null) 1_000_000 else 0 }
+    }
     private var bgDone = 0
     fun bgAnalysis(delay: Long = 8000) {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -595,20 +634,31 @@ object Cerebro {
             val charging = Nativo.charging()
             if (!Nativo.awake || Biblio.job != null || Voz.speaking) { bgAnalysis(15000); return@postDelayed }
             if (!charging && bgDone >= 24) return@postDelayed
-            val todo = Lib.tracks.filter { !it.net && !it.anaFail && (it.duration == 0.0 || it.duration <= 900) && (it.size == 0L || it.size < 60_000_000L) && (Analizador.get(it) == null || (charging && Analizador.viejo(it))) && !Analizador.busy(it.id) }
-            if (todo.isEmpty()) return@postDelayed
-            val t = todo.maxByOrNull { Biblio.plays(it) }!!; bgDone++
+            // (9.0 beta 2 · con poca música tuya, las de prueba también salen en la radio y en la ruleta: se hacen ahora, y así no hay que esperarlas)
+            val propias = Lib.tracks.count { !it.net && !it.demo }
+            if (propias < 6) Lib.tracks.firstOrNull { it.demo && Demos.file(it.id) == null }?.let { d -> Demos.render(d.id) { bgAnalysis(3000) }; return@postDelayed }
+            val t = porOir().firstOrNull() ?: return@postDelayed; bgDone++
             Analizador.schedule(t) { }
-            Analizador.after { if (Analizador.get(t) == null) t.anaFail = true; bgAnalysis(if (charging) 4000 else 12000) }
+            Analizador.after { if (Analizador.get(t)?.alDia != true) t.anaFail = true; bgAnalysis(if (charging) 4000 else 12000) }
         }, delay)
     }
 }
 
-/** «Todo mi Órbita»: todas tus canciones, sin repetir ninguna hasta que suenen todas, en un orden que fluye. */
+/**
+ * «Todo mi Órbita»: todas tus canciones, sin repetir ninguna hasta que suenen todas, en un orden que fluye.
+ * 9.0 beta 2 · Las vueltas se piensan en segundo plano, antes de que hagan falta. Las canciones nuevas entran donde casan; y si se ordenó
+ * con otra cuenta o desde entonces Nova ha oído muchas más canciones, lo que queda de la vuelta se ordena otra vez (menos lo que ya está en la cola).
+ */
 object Todo {
     private var o: MutableMap<String, Any?>? = null
     private var nextRound: MutableMap<String, Any?>? = null
     private var loaded = false
+    /** Con qué cuenta se ordenan ahora (las vueltas de antes de la 9.0 beta 2 no lo dicen). */
+    private const val CUENTA = 2
+    /** La vuelta siguiente, ya pensada. */
+    private var pensada: List<String>? = null
+    private var turno = 0; private var hecho = 0
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun st(): MutableMap<String, Any?>? { if (!loaded) { o = Json.obj(Prefs.get("todo"))?.toMutableMap(); loaded = true }; return o }
     private fun order(x: Map<String, Any?>?): MutableList<String> = (Json.list(x?.get("order"))?.map { Json.s(it) } ?: emptyList()).toMutableList()
@@ -618,74 +668,65 @@ object Todo {
     fun pool(): List<Track> { val all = Cerebro.pool(free = true); val own = all.filter { !it.demo }; return if (own.size >= 2) own else all }
     private fun alive(id: String): Boolean { val t = Lib.byId(id); return t != null && !t.net && id !in Cerebro.ban }
 
-    private fun transition(a: Feat, b: Feat, wave: Double): Double {
-        var s = 0.0
-        if (a.ar == b.ar) s -= 2
-        if (a.v != null && b.v != null) { s += (1 - min(1.0, abs(a.v[0] - b.v[0]) * 2.5)) * 0.8; s += (1 - min(1.0, abs(a.v[1] - b.v[1]) * 2)) * 0.2; s -= abs(b.v[0] - wave) * 0.45 }
-        if (a.bpm != 0.0 && b.bpm != 0.0) { var r = a.bpm / b.bpm; if (r > 1.6) r /= 2 else if (r < 0.625) r *= 2; val d = abs(r - 1); s += if (d <= 0.04) 0.8 else if (d <= 0.08) 0.4 else 0.0 }
-        s += (Mezcla.keyCompat(a.k, b.k) - 0.5) * 1.2
-        return s
+    /** [ts] en fila: cada una casa con la siguiente, la energía va y viene y nadie se repite seguido ([Armonia.vuelta]). Detrás de [de], o sin empezar por ninguna de las [ultimas]. */
+    private fun fila(ts: List<Track>, de: Track?, ultimas: Set<String>): List<String> {
+        val ps = ts.map { Cerebro.pieza(it) }; if (ps.isEmpty()) return emptyList()
+        if (de != null) return Armonia.vuelta(listOf(Cerebro.pieza(de)) + ps, 0, Random).drop(1).map { ps[it - 1].id }
+        val otras = ps.indices.filter { ps[it].id !in ultimas }.ifEmpty { ps.indices.toList() }
+        return Armonia.vuelta(ps, otras[Random.nextInt(otras.size)], Random).map { ps[it].id }
     }
-    private class Feat(val v: DoubleArray?, val bpm: Double, val k: Int, val ar: String)
-
-    fun makeOrder(ids: List<String>, first: String?): List<String> {
-        val feat = LinkedHashMap<String, Feat>()
-        for (id in ids) { val t = Lib.byId(id) ?: continue; val a = Analizador.get(t); feat[id] = Feat(Cerebro.vec(t), if (a != null && a.conf >= 1.5) a.bpm else 0.0, Mezcla.anaKey(a), Biblio.artistKey(t.artist).ifEmpty { id }) }
-        val rest = feat.keys.toMutableList(); if (rest.isEmpty()) return emptyList()
-        fun take(i: Int): String { val id = rest[i]; rest[i] = rest[rest.size - 1]; rest.removeAt(rest.size - 1); return id }
-        val fi = if (first != null && feat.containsKey(first)) rest.indexOf(first) else Random.nextInt(rest.size)
-        var cur = take(if (fi < 0) 0 else fi); val out = arrayListOf(cur); val recent = arrayListOf(feat[cur]!!.ar)
-        val K = 48; val phase = Random.nextDouble() * 6.28
-        while (rest.isNotEmpty()) {
-            val cf = feat[cur]!!; val wave = 0.5 + 0.22 * sin(phase + out.size * 2 * Math.PI / 14)
-            var best = -1; var bs = Double.NEGATIVE_INFINITY
-            val n = min(K, rest.size)
-            for (j in 0 until n) {
-                val i = if (rest.size <= K) j else Random.nextInt(rest.size); val cf2 = feat[rest[i]]!!
-                var sc = transition(cf, cf2, wave) + Random.nextDouble() * 0.3
-                if (cf2.ar in recent) sc -= 1.5
-                if (sc > bs) { bs = sc; best = i }
-            }
-            cur = take(best); out.add(cur)
-            recent.add(0, feat[cur]!!.ar); while (recent.size > 3) recent.removeAt(recent.size - 1)
-        }
-        return out
+    /** Lo mismo, en segundo plano (si mientras tanto se pide otra cosa, esta ya no vale). */
+    private fun ordena(ts: List<Track>, de: Track?, ultimas: Set<String>, cb: (List<String>) -> Unit) {
+        val n = ++turno
+        Thread({ val r = try { fila(ts, de, ultimas) } catch (t: Throwable) { Nativo.note("orden: ${t.message}"); ts.map { it.id } }; main.post { if (n == turno) { hecho = n; cb(r) } } }, "orbita-orden").start()
     }
+    private fun ronda(l: List<String>, cycle: Int): MutableMap<String, Any?> =
+        linkedMapOf("order" to l, "pos" to -1, "cycle" to cycle, "ts" to System.currentTimeMillis(), "cuenta" to CUENTA, "oidas" to l.count { Analizador.sabe(it) })
+    private fun ciclo(x: Map<String, Any?>?) = if (order(x).isEmpty()) 1 else max(1, Json.l(x?.get("cycle")).toInt()) + 1
+    /** La vuelta ya pensada, si es de estas mismas canciones y no empieza por ninguna de las [ultimas]. */
+    private fun coge(pl: List<Track>, ultimas: Set<String>): List<String>? { val ya = pensada; pensada = null; return ya?.takeIf { it.size == pl.size && it.firstOrNull() !in ultimas && it.toHashSet() == pl.mapTo(HashSet()) { t -> t.id } } }
 
-    fun sync(): MutableMap<String, Any?> {
-        val ids = pool().map { it.id }
-        var x = st()
-        val ord = order(x)
-        if (x == null || ord.isEmpty() || pos(x) >= ord.size - 1) {
-            val cycle = if (ord.isNotEmpty()) Json.l(x?.get("cycle")).toInt().let { if (it == 0) 1 else it } + 1 else 1
-            val last = ord.takeLast(10).toSet()
-            val first = Cerebro.shuffle(ids.filter { it !in last }).firstOrNull()
-            x = linkedMapOf("order" to makeOrder(ids, first), "pos" to -1, "cycle" to cycle, "ts" to System.currentTimeMillis())
-            o = x; save(); return x
+    private fun falta(x: Map<String, Any?>?): Boolean { val n = order(x).size; return n == 0 || pos(x) >= n - 1 }
+    /** Una vuelta nueva: la que ya estaba pensada o, si no la hay, se piensa ahora. */
+    private fun nueva(pl: List<Track>, cb: () -> Unit) {
+        val x = st(); val ultimas = order(x).takeLast(10).toSet(); val c = ciclo(x)
+        fun pon(l: List<String>) { o = ronda(l, c); nextRound = null; save(); cb() }
+        val ya = coge(pl, ultimas); if (ya != null) pon(ya) else ordena(pl, null, ultimas) { pon(it) }
+    }
+    /** Las canciones que han llegado después de ordenarla entran donde casan con las de al lado. */
+    private fun mete(x: MutableMap<String, Any?>) {
+        val ord = order(x); val have = ord.toHashSet(); val fresh = pool().filter { it.id !in have }; if (fresh.isEmpty()) return
+        val p = pos(x); val f = ArrayList(ord.map { id -> Lib.byId(id)?.let { Cerebro.pieza(it) } ?: Armonia.Pieza(id, Mezcla.Perfil(null), "") })
+        for (t in Cerebro.shuffle(fresh)) { val z = Cerebro.pieza(t); val at = Armonia.donde(f, z, min(p + 1, f.size), Random); f.add(at, z); ord.add(at, t.id) }
+        x["order"] = ord; save()
+    }
+    private fun vieja(x: Map<String, Any?>) = Json.l(x["cuenta"]).toInt() != CUENTA
+    /** Lo que queda de la vuelta, otra vez en orden. */
+    private fun repasa(x: MutableMap<String, Any?>, cb: () -> Unit) {
+        val ord = order(x); val cola = if (on()) Player.queue.toHashSet() else HashSet<String>()
+        var q = pos(x) + 1; while (q < ord.size && ord[q] in cola) q++
+        ordena(ord.drop(q).mapNotNull { Lib.byId(it) }, ord.getOrNull(q - 1)?.let { Lib.byId(it) }, emptySet()) { l ->
+            if (o === x && order(x) == ord) { x["order"] = ord.take(q) + l; x["cuenta"] = CUENTA; x["oidas"] = ord.count { Analizador.sabe(it) }; save() }; cb()
         }
-        val have = ord.toHashSet(); val fresh = ids.filter { it !in have }
-        if (fresh.isNotEmpty()) {
-            val p = pos(x)
-            for (id in Cerebro.shuffle(fresh)) { val at = p + 1 + Random.nextInt(ord.size - p); ord.add(min(at, ord.size), id) }
-            x["order"] = ord; save()
-        }
-        return x
+    }
+    /** Al día, sin prisa: al rato de abrir y con cada canción de la vuelta. */
+    fun alDia() {
+        val x = st() ?: return; if (turno != hecho) return
+        mete(x); val ord = order(x)
+        if (ord.size - pos(x) < 60) { if (nextRound == null && pensada == null) ordena(pool(), null, ord.takeLast(12).toSet()) { pensada = it } }
+        else if (vieja(x) || ord.count { Analizador.sabe(it) } > Json.l(x["oidas"]) * 1.25 + 20) repasa(x) { }
     }
 
     fun total(): Int { val x = st(); return if (x != null) order(x).count { alive(it) } else pool().size }
 
     fun after(id: String, k: Int = 12): List<String> {
-        val x = st() ?: sync()
+        val x = st() ?: ronda(fila(pool(), null, emptySet()), 1).also { o = it; save() }
         val ord = order(x); val i0 = ord.indexOf(id)
         var i = if (i0 >= 0) i0 + 1 else pos(x) + 1
         val out = ArrayList<String>()
         while (i < ord.size && out.size < k) { if (alive(ord[i])) out.add(ord[i]); i++ }
         if (out.size < k) {
-            if (nextRound == null) {
-                val ids = pool().map { it.id }; val last = ord.takeLast(12).toSet()
-                val first = Cerebro.shuffle(ids.filter { it !in last }).firstOrNull()
-                nextRound = linkedMapOf("order" to makeOrder(ids, first), "pos" to -1, "cycle" to Json.l(x["cycle"]).toInt().let { if (it == 0) 1 else it } + 1, "ts" to System.currentTimeMillis())
-            }
+            if (nextRound == null) { val pl = pool(); val u = ord.takeLast(12).toSet(); nextRound = ronda(coge(pl, u) ?: fila(pl, null, u), ciclo(x)) }
             for (y in order(nextRound)) { if (out.size >= k) break; if (alive(y) && y !in out) out.add(y) }
         }
         return out
@@ -709,6 +750,7 @@ object Todo {
             Nativo.onHome(); return
         }
         if (i >= 0 && i > p && i - p < 400) { x["pos"] = i; save(); Nativo.onHome() }
+        alDia()
     }
 
     fun on(): Boolean = Player.source == "todo"
@@ -717,7 +759,9 @@ object Todo {
         if (fresh) { o = null; nextRound = null; loaded = true }
         val pl = pool()
         if (pl.size < 2) { Nova.say("Todavía tienes muy pocas canciones para esto. Añade música a la biblioteca y te las pongo todas."); return }
-        val x = sync(); val ord = order(x); val n = ord.count { alive(it) }; val p = pos(x); val begun = p >= 0
+        val x = st(); if (x == null || falta(x)) { nueva(pl) { startAll() }; return }
+        if (vieja(x)) { repasa(x) { x["cuenta"] = CUENTA; startAll() }; return }
+        mete(x); val ord = order(x); val n = ord.count { alive(it) }; val p = pos(x); val begun = p >= 0
         val ids = ArrayList<String>()
         var i = p + 1; while (i < ord.size && ids.size < 40) { if (alive(ord[i])) ids.add(ord[i]); i++ }
         if (ids.isEmpty()) { o = null; loaded = true; startAll(); return }

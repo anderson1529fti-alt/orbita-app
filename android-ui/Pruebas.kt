@@ -135,6 +135,7 @@ object Pruebas {
     fun info(): JSONObject = JSONObject().put("dj", MezclaDj.info()).put("canta", Canta.info()).put("grabado", grabado ?: JSONObject()).put("mezclando", NovaCore.engine?.mezclando() == true).put("gira", Nova.spinning)
         .put("ids", JSONObject().also { o -> Lib.tracks.filter { !it.demo }.take(40).forEach { o.put(it.title, it.id) } })
         .put("halla", org.json.JSONArray(if (Aj.q.isBlank()) emptyList<String>() else AjustesBusca.busca(Aj.q, AjustesMapa.sitios()).take(4).map { it.sec + ": " + it.nombre }))
+        .put("noche", JSONObject().put("hechas", Noche.hechas).put("sola", Noche.sola).put("faltan", Cerebro.porOir().size))
         .put("entrada", Entradas.elegida()).put("plato", Plato.modo()).put("puestas", org.json.JSONArray(Ventanas.puestas.map { if (it.va) it.id + " (se va)" else it.id }))
 
     /** 6.2 · (solo para la prueba) cómo planea Nova el paso entre dos canciones de mentira (120 BPM → otra), con y sin
@@ -151,9 +152,9 @@ object Pruebas {
         mz = JSONObject().put("off", f(112.0, 0, false)).put("on", f(112.0, 0, true)).put("lejos", f(150.0, 0, true)).put("choque", f(112.0, 6, true))
         // 6.2 · el orden de las mezclas: 40 canciones de prueba (siempre las mismas) y las canciones que hay en el móvil
         val r = java.util.Random(7)
-        val ps = (0 until 40).map { i -> Armonia.Pieza("c$i", 0.15 + r.nextDouble() * 0.8, listOf(92.0, 100.0, 120.0, 124.0, 128.0, 140.0)[r.nextInt(6)], r.nextInt(24), "a${r.nextInt(14)}") }
-        fun choques(o: List<String>): Int { val by = ps.associateBy { it.id }; return (0 until o.size - 1).count { Mezcla.keyCompat(by[o[it]]!!.key, by[o[it + 1]]!!.key) == 0.0 } }
-        val t0 = System.nanoTime(); val o = Armonia.ordenar(ps, "arco", 7, Mezcla::keyCompat); val ms = (System.nanoTime() - t0) / 1_000_000
+        val ps = (0 until 40).map { i -> Armonia.Pieza("c$i", Mezcla.Perfil(null, bpm = listOf(92.0, 100.0, 120.0, 124.0, 128.0, 140.0)[r.nextInt(6)], conf = 3.0, tono = r.nextInt(24), energia = 0.15 + r.nextDouble() * 0.8), "a${r.nextInt(14)}") }
+        fun choques(o: List<String>): Int { val by = ps.associateBy { it.id }; return (0 until o.size - 1).count { Mezcla.keyCompat(by[o[it]]!!.p.tono, by[o[it + 1]]!!.p.tono) == 0.0 } }
+        val t0 = System.nanoTime(); val o = Armonia.ordenar(ps, "arco", 7); val ms = (System.nanoTime() - t0) / 1_000_000
         val lib = Cerebro.pool(free = true); Cerebro.ordenFallo = null
         val lo = Cerebro.arrangeArc(lib, "prueba").map { it.id }
         mz!!.put("orden", JSONObject().put("ms", ms).put("todas", o.sorted() == ps.map { it.id }.sorted()).put("antes", choques(Armonia.forma(ps, "arco").map { ps[it].id })).put("ahora", choques(o))

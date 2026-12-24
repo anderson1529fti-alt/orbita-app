@@ -5,6 +5,19 @@ package __PACKAGE__
  * enseñaba con «showNews»). Lo de cada versión, con lo que va en negrita entre asteriscos dobles.
  */
 object Novedades {
+    /** 9.0 beta 2 · Cuál es la beta de ahora y qué trae. Quien ya vio lo de la 9.0 ve solo esto; quien llega de una versión de antes, todo junto. */
+    private const val BETA = 2
+    private val DE_LA_BETA = listOf(
+        "**Nova oye cuándo canta alguien:** sabe dónde canta cada canción, dónde está su estribillo y dónde acaba de verdad. Al pasar de una a otra, busca que no canten dos a la vez y que nadie se quede a media frase.",
+        "**Mezcla de DJ, unión a unión:** para cada cambio prueba todas las salidas, todas las entradas y ocho trucos, y se queda con lo que mejor le va a esa música. En su hoja te dice cómo casan y qué va a hacer en cada unión.",
+        "**Trucos nuevos entre canciones:** «A trocitos», «Freno» y «Rebobinar». «Automática» elige el que pega con cada música; si prefieres uno fijo, está en Ajustes › Sonido › Entre canciones.",
+        "**Lo que viene casa mejor:** la radio, la ruleta, «Más como esta» y las mezclas eligen la siguiente también por su ritmo, su tono y cómo suena. Tus listas siguen en tu orden.",
+        "**Escucha tu música mientras el móvil carga,** también con Órbita cerrada. Con esta versión la vuelve a oír entera: estos días los cambios irán a mejor.",
+        "**«Salta al estribillo»:** díselo a Nova, escrito o hablando. También entiende «otra vez el coro» y «ponme el estribillo de…» con el nombre de una canción tuya.",
+    )
+    /** Lo de esta versión ya está visto (o no hace falta: acaba de instalarla). */
+    fun vistas(mm: String) { Prefs.set("newsSeen", mm); Prefs.set("newsBeta", BETA) }
+
     val NEWS = mapOf(
         "9.0" to listOf(
             "**Inicio, hecha de nuevo:** más limpia y con el alma de siempre. Nova baila encima de su tocadiscos; debajo, una sola barra para pedirle lo que quieras y cuatro botones: Ruleta, Radio, Mezcla DJ y Remix. «Para ti hoy» son ahora las fundas de tus discos: toca una y su disco vuela al plato.",
@@ -151,7 +164,12 @@ object Novedades {
         val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString(".")
         var list = NEWS[mm] ?: return
         val seen = Prefs.str("newsSeen", "")
-        if (seen == mm) return
+        if (seen == mm) {
+            // (9.0 beta 2 · ya vio lo de la 9.0: solo lo que trae esta beta)
+            if (mm == "9.0" && Prefs.num("newsBeta", 1.0) < BETA) { vistas(mm); ver = "Versión $v instalada"; items = DE_LA_BETA; titulo = "Órbita se ha actualizado"; Ventanas.open("news") }
+            return
+        }
+        if (mm == "9.0") list = DE_LA_BETA + list
         // (quien llega a la 6.1 sin haber pasado por la 6.0 —desde la 3.9, por ejemplo— ve también lo de la 6.0)
         if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
         // (y quien llega a la 6.2 sin la 6.1 ve también lo de la 6.1, y lo de la 6.0 si tampoco la tuvo)
@@ -171,13 +189,13 @@ object Novedades {
         if (mm == "8.4" && seen != "8.3") list = list + NEWS.getValue("8.3")
         // (y quien llega a la 9.0 sin la 8.4 ve también lo de la 8.4, y lo de la 8.3 si tampoco la tuvo)
         if (mm == "9.0" && seen != "8.4") list = list + NEWS.getValue("8.4") + (if (seen != "8.3") NEWS.getValue("8.3") else emptyList())
-        Prefs.set("newsSeen", mm)
+        vistas(mm)
         ver = "Versión $v instalada"; items = list; titulo = "Órbita se ha actualizado"
         Ventanas.open("news")
     }
     /** 9.0 · En Ajustes › Permisos: lo nuevo de esta versión, otra vez. */
     fun otraVez() {
-        val v = Ajustes.version(); val list = NEWS[v.split('.').take(2).joinToString(".")] ?: NEWS.values.first()
+        val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString("."); val list = (if (mm == "9.0") DE_LA_BETA else emptyList()) + (NEWS[mm] ?: NEWS.values.first())
         ver = "Versión $v"; items = list; titulo = "Qué hay de nuevo"; Ventanas.open("news")
     }
 }

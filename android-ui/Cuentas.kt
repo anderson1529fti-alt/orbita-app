@@ -279,6 +279,34 @@ internal object Pedido {
     }
 }
 
+// ================================================================ el estribillo
+/**
+ * 9.0 beta 2 · «Salta al estribillo», «otra vez el coro», «ponme el estribillo de Bailando»: si es eso lo que se pide y a qué momento de la
+ * canción hay que ir. Sus veces (NovaEscucha.coro) vienen en décimas de segundo: empieza, acaba, empieza, acaba…
+ */
+internal object Estribillo {
+    /** [otra]: el que suena, o el último que ha sonado, otra vez; [de]: el de qué canción (vacío, la que suena). */
+    class Pide(val otra: Boolean, val de: String)
+
+    private const val VERBO = "(?:puedes |quiero |quisiera )?(?:salta|saltate|saltar|ve|vete|ir|vamos|vayamos|vamonos|llevame|pasa|pasame|pasar|adelanta|adelantala|adelantame|pon|ponme|ponnos|poner|dale|oir|escuchar|reproduce|avanza|directo|vuelve|vuelve a poner|repite|repiteme|repetir)"
+    private const val OTRA = "(?:otra vez|de nuevo|una vez mas)"
+    private val PIDE = Regex("^(?:$VERBO )?(?:directo )?(?:$OTRA )?(?:a |hasta |en )?(?:la parte )?(?:el |al |del )?(?:proximo |siguiente )?(?:estribillo|coro)(?: de (?!nuevo$)(.+?))?(?: $OTRA)?$")
+    private val REPITE = Regex("(^| )(otra vez|de nuevo|una vez mas|repite|repiteme|repetir|vuelve)( |$)")
+    private val ESTA = Regex("^(esta|esa|la|este|ese)?( (cancion|tema|musica|que suena|que esta sonando))?$")
+
+    /** [q], ya sin mayúsculas, acentos ni signos (Biblio.norm). null: no es eso. */
+    fun pide(q: String): Pide? {
+        val m = PIDE.find(q) ?: return null
+        val de = m.groupValues[1].trim(); return Pide(REPITE.containsMatchIn(q.removeSuffix(de)), if (ESTA.matches(de)) "" else de)
+    }
+
+    /** A qué segundo hay que ir si va por el segundo [t]: al siguiente que venga y, si ya no queda ninguno (o se pide [otra] vez), al último que ha empezado. null: no tiene. */
+    fun momento(coro: IntArray, t: Double, otra: Boolean): Double? {
+        val e = coro.indices.step(2).map { coro[it] / 10.0 }; if (e.isEmpty()) return null
+        return (if (otra) null else e.firstOrNull { it > t + 1 }) ?: e.lastOrNull { it <= t } ?: e.first()
+    }
+}
+
 // ================================================================ el cambio de colores
 /**
  * El aspecto elegido: el color principal ([h] y [s]); 6.2 · «Tu Órbita»: [d2] es lo que se aparta de él el segundo (−45 de
