@@ -315,7 +315,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'memReal'))
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
         run: |
           cd android
           set -o pipefail
@@ -328,7 +328,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal'))
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
         continue-on-error: true
         run: |
           set -e

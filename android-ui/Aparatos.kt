@@ -1,5 +1,7 @@
 package __PACKAGE__
 
+import java.text.Normalizer
+
 /*
  * 9.0 beta 3 · Con qué escuchas: el altavoz del móvil, unos auriculares, el coche o un altavoz. Sale de lo que dice Android de la salida
  * del sonido y, si es por Bluetooth, de su nombre. De los que no se sabe, Nova pregunta una vez; lo que le digas ([dichos]) manda siempre.
@@ -9,8 +11,11 @@ object Aparatos {
     const val A2DP = 8
     private val DEL_MOVIL = setOf(1, 2, 24); private val DE_CABEZA = setOf(3, 4, 11, 22, 23, 26); private val DE_SALA = setOf(5, 6, 9, 10, 13, 19, 27, 29, 31); private val DE_COCHE = setOf(21)
 
-    private val COCHE = Regex("(?:^| )(?:cars?|coche|carro|auto|autoradio|car ?kit|car ?play|android auto|echo auto|hands ?free|handsfreelink|manos libres|seat|volkswagen|vw|bmw|audi|mmi|mercedes|mbux|mb|renault|r link|dacia|media nav|ford|sync|toyota|lexus|uconnect|jeep|fiat|blue me|alfa romeo|lancia|abarth|peugeot|citroen|ds automobiles|opel|vauxhall|intellilink|hyundai|kia|nissan|infiniti|mazda|honda|hft|acura|skoda|cupra|suzuki|subaru|mitsubishi|volvo|tesla|porsche|jaguar|land rover|range rover|chevrolet|mylink|gmc|cadillac|buick|chrysler|dodge|ram|mg4|byd|geely|chery|haval|parrot|kenwood|alpine|blaupunkt|deh|avh|mvh|avic|ck3100|mki9\\d00)(?: |$)|^mini \\d+$|^my ?car|handsfree")
-    private val CABEZA = Regex("buds|pods|(?:^| )(?:auricular|auriculares|cascos|audifonos|headphones?|headset|earphones?|ear|earbuds?|w[hfi] ?(?:c|xb|1000|h)?\\w*|tws|i\\d{1,2}s?|qc ?\\d\\d|quietcomfort|studio ?\\d|solo ?\\d|powerbeats|beats|elite|evolve|talk|momentum|cx|hd ?\\d{3}\\w*|major|minor|motif|monitor ii|enco|freebuds|freelace|qcy|haylou|tozo|tune ?\\w*|tour|live ?\\w*|wave|vibe|endurance|reflect|life|liberty|space (?:one|q\\d+|nc)|p\\d\\di?|air ?\\d?|openrun|aeropex|shokz|xm\\d)(?: |$)")
+    /** Lo que solo puede ser una cosa. La marca de un coche va antes que lo demás: «MAZDA CX-5» o «Hyundai i20» llevan un modelo que también es de auriculares. */
+    private val DE_VERDAD = Regex("buds|pods|(?:^| )(?:auricular|auriculares|cascos|audifonos|headphones?|headset|earphones?|earbuds?|zik)(?: |$)")
+    private val MARCA = Regex("(?:^| )(?:seat|volkswagen|vw|bmw|audi|mercedes|renault|dacia|ford|toyota|lexus|jeep|fiat|alfa romeo|lancia|abarth|peugeot|citroen|opel|vauxhall|hyundai|kia|nissan|infiniti|mazda|honda|acura|skoda|cupra|suzuki|subaru|mitsubishi|volvo|tesla|porsche|jaguar|land rover|range rover|chevrolet|cadillac|buick|chrysler|dodge|byd|geely|chery|haval|cx \\d\\d?)(?: |$)")
+    private val COCHE = Regex("(?:^| )(?:cars?|coche|carro|auto|autoradio|car ?kit|car ?play|android auto|echo auto|hands ?free|handsfreelink|manos libres|mmi|mbux|mb|r link|media nav|sync|uconnect|blue me|ds automobiles|intellilink|hft|mylink|gmc|ram|mg4|parrot|kenwood|alpine|blaupunkt|deh|avh|mvh|avic|ck3100|mki9\\d00)(?: |$)|^mini \\d+$|^my ?car|handsfree")
+    private val CABEZA = Regex("(?:^| )(?:ear|w[hfi] ?(?:c|xb|1000|h)?\\w*|tws|i\\d{1,2}s?|qc ?\\d\\d|quietcomfort|studio ?\\d|solo ?\\d|powerbeats|beats|elite|evolve|talk|momentum|cx|hd ?\\d{3}\\w*|major|minor|motif|monitor ii|enco|freebuds|freelace|qcy|haylou|tozo|tune ?\\w*|tour|live ?\\w*|wave|vibe|endurance|reflect|life|liberty|space (?:one|q\\d+|nc)|p\\d\\di?|air ?\\d?|openrun|aeropex|shokz|xm\\d)(?: |$)")
     private val SALA = Regex("(?:^| )(?:tv|television|tele|bravia|soundbar|barra de sonido|sound bar|speaker|altavoz|altavoces|bafle|parlante|bocina|flip|go|charge|xtreme|clip|boombox|partybox|pulse|echo|alexa|dot|sonos|roam|move|homepod|google home|home mini|nest|chromecast|fire|soundlink|soundtouch|soundcore|motion|boom|megaboom|wonderboom|emberton|stanmore|acton|woburn|kilburn|middleton|willen|xboom|srs|xsound|tribit|bang olufsen|beosound|denon|yamaha|onkyo|equipo|hi ?fi|portable)(?: |\\d|$)|^\\[tv\\]")
 
     /**
@@ -21,8 +26,10 @@ object Aparatos {
         dichos[nombre]?.let { return it }
         if (coche || tipo in DE_COCHE) return Con.COCHE   // (con Android Auto, el sonido se va por su cuenta: Android puede decir que suena por el móvil)
         if (tipo in DEL_MOVIL) return Con.MOVIL
-        val n = nombre.lowercase().replace(Regex("[_/+&().,'’-]"), " ").replace(Regex("\\s+"), " ").trim()
+        val n = Normalizer.normalize(nombre.lowercase(), Normalizer.Form.NFD).replace(Regex("[\\u0300-\\u036f]"), "").replace(Regex("[_/+&().,'’-]"), " ").replace(Regex("\\s+"), " ").trim()
         // (lo que es de cabeza lo dice casi siempre su nombre: «Soundcore Life» son auriculares y «Soundcore Motion», un altavoz)
+        if (DE_VERDAD.containsMatchIn(n)) return Con.AURICULARES
+        if (MARCA.containsMatchIn(n)) return Con.COCHE
         if (CABEZA.containsMatchIn(n) && !Regex("(?:^| )(?:car|soundlink|motion|echo)(?: |$)").containsMatchIn(n)) return Con.AURICULARES
         if (COCHE.containsMatchIn(n)) return Con.COCHE
         if (SALA.containsMatchIn(n)) return Con.ALTAVOZ

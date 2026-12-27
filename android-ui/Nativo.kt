@@ -117,7 +117,7 @@ object Nativo {
     private fun boot() {
         bg.execute {
             try { Lib.load() } catch (t: Throwable) { note("biblioteca: ${t.message}") }
-            try { Memoria.load() } catch (t: Throwable) { note("memoria: ${t.message}") }
+            try { Memoria.mide("abrir") { Memoria.load() } } catch (t: Throwable) { note("memoria: ${t.message}") }
             try { Cerebro.load(); if (Memoria.on() && Cerebro.faltaLaDeHoy()) { Libreta.abre(); Cerebro.piensa() } } catch (t: Throwable) { note("cerebro: ${t.message}") }   // (la mezcla del día, con todo lo que recuerda)
             // (8.4 beta 16 · la mascota se prepara a la vez, en su hilo: al acabar la entrada ya está lista)
             try { if (Mascota.on()) MascotaGL.prepara() } catch (t: Throwable) { note("mascota: ${t.message}") }

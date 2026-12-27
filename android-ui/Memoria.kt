@@ -53,7 +53,7 @@ object Memoria {
         h = x
     }
     /** Lo de los meses de antes (en segundo plano: la primera vez hay que resumirlos). */
-    fun abre() { if (h.abre()) Nativo.onMemory() }
+    fun abre() { if (!h.completo && mide("meses") { h.abre() }) Nativo.onMemory() }
     /** Se ha recuperado una copia: se vuelve a contar todo. */
     fun rehaz() { h.rehaz(); h.abre() }
 
@@ -129,4 +129,10 @@ object Memoria {
     fun mejorPar(): Triple<String, String, Double>? = h.mejorPar()
 
     fun skipProne(t: Track): Boolean = t.skips >= 2 && t.skips > t.plays * 0.5
+
+    // ---------------------------------------------------------------- (para las pruebas)
+    /** Lo que tardó cada cosa la última vez, en milésimas. */
+    internal val tardo = java.util.concurrent.ConcurrentHashMap<String, Double>()
+    internal inline fun <T> mide(que: String, f: () -> T): T { val t = System.nanoTime(); return f().also { tardo[que] = Math.round((System.nanoTime() - t) / 1e4) / 100.0 } }
+    fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("cuantas", cuantas).put("completo", h.completo).put("desde", h.desde).put("meses", meses().size).put("tz", tz.id).put("tardo", org.json.JSONObject(tardo as Map<*, *>))
 }

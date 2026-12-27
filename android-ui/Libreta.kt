@@ -238,7 +238,8 @@ object Libreta {
     /** Lo que no parabas de poner hace un tiempo y has dejado: la funda «Redescubre» de Inicio (null: nada, o aún no lo ha mirado). */
     @Volatile var antes: Recordar.Antes? = null; private set
     /** Piensa qué proponer, con todo lo escuchado (nunca en el hilo de la pantalla). Lo de hace un tiempo, una vez al día, que hay que ir a buscarlo. */
-    @Synchronized fun propone() {
+    @Synchronized fun propone() = Memoria.mide("propone") { mira() }
+    private fun mira() {
         val c = Memoria.stats(0); val t = ya(); viene = (Con.TODOS + "").associateWith { Recordar.vienen(c, it, t) }
         val d = Memoria.dayKey(); if (d == antesDe || !Memoria.historial.completo) return
         antesDe = d; val x = Recordar.deAntes(F(null)); if (x == null && antes == null) return; antes = x; Nativo.onMemory()

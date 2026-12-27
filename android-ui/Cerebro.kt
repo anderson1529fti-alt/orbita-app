@@ -197,7 +197,7 @@ object Cerebro {
     /** Si hay algo nuevo que mirar, aparte. */
     fun piensaLuego() { if (Memoria.on() && apegoDe != Memoria.gen && pensando.compareAndSet(false, true)) Libreta.aparte { try { piensa(); Libreta.propone() } finally { pensando.set(false) } } }
     /** Lo mira todo otra vez (nunca en el hilo de la pantalla). */
-    fun piensa() {
+    fun piensa() = Memoria.mide("piensa") {
         val g = Memoria.gen; val hechas = HashMap<String, Int>(); for (o in Libreta.hechas()) if (o.que != "mezcla") for (id in o.ids) hechas[id] = (hechas[id] ?: 0) + 1   // (las de una sesión las elige ella)
         apego = Apego(Memoria.vivas(), Memoria.stats(0).all, System.currentTimeMillis(), { Memoria.clave(it) }, { id -> trackGenres(Lib.byId(id)).toList() }, Libreta.favoritas().mapTo(HashSet()) { it.first }, hechas); apegoDe = g
     }
