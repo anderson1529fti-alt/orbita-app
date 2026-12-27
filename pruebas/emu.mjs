@@ -1648,7 +1648,9 @@ try {
       const s = await js(NI).catch(() => null), x = at(s, 'cab-asa-' + a), y = at(s, 'cab-asa-' + b); if (!x || !y) return false;
       const z = y[1] + (b > a ? 40 : -40), n = 8; sh(`input motionevent DOWN ${x[0]} ${x[1]}`); await sleep(350);
       for (let k = 1; k <= n; k++) { sh(`input motionevent MOVE ${x[0]} ${Math.round(x[1] + (z - x[1]) * k / n)}`); await sleep(120); }
-      await sleep(900); shot('cabina-llevando'); sh(`input motionevent UP ${x[0]} ${z}`); await sleep(1500); return true;
+      await sleep(900); shot('cabina-llevando'); sh(`input motionevent UP ${x[0]} ${z}`); await sleep(1500);
+      // (aquí cada fotograma puede tardar medio segundo, y el trozo baja a su sitio antes de cambiar)
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.cabina.ids.join() !== ${JSON.stringify(((s && s.cabina && s.cabina.ids) || []).join())};`, 5000); return true;
     };
     const tA = await lleva9(0, 1);
     const c1 = await C(); shot('cabina-movida');
