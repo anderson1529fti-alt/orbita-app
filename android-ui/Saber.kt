@@ -34,14 +34,12 @@ import java.util.Locale
  * 7.0 beta 4 · Lo que Nova sabe de ti, todo junto y a la vista: tu nombre, lo que le cuentas («recuerda que mañana tengo
  * un examen», «vivo en Lima», «trabajo de enfermera»), lo que le pides para siempre, tus rutinas, los estilos que le
  * enseñas, lo que aprende escuchándote, sus recuerdos y un diario de vuestras charlas (de qué hablasteis cada día, no lo
- * que dijiste palabra por palabra), que se guarda durante meses. Todo se puede cambiar o borrar, y todo se queda en el
- * móvil. El cerebro grande (y Claude, con clave) lo leen antes de contestar: [context].
+ * que dijiste palabra por palabra). Todo se puede cambiar o borrar, y todo se queda en el móvil. El cerebro grande (y Claude,
+ * con clave) lo leen antes de contestar: [context].
+ * 9.0 beta 3 · Sin límite, en la base del móvil ([Contado]); y con las fechas que le cuentas ([Citas]).
  */
 object Saber {
     private val main = Handler(Looper.getMainLooper())
-    private const val MAX_FACTS = 60
-    /** (el diario: un apunte por día con charla, unos seis meses) */
-    private const val MAX_DAYS = 180
 
     var ver by mutableIntStateOf(0); private set
     private fun changed() { main.post { ver++ }; Ver.bump(); try { Paginas.mark("tu") } catch (ignored: Throwable) { } }
@@ -49,31 +47,37 @@ object Saber {
 
     // ---------------------------------------------------------------- lo que guarda
     fun name(): String = Prefs.str("userName", "")
-    fun facts(): List<Map<String, Any?>> = Json.list(Prefs.get("saber"))?.mapNotNull { Json.obj(it) } ?: emptyList()
-    private fun saveFacts(l: List<Map<String, Any?>>) { Prefs.set("saber", l.takeLast(MAX_FACTS)); changed() }
-    fun diary(): List<Map<String, Any?>> = Json.list(Prefs.get("diario"))?.mapNotNull { Json.obj(it) } ?: emptyList()
+    private val c = Contado(Biblio::norm) { a, k, v -> Libreta.escribe(a, k, v) }
+    @Volatile private var abierto = false
+    /** Lo lee la primera vez que hace falta. */
+    private fun abre(): Contado {
+        if (!abierto) synchronized(c) {
+            if (abierto || !Store.ready) return c
+            fun de(a: String) = Store.recs(a, null, Int.MAX_VALUE).mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) }
+            c.carga(de("saber"), de("diario")); abierto = true; deAntes()
+        }
+        return c
+    }
+    /** Hasta la 9.0 beta 2 iba en los ajustes, y así viene en las copias de entonces: a su sitio, y cuando ya está guardado se quita de allí. */
+    private fun deAntes() {
+        fun l(k: String) = Json.list(Prefs.get(k))?.mapNotNull { Json.obj(it) } ?: emptyList()
+        val f = l("saber"); val d = l("diario"); if (f.isNotEmpty() || d.isNotEmpty()) { c.junta(f, d); Nativo.bg.execute { Prefs.del("saber"); Prefs.del("diario") } }
+    }
+    fun prepara() { abre() }
+    /** Lo de una copia de seguridad, junto a lo que ya sabe. */
+    fun junta(datos: List<Map<String, Any?>>, dias: List<Map<String, Any?>>): Int { abre(); deAntes(); return c.junta(datos, dias).also { changed() } }
+    fun facts(): List<Map<String, Any?>> = abre().datos
+    fun diary(): List<Map<String, Any?>> = abre().dias
     fun diaryOn(): Boolean = Prefs.bool("diarioOn", true)
 
     fun pickName(v: String?) {
         val n = (v ?: "").replace(Regex("[^\\p{L}\\p{N}' -]"), " ").replace(Regex("\\s+"), " ").trim().take(30)
         Prefs.set("userName", n.ifEmpty { null }); changed()
     }
-    fun addFact(text: String, kind: String = "dato", value: String = ""): Map<String, Any?>? {
-        val t = text.replace(Regex("\\s+"), " ").trim().trimEnd('.', ',', ';').take(160)
-        if (t.length < 2 && value.isEmpty()) return null
-        // (lo de un tipo —dónde vives, de qué trabajas…— se cambia; lo demás se suma, sin repetir)
-        val keep = facts().filter { f -> if (kind != "dato") Json.s(f["k"]) != kind else Biblio.norm(Json.s(f["t"])) != Biblio.norm(t) }
-        val f = linkedMapOf<String, Any?>("id" to "s" + System.currentTimeMillis(), "k" to kind, "t" to t, "v" to value.ifEmpty { null }, "ts" to System.currentTimeMillis())
-        saveFacts(keep + f)
-        return f
-    }
-    fun editFact(id: String, text: String) {
-        val t = text.replace(Regex("\\s+"), " ").trim().take(160)
-        if (t.isEmpty()) { delFact(id); return }
-        // (cambiado a mano, ya es lo que tú escribes: un dato suelto)
-        saveFacts(facts().map { f -> if (Json.s(f["id"]) == id) linkedMapOf<String, Any?>("id" to id, "k" to "dato", "t" to t, "ts" to f["ts"]) else f })
-    }
-    fun delFact(id: String) = saveFacts(facts().filter { Json.s(it["id"]) != id })
+    fun addFact(text: String, kind: String = "dato", value: String = "", cita: Citas.Cita? = null): Map<String, Any?>? =
+        abre().pon(text, kind, value, System.currentTimeMillis(), cita)?.also { changed() }
+    fun editFact(id: String, text: String) { abre().cambia(id, text); changed() }
+    fun delFact(id: String) { abre().quita(id); changed() }
 
     /** Un dato, dicho a ti («Vives en Lima») o, para el cerebro grande, del usuario («vive en Lima»). */
     fun second(f: Map<String, Any?>): String = Json.s(f["t"])
@@ -82,7 +86,7 @@ object Saber {
         return when (Json.s(f["k"])) {
             "vive" -> "vive en $v"; "de" -> "es de $v"; "trabajo" -> "trabaja $v"; "estudia" -> "estudia $v"
             "cumple" -> "su cumpleaños es el $v"; "edad" -> "tiene $v años"; "favorita" -> Json.s(f["t"]).replace(Regex("^Tu "), "su ")
-            else -> "te contó: «${Json.s(f["t"])}»"
+            else -> "te contó: «${Json.s(f["t"])}»" + (if (f["dia"] != null) " (${Contado.fecha(Json.l(f["dia"]), System.currentTimeMillis(), Memoria.tz)})" else "")
         }
     }
 
@@ -132,15 +136,16 @@ object Saber {
             if (structured(restQ, raw, q0)) return true
             val v = rawTail(raw, q0, words(restQ))
             if (words(restQ) < 2) return false
+            if (cita(restQ, v, false)) return true
             addFact(Cerebro.cap(v))
             say(Cerebro.pickFresh(listOf("Apuntado. Lo recordaré.", "Hecho, me lo guardo.", "Vale, no se me olvida.")) + " Lo tienes en «Lo que sé de ti»."); return true
         }
         if (structured(q, raw, q0)) return true
+        if (!Charla.askOnly(raw) && cita(q, rawTail(raw, q0, words(q)), true)) return true
         // «olvida que vivo en Lima»
         val fg = Regex("^(olvida|borra|olvidate de) (que |lo de |lo del |lo que te dije de )?(.+)$").find(q)
         if (fg != null && facts().isNotEmpty() && !fg.groupValues[3].startsWith("todo")) {
-            val k = fg.groupValues[3]
-            val f = facts().lastOrNull { x -> val t = Biblio.norm(Json.s(x["t"])); t.contains(k) || (k.length >= 4 && k.contains(t)) || Biblio.norm(Json.s(x["v"])).let { it.isNotEmpty() && k.contains(it) } }
+            val f = abre().cual(fg.groupValues[3])
             if (f != null) { delFact(Json.s(f["id"])); say("Olvidado: ${Recuerdos.lc1(second(f))}."); return true }
         }
         return false
@@ -164,6 +169,21 @@ object Saber {
             val g = m.groupValues[3]; if (words(g) <= 8) { val what = m.groupValues[1].replace("cancion", "canción").replace("genero", "género"); val v = tail(g)
                 val t = "Tu $what ${m.groupValues[2]} es ${if (what == "canción") "«$v»" else v}"; addFact(t, "favorita", v); say("¡Apuntado! ${t}."); return true } }
         return false
+    }
+
+    /**
+     * 9.0 beta 3 · «Mañana tengo un examen», «recuerda que el sábado es la boda de mi prima»: ese día, al abrir Órbita, se acuerda (y al
+     * siguiente pregunta qué tal). [directa]: sin «recuerda», así que solo si se ve que es una cita y no le pides música.
+     */
+    private fun cita(q: String, crudo: String, directa: Boolean): Boolean {
+        val ya = System.currentTimeMillis(); val x = Citas.lee(q, ya, Memoria.tz, crudo) ?: return false
+        if (directa && (x.tipo.isEmpty() || Charla.pide(q))) return false
+        // (tu cumpleaños es de cada año, y va con lo que eres)
+        if (Regex("^(es mi cumple|cumplo( los)?( \\d+)?( años| anos)?$)").containsMatchIn(x.que)) {
+            val v = Contado.diaMes(x.dia, Memoria.tz); addFact("Tu cumpleaños es el $v", "cumple", v); say("¡Apuntado! Tu cumpleaños es el $v."); return true
+        }
+        addFact(Cerebro.cap(x.que), cita = x); val (dice, ofrece) = Citas.anota(x, ya, Memoria.tz); say(dice); if (ofrece.isNotEmpty()) Charla.ofrece(ofrece)
+        return true
     }
 
     /** «¿Qué sabes de mí?»: lo dice y abre la ventana. */
@@ -203,16 +223,7 @@ object Saber {
     fun note(raw: String) {
         if (!diaryOn()) return
         val q = Biblio.norm(raw); if (q.isEmpty()) return
-        val today = dayKey(); val l = diary().toMutableList()
-        val same = l.lastOrNull()?.let { Json.s(it["d"]) == today } == true
-        val cur = LinkedHashMap(if (same) l.last() else linkedMapOf<String, Any?>("d" to today, "n" to 0, "t" to emptyList<String>()))
-        val ts = LinkedHashSet((Json.list(cur["t"]) ?: emptyList()).map { Json.s(it) })
-        // (7.0 beta 5 · sin repetir el mismo tema con otra forma: «trabajo» y «trabajar»)
-        for (x in topicsOf(raw, q)) if (ts.size < 14 && ts.none { it.take(5) == x.take(5) && minOf(it.length, x.length) >= 5 }) ts.add(x)
-        cur["n"] = Json.d(cur["n"]).toInt() + 1; cur["t"] = ts.toList()
-        if (same) l[l.size - 1] = cur else l.add(cur)
-        Prefs.set("diario", l.takeLast(MAX_DAYS))
-        main.post { ver++ }
+        abre().habla(dayKey(), topicsOf(raw, q)); main.post { ver++ }
     }
     private val MES = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
     fun dayLabel(d: String): String {
@@ -226,15 +237,16 @@ object Saber {
         val n = Json.d(e["n"]).toInt(); val ts = (Json.list(e["t"]) ?: emptyList()).map { Json.s(it) }
         return (if (n == 1) "Hablamos una vez" else "Hablamos $n veces") + (if (ts.isNotEmpty()) ": " + Cerebro.listES(ts.take(6)) + "." else ".")
     }
-    fun delDay(d: String) { Prefs.set("diario", diary().filter { Json.s(it["d"]) != d }); changed() }
-    fun clearDiary() { Prefs.set("diario", null); changed() }
-    fun pickDiaryOn(v: Boolean) { Prefs.set("diarioOn", v); if (!v) Prefs.set("diario", null); changed() }
+    fun delDay(d: String) { abre().quitaDia(d); changed() }
+    fun clearDiary() { abre().quitaDias(); changed() }
+    fun pickDiaryOn(v: Boolean) { Prefs.set("diarioOn", v); if (!v) abre().quitaDias(); changed() }
 
     // ---------------------------------------------------------------- para el cerebro grande (y Claude): lo que sabe de ti, en corto
-    fun context(max: Int = 650): String {
+    /** … y de lo que le has contado, lo que viene a cuento de [dice] (lo que le acabas de decir). */
+    fun context(dice: String = "", max: Int = 650): String {
         val out = ArrayList<String>()
         val me = name(); if (me.isNotEmpty()) out.add("Se llama $me.")
-        val fs = facts().takeLast(6); if (fs.isNotEmpty()) out.add(Cerebro.cap(fs.joinToString("; ") { third(it) }) + ".")
+        val fs = abre().elige(Biblio.norm(dice), 6, System.currentTimeMillis(), Memoria.tz); if (fs.isNotEmpty()) out.add(Cerebro.cap(fs.joinToString("; ") { third(it) }) + ".")
         val ps = try { Cerebro.prefList().take(4).map { Recuerdos.lc1(Recuerdos.describePref(it)) } } catch (t: Throwable) { emptyList() }
         if (ps.isNotEmpty()) out.add("Te ha pedido: " + ps.joinToString("; ") + ".")
         val st = try { Memoria.stats(30) } catch (t: Throwable) { null }
@@ -249,15 +261,15 @@ object Saber {
 
     // ---------------------------------------------------------------- borrar
     /** «Olvida todo lo que te he dicho»: tu nombre, lo que le contaste y el diario. */
-    fun clearTold() { Prefs.set("userName", null); Prefs.set("saber", null); Prefs.set("diario", null); changed() }
-    /** «Borrar todo lo que sé de ti»: también lo que le pediste, tus rutinas, los estilos, las que no quieres oír y el historial. */
+    fun clearTold() { Prefs.set("userName", null); abre().olvida(); c.quitaDias(); changed() }
+    /** «Borrar todo lo que sé de ti»: también lo que le pediste, tus rutinas, los estilos, las que no quieres oír, el historial y su libreta. */
     fun clearAll() {
         clearTold()
         Cerebro.savePrefs(emptyList()); Recuerdos.saveRoutines(emptyList())
         Prefs.set("artistGenres", null); Cerebro.genresChanged()
         for (id in Cerebro.ban.toList()) Cerebro.unban(id)
         Prefs.set("chat", null)
-        Memoria.forget(); Prefs.set("daily", null)
+        Memoria.forget(); Libreta.olvidaTodo(); Prefs.set("daily", null)
         try { Inicio.mark() } catch (ignored: Throwable) { }
         changed()
         Nativo.toast("He olvidado todo lo que sabía de ti. Tus canciones, favoritas y listas siguen igual.", 4200)
@@ -287,9 +299,9 @@ object Saber {
         return true
     }
     fun natInfo(): JSONObject {
-        val fa = JSONArray(); for (f in facts()) fa.put(JSONObject().put("id", Json.s(f["id"])).put("k", Json.s(f["k"])).put("t", Json.s(f["t"])))
+        val fa = JSONArray(); for (f in facts().takeLast(60)) fa.put(JSONObject().put("id", Json.s(f["id"])).put("k", Json.s(f["k"])).put("t", Json.s(f["t"])).put("dia", Json.l(f["dia"])).put("cl", Json.s(f["cl"])))
         val da = JSONArray(); for (e in diary().takeLast(5)) da.put(JSONObject().put("d", Json.s(e["d"])).put("n", Json.d(e["n"]).toInt()).put("t", JSONArray((Json.list(e["t"]) ?: emptyList()).map { Json.s(it) })))
-        return JSONObject().put("name", name()).put("facts", fa).put("diary", da).put("diaryOn", diaryOn()).put("ctx", context()).put("open", "saber" in Ventanas.stack)
+        return JSONObject().put("name", name()).put("facts", fa).put("diary", da).put("cuantos", facts().size).put("dias", diary().size).put("diaryOn", diaryOn()).put("ctx", context()).put("open", "saber" in Ventanas.stack)
     }
 }
 

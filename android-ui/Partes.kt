@@ -42,6 +42,10 @@ class Partes {
         val r = max(0.0, med(0, x)) to min(if (dur > 0) dur else 1e9, med(1, y)); return if (r.second - r.first >= 4) r else null
     }
 
+    private fun marcas() = synchronized(this) { rep.sum() + sal.sum() }
+    /** ¿Sabe menos que [o] (la de una copia de seguridad)? */
+    fun menos(o: Partes): Boolean = marcas() < o.marcas()
+
     @Synchronized fun guarda(): Map<String, Any?> = linkedMapOf("ts" to ts, "r" to rep.toList(), "s" to sal.toList(), "tr" to trozos.map { t -> t.map { Math.round(it * 10) } }, "ts2" to saltos.map { t -> t.map { Math.round(it * 10) } })
 
     companion object {

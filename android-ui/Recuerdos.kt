@@ -258,9 +258,21 @@ object Recuerdos {
         return true
     }
 
+    /** 9.0 beta 3 · Una fecha que le contaste («mañana tengo un examen»): ese día se acuerda, y al siguiente pregunta. Una vez al día. */
+    private fun openCita(): Boolean {
+        val ya = System.currentTimeMillis(); val s = Citas.hoy(Saber.facts(), ya, Memoria.tz, Saber.name()) ?: return false
+        val k = Memoria.dayKey(ya) + s.id; if (Prefs.str("citaSaid", "") == k) return false
+        Prefs.set("citaSaid", k)
+        main.postDelayed({
+            Mascota.fecha(s.tipo, s.pasados == 1); Nova.setBubble(s.texto, Nova.name()); Ordenes.chatAdd("nova", s.texto)
+            if (s.pasados == 1) Charla.offer = mapOf("cita" to s.tipo, "until" to System.currentTimeMillis() + 15 * 60_000) else if (s.tipo == "viaje") Charla.ofrece("m_coche", 15 * 60_000L)
+        }, 2500)
+        return true
+    }
+
     /** «openGreeting»: al abrir, una rutina; si no, un recuerdo o el resumen de la semana (escrito, no dicho). */
     fun openGreeting() {
-        if (openRoutine()) return
+        val rutina = openRoutine(); if (openCita() || rutina) return
         val today = todayUtc(); if (Prefs.str("memoSaid", "") == today) return
         var line: String? = null
         if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY && Prefs.str("weekSaid", "") != today) { line = weekSummary().ifEmpty { null }; if (line != null) Prefs.set("weekSaid", today) }

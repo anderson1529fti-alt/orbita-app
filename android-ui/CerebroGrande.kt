@@ -217,7 +217,7 @@ object CerebroGrande {
         val t = Player.current(); val c = Calendar.getInstance()
         val wl = try { Online.weatherLine().trim() } catch (e: Throwable) { "" }
         val recent = Ordenes.log().dropLast(1).takeLast(6).joinToString("\n") { m -> "${if (Json.s(m["who"]) == "me") "Usuario" else name}: ${clean(Json.s(m["text"])).take(160)}" }
-        val known = try { clean(Saber.context()) } catch (e: Throwable) { "" }
+        val known = try { clean(Saber.context(raw)) } catch (e: Throwable) { "" }
         val user = "Contexto: ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]}, ${c.get(Calendar.HOUR_OF_DAY)}:${Momento.pad(c.get(Calendar.MINUTE))}. " +
             (if (t != null) "Suena «${clean(t.title)}» de ${clean(t.artist)}." else "No suena nada.") + (if (wl.isNotEmpty()) " $wl" else "") + "\n" +
             (if (known.isNotEmpty()) "Lo que sabes del usuario: $known\n" else "") +

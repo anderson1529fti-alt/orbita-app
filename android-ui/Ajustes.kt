@@ -248,7 +248,7 @@ object Copia {
         }
         return linkedMapOf("app" to "orbita", "kind" to "backup", "v" to 4, "created" to System.currentTimeMillis(), "version" to Ajustes.version(), "settings" to settings,
             "tracks" to tracks, "playlists" to Lib.playlists, "wishlist" to Store.recs("wishlist").mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) },
-            "lyrics" to lyrics, "clips" to clips, "remixes" to remixes, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>())) to files
+            "lyrics" to lyrics, "clips" to clips, "remixes" to remixes, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>()), "libreta" to Libreta.copia()) to files
     }
 
     /** (pruebas) la copia de las pruebas: en la app, no en Descargas */
@@ -441,7 +441,6 @@ object Copia {
         fun escuchas(l: Sequence<Map<String, Any?>>) { for (x in l.chunked(500)) Store.tx { for (e in x) escucha(e) } }
         escuchas((Json.list(j["events"]) ?: emptyList()).asSequence().mapNotNull { Json.obj(it) })
         entra(dir, "escuchas.jsonl")?.useLines { l -> escuchas(l.mapNotNull { Json.obj(Json.parseOr(it, null)) }) }
-        if (evs > 0) Memoria.rehaz()
         for (l in (Json.list(j["lyrics"]) ?: emptyList()).mapNotNull { Json.obj(it) }) { val id = mapId(Json.s(l["id"])) ?: continue; val nl = LinkedHashMap(l); nl["id"] = id; Store.putRec("lyrics", id, Json.str(nl)) }
         var clips = 0
         for (c in (Json.list(j["clips"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
@@ -490,12 +489,18 @@ object Copia {
                     val l = (cur + (Json.list(v) ?: emptyList())).mapNotNull { Json.obj(it) }.distinctBy { Json.d(it["t"]) }.sortedByDescending { Json.d(it["t"]) }.take(10)
                     Prefs.set("karHist:$id", l)
                 }
+                k == "saber" || k == "diario" -> { }   // (los de una copia de antes de la 9.0 beta 3: abajo, a su sitio)
                 k.startsWith("karLetra:") -> { val id = mapId(k.removePrefix("karLetra:")) ?: continue; if (v is Number) Prefs.set("karLetra:$id", v) }
                 k.startsWith("karRango:") -> { val id = mapId(k.removePrefix("karRango:")) ?: continue; if (Prefs.get("karRango:$id") == null) Prefs.set("karRango:$id", v) }
                 else -> Prefs.set(k, v)
             }
         }
-        info = org.json.JSONObject().put("restaurada", true).put("canciones", matched).put("listas", pls).put("remixes", rxs).put("proyectos", prs)
+        // (9.0 beta 3 · su libreta y lo que le cuentas; y con los aparatos ya sabidos, las cuentas de lo que escuchas)
+        val aj = Json.obj(j["settings"]); fun deAntes(k: String) = (Json.list(aj?.get(k)) ?: emptyList()).mapNotNull { Json.obj(it) }
+        var cosas = 0
+        try { cosas = Libreta.junta(Json.obj(j["libreta"]) ?: emptyMap(), ::mapId) + Saber.junta(deAntes("saber"), deAntes("diario")) } catch (e: Throwable) { Nativo.note("copia: la libreta: ${e.message}") }
+        if (evs > 0 || cosas > 0) Memoria.rehaz()
+        info = org.json.JSONObject().put("restaurada", true).put("libreta", cosas).put("canciones", matched).put("listas", pls).put("remixes", rxs).put("proyectos", prs)
             .put("proyectosEstudio", cab).put("grabaciones", clips).put("eventos", evs)
         val extra = (if (rxs > 0) ", $rxs ${if (rxs == 1) "remix" else "remixes"}" else "") + (if (cab > 0) ", $cab ${if (cab == 1) "proyecto" else "proyectos"} del Estudio" else "") +
             (if (clips > 0) ", $clips grabaciones" else "")

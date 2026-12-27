@@ -43,6 +43,15 @@ class Apuntes(private val tz: TimeZone, private val guarda: (String, String?) ->
         a.fechas.add(ts); if (a.fechas.size > 1 && ts < a.fechas[a.fechas.size - 2]) a.fechas.sort(); while (a.fechas.size > Apunte.FECHAS) a.fechas.removeAt(0); a.ult = a.fechas.last()
         guarda(k, a.guarda())
     }
+    /** La de una copia de seguridad, junto a la que haya: se queda la que más sabe, con las fechas de la otra que no tenga. Devuelve si cambia algo. */
+    @Synchronized fun junta(k: String, v: String): Boolean {
+        val b = Apunte.lee(k, v) ?: return false; val a = todas[k]; if (a == null) { todas[k] = b; guarda(k, b.guarda()); return true }
+        val m = if (b.n > a.n) b else a; val o = if (m === a) b else a
+        val mas = o.fechas.filter { it !in m.fechas && (m.fechas.size < Apunte.FECHAS || it > m.fechas[0]) }; if (m === a && mas.isEmpty()) return false
+        if (o.ult > m.ult) m.t = o.t
+        for (t in mas) { m.n++; m.horas[hora(t)]++; m.fechas.add(t) }; m.fechas.sort(); while (m.fechas.size > Apunte.FECHAS) m.fechas.removeAt(0); m.ult = m.fechas.last()
+        todas[k] = m; guarda(k, m.guarda()); return true
+    }
     @Synchronized fun de(k: String): Apunte? = todas[k]
     val vacio: Boolean @Synchronized get() = todas.isEmpty()
     @Synchronized fun cuantas(): Int = todas.values.sumOf { it.n }

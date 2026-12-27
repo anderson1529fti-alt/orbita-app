@@ -164,7 +164,8 @@ internal object NbDatos {
         "cabina" to "¿Abro el Estudio de DJ?",
         "recordar" to "¿Quieres que lo recuerde?"
     )
-    val OFFER_REQ: Map<String, String> = mapOf("m_relax" to "algo tranquilo", "m_triste" to "algo que me acompañe", "m_animar" to "algo alegre para animarme", "m_fiesta" to "música de fiesta")
+    val OFFER_REQ: Map<String, String> = mapOf("m_relax" to "algo tranquilo", "m_triste" to "algo que me acompañe", "m_animar" to "algo alegre para animarme", "m_fiesta" to "música de fiesta",
+        "m_focus" to "música para concentrarme", "m_coche" to "música para el viaje", "m_deporte" to "algo con energía")
     val NUM: Map<String, Int> = mapOf("un" to 1, "una" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4, "cinco" to 5, "seis" to 6, "siete" to 7, "ocho" to 8, "nueve" to 9, "diez" to 10)
     val CLOUD: Map<String, String> = mapOf("mas_movida" to "mas_ritmo", "mas_tranquila" to "mas_calma", "subir_volumen" to "subir_vol", "bajar_volumen" to "bajar_vol")
     /** Las frases de la comprobación de «Ajustes» y lo que significan. */

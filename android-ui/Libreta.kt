@@ -38,7 +38,7 @@ object Libreta {
 
     private val porEscribir = LinkedHashMap<Pair<String, String>, String?>()
     /** Guarda uno (null: lo borra). Lo que llega a la vez se escribe junto. */
-    private fun escribe(almacen: String, k: String, v: String?) {
+    fun escribe(almacen: String, k: String, v: String?) {
         val sola = synchronized(porEscribir) { porEscribir.isEmpty().also { porEscribir[almacen to k] = v } }
         if (sola) Nativo.bg.execute { escribe() }
     }
@@ -63,7 +63,27 @@ object Libreta {
     /** Abre, si no lo está, y hace algo, en segundo plano. */
     private fun luego(f: () -> Unit) { hilo.execute { try { abre(); f() } catch (t: Throwable) { Nativo.note("libreta: ${t.message}") } } }
     /** (al rato de abrir Órbita, para tenerla a mano) */
-    fun prepara() = luego { }
+    fun prepara() = luego { Saber.prepara() }
+
+    // ---------------------------------------------------------------- la copia de seguridad
+    /** Donde se guarda lo de la libreta y lo que le cuentas. */
+    private val ALMACENES = listOf("pide", "busca", "partes", "aparatos", "hecho", "saber", "diario")
+    /** Todo, para la copia: cada almacén, con sus claves. */
+    fun copia(): Map<String, Any?> { Saber.prepara(); escribe(); return ALMACENES.associateWith { s -> Store.recs(s, null, Int.MAX_VALUE).associate { (k, v) -> k to Json.parseOr(v, null) } } }
+    /** Lo de una copia, junto a lo que ya hay ([mapId]: la canción de este móvil). Devuelve cuántas cosas entran. */
+    @Synchronized fun junta(m: Map<String, Any?>, mapId: (String) -> String?): Int {
+        abre(); var n = 0
+        fun cada(s: String, f: (String, Map<String, Any?>) -> Boolean) { for ((k, v) in Json.obj(m[s]) ?: return) { val o = Json.obj(v) ?: continue; if (f(k, o)) n++ } }
+        cada("pide") { k, v -> pide.junta(k, Json.str(v)) }; cada("busca") { k, v -> busca.junta(k, Json.str(v)) }
+        cada("partes") { k, v -> val id = mapId(k); val p = Partes.lee(v); val a = id?.let { partes[it] }; (id != null && (a == null || a.menos(p))).also { if (it) { partes[id!!] = p; escribe("partes", id, Json.str(p.guarda())) } } }
+        cada("aparatos") { k, v -> val b = Aparato.lee(k, Json.str(v)); (b != null).also { if (it) { val a = aparatos.getOrPut(k) { Aparato(k) }; a.junta(b!!); sabe(a); escribe("aparatos", k, a.guarda()) } } }
+        cada("hecho") { k, v ->
+            val o = Obra.lee(k, Json.str(v))?.let { x -> Obra(x.ts, x.que, x.titulo, x.ids.map { mapId(it) ?: it }, x.nota) }
+            (o != null && hechas().none { it.clave == k }).also { if (it) { synchronized(obras) { obras.add(o!!); obras.sortBy { x -> x.ts } }; escribe("hecho", k, o!!.guarda()) } }
+        }
+        fun l(s: String) = (Json.obj(m[s]) ?: emptyMap()).values.mapNotNull { Json.obj(it) }
+        n += Saber.junta(l("saber"), l("diario")); escribe(); cambia(); return n
+    }
 
     // ---------------------------------------------------------------- lo que le pides y lo que buscas
     private class Dicho(val k: String, val t: String, val ts: Long)

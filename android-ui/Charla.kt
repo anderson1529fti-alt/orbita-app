@@ -425,12 +425,22 @@ object Charla {
         }
         return null
     }
+    /** Le pide música («pon», «quiero oír», «algo para…»). */
+    fun pide(q: String): Boolean = MUSIC_RE.containsMatchIn(q)
     fun looksMusic(q: String): Boolean = MUSIC_RE.containsMatchIn(q) || Cerebro.genreOf(q) != null || libArtist(q) != null || Cerebro.anyIntent(q)
 
     // ---------------------------------------------------------------- ofertas: «¿te pongo algo tranquilo?» → «vale»
     fun offer(q: String): Boolean {
         val o = offer ?: return false
         if (now() > Json.d(o["until"])) { offer = null; return false }
+        // (9.0 beta 3 · «ayer tenías un examen, ¿qué tal fue?» → «aprobé»)
+        if (o["cita"] != null) {
+            val r = Citas.responde(q); if (r == 0) return false
+            Mascota.siente(if (r > 0) "c_feliz" else "c_triste")
+            if (r > 0) { say(pick(listOf("¡Cuánto me alegro! ¿Lo celebramos con algo animado?", "¡Qué bien! Eso hay que celebrarlo. ¿Te pongo algo alegre?"))); ofrece("m_animar") }
+            else { say(pick(listOf("Vaya, lo siento. ¿Te pongo algo que te acompañe?", "Otra vez será. ¿Te pongo algo para animarte?"))); ofrece("m_triste") }
+            return true
+        }
         // (9.0 beta 3 · lo que ofrece su memoria: «ponlas», «bórralas»; y «olvídalo», cuando pregunta si lo olvida, puede ser las dos cosas)
         val rec = (o["recuerdo"] as? Recordar.R)?.let { Recordar.responde(q, it) } ?: 0
         if (rec == 2) { offer = o + ("until" to now() + 60000); say("¿Lo borro de mi memoria o lo dejamos como está? Dime «bórralo» o «déjalo»."); return true }
@@ -448,6 +458,8 @@ object Charla {
         val req = Json.s(o["req"]); if (req.isNotEmpty()) Ordenes.mixFromChat(req, Json.s(o["hint"]))
         val sl = o["sleep"]; if (sl != null) main.postDelayed({ Player.setSleep(Json.s(sl)) }, 1500)
     }
+    /** Acaba de ofrecer esa música: un «sí» la pone. */
+    fun ofrece(it: String, ms: Long = 60_000) { offer = offerMix(it) + ("until" to now() + ms) }
     private fun offerMix(it: String, extra: Map<String, Any?> = emptyMap()): Map<String, Any?> = linkedMapOf<String, Any?>("req" to (NbDatos.OFFER_REQ[it] ?: ""), "hint" to (NbDatos.INTENTS[it]?.run ?: "")).apply { putAll(extra) }
 
     // ---------------------------------------------------------------- 3.4 · lo que le acabas de pedir, y sus detalles
@@ -669,7 +681,7 @@ object Charla {
         val wl = try { Online.weatherLine().trim() } catch (e: Throwable) { "" }
         val prompt = "Eres $name, la DJ de Órbita, una app de música en el móvil. ${Nova.personaPrompt()}\n" +
             "Ahora es ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]} y son las ${c.get(Calendar.HOUR_OF_DAY)}:${Momento.pad(c.get(Calendar.MINUTE))}. ${if (t != null) "Está sonando «${t.title}» de ${t.artist}." else "Ahora no suena nada."} $wl\n" +
-            (Saber.context().let { if (it.isNotEmpty()) "Lo que sabes del usuario: $it\n" else "" }) +
+            (Saber.context(raw, 1200).let { if (it.isNotEmpty()) "Lo que sabes del usuario: $it\n" else "" }) +
             (if (recent.isNotEmpty()) "Lo último que habéis hablado:\n$recent\n" else "") + "El usuario te acaba de decir: «$raw»\n\n" +
             "Decide qué hacer y contesta. Acciones posibles: $CLOUD_LIST.\n" +
             "Devuelve solo un JSON así: {\"accion\": \"...\", \"detalle\": \"...\", \"respuesta\": \"...\", \"oferta\": \"...\"}\n" +

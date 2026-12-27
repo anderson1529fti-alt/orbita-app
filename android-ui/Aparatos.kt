@@ -61,6 +61,8 @@ class Aparato(val nombre: String) {
     val clase: String get() = if (dicho == NO) "" else dicho.ifEmpty { Aparatos.clase(tipo, nombre) ?: "" }
     fun usa(t: Int, s: Double, ts: Long) { tipo = t; n++; sec += s; if (ts0 == 0L || ts < ts0) ts0 = ts; if (ts > ult) ult = ts }
     fun pregunta(ts: Long) { veces++; cuando = ts }
+    /** El mismo, de una copia de seguridad: lo que más se ha usado de los dos, y lo que le dijiste que es si aquí aún no se lo has dicho. */
+    fun junta(o: Aparato) { if (o.n > n) { n = o.n; sec = o.sec; if (o.ult > ult) tipo = o.tipo }; if (o.ts0 != 0L && (ts0 == 0L || o.ts0 < ts0)) ts0 = o.ts0; ult = maxOf(ult, o.ult); if (dicho.isEmpty()) dicho = o.dicho; if (o.veces > veces) { veces = o.veces; cuando = o.cuando } }
     fun guarda(): String = Json.str(linkedMapOf<String, Any?>("t" to tipo, "n" to n, "s" to Math.round(sec), "a" to ts0, "u" to ult).also { if (dicho.isNotEmpty()) it["d"] = dicho; if (veces > 0) { it["q"] = veces; it["qt"] = cuando } })
     companion object {
         const val NO = "?"

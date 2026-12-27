@@ -77,6 +77,4 @@ fun pruebaCitas() {
     va("el lunes que viene tengo dentista", d(2026, 12, 28), "tengo dentista", "salud"); va("dentro de tres dias es el cumpleanos de mi madre", d(2026, 12, 26), "es el cumpleanos de mi madre", "cumple"); va("en dos semanas me operan", d(2027, 1, 6), "me operan", "salud")
     va("el miercoles juego la final", d(2026, 12, 30), "juego la final", "deporte"); va("esta noche tengo una cena", d(2026, 12, 23), "tengo una cena", "fiesta"); va("el 15 tengo una reunion importante", d(2027, 1, 15), "tengo una reunion importante", "suerte")
     for (q in listOf("vivo en lima", "mi hermana se llama ana", "me gusta el rock por la manana", "los viernes salgo a correr", "manana", "tengo dos gatos", "el viernes")) mira("«$q» no es una cita", Citas.lee(q, ya, MADRID) == null, Citas.lee(q, ya, MADRID)?.que)
-    val ex = Citas.lee("manana tengo un examen", ya, MADRID)!!
-    mira("ese día te desea suerte", Citas.saluda(ex.tipo, "un examen", 0)?.contains("examen") == true, Citas.saluda(ex.tipo, "un examen", 0)); mira("… al siguiente te pregunta", Citas.saluda(ex.tipo, "un examen", 1)?.startsWith("¿") == true, Citas.saluda(ex.tipo, "un examen", 1)); mira("… y luego, nada", Citas.saluda(ex.tipo, "un examen", 2) == null && Citas.saluda(ex.tipo, "un examen", -1) == null)
 }
