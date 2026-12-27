@@ -144,6 +144,17 @@ internal object Mascota {
         pide(4000L) { n -> n.haz(q.first); n.pon(q.second, q.third); if (c == "c_piropo" || c == "c_gracias") n.brota(3, if (c == "c_piropo") 9 else 3, 1f, .36f, .62f) }
     }
 
+    /** 9.0 beta 3 · Al abrir Órbita, un día que le habías contado (tu cumpleaños, un examen, un viaje) o al siguiente ([ayer]: pregunta qué tal). */
+    fun fecha(tipo: String, ayer: Boolean) = pide(4000L) { n ->
+        when {
+            ayer -> { n.haz(Gesto.BUSCA); n.pon(Cara.CURIOSA, 3.4f) }
+            tipo == "mio" || tipo == "cumple" || tipo == "fiesta" -> { n.haz(Gesto.CELEBRA); n.pon(if (tipo == "mio") Cara.ESTRELLAS else Cara.RISA, 4f); n.brota(5, if (tipo == "mio") 26 else 12, 0f, 0f, 0f) }
+            tipo == "salud" -> { n.haz(Gesto.MIMOS); n.pon(Cara.FELIZ, 3.4f) }
+            tipo == "viaje" -> { n.haz(Gesto.SALUDA); n.pon(Cara.FELIZ, 3.4f) }
+            else -> { n.haz(Gesto.PALMAS); n.pon(Cara.ORGULLO, 3.4f) }
+        }
+    }
+
     /** Has saltado de canción con el dedo (no porque se acabara la otra). */
     fun saltada() { saltoAt = SystemClock.uptimeMillis() }
     /** La ruleta: la sigue con la mirada mientras gira y alucina con lo que sale. */

@@ -231,6 +231,37 @@ object NovaCore : NovaAudioEngine.Listener {
         return false
     }
 
+    // ---------------------------------------------------------------- 9.0 beta 3 · con qué se oye (el móvil, unos auriculares, el coche…)
+    /** Con qué se oía la última vez que se miró, tal como lo dice Android ([Aparatos.cruda]); "" si no se sabe. */
+    @Volatile var con = ""; private set
+    /** (en las pruebas: el aparato que se hace ver que hay, como lo diría Android) */
+    @Volatile var finge: String? = null
+    /** Lo mira ahora: el aparato por el que sale nuestro sonido; si no suena, por donde saldría. */
+    fun salida(): String {
+        finge?.let { con = it; return it }
+        con = try {
+            val am = audio(); var d: AudioDeviceInfo? = if (external) null else NovaAudioIO.AndroidOutput.aparato()
+            if (d == null && Build.VERSION.SDK_INT >= 33) d = am.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).firstOrNull()
+            // (Android de antes no dice por dónde saldría: lo que esté conectado, por el orden que él sigue)
+            if (d == null) d = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).minByOrNull { Aparatos.turno(it.type) }
+            if (d == null) "" else Aparatos.cruda(d.type, d.productName?.toString()?.takeIf { it != Build.MODEL } ?: "", enCoche())
+        } catch (t: Throwable) { "" }
+        return con
+    }
+    private var coche = false; private var cocheAt = 0L; private var auto: Boolean? = null
+    /** ¿Está el móvil en el coche? (en modo coche o con Android Auto; se mira cada medio minuto). */
+    private fun enCoche(): Boolean {
+        val ya = android.os.SystemClock.elapsedRealtime(); if (cocheAt != 0L && ya - cocheAt < 30_000) return coche
+        cocheAt = ya
+        coche = try { (ctx().getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == android.content.res.Configuration.UI_MODE_TYPE_CAR } catch (t: Throwable) { false } || androidAuto()
+        return coche
+    }
+    /** Android Auto dice en esta dirección si está conectado (0: no). */
+    private fun androidAuto(): Boolean = try {
+        val hay = auto ?: (ctx().packageManager.resolveContentProvider("androidx.car.app.connection", 0) != null).also { auto = it }
+        hay && ctx().contentResolver.query(android.net.Uri.parse("content://androidx.car.app.connection"), arrayOf("CarConnectionState"), null, null, null)?.use { c -> val i = c.getColumnIndex("CarConnectionState"); i >= 0 && c.moveToFirst() && c.getInt(i) != 0 } == true
+    } catch (t: Throwable) { false }
+
     // ---------------------------------------------------------------- avisos a la app (si está abierta)
     private fun emit(o: JSONObject) { try { sink?.audio(o) } catch (ignored: Throwable) { } }
 
@@ -257,7 +288,7 @@ object NovaCore : NovaAudioEngine.Listener {
             keepAwake(any)
             countListen(e)
             sleepTick(e)
-            if (++btTick % 8 == 0) e.setBluetooth(btOut())
+            if (++btTick % 8 == 0) { e.setBluetooth(btOut()); if (any) salida() }
             // 4.2 · por dónde va, cada 10 s (para volver a ponerla si Android cierra Órbita)
             if (any && ++saveTick % 40 == 0) savePos()
         } catch (ignored: Throwable) {
@@ -272,7 +303,7 @@ object NovaCore : NovaAudioEngine.Listener {
         val src = e.source(sl)
         val it = queue.now()
         val mine = it != null && src != null && src == it.src
-        l.tick(sl, src, e.playing(sl), e.position(sl), e.duration(sl), if (mine) it!!.title else null, if (mine) it!!.artist else null)
+        l.tick(sl, src, e.playing(sl), e.position(sl), e.duration(sl), if (mine) it!!.title else null, if (mine) it!!.artist else null, con)
     }
 
     /** 3.6 · El temporizador para dormir: baja la música poco a poco y la para, aunque la app esté dormida. */

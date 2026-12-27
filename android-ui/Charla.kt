@@ -425,17 +425,31 @@ object Charla {
         }
         return null
     }
+    /** Le pide música («pon», «quiero oír», «algo para…»). */
+    fun pide(q: String): Boolean = MUSIC_RE.containsMatchIn(q)
     fun looksMusic(q: String): Boolean = MUSIC_RE.containsMatchIn(q) || Cerebro.genreOf(q) != null || libArtist(q) != null || Cerebro.anyIntent(q)
 
     // ---------------------------------------------------------------- ofertas: «¿te pongo algo tranquilo?» → «vale»
     fun offer(q: String): Boolean {
         val o = offer ?: return false
         if (now() > Json.d(o["until"])) { offer = null; return false }
-        if (YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
+        // (9.0 beta 3 · «ayer tenías un examen, ¿qué tal fue?» → «aprobé»)
+        if (o["cita"] != null) {
+            val r = Citas.responde(q); if (r == 0) return false
+            Mascota.siente(if (r > 0) "c_feliz" else "c_triste")
+            if (r > 0) { say(pick(listOf("¡Cuánto me alegro! ¿Lo celebramos con algo animado?", "¡Qué bien! Eso hay que celebrarlo. ¿Te pongo algo alegre?"))); ofrece("m_animar") }
+            else { say(pick(listOf("Vaya, lo siento. ¿Te pongo algo que te acompañe?", "Otra vez será. ¿Te pongo algo para animarte?"))); ofrece("m_triste") }
+            return true
+        }
+        // (9.0 beta 3 · lo que ofrece su memoria: «ponlas», «bórralas»; y «olvídalo», cuando pregunta si lo olvida, puede ser las dos cosas)
+        val rec = (o["recuerdo"] as? Recordar.R)?.let { Recordar.responde(q, it) } ?: 0
+        if (rec == 2) { offer = o + ("until" to now() + 60000); say("¿Lo borro de mi memoria o lo dejamos como está? Dime «bórralo» o «déjalo»."); return true }
+        if (rec == 1 || YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
         if (NO.containsMatchIn(q)) { offer = null; say(if (o["confirm"] != null) pick(listOf("Vale. ¿Me lo dices de otra forma?", "Entendido, no era eso. Prueba a decírmelo con otras palabras.")) else pick(listOf("Vale, como quieras.", "Sin problema.", "De acuerdo, aquí sigo."))); return true }
         return false   // otra cosa: la oferta se queda un minuto, por si el cerebro oye un «sí» con otras palabras
     }
     private fun doOffer(o: Map<String, Any?>) {
+        (o["recuerdo"] as? Recordar.R)?.let { Libreta.acepta(it); return }
         val rec = o["rec"] as? String
         if (rec != null) { val i = Recos.list().indexOfFirst { Json.s(it["id"]) == rec }; if (i >= 0) { if (o["now"] == true) Recos.play(i, false) else Recos.offerDo(rec) }; return }
         val confirm = o["confirm"] as? String
@@ -444,6 +458,8 @@ object Charla {
         val req = Json.s(o["req"]); if (req.isNotEmpty()) Ordenes.mixFromChat(req, Json.s(o["hint"]))
         val sl = o["sleep"]; if (sl != null) main.postDelayed({ Player.setSleep(Json.s(sl)) }, 1500)
     }
+    /** Acaba de ofrecer esa música: un «sí» la pone. */
+    fun ofrece(it: String, ms: Long = 60_000) { offer = offerMix(it) + ("until" to now() + ms) }
     private fun offerMix(it: String, extra: Map<String, Any?> = emptyMap()): Map<String, Any?> = linkedMapOf<String, Any?>("req" to (NbDatos.OFFER_REQ[it] ?: ""), "hint" to (NbDatos.INTENTS[it]?.run ?: "")).apply { putAll(extra) }
 
     // ---------------------------------------------------------------- 3.4 · lo que le acabas de pedir, y sus detalles
@@ -475,7 +491,7 @@ object Charla {
                 else "¡Hecho! Elige la canción que quieres pasar a $gen y toca «Convertir a $gen». Si eliges tres o más, te hago un remix en $gen.")
             else if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
             else say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
-            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
+            Libreta.cumplido(); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
@@ -596,14 +612,14 @@ object Charla {
         if (it.startsWith("c_")) { chat(it); return }
         offer = null
         when (it) {
-            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
+            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0, false); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
             "artista" -> { Ordenes.aboutArtist(artistIn(raw, q) ?: (if (t != null && !t.net) t.artist else null)); return }
             "recuerdos" -> { Saber.show(); return }
             // 7.0 beta 4 · un remix, la Cabina y «recuerda que…» dichos con tus palabras
             "remix" -> { follow("hazme un remix " + q); return }
             "cabina" -> { follow("la cabina"); return }
             "recordar" -> { remember(raw, q); return }
-            "sorpresa" -> { Mezclas.create(surprise = true, autoplay = true); return }
+            "sorpresa" -> { Libreta.cumplido(); Mezclas.create(surprise = true, autoplay = true); return }
             "favoritas", "descubrir" -> { Ordenes.mixFromChat(clean, meta?.run ?: ""); return }
         }
         val run = meta?.run
@@ -665,7 +681,7 @@ object Charla {
         val wl = try { Online.weatherLine().trim() } catch (e: Throwable) { "" }
         val prompt = "Eres $name, la DJ de Órbita, una app de música en el móvil. ${Nova.personaPrompt()}\n" +
             "Ahora es ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]} y son las ${c.get(Calendar.HOUR_OF_DAY)}:${Momento.pad(c.get(Calendar.MINUTE))}. ${if (t != null) "Está sonando «${t.title}» de ${t.artist}." else "Ahora no suena nada."} $wl\n" +
-            (Saber.context().let { if (it.isNotEmpty()) "Lo que sabes del usuario: $it\n" else "" }) +
+            (Saber.context(raw, 1200).let { if (it.isNotEmpty()) "Lo que sabes del usuario: $it\n" else "" }) +
             (if (recent.isNotEmpty()) "Lo último que habéis hablado:\n$recent\n" else "") + "El usuario te acaba de decir: «$raw»\n\n" +
             "Decide qué hacer y contesta. Acciones posibles: $CLOUD_LIST.\n" +
             "Devuelve solo un JSON así: {\"accion\": \"...\", \"detalle\": \"...\", \"respuesta\": \"...\", \"oferta\": \"...\"}\n" +
@@ -692,7 +708,7 @@ object Charla {
         if (a == "cancion") {
             val tr = if (det.isNotEmpty()) Recuerdos.resolveTarget(det) else null
             when (Json.s(tr?.get("type"))) {
-                "track" -> { val id = Json.s(tr!!["value"]); if (Player.current() == null) Player.playQueue(listOf(id), 0) else { Player.playNext(id); Player.next(false) }; say(resp.ifEmpty { "Marchando ${Json.s(tr["name"])}." }) }
+                "track" -> { Libreta.cumplido(); val id = Json.s(tr!!["value"]); if (Player.current() == null) Player.playQueue(listOf(id), 0) else { Player.playNext(id); Player.next(false) }; say(resp.ifEmpty { "Marchando ${Json.s(tr["name"])}." }) }
                 "artist" -> { if (resp.isNotEmpty()) chatOnly(resp); Ordenes.mixFromChat("canciones de ${Json.s(tr!!["name"])}") }
                 "genre" -> { if (resp.isNotEmpty()) chatOnly(resp); Ordenes.mixFromChat(clean, det) }
                 else -> say(if (det.isNotEmpty()) "No encuentro «$det» en tu música. ¿Te pongo algo parecido?" else "¿Qué canción quieres?").also { if (det.isNotEmpty()) offer = mapOf("req" to det, "until" to now() + 60000) }

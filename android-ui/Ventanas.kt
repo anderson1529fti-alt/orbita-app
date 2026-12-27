@@ -367,7 +367,7 @@ private fun Ventana(id: String, sk: Skin) {
         // 7.0 b2 · la Cabina de DJ
         "cabina" -> CabinaWindow(sk)
         // 7.0 b4 · lo que Nova sabe de ti
-        "saber" -> SaberWindow(sk)
+        "saber" -> SaberHoja(sk)
         // el karaoke (9.0 · en su apartado va en la propia pantalla)
         "karaoke" -> if (!Canta.aqui()) CantaVentana(sk)
         // 9.0 · las hojas de «Ahora»
@@ -779,6 +779,7 @@ private fun npSource(t: Track?): String = when {
     Player.source == "radio" -> "Órbita FM · modo radio"
     Player.source == "daily" -> "Tu mezcla del día"
     Player.source == "mix" -> "Mezcla · " + (Nova.mixName ?: "")
+    Player.source == "recuerdo" -> "De tu memoria" + (if (Libreta.nombre.isNotEmpty()) " · " + Libreta.nombre else "")
     else -> "Desde tu biblioteca"
 }
 
@@ -1156,7 +1157,13 @@ private fun EditWindow(sk: Skin) {
 @Composable
 private fun NewsWindow(sk: Skin) {
     val p = sk.pal
-    Modal(sk, Novedades.titulo, { Ventanas.gone("news") }) {
+    // (9.0 beta 3 · los botones, siempre a la vista: con la lista larga quedaban abajo del todo. Y el grande lleva a lo nuevo)
+    Modal(sk, Novedades.titulo, { Ventanas.gone("news") }, footer = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            SmallBtn(sk, "Vale") { Ventanas.gone("news") }
+            SmallBtn(sk, "Ver lo que sé de ti", primary = true) { Ventanas.gone("news"); Saber.open() }
+        }
+    }) {
         Eyebrow(Novedades.ver, sk)
         H2(sk, Novedades.titulo)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1166,10 +1173,6 @@ private fun NewsWindow(sk: Skin) {
                 val txt = androidx.compose.ui.text.buildAnnotatedString { parts.forEachIndexed { i, s -> if (i % 2 == 1) { pushStyle(androidx.compose.ui.text.SpanStyle(color = p.fg, fontWeight = FontWeight.Bold)); append(s); pop() } else append(s) } }
                 androidx.compose.foundation.text.BasicText(txt, Modifier.weight(1f).lines(15f * sk.tk * 1.45f), style = style(15f * sk.tk, p.muted))
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            SmallBtn(sk, "Vale") { Ventanas.gone("news") }
-            SmallBtn(sk, "Ver el visualizador", primary = true) { Ventanas.gone("news"); VizCtl.openFull() }
         }
     }
 }

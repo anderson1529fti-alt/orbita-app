@@ -114,7 +114,7 @@ internal object Pila {
     /** Las que tapan toda la pantalla, con su fondo sin transparencia. */
     val GRANDES = setOf("karaoke", "cabina", "recap", "viz", "onb", "alarm")
     /** Las hojas que suben desde abajo: se van como vinieron, con lo suyo (y el reproductor, a la barra). */
-    val HOJAS = setOf("mezcladj", "mas", "parati", "mezcla")
+    val HOJAS = setOf("mezcladj", "mas", "parati", "mezcla", "saber")
 
     // ---- las ventanas
     /** Se abre [id], encima de todas. Si ya estaba, se queda como estaba y donde estaba; si se estaba yendo, llega una nueva. */

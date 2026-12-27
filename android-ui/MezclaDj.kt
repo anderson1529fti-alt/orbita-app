@@ -147,6 +147,7 @@ internal object MezclaDj {
         val n = Biblio.plays(t); var v = .45 * g.of(t) + .35 * min(1.0, ln(1.0 + n) / ln(30.0)) + (if (Biblio.liked(t)) .2 else 0.0)
         if (n + t.skips >= 3) v -= .4 * t.skips / (n + t.skips)
         if (Memoria.skipProne(t)) v -= .3
+        v += .2 * Cerebro.tira(t)
         if (ahora - t.lastPlayed < 2 * 3600_000.0) v -= .15
         return v.coerceIn(0.0, 1.0)
     }

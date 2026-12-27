@@ -463,7 +463,8 @@ private fun Pedir(sk: Skin, limpia: Boolean, pid: () -> Float, foco: (Boolean) -
             }
             // mientras se escribe, unas ideas (tocarlas las pide)
             Row(Modifier.pliega { 52f * pid() }.graphicsLayer { alpha = pid() }.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((i, x) in IDEAS.withIndex()) Box(Modifier.spot("idea-$i").press(feel = true, enabled = dentro) { manda(x) }.height(42.dp).background(ink(.06f), CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(x, 14.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1) }
+                val ideas = remember(dentro, Libreta.ver) { Libreta.ideas(6, IDEAS) }
+                for ((i, x) in ideas.withIndex()) Box(Modifier.spot("idea-$i").press(feel = true, enabled = dentro) { manda(x) }.height(42.dp).background(ink(.06f), CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(x, 14.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1) }
             }
         }
     }

@@ -213,6 +213,13 @@ final class NovaAudioIO {
         static volatile short[] cinta;
         static volatile int cintaN, cintaSr;
         private final android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
+        /* 9.0 beta 3 · la salida que está abierta, para preguntarle por dónde suena de verdad */
+        private static volatile AudioTrack abierta;
+        /** El aparato por el que sale el sonido ahora mismo; null si no está sonando (o Android no lo dice). */
+        static android.media.AudioDeviceInfo aparato() {
+            AudioTrack t = abierta;
+            try { return t == null || t.getPlayState() != AudioTrack.PLAYSTATE_PLAYING ? null : t.getRoutedDevice(); } catch (Throwable e) { return null; }
+        }
 
         AndroidOutput(int sr) {
             this.sr = sr;
@@ -223,6 +230,7 @@ final class NovaAudioIO {
                 .setBufferSizeInBytes(Math.max(min * 2, sr / 5 * 2 * 4)).setTransferMode(AudioTrack.MODE_STREAM).build();
             long b = sr / 5; try { b = track.getBufferSizeInFrames(); } catch (Throwable ignored) { }
             lat = b;
+            abierta = track;
         }
 
         public int sampleRate() { return sr; }
@@ -257,6 +265,6 @@ final class NovaAudioIO {
         public long latencyFrames() { return lat; }
         public void pause() { try { track.pause(); } catch (Throwable ignored) { } }
         public void flush() { try { track.flush(); } catch (Throwable ignored) { } }
-        public void close() { try { track.stop(); } catch (Throwable ignored) { } track.release(); }
+        public void close() { if (abierta == track) abierta = null; try { track.stop(); } catch (Throwable ignored) { } track.release(); }
     }
 }

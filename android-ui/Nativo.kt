@@ -117,8 +117,8 @@ object Nativo {
     private fun boot() {
         bg.execute {
             try { Lib.load() } catch (t: Throwable) { note("biblioteca: ${t.message}") }
-            try { Memoria.load() } catch (t: Throwable) { note("memoria: ${t.message}") }
-            try { Cerebro.load() } catch (t: Throwable) { note("cerebro: ${t.message}") }
+            try { Memoria.mide("abrir") { Memoria.load() } } catch (t: Throwable) { note("memoria: ${t.message}") }
+            try { Cerebro.load(); if (Memoria.on() && Cerebro.faltaLaDeHoy()) { Libreta.abre(); Cerebro.piensa() } } catch (t: Throwable) { note("cerebro: ${t.message}") }   // (la mezcla del día, con todo lo que recuerda)
             // (8.4 beta 16 · la mascota se prepara a la vez, en su hilo: al acabar la entrada ya está lista)
             try { if (Mascota.on()) MascotaGL.prepara() } catch (t: Throwable) { note("mascota: ${t.message}") }
             // (8.1 · montar la pantalla, cuando la animación de entrada ya ha entrado: así no le quita fluidez; leer lo de
@@ -137,6 +137,7 @@ object Nativo {
                 show(start)
                 Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
                 Estreno.despues(12000) { bg.execute { try { Store.app?.let { Noche.pide(it) } } catch (t: Throwable) { note("noche: ${t.message}") } } }   // (lo que falte por escuchar, mientras el móvil carga)
+                Estreno.despues(1500) { Libreta.prepara(); bg.execute { try { Memoria.abre(); Memoria.reconoce(); Cerebro.piensaLuego() } catch (t: Throwable) { note("memoria, los meses: ${t.message}") } } }   // (9.0 beta 3 · lo de los meses de antes, y lo que sale de ahí)
                 Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
@@ -397,7 +398,7 @@ object Nativo {
     @Volatile var awake = true; private set
     private var lastBack = 0L
     /** Fuera de Órbita (otra app, la pantalla apagada). */
-    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway() }
+    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway(); Libreta.cierraPartes() }
     /** De vuelta: lo que esperaba (el vídeo), y la música del móvil, por si hay canciones nuevas. */
     fun onBack() {
         awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
@@ -426,7 +427,7 @@ object Nativo {
         UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
         val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
         UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
-        UiState.chatChips = Ordenes.chips.ifEmpty { if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS }
+        UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
         UiState.chatMic = Oido.available()
     }
     fun onLists() { Paginas.mark("listas") }

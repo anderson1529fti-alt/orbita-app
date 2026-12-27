@@ -113,9 +113,20 @@ object Pruebas {
             "fundido" -> { if (o.has("len")) Prefs.set("mixLen", o.optInt("len", 8)); if (o.has("largas")) Prefs.set("mixLong", o.optBoolean("largas")); Ajustes.set("mixStyle", o.optString("v", "auto")) }
             "sonidoGraba" -> { val s = ShortArray((o.optDouble("seg", 30.0) * 48000).toInt() * 2); NovaAudioIO.AndroidOutput.cintaN = 0; NovaAudioIO.AndroidOutput.cinta = s; grabado = null }
             "sonidoGuarda" -> guarda(o.optString("name", "sonido"))
+            // (9.0 beta 3 · que suene por un aparato que aquí no hay, como lo diría Android: «bt8:MAZDA»)
+            "finge" -> NovaCore.finge = o.optString("v").ifEmpty { null }
+            "memoriaMide" -> memoria()
             else -> return false
         }
         return true
+    }
+    /** 9.0 beta 3 · Lo que le cuesta a la pantalla, con todo lo que haya guardado, que acabe una canción: apuntarla y volver a contar lo que enseña. */
+    private fun memoria() {
+        val h = Memoria.historial; val ya = System.currentTimeMillis()
+        Memoria.mide("apunta") { h.suma(Memoria.makeEvent("prueba", 40.0, false, "Prueba", "Prueba", 40.0, false, "library", ya)) }
+        Memoria.mide("mes") { Memoria.stats(30) }; Memoria.mide("siempre") { Memoria.stats(0) }; Memoria.mide("anio") { Recap.stats(Recap.year()) }; Memoria.mide("racha") { Memoria.streakDays() }
+        Memoria.mide("sabe") { Cerebro.memFacts() }; Memoria.mide("tu") { Paginas.sync("tu", true) }; Memoria.mide("inicio") { Inicio.sync(false) }
+        h.olvida(ya, ya + 1)
     }
     @Volatile private var grabado: JSONObject? = null
     /** Lo que ha salido por el altavoz desde «sonidoGraba», a un WAV en la carpeta de las muestras. */

@@ -865,7 +865,7 @@ internal object Karaoke {
     private fun guardaHist(tid: String, n: Int, nv: Int) {
         val l = (Json.list(Prefs.get("karHist:$tid")) ?: emptyList()).mapNotNull { Json.obj(it) }
         val nuevo = listOf<Map<String, Any?>>(mapOf("n" to n, "v" to nv, "t" to System.currentTimeMillis())) + l
-        Prefs.set("karHist:$tid", nuevo.take(10))
+        Prefs.set("karHist:$tid", nuevo.take(10)); Libreta.hice("karaoke", Lib.byId(tid)?.title ?: "", listOf(tid), n.toDouble())
         hist = leeHist(tid)
     }
 

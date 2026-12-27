@@ -177,7 +177,7 @@ object Ajustes {
         val sb = StringBuilder()
         sb.append("Órbita ${version().ifEmpty { "?" }}${if (Json.b(cfg()["beta"])) " beta" else ""} · motor Android · Órbita nativa (Kotlin y Compose) · Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.MODEL})\n")
         sb.append("Ahora: ${if (t != null) t.title + " — " + t.artist else "nada"} · ${if (Player.playing) "sonando" else "en pausa"} · mezcla ${Mezcla.Aud.mix} ${Mezcla.Aud.mixLen.toInt()}s${if (Mezcla.Aud.long) " largas" else ""} · igualar ${Mezcla.Aud.level} · directo ${Mezcla.Aud.direct}\n")
-        sb.append("Canciones: ${Lib.tracks.count { !it.demo }} · listas: ${Lib.playlists.size} · escuchas guardadas: ${Memoria.events.size}\n")
+        sb.append("Canciones: ${Lib.tracks.count { !it.demo }} · listas: ${Lib.playlists.size} · escuchas guardadas: ${Memoria.cuantas}\n")
         sb.append("Descubre: ${if (Prefs.bool("recOn", true)) "encendido" else "apagado"} · ${Recos.count()} recomendaciones\n")
         sb.append("Cerebros: ${try { CerebroGrande.diag() } catch (e: Throwable) { "?" }}\n")
         sb.append("Pantalla: ${UiState.screen}${if (Ventanas.stack.isNotEmpty()) " · ventanas: " + Ventanas.stack.joinToString(" + ") else ""}")
@@ -203,9 +203,9 @@ object Copia {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     @Volatile var busy = false; private set
-    private val SKIP = setOf("apiKey", "ytKey", "nv", "nb", "session", "daily", "lastUpdateCheck", "skipUpdate", "devWelcomeDone", "devHidden")
+    private val SKIP = setOf("memTz", "apiKey", "ytKey", "nv", "nb", "session", "daily", "lastUpdateCheck", "skipUpdate", "devWelcomeDone", "devHidden")
     /** Lo que puede ir dentro del .zip (y nada más: lo demás se ignora al restaurar). */
-    private val ENTRADA = Regex("^(copia\\.json|(remixes|proyectos|voz)/[A-Za-z0-9_.-]{1,80})$")
+    private val ENTRADA = Regex("^(copia\\.json|escuchas\\.jsonl|(remixes|proyectos|voz)/[A-Za-z0-9_.-]{1,80})$")
     /** (pruebas y diagnóstico) cómo fue la última copia o restauración */
     @Volatile var info: org.json.JSONObject = org.json.JSONObject()
 
@@ -222,7 +222,6 @@ object Copia {
         for ((k, v) in Store.kvAll()) { if (k.startsWith("_") || k in SKIP) continue; settings[k] = Json.parseOr(v, null) }
         val all = synchronized(Lib) { Lib.tracks.toList() }
         val tracks = all.filter { !it.demo && !it.net }.map { t -> LinkedHashMap(t.toRecord()).also { it.remove("cover"); it.remove("thumb") } }
-        val events = Store.events().mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) }
         val lyrics = Store.recs("lyrics").mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) }.filter { !Json.b(it["none"]) }
         val clips = ArrayList<Map<String, Any?>>()
         for ((_, v) in Store.recs("voice")) {
@@ -247,9 +246,9 @@ object Copia {
             Remix.proyArchivo(t.id).takeIf { it.isFile }?.let { files.add("proyectos/$n.json" to it); r["proyecto"] = "proyectos/$n.json" }
             remixes.add(r)
         }
-        return linkedMapOf("app" to "orbita", "kind" to "backup", "v" to 3, "created" to System.currentTimeMillis(), "version" to Ajustes.version(), "settings" to settings,
+        return linkedMapOf("app" to "orbita", "kind" to "backup", "v" to 4, "created" to System.currentTimeMillis(), "version" to Ajustes.version(), "settings" to settings,
             "tracks" to tracks, "playlists" to Lib.playlists, "wishlist" to Store.recs("wishlist").mapNotNull { (_, v) -> Json.obj(Json.parseOr(v, null)) },
-            "events" to events, "lyrics" to lyrics, "clips" to clips, "remixes" to remixes, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>())) to files
+            "lyrics" to lyrics, "clips" to clips, "remixes" to remixes, "demoStats" to (Prefs.get("demoStats") ?: emptyMap<String, Any?>()), "libreta" to Libreta.copia()) to files
     }
 
     /** (pruebas) la copia de las pruebas: en la app, no en Descargas */
@@ -265,11 +264,13 @@ object Copia {
                 val (m, files) = build()
                 val text = Json.str(m)
                 val name = "orbita-copia-${Memoria.dayKey()}.zip"
-                val a = Nativo.act ?: throw IllegalStateException("sin app")
+                val a = Nativo.act ?: throw IllegalStateException("sin app"); var evs = 0
                 fun escribe(os: java.io.OutputStream) {
                     java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(os, 1 shl 16)).use { z ->
                         z.setLevel(6)
                         z.putNextEntry(java.util.zip.ZipEntry("copia.json")); z.write(text.toByteArray(Charsets.UTF_8)); z.closeEntry()
+                        // (9.0 beta 3 · todas las escuchas, una en cada línea: aunque sean cien mil, no se juntan en memoria)
+                        z.putNextEntry(java.util.zip.ZipEntry("escuchas.jsonl")); Store.evCada { z.write((it.replace('\n', ' ') + "\n").toByteArray(Charsets.UTF_8)); evs++ }; z.closeEntry()
                         // (el sonido y las portadas ya van comprimidos: se guardan tal cual, que es más rápido)
                         z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
                         for ((n, f) in files) {
@@ -296,7 +297,7 @@ object Copia {
                 }
                 val nrx = Json.list(m["remixes"])?.size ?: 0
                 info = org.json.JSONObject().put("hecha", true).put("donde", where).put("bytes", bytes).put("ms", System.currentTimeMillis() - t0)
-                    .put("remixes", nrx).put("archivos", files.size).put("canciones", Json.list(m["tracks"])?.size ?: 0)
+                    .put("remixes", nrx).put("escuchas", evs).put("archivos", files.size).put("canciones", Json.list(m["tracks"])?.size ?: 0)
                     .put("proyectosEstudio", Json.list(Json.obj(m["settings"])?.get("cabProjects"))?.size ?: 0)
                 if (!prueba) Prefs.set("lastBackup", System.currentTimeMillis())
                 Nativo.toast("Copia guardada en $where" + if (nrx > 0) " (con ${if (nrx == 1) "tu remix" else "tus $nrx remixes"})" else "", 5200)
@@ -367,16 +368,14 @@ object Copia {
     }
 
     private fun restore(j: Map<String, Any?>, dir: java.io.File?, prueba: Boolean) {
-        val byId = Lib.tracks.associateBy { it.id }
         val bySrc = Lib.tracks.filter { it.srcKey.isNotEmpty() }.associateBy { it.srcKey }
-        val byName = HashMap<String, MutableList<Track>>()
-        for (t in Lib.tracks) byName.getOrPut(Biblio.norm(t.title) + "|" + Biblio.norm(t.artist)) { ArrayList() }.add(t)
         val idMap = HashMap<String, String>(); var matched = 0
         val recs = (Json.list(j["tracks"]) ?: emptyList()).mapNotNull { Json.obj(it) }
+        // (9.0 beta 3 · en otro móvil, el número de una canción puede ser el de otra: se mira cómo se llama y lo que dura)
+        val casa = Reconoce.casa(recs.map { Reconoce.Ficha(Json.s(it["id"]), Json.s(it["title"]), Json.s(it["artist"]), Json.d(it["duration"]), Json.s(it["srcKey"]), Json.b(it["edited"])) },
+            synchronized(Lib) { Lib.tracks.filter { !it.demo && !it.net }.map { Reconoce.Ficha(it.id, it.title, it.artist, it.duration, it.srcKey, it.edited) } }) { Biblio.norm(it) }
         for (r in recs) {
-            val rid = Json.s(r["id"]); val dur = Json.d(r["duration"])
-            val t = byId[rid] ?: Json.s(r["srcKey"]).let { if (it.isNotEmpty()) bySrc[it] else null }
-                ?: byName[Biblio.norm(Json.s(r["title"])) + "|" + Biblio.norm(Json.s(r["artist"]))]?.firstOrNull { dur == 0.0 || it.duration == 0.0 || Math.abs(it.duration - dur) < 4 } ?: continue
+            val rid = Json.s(r["id"]); val t = casa[rid]?.let { Lib.byId(it) } ?: continue
             idMap[rid] = t.id; matched++
             t.liked = t.liked || Json.b(r["liked"]); t.plays = maxOf(t.plays, Json.l(r["plays"]).toInt()); t.lastPlayed = maxOf(t.lastPlayed, Json.d(r["lastPlayed"]))
             t.skips = maxOf(t.skips, Json.l(r["skips"]).toInt()); t.listenSec = maxOf(t.listenSec, Json.d(r["listenSec"]))
@@ -407,7 +406,7 @@ object Copia {
                 entra(dir, Json.s(r["proyecto"]))?.let { proys.add(rid to it) }
             } catch (e: Throwable) { Nativo.note("copia: un remix no vuelve: ${e.message}") }
         }
-        fun mapId(id: String): String? = idMap[id] ?: if (Lib.byId(id) != null) id else null
+        val suyas = recs.mapTo(HashSet()) { Json.s(it["id"]) }; fun mapId(id: String): String? = idMap[id] ?: if (id !in suyas && !id.startsWith("dev:") && Lib.byId(id) != null) id else null
         // sus proyectos (con qué canciones se hicieron, ya con las de este móvil)
         var prs = 0
         for ((rid, pf) in proys) {
@@ -429,14 +428,18 @@ object Copia {
             main.post { Listas.put(np) }; pls++
         }
         for (w in (Json.list(j["wishlist"]) ?: emptyList()).mapNotNull { Json.obj(it) }) { val wid = Json.s(w["id"]); if (wid.isNotEmpty() && Store.rec("wishlist", wid) == null) Store.putRec("wishlist", wid, Json.str(w)) }
-        val have = synchronized(Memoria) { Memoria.events.map { "${it.ts}|${it.id}" }.toHashSet() }
-        var evs = 0
-        for (e in (Json.list(j["events"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
-            val ts = Json.l(e["ts"]); if (ts == 0L) continue
-            val id = if (Json.b(e["net"])) Json.s(e["id"]) else mapId(Json.s(e["id"])) ?: continue
-            if ("$ts|$id" in have) continue
-            val ne = LinkedHashMap(e); ne["id"] = id; Store.addEvent(Json.str(ne)); evs++
+        // (las escuchas: las de una copia de antes van dentro de «copia.json»; desde la 9.0 beta 3, en su archivo, una por línea)
+        //  Las de canciones que no están en este móvil también vuelven, sueltas: siguen contando, y si un día aparece la canción se juntan con ella)
+        var evs = 0; val vacia = Store.evCount() == 0
+        fun escucha(e: Map<String, Any?>) {
+            val ts = Json.l(e["ts"]); val i0 = Json.s(e["id"]); if (ts == 0L || i0.isEmpty()) return
+            val id = if (Json.b(e["net"])) i0 else mapId(i0) ?: Reconoce.suelta(i0)
+            if (!vacia && Store.evDe(ts).any { v -> Json.s(Json.obj(Json.parseOr(v, null))?.get("id")).let { it == id || it == i0 || it == Reconoce.suelta(i0) } }) return
+            val ne = LinkedHashMap(e); ne["id"] = id; Store.addEvent(Json.str(ne), null, ts); evs++
         }
+        fun escuchas(l: Sequence<Map<String, Any?>>) { for (x in l.chunked(500)) Store.tx { for (e in x) escucha(e) } }
+        escuchas((Json.list(j["events"]) ?: emptyList()).asSequence().mapNotNull { Json.obj(it) })
+        entra(dir, "escuchas.jsonl")?.useLines { l -> escuchas(l.mapNotNull { Json.obj(Json.parseOr(it, null)) }) }
         for (l in (Json.list(j["lyrics"]) ?: emptyList()).mapNotNull { Json.obj(it) }) { val id = mapId(Json.s(l["id"])) ?: continue; val nl = LinkedHashMap(l); nl["id"] = id; Store.putRec("lyrics", id, Json.str(nl)) }
         var clips = 0
         for (c in (Json.list(j["clips"]) ?: emptyList()).mapNotNull { Json.obj(it) }) {
@@ -485,11 +488,18 @@ object Copia {
                     val l = (cur + (Json.list(v) ?: emptyList())).mapNotNull { Json.obj(it) }.distinctBy { Json.d(it["t"]) }.sortedByDescending { Json.d(it["t"]) }.take(10)
                     Prefs.set("karHist:$id", l)
                 }
+                k == "saber" || k == "diario" -> { }   // (los de una copia de antes de la 9.0 beta 3: abajo, a su sitio)
                 k.startsWith("karLetra:") -> { val id = mapId(k.removePrefix("karLetra:")) ?: continue; if (v is Number) Prefs.set("karLetra:$id", v) }
+                k.startsWith("karRango:") -> { val id = mapId(k.removePrefix("karRango:")) ?: continue; if (Prefs.get("karRango:$id") == null) Prefs.set("karRango:$id", v) }
                 else -> Prefs.set(k, v)
             }
         }
-        info = org.json.JSONObject().put("restaurada", true).put("canciones", matched).put("listas", pls).put("remixes", rxs).put("proyectos", prs)
+        // (9.0 beta 3 · su libreta y lo que le cuentas; y con los aparatos ya sabidos, las cuentas de lo que escuchas)
+        val aj = Json.obj(j["settings"]); fun deAntes(k: String) = (Json.list(aj?.get(k)) ?: emptyList()).mapNotNull { Json.obj(it) }
+        var cosas = 0
+        try { cosas = Libreta.junta(Json.obj(j["libreta"]) ?: emptyMap(), ::mapId) + Saber.junta(deAntes("saber"), deAntes("diario")) } catch (e: Throwable) { Nativo.note("copia: la libreta: ${e.message}") }
+        if (evs > 0 || cosas > 0) { Memoria.rehaz(); Memoria.reconoce() }
+        info = org.json.JSONObject().put("restaurada", true).put("libreta", cosas).put("canciones", matched).put("listas", pls).put("remixes", rxs).put("proyectos", prs)
             .put("proyectosEstudio", cab).put("grabaciones", clips).put("eventos", evs)
         val extra = (if (rxs > 0) ", $rxs ${if (rxs == 1) "remix" else "remixes"}" else "") + (if (cab > 0) ", $cab ${if (cab == 1) "proyecto" else "proyectos"} del Estudio" else "") +
             (if (clips > 0) ", $clips grabaciones" else "")

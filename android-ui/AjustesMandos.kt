@@ -53,6 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -466,15 +468,16 @@ internal fun ParDeBotones(modifier: Modifier = Modifier, contenido: @Composable 
     layout(c.maxWidth, if (baja) q.sumOf { it.height } + g * (n - 1) else q.maxOfOrNull { it.height } ?: 0) { var y = 0; q.forEachIndexed { i, x -> if (baja) { x.place(0, y); y += x.height + g } else x.place(i * (w + g), 0) } }
 }
 
-/** Para escribir: al cambiar lo escrito sale el botón de guardarlo (también con «Listo» del teclado). */
+/** Para escribir: al cambiar lo escrito sale el botón de guardarlo (también con «Listo» del teclado). [escribe]: sale ya con el teclado puesto. */
 @Composable
-internal fun CampoAj(valor: String, pista: String, sk: Skin, modifier: Modifier = Modifier, ancla: String = "", max: Int = 30, clave: Boolean = false, vacioVale: Boolean = true, guarda: (String) -> Unit) {
+internal fun CampoAj(valor: String, pista: String, sk: Skin, modifier: Modifier = Modifier, ancla: String = "", max: Int = 30, clave: Boolean = false, vacioVale: Boolean = true, escribe: Boolean = false, guarda: (String) -> Unit) {
     val p = sk.pal; val ro = LocalEsquina.current; val fm = LocalFocusManager.current; var x by remember(valor) { mutableStateOf(valor) }; var dentro by remember { mutableStateOf(false) }; val luz = enciende(dentro)
     // (el teclado se ha ido con «atrás»: ya no se escribe)
     val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado) { if (teclado) hubo = true else if (hubo) { hubo = false; fm.clearFocus() } }
     val nuevo = x.trim() != valor.trim() && (vacioVale || x.isNotBlank()); val ya by rememberUpdatedState { if (nuevo) guarda(x.trim()); fm.clearFocus() }
+    val aqui = remember { FocusRequester() }; if (escribe) LaunchedEffect(Unit) { withFrameNanos { }; aqui.requestFocus() }
     Box(modifier.fillMaxWidth().ancla(ancla).height(50.dp).drawBehind { hondo(p, 25 * ro() * density, 1.dp.toPx(), lerp(ink(.14f), p.accent, luz.value)) }) {
-        BasicTextField(x, { x = it.take(max) }, Modifier.fillMaxSize().onFocusChanged { dentro = it.isFocused }.semantics { contentDescription = pista }, singleLine = true, textStyle = style(16f * sk.tk, p.fg, weight = FontWeight.Medium), cursorBrush = SolidColor(p.accent),
+        BasicTextField(x, { x = it.take(max) }, Modifier.fillMaxSize().focusRequester(aqui).onFocusChanged { dentro = it.isFocused }.semantics { contentDescription = pista }, singleLine = true, textStyle = style(16f * sk.tk, p.fg, weight = FontWeight.Medium), cursorBrush = SolidColor(p.accent),
             visualTransformation = if (clave && !dentro) PasswordVisualTransformation() else VisualTransformation.None, keyboardOptions = KeyboardOptions(keyboardType = if (clave) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { ya() }),
             decorationBox = { campo -> Box(Modifier.fillMaxSize().padding(start = 19.dp, end = 52.dp), contentAlignment = Alignment.CenterStart) { if (x.isEmpty()) T(pista, 16f * sk.tk, p.muted, maxLines = 1); campo() } })
         val s = enciende(nuevo, 260, true)

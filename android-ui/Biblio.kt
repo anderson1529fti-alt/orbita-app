@@ -143,7 +143,7 @@ object Biblio {
         }
     }
 
-    private fun cleanTag(v: String?, d: String): String { val x = (v ?: "").trim(); return if (x.isEmpty() || Regex("^<?unknown>?$", RegexOption.IGNORE_CASE).matches(x)) d else x }
+    private fun cleanTag(v: String?, d: String): String { val x = Acentos.lee(v ?: "").trim(); return if (x.isEmpty() || Regex("^<?unknown>?$", RegexOption.IGNORE_CASE).matches(x)) d else x }
 
     /** Si es un archivo de Descargas › Orbita (lo guarda Órbita: los remix en WAV o FLAC). */
     internal fun ownExport(raw: String?): Boolean {
@@ -226,6 +226,7 @@ object Biblio {
                     if (gone.isNotEmpty() && manual) msg2 = "${gone.size} ya no están en el móvil y las he quitado"
                 }
                 Prefs.set("devConnected", true)
+                if (added > 0) Nativo.bg.execute { try { Memoria.reconoce() } catch (t: Throwable) { Nativo.note("memoria, las que vuelven: ${t.message}") } }
             } catch (t: Throwable) { if (manual) msg = "No he podido leer la música del móvil."; Nativo.note("móvil: ${t.message}") }
             main.post {
                 scanning = false; scans++
@@ -466,6 +467,7 @@ object Biblio {
             if (!mine) { title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE); artist = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST); album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM); pic = mmr.embeddedPicture }
             dur = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull() ?: 0.0) / 1000.0
         } catch (ignored: Throwable) { } finally { try { mmr.release() } catch (ignored: Throwable) { } }
+        title = title?.let { Acentos.lee(it) }; artist = artist?.let { Acentos.lee(it) }; album = album?.let { Acentos.lee(it) }
         val (pArtist, pTitle) = parseName(e.name)
         val t = Track(id)
         t.srcKey = "${e.name}|${if (e.size >= 0) e.size else size}"

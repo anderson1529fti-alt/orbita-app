@@ -197,9 +197,8 @@ object Recuerdos {
     fun recallText(): String {
         val ps = Cerebro.prefList(); val rs = routines(); val st = Memoria.stats(30); val out = ArrayList<String>()
         // 7.0 beta 4 · tu nombre y lo que le has contado
-        val me = Saber.name(); val fs = Saber.facts()
-        if (me.isNotEmpty()) out.add("Te llamas $me.")
-        if (fs.isNotEmpty()) out.add("Me has contado ${if (fs.size == 1) "una cosa" else "${fs.size} cosas"}: " + Cerebro.listES(fs.takeLast(2).reversed().map { lc1(Saber.second(it)) }) + ".")
+        val me = Saber.name(); if (me.isNotEmpty()) out.add("Te llamas $me.")
+        Retrato.contado(Saber.facts(), System.currentTimeMillis(), Memoria.tz).let { if (it.isNotEmpty()) out.add(it) }
         if (ps.isNotEmpty()) out.add("Me has pedido: " + Cerebro.listES(ps.take(5).map { lc1(describePref(it)) }) + ".")
         if (rs.isNotEmpty()) out.add("Rutinas: " + Cerebro.listES(rs.take(3).map { "${whenText(Json.obj(it["when"]))}, ${Json.s(it["request"])}" }) + ".")
         st.artists.firstOrNull()?.let { out.add("Este mes lo que más escuchas es ${it.name}.") }
@@ -211,24 +210,22 @@ object Recuerdos {
     class Mem(val kind: String, val id: String?, val text: String)
 
     fun memories(): List<Mem> {
-        val out = ArrayList<Mem>(); val now = System.currentTimeMillis()
-        val ev = synchronized(Memoria) { Memoria.events.toList() }
-        val yr = ev.filter { !it.net && !it.skip && Math.abs((now - it.ts) / DAY - 365) <= 10 }
+        val out = ArrayList<Mem>(); val now = System.currentTimeMillis(); val todo = Memoria.stats(0)
+        val yr = Memoria.en(Rato(now - 375 * DAY.toLong(), now - 355 * DAY.toLong(), "hace un año")).filter { !it.net && !it.skip }
         if (yr.size >= 3) {
             val m = LinkedHashMap<String, Int>(); for (e in yr) m[e.id] = (m[e.id] ?: 0) + 1
             val top = m.entries.sortedByDescending { it.value }.first(); val t = Lib.byId(top.key)
             if (t != null && top.value >= 2 && (t.lastPlayed <= 0 || now - t.lastPlayed > 60 * DAY))
                 out.add(Mem("year", top.key, "Hace un año no parabas de escuchar «${t.title}»${if (Biblio.artistKey(t.artist).isNotEmpty()) " de " + t.artist else ""}."))
         }
-        val fav = Memoria.stats(0).artists.firstOrNull()
+        val fav = todo.artists.firstOrNull()
         if (fav != null && fav.plays >= 8) {
-            var last = 0L
-            for (i in ev.indices.reversed()) { val e = ev[i]; if (!e.net && Biblio.artistKey(e.artist) == fav.key) { last = e.ts; break } }
+            val last = todo.all.filter { it.id in fav.songs }.maxOfOrNull { it.last } ?: 0L
             if (last > 0 && now - last > 30 * DAY) out.add(Mem("artist", null, "Hace ${Math.round((now - last) / DAY)} días que no pones a ${fav.name}, tu artista de siempre."))
         }
-        val forgot = Lib.tracks.filter { !it.demo && !it.net && Biblio.liked(it) && it.lastPlayed > 0 && now - it.lastPlayed > 45 * DAY }.minByOrNull { it.lastPlayed }
+        val forgot = synchronized(Lib) { ArrayList(Lib.tracks) }.filter { !it.demo && !it.net && Biblio.liked(it) && it.lastPlayed > 0 && now - it.lastPlayed > 45 * DAY }.minByOrNull { it.lastPlayed }
         if (forgot != null) out.add(Mem("fav", forgot.id, "Tienes olvidada una favorita: «${forgot.title}». Hace ${Math.round((now - forgot.lastPlayed) / DAY)} días que no suena."))
-        val first = ev.firstOrNull { !it.net }
+        val first = Memoria.estreno()
         if (first != null && now - first.ts > 30 * DAY) { val t = Lib.byId(first.id); if (t != null) out.add(Mem("first", t.id, "La primera canción que escuchaste conmigo fue «${t.title}», el ${Recap.fmtDia(first.ts)}.")) }
         return out
     }
@@ -236,8 +233,7 @@ object Recuerdos {
     /** «weekSummary»: tu semana en música ("" si aún es poco). */
     fun weekSummary(): String {
         val st = Memoria.stats(7); if (st.n == 0 || st.sec < 600) return ""
-        val now = System.currentTimeMillis(); val seen = HashSet<String>(); val news = HashSet<String>()
-        synchronized(Memoria) { for (e in Memoria.events) { if (e.net) continue; if (now - e.ts > 7 * DAY) seen.add(e.id) else if (e.id !in seen) news.add(e.id) } }
+        val desde = System.currentTimeMillis() - 7 * DAY; val news = Memoria.stats(0).all.filter { it.first >= desde }   // (las que sonaron por primera vez esta semana)
         return "Tu semana en música: ${Cerebro.fmtLong(st.sec)}." + (st.artists.firstOrNull()?.let { " Tu artista fue ${it.name}" } ?: "") +
             (st.tracks.firstOrNull()?.let { " y la canción que más pusiste, «${it.title}»" } ?: "") + "." +
             (if (news.isNotEmpty()) " Descubriste ${news.size} ${if (news.size == 1) "canción nueva" else "canciones nuevas"}." else "")
@@ -261,9 +257,21 @@ object Recuerdos {
         return true
     }
 
+    /** 9.0 beta 3 · Una fecha que le contaste («mañana tengo un examen»): ese día se acuerda, y al siguiente pregunta. Una vez al día. */
+    private fun openCita(): Boolean {
+        val ya = System.currentTimeMillis(); val s = Citas.hoy(Saber.facts(), ya, Memoria.tz, Saber.name()) ?: return false
+        val k = Memoria.dayKey(ya) + s.id; if (Prefs.str("citaSaid", "") == k) return false
+        Prefs.set("citaSaid", k)
+        main.postDelayed({
+            Mascota.fecha(s.tipo, s.pasados == 1); Nova.setBubble(s.texto, Nova.name()); Ordenes.chatAdd("nova", s.texto)
+            if (s.pasados == 1) Charla.offer = mapOf("cita" to s.tipo, "until" to System.currentTimeMillis() + 15 * 60_000) else if (s.tipo == "viaje") Charla.ofrece("m_coche", 15 * 60_000L)
+        }, 2500)
+        return true
+    }
+
     /** «openGreeting»: al abrir, una rutina; si no, un recuerdo o el resumen de la semana (escrito, no dicho). */
     fun openGreeting() {
-        if (openRoutine()) return
+        val rutina = openRoutine(); if (openCita() || rutina) return
         val today = todayUtc(); if (Prefs.str("memoSaid", "") == today) return
         var line: String? = null
         if (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY && Prefs.str("weekSaid", "") != today) { line = weekSummary().ifEmpty { null }; if (line != null) Prefs.set("weekSaid", today) }

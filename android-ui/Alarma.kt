@@ -237,7 +237,7 @@ object Alarma {
         if (p == null) { noMusicNow(); return }
         setF(0.1f)
         if (p.radio) { if (!Radio.on) Nova.radioButton() else if (!Player.playing) Player.toggle() }
-        else Player.playQueue(p.ids, 0, "library")
+        else Player.playQueue(p.ids, 0, "library", suya = false)
         // de muy bajo a tu volumen en unos 50 segundos (igual en sonoridad: ×10 de nivel)
         val t0 = SystemClock.uptimeMillis()
         val ramp = object : Runnable { override fun run() { if (!active) return; val k = min(1f, (SystemClock.uptimeMillis() - t0) / 50000f); setF(if (k >= 1f) 1f else (0.1 * 10.0.pow(k.toDouble())).toFloat()); if (k < 1f) later(400) { run() } } }

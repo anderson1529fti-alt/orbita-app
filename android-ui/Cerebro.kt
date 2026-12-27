@@ -138,32 +138,17 @@ object Cerebro {
     }
     fun vdist(a: DoubleArray, b: DoubleArray): Double = Math.sqrt((a[0] - b[0]).let { it * it } + ((a[1] - b[1]) * 0.6).let { it * it } + (a[2] - b[2]).let { it * it } + ((a[3] - b[3]) * 0.5).let { it * it })
 
-    private var transCache: HashMap<String, Double>? = null
-    private var transLen = -1
-    fun transitions(): Map<String, Double> {
-        val ev = Memoria.events
-        transCache?.let { if (transLen == ev.size) return it }
-        val m = HashMap<String, Double>()
-        synchronized(Memoria) {
-            for (i in 1 until ev.size) {
-                val a = ev[i - 1]; val b = ev[i]
-                if (a.net || b.net || a.id == b.id || b.ts - a.ts > 25 * 60000) continue
-                val good = !b.skip && (b.pct >= 0.6 || b.sec >= 90); val bad = b.skip
-                if (!good && !bad) continue
-                val k = a.id + ">" + b.id; m[k] = (m[k] ?: 0.0) + (if (good) 1.0 else -1.2)
-            }
-            transLen = ev.size
-        }
-        transCache = m; return m
-    }
-    fun transScore(a: String?, b: String?): Double = if (a != null && b != null) tanh((transitions()[a + ">" + b] ?: 0.0) / 2) else 0.0
+    /** De −1 a 1: lo bien que va [b] detrás de [a], por lo que has hecho siempre que han sonado seguidas. */
+    fun transScore(a: String?, b: String?): Double = if (a != null && b != null) tanh(Memoria.detras(a, b) / 2) else 0.0
 
     // ---------------------------------------------------------------- qué canciones se saltan (regresión logística)
     private val W0 = doubleArrayOf(-1.3, -0.9, -0.5, 2.4, -0.9, -0.9, 1.6, -1.6, 0.5, 0.25, 0.15)
-    class Ctx(val now: Long, val hour: Int, val prev: String?, val prevArtist: String, val vec: DoubleArray?, val aff: Map<String, Double>)
+    /** [dow] y [con]: qué día es (0, domingo) y con qué se está oyendo ([Con]; vacío, no se sabe). */
+    class Ctx(val now: Long, val hour: Int, val prev: String?, val prevArtist: String, val vec: DoubleArray?, val aff: Map<String, Double>, val dow: Int = 0, val con: String = "")
     fun ctx(prev: Track?): Ctx {
         val st = Memoria.stats(30); val amax = st.artists.firstOrNull()?.sec?.takeIf { it != 0.0 } ?: 1.0
-        return Ctx(System.currentTimeMillis(), hourNow(), prev?.id, if (prev != null) Biblio.artistKey(prev.artist) else "", vec(prev), st.artists.take(40).associate { it.key to it.sec / amax })
+        return Ctx(System.currentTimeMillis(), hourNow(), prev?.id, if (prev != null) Biblio.artistKey(prev.artist) else "", vec(prev), st.artists.take(40).associate { it.key to it.sec / amax },
+            Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1, Libreta.salida()?.clase ?: "")
     }
     fun feat(t: Track, c: Ctx, hour: Int = c.hour): DoubleArray {
         val v = vec(t); val cv = c.vec; val p = Biblio.plays(t).toDouble(); val sk = t.skips.toDouble()
@@ -180,8 +165,8 @@ object Cerebro {
     fun pSkip(t: Track, c: Ctx): Double = sigmoid(dot(weights(), feat(t, c)))
 
     fun train(): Boolean {
-        val ev = synchronized(Memoria) { ArrayList(Memoria.events) }
-        class Row(val e: Memoria.Ev, val t: Track, val prev: Track?, val y: Double)
+        val ev = Memoria.vivas()
+        class Row(val e: Escucha, val t: Track, val prev: Track?, val y: Double)
         val rows = ArrayList<Row>()
         for (i in max(1, ev.size - 3000) until ev.size) {
             val e = ev[i]; if (e.net) continue
@@ -197,11 +182,28 @@ object Cerebro {
         val Y = rows.map { it.y }
         val ww = W0.copyOf(); val lr = 0.06; val lam = 0.02
         repeat(8) { for (i in X.indices) { val err = sigmoid(dot(ww, X[i])) - Y[i]; for (j in ww.indices) ww[j] -= lr * (err * X[i][j] + lam * (ww[j] - W0[j])) } }
-        w = DoubleArray(ww.size) { Math.round(ww[it] * 1000) / 1000.0 }; n = rows.size; at = ev.size
+        w = DoubleArray(ww.size) { Math.round(ww[it] * 1000) / 1000.0 }; n = rows.size; at = Memoria.cuantas
         Prefs.set("brainW", w!!.toList()); Prefs.set("brainN", n); Prefs.set("brainAt", at)
         return true
     }
-    fun maybeTrain() { if (Memoria.events.size - at >= 8) Biblio.io.execute { try { train() } catch (ignored: Throwable) { } } }
+    /** «Borrar mi historial»: lo aprendido de él, también. */
+    fun olvida() { w = null; n = 0; at = 0; for (k in listOf("brainW", "brainN", "brainAt")) Prefs.set(k, null) }
+    fun maybeTrain() { if (abs(Memoria.cuantas - at) >= 8) Biblio.io.execute { try { train() } catch (ignored: Throwable) { } } }
+
+    // ---------------------------------------------------------------- lo que apetece, con lo que Nova recuerda
+    @Volatile private var apego: Apego? = null; @Volatile private var apegoDe = -1; private val pensando = java.util.concurrent.atomic.AtomicBoolean()
+    /** 9.0 beta 3 · Lo que ha aprendido de tus escuchas ([Apego]). Si hay algo nuevo se rehace aparte, y mientras vale lo de antes (null: aún no lo ha mirado, o no quieres que recuerde). */
+    private fun apego(): Apego? { if (!Memoria.on()) return null; piensaLuego(); return apego }
+    /** Si hay algo nuevo que mirar, aparte. */
+    fun piensaLuego() { if (Memoria.on() && apegoDe != Memoria.gen && pensando.compareAndSet(false, true)) Libreta.aparte { try { piensa(); Libreta.propone() } finally { pensando.set(false) } } }
+    /** Lo mira todo otra vez (nunca en el hilo de la pantalla). */
+    fun piensa() = Memoria.mide("piensa") {
+        val g = Memoria.gen; val hechas = HashMap<String, Int>(); for (o in Libreta.hechas()) if (o.que != "mezcla") for (id in o.ids) hechas[id] = (hechas[id] ?: 0) + 1   // (las de una sesión las elige ella)
+        apego = Apego(Memoria.vivas(), Memoria.stats(0).all, System.currentTimeMillis(), { Memoria.clave(it) }, { id -> trackGenres(Lib.byId(id)).toList() }, Libreta.favoritas().mapTo(HashSet()) { it.first }, hechas); apegoDe = g
+    }
+    private fun cual(t: Track) = Apego.Cual(t.id, Memoria.clave(t.artist), trackGenres(t).toList())
+    /** De −1 a 1, cuánto tira de ti: la eliges, la repites, la cantas… o la dejas a medias. */
+    fun tira(t: Track): Double = apego()?.tira(t.id) ?: 0.0
 
     // ---------------------------------------------------------------- elegir lo que sigue
     class Scored(val t: Track, val s: Double)
@@ -215,20 +217,20 @@ object Cerebro {
     fun pieza(t: Track, gusto: Double = 0.0) = Armonia.Pieza(t.id, perfil(t), Biblio.artistKey(t.artist), gusto)
     /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más). */
     private val pega: Double get() = if (Mezcla.Aud.long) 1.8 else 1.3
-    /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora, lo que has pedido y la energía que toca ([target]). */
-    private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double): Double {
-        var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore
+    /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora y con lo que estás oyendo ([ap]), lo que has pedido y la energía que toca ([target]). */
+    private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double, ap: Apego?): Double {
+        var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore + (ap?.de(cual(t), c.con, c.hour, c.dow) ?: 0.0)
         if (target != null) { val e = perfil(t).energia; s -= if (e.isNaN()) 0.25 * strength else abs(e - target) * strength }
         return s
     }
     private fun valen(pool: List<Track>, prev: Track?, exclude: Set<String>) = pool.filter { !it.net && it.id !in ban && it.id !in exclude && (prev == null || it.id != prev.id) }
     fun rank(pool: List<Track>, prev: Track?, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<Scored> {
-        val c = ctx(prev); val p = prev?.let { perfil(it) }; val pg = pega
-        return valen(pool, prev, exclude).map { t -> Scored(t, apetece(t, c, target, explore, strength) + (if (p != null) (Mezcla.casan(p, perfil(t)) - 0.5) * pg else 0.0)) }.sortedByDescending { it.s }
+        val c = ctx(prev); val p = prev?.let { perfil(it) }; val pg = pega; val ap = apego()
+        return valen(pool, prev, exclude).map { t -> Scored(t, apetece(t, c, target, explore, strength, ap) + (if (p != null) (Mezcla.casan(p, perfil(t)) - 0.5) * pg else 0.0)) }.sortedByDescending { it.s }
     }
     /** 9.0 beta 2 · Las [n] que mejor vienen detrás de [prev], en fila: de las que más apetecen, y cada una casa con la de antes (no solo con la que suena ahora). */
     fun detras(pool: List<Track>, prev: Track?, n: Int, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<String> {
-        val c = ctx(prev); return Armonia.cadena(valen(pool, prev, exclude).map { pieza(it, apetece(it, c, target, explore, strength)) }, prev?.let { pieza(it) }, n, Random, pega).map { it.id }
+        val c = ctx(prev); val ap = apego(); return Armonia.cadena(valen(pool, prev, exclude).map { pieza(it, apetece(it, c, target, explore, strength, ap)) }, prev?.let { pieza(it) }, n, Random, pega).map { it.id }
     }
 
     /** Unas ya elegidas (las primeras, las que más pegan con lo que se busca), en el orden en que mejor siguen a [de]. */
@@ -268,7 +270,7 @@ object Cerebro {
         if (Player.source == "radio") Player.replaceAhead(radioNext(t, 6))
     }
 
-    fun onListen(ev: Memoria.Ev) {
+    fun onListen(ev: Escucha) {
         val v = vec(Lib.byId(ev.id)) ?: return
         if (target == null) target = v[0]
         val tg = target!!
@@ -448,7 +450,7 @@ object Cerebro {
         /** El estilo tuyo que lleva [t] (el que más escuchas de los suyos), si lo lleva. */
         fun genreOf(t: Track): String? = trackGenres(t).filter { (genres[it] ?: 0.0) >= 0.3 }.maxByOrNull { genres[it] ?: 0.0 }
     }
-    fun gusto(pool: List<Track>, st: Memoria.Stats = Memoria.stats(90)): Gusto {
+    fun gusto(pool: List<Track>, st: Cuenta = Memoria.stats(90)): Gusto {
         val rec = st.all.associateBy { it.id }
         val gw = HashMap<String, Double>(); val sv = DoubleArray(4); var sw = 0.0; var n = 0.0
         for (t in pool) {
@@ -470,8 +472,10 @@ object Cerebro {
         return Gusto(if (mx > 0) gw.mapValues { it.value / mx } else emptyMap(), if (sw >= 3) DoubleArray(4) { sv[it] / sw } else null, n + said.size * 2.0)
     }
 
-    /** (8.1: la mezcla del día ya elige por tu gusto; la de antes se rehace) */
-    private const val DAILY_V = 2
+    /** (9.0 beta 3: la mezcla del día elige con todo lo que Nova recuerda; la de antes se rehace) */
+    private const val DAILY_V = 3
+    /** Si la de hoy está por hacer. */
+    fun faltaLaDeHoy(): Boolean = Json.obj(Prefs.get("daily")).let { it == null || Json.l(it["v"]) < DAILY_V || Json.s(it["key"]) != Memoria.dayKey() }
 
     fun buildDaily(force: Boolean = false): Daily? {
         if (!Nativo.ready) return null
@@ -490,7 +494,7 @@ object Cerebro {
         val rec = st.all.associateBy { it.id }
         // 8.1 · por parecido a lo tuyo (estilo y sonido) y lo que le dijiste a Nova; con eso, el azar pesa menos
         val gu = gusto(pool); val gk = 1.8 * min(1.0, gu.n / 6); val luck = 1.1 - 0.5 * min(1.0, gu.n / 6)
-        val gs = HashMap<String, Double>()
+        val gs = HashMap<String, Double>(); val ap = apego()
         class Sc(val t: Track, val s: Double, val fresh: Boolean)
         val scored = pool.map { t ->
             val r = rec[t.id]; val p = (r?.plays ?: 0).toDouble(); val sk = (r?.skips ?: 0).toDouble()
@@ -503,6 +507,7 @@ object Cerebro {
             s -= pSkip(t, bc) * 1.4
             val g = gu.of(t); gs[t.id] = g
             s += g * gk + prefBoost(t) * 0.5
+            if (ap != null) s += ap.tira(t.id) * 0.9 + ap.rato(cual(t), h, bc.dow) * 0.6   // (con qué la oirás luego no se sabe todavía)
             s += seeded(seed + t.id) * luck
             Sc(t, s, Biblio.plays(t) <= 1)
         }.sortedByDescending { it.s }
@@ -527,7 +532,8 @@ object Cerebro {
             val x = cand.sortedByDescending { it.s + (if (Biblio.liked(it.t)) 0.4 else 0.0) }.firstOrNull() ?: scored.firstOrNull() ?: return@run
             val t = x.t; val r = st.all.firstOrNull { it.id == t.id }; val ago = if (t.lastPlayed > 0) Math.round((now - t.lastPlayed) / 864e5).toInt() else 0
             val top = st.artists.firstOrNull()?.key == Biblio.artistKey(t.artist)
-            val why = if (r != null && r.plays >= 5) "La has escuchado ${r.plays} veces este mes."
+            val why = Libreta.porque(t).ifEmpty { null } ?: if (ap != null && ap.rato(cual(t), h, bc.dow) > 0.6) "${if (bc.dow == 0 || bc.dow == 6) "Los fines de semana" else "Entre semana"}, ${franjaOf(h).phrase}, la pones mucho."
+                else if (r != null && r.plays >= 5) "La has escuchado ${r.plays} veces este mes."
                 else if (Biblio.liked(t) && ago > 6) "Es de tus favoritas y hace $ago días que no suena."
                 else if (top) "${t.artist} es lo que más escuchas últimamente."
                 else if (x.fresh && (gs[t.id] ?: 0.0) >= 0.6) gu.genreOf(t).let { g -> if (g != null) "Apenas la has escuchado y va con lo tuyo: ${g}." else "Apenas la has escuchado, pero suena como lo que más te gusta." }
@@ -536,7 +542,7 @@ object Cerebro {
             song = Song(t.id, why)
         }
         val d = Daily(key, pool.size, ids, "Tu mezcla del ${m.day}",
-            if (Memoria.events.size > 20) "Lo que más te gusta${if (gu.top.isNotEmpty()) " (sobre todo " + joinY(gu.top) + ")" else ""}, lo que te pega a esta hora y alguna que casi no escuchas pero va con lo tuyo."
+            if (Memoria.cuantas > 20) "Lo que más te gusta${if (gu.top.isNotEmpty()) " (sobre todo " + joinY(gu.top) + ")" else ""}, lo que te pega a esta hora y alguna que casi no escuchas pero va con lo tuyo."
             else if (gu.top.isNotEmpty()) "Tus favoritas y canciones de lo que te gusta (${joinY(gu.top)}). Cuanto más escuches, mejor te conoceré."
             else "Tus favoritas y canciones que aún no has escuchado mucho. Cuanto más escuches, mejor te conoceré.",
             "", emptyMap(), song, false, false)
@@ -545,6 +551,12 @@ object Cerebro {
 
     private fun joinY(l: List<String>): String = if (l.size <= 1) l.joinToString("") else l.dropLast(1).joinToString(", ") + " y " + l.last()
     fun rediscover(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && Biblio.plays(it) >= 4 && it.lastPlayed > 0 && now - it.lastPlayed > 21 * 864e5 && !Memoria.skipProne(it) }.sortedByDescending { Biblio.plays(it) }.take(nmax) }
+    /** 9.0 beta 3 · Para volver a oírlas: las que no parabas de poner hace un tiempo ([Libreta.antes]) o, si no hay bastantes, las tuyas que llevan semanas sin sonar. */
+    class Regreso(val titulo: String, val linea: String, val dice: String, val l: List<Track>)
+    fun regreso(): Regreso {
+        val a = Libreta.antes; val l = a?.ids?.mapNotNull { Lib.byId(it) } ?: emptyList()
+        return if (a != null && l.size >= 4) Regreso(a.titulo, "Lo que no parabas de poner", a.dice, l) else Regreso("Redescubre", "Hace tiempo que no suenan", "¿Te acuerdas de estas?", rediscover())
+    }
     fun newArrivals(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && it.addedAt > 0 && now - it.addedAt < 14 * 864e5 && Biblio.plays(it) <= 1 }.sortedByDescending { it.addedAt }.take(nmax) }
 
     fun playDaily(i: Int = 0) {
@@ -557,7 +569,7 @@ object Cerebro {
 
     // ---------------------------------------------------------------- lo que dice de ti
     fun profileText(): String {
-        if (Memoria.events.size < 5) return ""
+        if (Memoria.cuantas < 5) return ""
         val st = Memoria.stats(30); val out = ArrayList<String>()
         if (st.artists.isNotEmpty()) out.add("Artistas que más escucha: " + st.artists.take(6).joinToString(", ") { it.name } + ".")
         if (st.tracks.isNotEmpty()) out.add("Canciones que más pone últimamente: " + st.tracks.take(6).joinToString("; ") { "${it.title} (${it.artist})" } + ".")
@@ -573,7 +585,7 @@ object Cerebro {
     }
 
     fun memoryLine(t: Track): String? {
-        if (Memoria.events.size < 10 || Math.random() > 0.35) return null
+        if (Memoria.cuantas < 10 || Math.random() > 0.35) return null
         val st = Memoria.stats(30); val r = st.all.firstOrNull { it.id == t.id }; val opts = ArrayList<String>()
         if (st.tracks.firstOrNull()?.id == t.id && st.tracks[0].plays >= 4) opts.add("Tu canción más escuchada del mes: ${t.title}.")
         else if (r != null && r.plays >= 5) opts.add("Esta ya la has puesto ${r.plays} veces este mes: ${t.title}.")
@@ -593,9 +605,7 @@ object Cerebro {
         if (Biblio.plays(t) <= 1 && !t.demo) opts.addAll(listOf("Esta es nueva para ti: ${nameOf(t)}.", "Estreno: ${t.title}. Ya me dirás."))
         if (prev != null && transScore(prev.id, t.id) > 0.5) opts.add("Después de ${prev.title} siempre te pega ${t.title}.")
         if (hourNow() < 5) opts.add("Para los que seguimos despiertos: ${t.title}.")
-        val now = System.currentTimeMillis()
-        val session = synchronized(Memoria) { Memoria.events.filter { now - it.ts < 90 * 60000 }.sumOf { it.sec } }
-        if (session > 3600 && !saidHour) { saidHour = true; opts.clear(); opts.add("Llevas más de una hora de música conmigo. Seguimos con ${t.title}.") }
+        if (Memoria.sesion() > 3600 && !saidHour) { saidHour = true; opts.clear(); opts.add("Llevas más de una hora de música conmigo. Seguimos con ${t.title}.") }
         return if (opts.isNotEmpty() && Math.random() < 0.55) pickFresh(opts) else null
     }
 
@@ -608,14 +618,16 @@ object Cerebro {
         if (st.sec > 1800) { val pd = argmax(st.dows); f.add("Tu día con más música es el ${Momento.DAYS[pd]}.") }
         val sk = all.all.filter { it.skips >= 2 && it.skips >= it.plays }.take(3)
         if (sk.isNotEmpty()) f.add("Sueles saltarte ${listES(sk.map { "«${it.title}»" })}, así que te las pongo menos.")
-        val likes = Lib.tracks.count { !it.demo && Biblio.liked(it) }
+        val likes = synchronized(Lib) { ArrayList(Lib.tracks) }.count { !it.demo && Biblio.liked(it) }
         if (likes > 0) f.add("Tienes $likes ${if (likes == 1) "favorita" else "favoritas"}: salen más a menudo en tus mezclas y en la radio.")
         if (all.radioSec > 300) f.add("Has escuchado ${fmtLong(all.radioSec)} de radio por internet.")
         if (n >= 25) f.add("He aprendido de $n canciones que escuchaste enteras o saltaste: ya sé mejor qué ponerte y a qué hora.")
-        val tr = transitions().entries.filter { it.value >= 2 }.maxByOrNull { it.value }
-        if (tr != null) { val (x, y) = tr.key.split(">").map { Lib.byId(it) }; if (x != null && y != null) f.add("Te gusta mucho escuchar «${y.title}» justo después de «${x.title}».") }
+        Memoria.mejorPar()?.takeIf { it.third >= 2 }?.let { (a, b, _) -> val x = Lib.byId(a); val y = Lib.byId(b); if (x != null && y != null) f.add("Te gusta mucho escuchar «${y.title}» justo después de «${x.title}».") }
         return f
     }
+
+    /** Lo que más escuchas y cuándo, en una línea (lo del mes o, si este apenas has puesto música, lo de siempre). */
+    fun gustosEnCorto(): String { val st = Memoria.stats(30).takeIf { it.artists.isNotEmpty() } ?: Memoria.stats(0); return Retrato.gustos(st.artists.take(2).map { it.name }, if (st.sec > 600) franjaOf(argmax(st.hours)).phrase else "") }
 
     /** Lo analizado de tu música (para «Tú»). */
     fun analysedShare(): Pair<Int, Int> { val own = Lib.tracks.filter { !it.net && !it.demo }; return own.count { Analizador.get(it) != null } to own.size }

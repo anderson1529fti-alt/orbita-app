@@ -239,7 +239,7 @@ object Recos {
         if (!on() || !nova() || !Online.on() || t.net || !Nativo.awake) return
         val l = list(); if (l.isEmpty()) return
         if (System.currentTimeMillis() - Prefs.num("recOfferAt", 0.0) < 4 * 3600e3) return
-        val session = synchronized(Memoria) { Memoria.events.filter { System.currentTimeMillis() - it.ts < 90 * 60000 }.sumOf { it.sec } }
+        val session = Memoria.sesion()
         if (session < 15 * 60 || Math.random() > 0.35) return
         val r = l.firstOrNull { !Json.b(it["liked"]) && !Json.b(it["offered"]) && !Json.b(it["heard"]) } ?: return
         Prefs.set("recOfferAt", System.currentTimeMillis()); r["offered"] = true; saveList(l)

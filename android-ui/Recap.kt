@@ -8,14 +8,10 @@ import java.util.Calendar
  */
 object Recap {
     val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
-    private val NOVA_SRC = setOf("daily", "mix", "ai", "nova", "radio")
-
-    class Day(val ts: Long) { var sec = 0.0 }
-    class Streak(val n: Int, val from: Long, val to: Long)
-    class PerDay(val id: String, val ts: Long) { var n = 0 }
-    class Stats(val y: Int, val sec: Double, val plays: Int, val radioSec: Double, val novaSec: Double, val tracks: List<Memoria.TrackStat>,
-                val artists: List<Memoria.ArtistStat>, val months: DoubleArray, val hours: DoubleArray, val dows: DoubleArray, val nDays: Int,
-                val streak: Streak, val bigDay: Day?, val obs: PerDay?, val first: Memoria.Ev?) {
+    /** Lo de un año ([Memoria.anio]). */
+    class Stats(val y: Int, a: Anual) {
+        val sec = a.sec; val plays = a.plays; val radioSec = a.radioSec; val novaSec = a.novaSec; val tracks = a.tracks; val artists = a.artists
+        val months = a.months; val hours = a.hours; val dows = a.dows; val nDays = a.nDays; val streak = a.racha; val bigDay = a.bigDay; val obs = a.obs; val first = a.first
         val nSongs get() = tracks.size
         val nArtists get() = artists.size
         val ok get() = plays >= 10 && sec >= 1800
@@ -45,52 +41,7 @@ object Recap {
     }
     fun hoursTxt(s: Double): String { val (a, b) = hours(s); return "$a $b" }
 
-    private val cache = HashMap<String, Stats>()
-
-    @Synchronized fun stats(y: Int): Stats {
-        val key = "$y:${Memoria.events.size}:${Memoria.gen}"
-        cache[key]?.let { return it }
-        if (cache.size > 8) cache.clear()
-        val ca = Calendar.getInstance(); ca.clear(); ca.set(y, 0, 1); val a = ca.timeInMillis
-        val cb = Calendar.getInstance(); cb.clear(); cb.set(y + 1, 0, 1); val b = cb.timeInMillis
-        val tr = LinkedHashMap<String, Memoria.TrackStat>(); val ar = LinkedHashMap<String, Memoria.ArtistStat>()
-        val months = DoubleArray(12); val hours = DoubleArray(24); val dows = DoubleArray(7)
-        val days = LinkedHashMap<Long, Day>(); val perDay = LinkedHashMap<String, PerDay>()
-        var sec = 0.0; var plays = 0; var radioSec = 0.0; var novaSec = 0.0; var first: Memoria.Ev? = null
-        val cal = Calendar.getInstance()
-        synchronized(Memoria) {
-            for (e in Memoria.events) {
-                if (e.ts < a || e.ts >= b) continue
-                cal.timeInMillis = e.ts
-                sec += e.sec; months[cal.get(Calendar.MONTH)] += e.sec; hours[e.hour] += e.sec; dows[e.dow] += e.sec
-                val di = dayIdx(e.ts); val dd = days.getOrPut(di) { Day(e.ts) }; dd.sec += e.sec
-                if (e.src in NOVA_SRC) novaSec += e.sec
-                val yt = e.id.startsWith("yt:")
-                if (e.net && !yt) { radioSec += e.sec; continue }
-                val full = e.sec >= 30 || e.pct >= 0.5; if (full) plays++
-                if (first == null && full) first = e
-                val r = tr.getOrPut(e.id) { Memoria.TrackStat(e.id, e.title, e.artist) }
-                r.sec += e.sec
-                if (full) { r.plays++; val pd = perDay.getOrPut("$di|${e.id}") { PerDay(e.id, e.ts) }; pd.n++ }
-                val ak = Biblio.artistKey(e.artist)
-                if (ak.isNotEmpty()) { val x = ar.getOrPut(ak) { Memoria.ArtistStat(ak, e.artist) }; x.sec += e.sec; if (full) x.plays++; x.songs.add(e.id) }
-            }
-        }
-        val tracks = tr.values.filter { it.plays > 0 }.sortedWith(compareByDescending<Memoria.TrackStat> { it.plays }.thenByDescending { it.sec })
-        val artists = ar.values.filter { it.plays > 0 }.sortedByDescending { it.sec }
-        // la racha más larga de días seguidos, y el día con más música
-        val keys = days.keys.sorted()
-        var best = Streak(0, 0, 0); var run = 0; var start = 0L
-        keys.forEachIndexed { i, k ->
-            if (i > 0 && k == keys[i - 1] + 1) run++ else { run = 1; start = k }
-            if (run > best.n) best = Streak(run, days[start]!!.ts, days[k]!!.ts)
-        }
-        var bigDay: Day? = null; for (d in days.values) if (bigDay == null || d.sec > bigDay.sec) bigDay = d
-        var obs: PerDay? = null; for (pd in perDay.values) if (pd.n >= 3 && (obs == null || pd.n > obs.n)) obs = pd
-        val out = Stats(y, sec, plays, radioSec, novaSec, tracks, artists, months, hours, dows, days.size, best, bigDay, obs, first)
-        cache[key] = out
-        return out
-    }
+    fun stats(y: Int): Stats = Stats(y, Memoria.anio(y))
 
     /** Qué año se enseña: este, o el anterior durante las primeras semanas de enero. */
     fun year(): Int {
