@@ -63,7 +63,7 @@ fun viejaRacha(ev: List<Escucha>, ahora: Long): Int {
     if (dia(c.timeInMillis) !in d) c.add(Calendar.DAY_OF_MONTH, -1); while (dia(c.timeInMillis) in d) { n++; c.add(Calendar.DAY_OF_MONTH, -1) }; return n
 }
 
-fun historial(db: BaseFalsa, ahora: () -> Long, tz: TimeZone = MADRID) = Historial(db, tz, ahora, ::clave)
+fun historial(db: BaseFalsa, ahora: () -> Long, tz: TimeZone = MADRID, con: (String) -> String = { it }) = Historial(db, tz, ahora, ::clave, con)
 /** Todo lo que se puede contar sale igual que mirando todas las escuchas guardadas una por una. */
 fun igual(h: Historial, db: BaseFalsa, ahora: Long): String {
     val ev = db.todas(); val mal = ArrayList<String>()
@@ -129,6 +129,33 @@ fun pruebaHistorial() {
     db.filas.add(ms(2025, 1, 5) to "{\"ts\":173607"); db.filas.add(ms(2026, 12, 5) to "basura"); h = historial(db, { hoy }); h.rehaz(); h.abre()
     mira("una escucha estropeada no lo para", h.cuenta(0).n == db.todas().size && h.cuantas == db.filas.size)
     db.filas.removeAll { Json.parseOr(it.second, null) == null }; h.rehaz(); h.abre()
+
+    // olvidar una costumbre: solo lo que es, pero desde el principio
+    run {
+        val b = BaseFalsa(inventa(ms(2024, 3, 1), hoy, 9000, Random(31))); val x = historial(b, { hoy }); x.carga(); x.abre(); val antes = b.todas()
+        val coche = Rato(0, hoy, "en el coche", con = Con.COCHE); val son = antes.filter { it.con == Con.COCHE && it.ts < hoy }
+        mira("«olvida lo del coche» sabe cuántas son: todas, no solo las del último año", x.todas(coche) == son.size && x.en(coche).size < son.size, "${x.todas(coche)} ${son.size} ${x.en(coche).size}")
+        mira("… y quita esas y nada más", x.olvida(coche) == son.size && !x.completo && x.abre() && b.todas().map { it.ts to it.id } == antes.filter { it !in son }.map { it.ts to it.id } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
+        val dom = Rato(0, hoy, "los domingos por la noche", intArrayOf(20, 5), setOf(0)); val q = b.todas(); val van = q.count { dom.vale(it) }
+        mira("«olvida lo de los domingos por la noche», también", van > 20 && x.olvida(dom) == van && (x.completo || x.abre()) && b.todas().none { dom.vale(it) } && b.todas().size == q.size - van && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
+        val mes = Rato(ms(2026, 12, 1, 0), ms(2026, 12, 11, 0), "a principios de mes"); val m = b.todas().count { mes.vale(it) }
+        mira("un rato del calendario, por fechas", m > 0 && x.todas(mes) == m && x.olvida(mes) == m && x.completo && b.todas().none { mes.vale(it) } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
+        val tarde = Rato(ms(2024, 5, 1, 0), ms(2024, 6, 1, 0), "por las tardes de mayo", intArrayOf(15, 20)); val t = b.todas().filter { it.ts < ms(2024, 6, 1, 0) && it.ts >= ms(2024, 5, 1, 0) }
+        mira("y un rato con horas, solo a esas horas", x.olvida(tarde) == t.count { it.hour in 15..19 } && x.abre() && b.todas().count { it.ts in ms(2024, 5, 1, 0) until ms(2024, 6, 1, 0) } == t.count { it.hour !in 15..19 } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
+        mira("si no hay ninguna, no pasa nada", x.olvida(coche) == 0 && x.completo)
+    }
+    // con qué se oía: en la base, lo que se vio; al leer, lo que se sabe hoy
+    run {
+        val l = inventa(ms(2025, 2, 1), hoy, 5000, Random(41)).map { e -> Escucha(e.ts, e.id, e.sec, e.pct, e.skip, e.hour, e.dow, e.src, e.title, e.artist, e.net, if (e.con == "coche") "bt8:MI-XYZ123" else if (e.con == "altavoz") "bt8:JBL Flip 5" else e.con, e.el) }
+        val b = BaseFalsa(l); val dichos = HashMap<String, String>(); val x = historial(b, { hoy }, con = { Aparatos.deCruda(it, dichos) }); x.carga(); x.abre()
+        val coche = Rato(ms(2025, 2, 1), hoy + 1, "", con = Con.COCHE); val sala = Rato(ms(2025, 2, 1), hoy + 1, "", con = Con.ALTAVOZ)
+        fun conCoche() = x.cuenta(0).all.sumOf { it.con?.get(Con.TODOS.indexOf(Con.COCHE)) ?: 0 }
+        mira("de un aparato que no se sabe qué es, no se dice nada; del que sí, sí", x.en(coche).isEmpty() && conCoche() == 0 && x.en(sala).size == l.count { it.con == "bt8:JBL Flip 5" && it.ts < hoy + 1 }, "${x.en(coche).size} ${x.en(sala).size}")
+        x.suma(Escucha(hoy, "dev:1", 200.0, 1.0, false, 20, 3, "library", "C", "Estopa", false, "bt8:MI-XYZ123")); mira("lo nuevo se guarda como se vio", b.filas.last().second.contains("bt8:MI-XYZ123"), b.filas.last().second)
+        dichos["MI-XYZ123"] = Con.COCHE; x.rehaz(); x.abre(); val son = b.todas().count { it.con == "bt8:MI-XYZ123" && it.id.startsWith("dev") && (it.sec >= 30 || it.pct >= .5) }
+        mira("al decirle que es el coche, lo de antes también es del coche", x.en(coche).size == b.todas().count { it.con == "bt8:MI-XYZ123" } && conCoche() == son && son > 100, "${x.en(coche).size} ${conCoche()} $son"); mira("… y en la base sigue como se vio", b.todas().none { it.con == "coche" })
+        mira("«olvida lo del coche» quita las de ese aparato", x.olvida(Rato(0, hoy + 1, "", con = Con.COCHE)) > son && b.todas().none { it.con == "bt8:MI-XYZ123" })
+    }
 
     // un rato
     val ev = db.todas(); fun ids(l: List<Escucha>) = l.map { it.ts to it.id }

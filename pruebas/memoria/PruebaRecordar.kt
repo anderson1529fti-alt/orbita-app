@@ -109,6 +109,8 @@ fun pruebaRecordar() {
     }
     // ---- olvida
     dice("olvida lo que escuche ayer", "ayer", "4 escuchas", "¿").also { mira("pide permiso antes de borrar", it.olvida == "escuchas" && it.rato != null && !it.ya, it.olvida) }
+    dice("olvida lo que escucho en el coche", "en el coche", "10 escuchas").also { mira("lo de una costumbre, también", it.olvida == "escuchas" && it.rato?.con == "coche", it.olvida) }
+    dice("olvida lo que escucho en el coche", "15 escuchas", f = F((1..5).map { Escucha(ms(2024, 3, it, 8), "co", 180.0, .95, false, 8, 1, "library", COCHE.t, COCHE.a, false, "coche") } + vida())).also { mira("… y cuenta también las de hace años, que son las que se borran", it.olvida == "escuchas", it.olvida) }
     dice("olvida lo que he buscado", "nada").also { mira("si no hay nada que olvidar, no pregunta", it.olvida.isEmpty()) }
     run { val f = F(); f.busca.apunta("quevedo", "Quevedo", ms(2026, 12, 22, 10)); dice("olvida lo que he buscado", "¿", f = f).also { mira("lo de buscar, también", it.olvida == "busca") } }
     // ---- sin escuchas

@@ -18,9 +18,9 @@ object Aparatos {
      * Android (AudioDeviceInfo); [coche], el móvil está en modo coche; [dichos], los que ya le has dicho qué son, por su nombre.
      */
     fun clase(tipo: Int, nombre: String, coche: Boolean = false, dichos: Map<String, String> = emptyMap()): String? {
-        if (tipo in DEL_MOVIL) return Con.MOVIL
         dichos[nombre]?.let { return it }
-        if (coche || tipo in DE_COCHE) return Con.COCHE
+        if (coche || tipo in DE_COCHE) return Con.COCHE   // (con Android Auto, el sonido se va por su cuenta: Android puede decir que suena por el móvil)
+        if (tipo in DEL_MOVIL) return Con.MOVIL
         val n = nombre.lowercase().replace(Regex("[_/+&().,'’-]"), " ").replace(Regex("\\s+"), " ").trim()
         // (lo que es de cabeza lo dice casi siempre su nombre: «Soundcore Life» son auriculares y «Soundcore Motion», un altavoz)
         if (CABEZA.containsMatchIn(n) && !Regex("(?:^| )(?:car|soundlink|motion|echo)(?: |$)").containsMatchIn(n)) return Con.AURICULARES
@@ -30,7 +30,46 @@ object Aparatos {
         if (tipo in DE_SALA) return Con.ALTAVOZ
         return null
     }
+
+    private val BLUETOOTH = setOf(7, A2DP, 26, 27, 30)
+    /**
+     * Lo que se guarda con cada escucha: lo que se vio, no lo que se creyó. De un Bluetooth, su clase y su nombre («bt8:MAZDA»): si un día le
+     * dices a Nova qué es, lo de antes cambia también. De lo demás, lo que es; y "" si no se sabe.
+     */
+    fun cruda(tipo: Int, nombre: String, coche: Boolean = false): String = if (!coche && tipo in BLUETOOTH && nombre.isNotBlank()) "bt$tipo:$nombre" else clase(tipo, nombre.trim(), coche) ?: ""
+    /** La clase y el nombre de un Bluetooth guardado así; null, si no es uno. */
+    fun deBt(con: String): Pair<Int, String>? { val i = con.indexOf(':'); return if (i < 3 || !con.startsWith("bt")) null else con.substring(2, i).toIntOrNull()?.let { it to con.substring(i + 1) } }
+    /** Lo que es hoy lo que se guardó: con lo que le hayas dicho ([dichos]). "" si no se sabe. */
+    fun deCruda(con: String, dichos: Map<String, String> = emptyMap()): String = if (con in Con.TODOS) con else deBt(con)?.let { (t, n) -> clase(t, n, false, dichos) } ?: ""
+
+    private const val MES = 30 * 86_400_000L
+    /** ¿Le pregunta Nova qué es? Cuando lo usas (tres canciones o diez minutos) y el nombre no lo dice. Una vez, y si no contestas, otra al mes. */
+    fun duda(a: Aparato, ahora: Long): Boolean = a.nombre.isNotBlank() && a.clase.isEmpty() && (a.n >= 3 || a.sec >= 600) && (a.veces == 0 || a.veces == 1 && ahora - a.cuando >= MES)
+
     /** Cómo se dice («el coche», «unos auriculares»…). */
     fun dice(c: String): String = when (c) { Con.COCHE -> "el coche"; Con.AURICULARES -> "auriculares"; Con.ALTAVOZ -> "un altavoz"; else -> "el altavoz del móvil" }
     fun enEl(c: String): String = when (c) { Con.COCHE -> "en el coche"; Con.AURICULARES -> "con auriculares"; Con.ALTAVOZ -> "en un altavoz"; else -> "con el altavoz del móvil" }
+}
+
+/** Un Bluetooth con el que escuchas: cuánto y desde cuándo, lo que le has dicho a Nova que es ([dicho], de [Con]; "" si nada) y cuándo te lo ha preguntado. */
+class Aparato(val nombre: String) {
+    var tipo = Aparatos.A2DP; var dicho = ""; var n = 0; var sec = 0.0; var ts0 = 0L; var ult = 0L; var veces = 0; var cuando = 0L
+    /** Lo que es ("" si no se sabe). */
+    val clase: String get() = dicho.ifEmpty { Aparatos.clase(tipo, nombre) ?: "" }
+    fun usa(t: Int, s: Double, ts: Long) { tipo = t; n++; sec += s; if (ts0 == 0L || ts < ts0) ts0 = ts; if (ts > ult) ult = ts }
+    fun pregunta(ts: Long) { veces++; cuando = ts }
+    fun guarda(): String = Json.str(linkedMapOf<String, Any?>("t" to tipo, "n" to n, "s" to Math.round(sec), "a" to ts0, "u" to ult).also { if (dicho.isNotEmpty()) it["d"] = dicho; if (veces > 0) { it["q"] = veces; it["qt"] = cuando } })
+    companion object {
+        fun lee(k: String, v: String): Aparato? = Json.obj(Json.parseOr(v, null))?.let { m -> Aparato(k).also { a ->
+            a.tipo = Json.l(m["t"]).toInt(); a.n = Json.l(m["n"]).toInt(); a.sec = Json.d(m["s"]); a.ts0 = Json.l(m["a"]); a.ult = Json.l(m["u"]); a.dicho = Json.s(m["d"]).takeIf { it in Con.TODOS } ?: ""; a.veces = Json.l(m["q"]).toInt(); a.cuando = Json.l(m["qt"])
+        } }
+    }
+}
+
+/** Con qué ha sonado una canción: si cambias a la mitad (te quitas los auriculares), cuenta con lo que más. */
+class Reparto {
+    private val m = LinkedHashMap<String, Double>()
+    fun suma(con: String, sec: Double) { if (con.isNotEmpty() && sec > 0) m[con] = (m[con] ?: 0.0) + sec }
+    fun mas(): String = m.entries.maxByOrNull { it.value }?.key ?: ""
+    fun limpia() = m.clear()
 }

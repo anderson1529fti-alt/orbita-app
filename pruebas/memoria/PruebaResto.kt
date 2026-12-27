@@ -13,6 +13,39 @@ fun pruebaAparatos() {
     son(null, "MI-XYZ123", "BT-2020", "OSCAR", "Carla", "T9", "")
     mira("si ya le has dicho qué es, eso manda", c(Aparatos.A2DP, "MI-XYZ123", false, mapOf("MI-XYZ123" to Con.COCHE)) == Con.COCHE && c(Aparatos.A2DP, "JBL Flip 5", false, mapOf("JBL Flip 5" to Con.COCHE)) == Con.COCHE)
     mira("con el móvil en modo coche, es el coche", c(Aparatos.A2DP, "MI-XYZ123", true) == Con.COCHE)
+    mira("… también si Android dice que suena por el móvil (Android Auto lleva la música por su cuenta)", c(2, "Redmi 15", true) == Con.COCHE && c(25, "", true) == Con.COCHE)
+
+    // con cada escucha se guarda lo que se vio, no lo que se creyó: si luego le dices qué es, cambia también lo de antes
+    fun cr(tipo: Int, nombre: String, coche: Boolean = false) = Aparatos.cruda(tipo, nombre, coche)
+    mira("lo que se sabe sin el nombre se guarda ya dicho", cr(2, "Redmi 15") == Con.MOVIL && cr(4, "") == Con.AURICULARES && cr(22, "Cable USB") == Con.AURICULARES && cr(9, "") == Con.ALTAVOZ && cr(21, "") == Con.COCHE && cr(23, "Audífono") == Con.AURICULARES)
+    mira("un Bluetooth se guarda con su nombre", cr(8, "MI-XYZ123") == "bt8:MI-XYZ123" && cr(26, "Buds: los míos") == "bt26:Buds: los míos" && cr(8, "JBL Flip 5") == "bt8:JBL Flip 5", cr(26, "Buds: los míos"))
+    mira("… y si no tiene nombre, con lo que diga su clase", cr(8, "") == "" && cr(8, "  ") == "" && cr(26, "") == Con.AURICULARES && cr(27, "") == Con.ALTAVOZ)
+    mira("con Android Auto o en modo coche, el coche", cr(8, "MI-XYZ123", true) == Con.COCHE && cr(2, "", true) == Con.COCHE)
+    mira("lo que no se sabe qué es (compartir pantalla) no se apunta", cr(25, "") == "")
+    fun de(con: String, dichos: Map<String, String> = emptyMap()) = Aparatos.deCruda(con, dichos)
+    mira("al leerlo, lo que ya estaba dicho se queda igual", Con.TODOS.all { de(it) == it } && de("") == "")
+    mira("… y un Bluetooth es lo que diga su nombre", de("bt8:JBL Flip 5") == Con.ALTAVOZ && de("bt26:Buds: los míos") == Con.AURICULARES && de("bt8:SEAT BT 1234") == Con.COCHE && de("bt8:MI-XYZ123") == "")
+    mira("… o lo que le hayas dicho tú", de("bt8:MI-XYZ123", mapOf("MI-XYZ123" to Con.COCHE)) == Con.COCHE && de("bt26:Buds: los míos", mapOf("Buds: los míos" to Con.ALTAVOZ)) == Con.ALTAVOZ)
+    mira("algo raro no rompe nada", de("bt") == "" && de("btx:algo") == "" && de("nevera") == "")
+    mira("y se sabe qué aparato era", Aparatos.deBt("bt26:Buds: los míos") == (26 to "Buds: los míos") && Aparatos.deBt("coche") == null && Aparatos.deBt("bt") == null)
+
+    // los aparatos con los que escuchas
+    val hoy = ms(2026, 12, 23, 20); val DIA = 86_400_000L; val a = Aparato("MI-XYZ123")
+    a.usa(8, 200.0, hoy - 3 * DIA); a.usa(8, 100.0, hoy - 2 * DIA)
+    mira("cuenta cuánto lo usas, desde cuándo y hasta cuándo", a.n == 2 && a.sec == 300.0 && a.ts0 == hoy - 3 * DIA && a.ult == hoy - 2 * DIA && a.tipo == 8)
+    mira("con dos canciones aún no pregunta", !Aparatos.duda(a, hoy)); a.usa(8, 190.0, hoy - DIA)
+    mira("a la tercera sí: ese nombre no dice qué es", a.clase == "" && Aparatos.duda(a, hoy))
+    mira("con una sola, si es larga (diez minutos), también", Aparatos.duda(Aparato("T9").also { it.usa(8, 700.0, hoy) }, hoy))
+    mira("de lo que se sabe por el nombre no pregunta", !Aparatos.duda(Aparato("JBL Flip 5").also { x -> repeat(9) { x.usa(8, 200.0, hoy) } }, hoy) && Aparato("JBL Flip 5").clase == Con.ALTAVOZ)
+    a.pregunta(hoy); mira("pregunta una vez, y no insiste", !Aparatos.duda(a, hoy + 1000) && !Aparatos.duda(a, hoy + 29 * DIA))
+    mira("si no le contestas, otra al mes, y ya está", Aparatos.duda(a, hoy + 31 * DIA).also { a.pregunta(hoy + 31 * DIA) } && !Aparatos.duda(a, hoy + 400 * DIA))
+    val b = Aparato.lee(a.nombre, a.guarda()); mira("guardado y vuelto a leer, igual", b != null && b.n == a.n && b.sec == a.sec && b.ts0 == a.ts0 && b.ult == a.ult && b.tipo == a.tipo && b.dicho == a.dicho && !Aparatos.duda(b, hoy + 400 * DIA) && b.guarda() == a.guarda())
+    a.dicho = Con.COCHE; mira("lo que le dices manda", a.clase == Con.COCHE && !Aparatos.duda(a, hoy + 900 * DIA) && Aparato.lee(a.nombre, a.guarda())!!.clase == Con.COCHE); mira("uno estropeado no rompe nada", Aparato.lee("x", "roto") == null)
+
+    // si cambias a mitad de canción
+    val r = Reparto(); mira("sin nada, no se sabe", r.mas() == "")
+    r.suma("bt8:JBL Flip 5", 30.0); r.suma(Con.MOVIL, 50.0); r.suma("", 200.0); r.suma("bt8:JBL Flip 5", 40.0); mira("una canción cuenta con lo que más sonó", r.mas() == "bt8:JBL Flip 5", r.mas())
+    r.limpia(); r.suma(Con.MOVIL, 1.0); mira("y la siguiente empieza de cero", r.mas() == Con.MOVIL)
 }
 
 fun pruebaPartes() {

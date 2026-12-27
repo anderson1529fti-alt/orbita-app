@@ -260,8 +260,7 @@ object Recordar {
     }
 
     // ---------------------------------------------------------------- lo que pides, lo que buscas, tus partes
-    private fun cae(ts: Long, r: Rato, f: Fuente): Boolean { val c = cal(ts, f.tz); return r.vale(Escucha(ts, "", 0.0, 0.0, false, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.DAY_OF_WEEK) - 1, "", "", "", false, r.con)) }
-    private fun deRato(a: Apuntes, r: Rato, f: Fuente): List<Apunte> = a.entre(if (r.siempre) 0L else r.a, r.b).filter { cae(it.first, r, f) }.map { it.second }
+    private fun deRato(a: Apuntes, r: Rato, f: Fuente): List<Apunte> = a.entre(if (r.siempre) 0L else r.a, r.b).filter { r.cae(it.first, f.tz) }.map { it.second }
     private fun apuntes(p: Pregunta.P, f: Fuente, a: Apuntes, pide: Boolean): R {
         val r = p.rato; val nadie = if (pide) "No tengo apuntado que me pidieras nada" else "No tengo apuntado que buscaras nada"
         if (r != null) {
@@ -298,7 +297,7 @@ object Recordar {
 
     // ---------------------------------------------------------------- lo que has hecho con ella
     private fun hice(p: Pregunta.P, f: Fuente): R {
-        val r = p.rato; val nota = p.extra == "nota"; val k = if (nota) "karaoke" else p.extra; val l = f.hecho().filter { it.que == k && (r == null || cae(it.ts, r, f)) }.sortedBy { it.ts }
+        val r = p.rato; val nota = p.extra == "nota"; val k = if (nota) "karaoke" else p.extra; val l = f.hecho().filter { it.que == k && (r == null || r.cae(it.ts, f.tz)) }.sortedBy { it.ts }
         val (un, varios) = when (k) { "karaoke" -> "karaoke" to "karaokes"; "remix" -> "remix" to "remixes"; "mashup" -> "mashup" to "mashups"; else -> "mezcla de DJ" to "mezclas de DJ" }
         val ella = k == "mezcla"; if (l.isEmpty()) return R("No tengo apuntado ${if (ella) "ninguna" else "ningún"} $un ${r?.dice ?: "todavía"}.")
         val mejor = l.filter { it.nota >= 0 }.maxByOrNull { it.nota }
@@ -323,7 +322,7 @@ object Recordar {
     // ---------------------------------------------------------------- olvida
     private fun olvida(p: Pregunta.P, f: Fuente): R {
         val r = p.rato; val cu = r?.let { " " + it.dice } ?: ""
-        if (p.extra == "escuchas") { val n = if (r == null) 0 else f.h.en(r).size; return if (n == 0) nada(r, f) else R("¿Olvido lo que ${if (r!!.siempre) "has escuchado" else oir(r, f)}$cu? ${if (n == 1) "Es una escucha" else "Son $n escuchas"}, y no se puede deshacer.", olvida = "escuchas", rato = r) }
+        if (p.extra == "escuchas") { val n = if (r == null) 0 else f.h.todas(r); return if (n == 0) nada(r, f) else R("¿Olvido lo que ${if (r!!.siempre) "has escuchado" else oir(r, f)}$cu? ${if (n == 1) "Es una escucha" else "Son $n escuchas"}, y no se puede deshacer.", olvida = "escuchas", rato = r) }
         val a = if (p.extra == "pide") f.pide else f.busca; val n = if (r == null) a.ultimas(Int.MAX_VALUE).size else deRato(a, r, f).distinct().size; val que = if (p.extra == "pide") "me has pedido" else "has buscado"
         return if (n == 0) R("No hay nada que olvidar: no tengo apuntado nada que ${if (p.extra == "pide") "me hayas pedido" else "hayas buscado"}$cu.") else R("¿Olvido lo que $que$cu? ${if (n == 1) "Es una cosa" else "Son $n cosas"}, y no se puede deshacer.", olvida = p.extra, rato = r)
     }

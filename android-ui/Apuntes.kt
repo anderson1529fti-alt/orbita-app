@@ -65,11 +65,13 @@ class Apuntes(private val tz: TimeZone, private val guarda: (String, String?) ->
     @Synchronized fun entre(a: Long, b: Long): List<Pair<Long, Apunte>> = todas.values.flatMap { x -> x.fechas.filter { it >= a && it < b }.map { it to x } }.sortedBy { it.first }
 
     @Synchronized fun olvida(k: String) { if (todas.remove(k) != null) guarda(k, null) }
-    /** Olvida las de un rato; devuelve cuántas cosas eran. */
-    @Synchronized fun olvida(a: Long, b: Long): Int {
+    /** Olvida las de un rato («ayer», «por las noches»); devuelve cuántas cosas eran. */
+    fun olvida(a: Long, b: Long): Int = olvida { it >= a && it < b }
+    fun olvida(r: Rato): Int = olvida { r.cae(it, tz) }
+    @Synchronized private fun olvida(es: (Long) -> Boolean): Int {
         var c = 0
         for (x in todas.values.toList()) {
-            val q = x.fechas.filter { it >= a && it < b }; if (q.isEmpty()) continue
+            val q = x.fechas.filter(es); if (q.isEmpty()) continue
             c++; x.fechas.removeAll(q.toSet()); x.n -= q.size; for (t in q) hora(t).let { if (x.horas[it] > 0) x.horas[it]-- }
             if (x.n <= 0 || x.fechas.isEmpty()) { todas.remove(x.k); guarda(x.k, null) } else { x.ult = x.fechas.last(); guarda(x.k, x.guarda()) }
         }
@@ -85,7 +87,7 @@ class Apuntes(private val tz: TimeZone, private val guarda: (String, String?) ->
         /** ¿Es algo que se le pide y vale la pena recordar? No lo son los mandos («pausa»), saludar, contarle cosas tuyas ni preguntarle por lo que recuerda. [q], sin tildes ni mayúsculas. */
         fun vale(q: String): Boolean {
             if (q.length < 3 || q.length > 160 || MANDO.matches(q) || HABLA.matches(q) || MIO.containsMatchIn(q)) return false
-            val p = Pregunta.lee(q) { Cuando.busca(it) }; return p == null || p.que == Pregunta.Que.PON
+            val p = Pregunta.lee(q) { Cuando.busca(it) }; return p == null || p.que == Pregunta.Que.PON && p.extra != "pedido"   // («pon lo que te pedí»: si se apuntara, sería lo último que le pediste)
         }
     }
 }

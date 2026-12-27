@@ -14,10 +14,13 @@ class Rato(val a: Long, val b: Long, val dice: String, val horas: IntArray? = nu
     /** Es una costumbre («los domingos», «en el coche»), no un trozo del pasado. */
     val siempre: Boolean get() = a <= 0L
     /** ¿Cae aquí esta escucha? (la madrugada del domingo es todavía la noche del sábado). */
-    fun vale(e: Escucha): Boolean {
-        if (e.ts < a || e.ts >= b || con.isNotEmpty() && e.con != con) return false
-        val h = horas; var d = e.dow
-        if (h != null) { if (h[0] < h[1]) { if (e.hour < h[0] || e.hour >= h[1]) return false } else { if (e.hour < h[0] && e.hour >= h[1]) return false; if (e.hour < h[1]) d = (d + 6) % 7 } }
+    fun vale(e: Escucha): Boolean = (con.isEmpty() || e.con == con) && cae(e.ts, e.hour, e.dow)
+    /** ¿Cae aquí este momento? (sin mirar con qué se oía). */
+    fun cae(ts: Long, tz: TimeZone): Boolean { val c = Calendar.getInstance(tz); c.timeInMillis = ts; return cae(ts, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.DAY_OF_WEEK) - 1) }
+    private fun cae(ts: Long, hora: Int, dow: Int): Boolean {
+        if (ts < a || ts >= b) return false
+        val h = horas; var d = dow
+        if (h != null) { if (h[0] < h[1]) { if (hora < h[0] || hora >= h[1]) return false } else { if (hora < h[0] && hora >= h[1]) return false; if (hora < h[1]) d = (d + 6) % 7 } }
         return dias == null || d in dias
     }
 }

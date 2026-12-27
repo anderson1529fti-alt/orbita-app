@@ -22,6 +22,8 @@ interface Archivo {
     fun cuantas(): Int
     fun apunta(v: String, ts: Long)
     fun quita(a: Long, b: Long): Int
+    /** Quita las de esos momentos. */
+    fun quita(ts: List<Long>): Int = ts.sumOf { quita(it, it + 1) }
     /** Los resúmenes guardados: su mes y lo que dicen. */
     fun resumenes(): List<Pair<String, String>>
     /** Guarda el resumen de un mes (o lo borra, con null). */
@@ -41,7 +43,8 @@ data class Zona(val id: String, val otra: String, val desde: Long) {
     }
 }
 
-class Historial(private val db: Archivo, private val tz: TimeZone, private val ahora: () -> Long, private val clave: (String) -> String) {
+/** [con]: lo que es hoy el aparato con el que se oía ([Aparatos.deCruda]); en la base se guarda lo que se vio, y si luego cambia lo que se sabe de él, basta con [rehaz]. */
+class Historial(private val db: Archivo, private val tz: TimeZone, private val ahora: () -> Long, private val clave: (String) -> String, private val con: (String) -> String = { it }) {
     companion object {
         /** Las que hay en memoria: las de este mes y los cuatro de antes, y como poco estas. */
         const val MESES = 4; const val VIVAS = 3000
@@ -70,7 +73,9 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
     private val cuentas = HashMap<String, Cuenta>(); private val anuales = HashMap<String, Anual>()
 
     private fun u(s: String): String = textos.getOrPut(s) { s }
-    private fun lee(v: String): Escucha? = try { Json.obj(Json.parseOr(v, null))?.let { Escucha.from(it) }?.takeIf { it.ts >= EPOCA } } catch (e: Exception) { null }
+    private fun lee(v: String): Escucha? = try { Json.obj(Json.parseOr(v, null))?.let { Escucha.from(it) }?.takeIf { it.ts >= EPOCA }?.let { sabida(it) } } catch (e: Exception) { null }
+    private val cons = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun sabida(e: Escucha) = if (e.con.isEmpty()) e else e.con(cons.getOrPut(e.con) { con(e.con) })
     /** (los nombres se repiten mil veces: uno solo para todas) */
     private fun lisa(e: Escucha) = Escucha(e.ts, u(e.id), e.sec, e.pct, e.skip, e.hour, e.dow, u(e.src), u(e.title), u(e.artist), e.net, u(e.con), e.el)
 
@@ -80,7 +85,7 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
         val k = db.haceK(VIVAS); cuantas = db.cuantas()
         // (si no hay tantas, están todas)
         desde = if (k == 0L) EPOCA else maxOf(EPOCA, minOf(Meses.limites(Meses.mas(Meses.clave(ahora(), tz), -MESES), tz).first, Meses.limites(Meses.clave(k, tz), tz).first))
-        vivas.clear(); textos.clear(); cerrados = Cerrados(); obra++
+        vivas.clear(); textos.clear(); cons.clear(); cerrados = Cerrados(); obra++
         for (v in db.escuchas(desde, Long.MAX_VALUE)) vivas.add(lisa(lee(v) ?: continue))
         antes = if (k == 0L) null else db.antesDe(desde)?.let { lee(it) }
         abiertos.clear(); mesesDe(vivas, antes, abiertos)
@@ -126,7 +131,7 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
 
     // ---------------------------------------------------------------- una escucha nueva, y olvidar
     @Synchronized fun suma(e0: Escucha) {
-        val e = lisa(e0); db.apunta(Json.str(e.toMap()), e.ts); cuantas++
+        val e = lisa(sabida(e0)); db.apunta(Json.str(e0.toMap()), e.ts); cuantas++
         if (e.ts < EPOCA) return
         if (e.ts < desde) { cierraDeNuevo(e.ts, e.ts + 1); cambia(); return }
         val ult = vivas.lastOrNull()
@@ -150,6 +155,24 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
         cuantas -= n; vivas.removeAll { it.ts >= a && it.ts < b }
         if (a < desde) cierraDeNuevo(a, minOf(b, desde))
         rehazAbiertos(); cambia(); return n
+    }
+    /** Las de un rato desde el principio, mes a mes (las de una costumbre pueden ser de cualquier año). */
+    private fun cuales(r: Rato): List<Long> {
+        val l = ArrayList<Long>(); val p = db.primera(maxOf(r.a, EPOCA)); if (p == 0L) return l
+        var c = Meses.clave(p, tz); val fin = minOf(r.b, ahora() + DIA)
+        while (true) { val (a, b) = Meses.limites(c, tz); if (a >= fin) return l; for (v in db.escuchas(maxOf(a, r.a), minOf(b, r.b))) lee(v)?.let { if (r.vale(it)) l.add(it.ts) }; c = Meses.mas(c, 1) }
+    }
+    /** Cuántas escuchas son de un rato: las que borraría [olvida]. */
+    fun todas(r: Rato): Int = cuales(r).size
+    /** Borra las de un rato, también las de una costumbre («lo del coche»), y dice cuántas eran. */
+    fun olvida(r: Rato): Int {
+        if (r.horas == null && r.dias == null && r.con.isEmpty()) return olvida(r.a, r.b)
+        val l = cuales(r); if (l.isEmpty()) return 0
+        synchronized(this) {
+            val n = db.quita(l.distinct()); val s = l.toHashSet(); cuantas -= n; vivas.removeAll { it.ts in s }
+            if (l.first() < desde) cierraDeNuevo(l.first(), l.last { it < desde } + 1)
+            rehazAbiertos(); cambia(); return n
+        }
     }
     @Synchronized fun olvidaTodo() {
         obra++; db.quita(Long.MIN_VALUE, Long.MAX_VALUE); for ((c, _) in db.resumenes()) db.resumen(c, null)

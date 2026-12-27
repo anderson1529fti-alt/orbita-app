@@ -31,6 +31,11 @@ fun pruebaApuntes() {
     mira("olvidar uno", run { a.olvida("jazz"); a.de("jazz") == null && "jazz" !in m })
     mira("olvidar un rato: lo de ese rato deja de contar", run { val n = a.olvida(ms(2026, 12, 21, 0), ms(2026, 12, 23, 0)); n == 2 && a.de("pon a rosalia") == null && a.de("algo para entrenar")!!.n == 20 && a.entre(ms(2026, 12, 21, 0), ms(2026, 12, 23, 0)).isEmpty() }, a.ultimas(9).map { it.k + it.n })
     mira("olvidarlo todo", run { a.olvidaTodo(); m.isEmpty() && a.ultimas(9).isEmpty() })
+    run {   // una costumbre: solo lo de esas horas o esos días
+        val c = caja(); for (d in 1..8) { c.apunta("jazz", "Jazz", ms(2026, 12, d, 23)); c.apunta("salsa", "Salsa", ms(2026, 12, d, 11)) }; c.apunta("jazz", "Jazz", ms(2026, 12, 9, 12))
+        val n = c.olvida(Rato(0, HOY3, "por las noches", intArrayOf(20, 5))); mira("olvidar lo de las noches deja lo de las mañanas", n == 1 && c.de("jazz")!!.n == 1 && c.de("salsa")!!.n == 8, "$n ${c.de("jazz")?.n} ${c.de("salsa")?.n}")
+        val k = c.olvida(Rato(ms(2026, 12, 8, 0), ms(2026, 12, 10, 0), "esos dos días")); mira("… y un rato del calendario, por fechas", k == 2 && c.de("jazz") == null && c.de("salsa")!!.n == 7, "$k ${c.de("salsa")?.n}")
+    }
     run {   // muchas: no pesa
         val x = java.util.TreeMap<String, String>(); val g = caja(x); val t = System.nanoTime(); for (i in 0 until 20000) g.apunta("cosa ${i % 5000}", "Cosa ${i % 5000}", ms(2024, 1, 1) + i * 3_600_000L); val t1 = System.nanoTime(); val l = caja(java.util.TreeMap(x)); val t2 = System.nanoTime()
         mira("veinte mil peticiones, sin perder ninguna", l.de("cosa 7")!!.n == 4 && x.size == 5000); println("      20000 peticiones (5000 distintas): apuntarlas ${(t1 - t) / 1_000_000} ms, leerlas ${(t2 - t1) / 1_000_000} ms, ${x.values.sumOf { it.length } / 1024} KB")
@@ -41,7 +46,7 @@ fun pruebaApuntes() {
     // ---- qué se apunta de lo que le dices (lo que es una orden suelta, o cosas tuyas, no)
     for (q in listOf("algo para entrenar", "pon a rosalia", "musica tranquila para estudiar", "canciones de los 80", "hazme una mezcla de fiesta", "pon la radio", "que tiempo hace", "hablame de queen", "una hora de reggaeton", "jazz"))
         mira("«$q» se apunta", Apuntes.vale(q))
-    for (q in listOf("pausa", "siguiente", "para", "sigue", "sube el volumen", "volumen al 40", "si", "no", "vale", "gracias", "hola", "me gusta", "otra", "que te pedi ayer", "olvida lo que he buscado", "que suena", "quien canta", "ayuda", "me llamo ana", "vivo en lima", "a", ""))
+    for (q in listOf("pausa", "siguiente", "para", "sigue", "sube el volumen", "volumen al 40", "si", "no", "vale", "gracias", "hola", "me gusta", "otra", "que te pedi ayer", "pon lo que te pedi ayer", "ponme lo mismo que te pedi anoche", "repite lo que te pedi", "olvida lo que he buscado", "que suena", "quien canta", "ayuda", "me llamo ana", "vivo en lima", "a", ""))
         mira("«$q» no se apunta", !Apuntes.vale(q))
 
     // ---- lo que has hecho con ella

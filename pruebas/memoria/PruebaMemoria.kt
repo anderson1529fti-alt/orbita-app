@@ -56,7 +56,7 @@ fun viejosPares(ev: List<Escucha>): Map<String, Double> {
     for (i in 1 until ev.size) {
         val a = ev[i - 1]; val b = ev[i]; if (a.net || b.net || a.id == b.id || b.ts - a.ts > 25 * 60000) continue
         val good = !b.skip && (b.pct >= 0.6 || b.sec >= 90); if (!good && !b.skip) continue
-        val k = a.id + ">" + b.id; m[k] = (m[k] ?: 0.0) + (if (good) 1.0 else -1.2)
+        val k = a.id + ">" + b.id; m[k] = (m[k] ?: 0.0) + (if (!good) -1.2 else if (b.el) 1.4 else 1.0)   // (la que elegiste tú dice más que la que vino sola)
     }
     return m
 }

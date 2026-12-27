@@ -17,6 +17,7 @@ class Escucha(val ts: Long, val id: String, val sec: Double, val pct: Double, va
     /** Cuenta como puesta: al menos medio minuto o media canción. */
     val vale: Boolean get() = sec >= 30 || pct >= 0.5
     val yt: Boolean get() = id.startsWith("yt:")
+    fun con(c: String): Escucha = if (c == con) this else Escucha(ts, id, sec, pct, skip, hour, dow, src, title, artist, net, c, el)
     fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("ts" to ts, "id" to id, "sec" to Math.round(sec), "pct" to pct, "skip" to skip, "hour" to hour, "dow" to dow,
         "src" to src, "title" to title, "artist" to artist, "net" to net).also { if (con.isNotEmpty()) it["con"] = con; if (el) it["el"] = true }
 
@@ -197,11 +198,11 @@ object Meses {
         c.timeInMillis = ts; c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
         return Math.floorDiv(c.timeInMillis + c.get(Calendar.ZONE_OFFSET) + c.get(Calendar.DST_OFFSET), 86_400_000L)
     }
-    /** Lo que dice [b] de ir detrás de [a]: que casan (la escuchaste casi entera) o que no (la saltaste). */
+    /** Lo que dice [b] de ir detrás de [a]: que casan (la escuchaste casi entera; si la elegiste tú, dice más que si vino sola) o que no (la saltaste). */
     fun par(a: Escucha?, b: Escucha): Pair<String, Double>? {
         if (a == null || a.net || b.net || a.id == b.id || b.ts - a.ts > 25 * 60000) return null
         val good = !b.skip && (b.pct >= 0.6 || b.sec >= 90); if (!good && !b.skip) return null
-        return a.id + ">" + b.id to (if (good) 1.0 else -1.2)
+        return a.id + ">" + b.id to (if (!good) -1.2 else if (b.el) 1.4 else 1.0)
     }
     fun pares(ms: Iterable<Mes>): HashMap<String, Double> { val m = HashMap<String, Double>(); for (x in ms) for ((k, v) in x.pares) m[k] = (m[k] ?: 0.0) + v; return m }
 
