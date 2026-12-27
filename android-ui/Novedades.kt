@@ -5,16 +5,29 @@ package __PACKAGE__
  * enseñaba con «showNews»). Lo de cada versión, con lo que va en negrita entre asteriscos dobles.
  */
 object Novedades {
-    /** 9.0 beta 2 · Cuál es la beta de ahora y qué trae. Quien ya vio lo de la 9.0 ve solo esto; quien llega de una versión de antes, todo junto. */
-    private const val BETA = 2
-    private val DE_LA_BETA = listOf(
-        "**Nova oye cuándo canta alguien:** sabe dónde canta cada canción, dónde está su estribillo y dónde acaba de verdad. Al pasar de una a otra, busca que no canten dos a la vez y que nadie se quede a media frase.",
-        "**Mezcla de DJ, unión a unión:** para cada cambio prueba todas las salidas, todas las entradas y ocho trucos, y se queda con lo que mejor le va a esa música. En su hoja te dice cómo casan y qué va a hacer en cada unión.",
-        "**Trucos nuevos entre canciones:** «A trocitos», «Freno» y «Rebobinar». «Automática» elige el que pega con cada música; si prefieres uno fijo, está en Ajustes › Sonido › Entre canciones.",
-        "**Lo que viene casa mejor:** la radio, la ruleta, «Más como esta» y las mezclas eligen la siguiente también por su ritmo, su tono y cómo suena. Tus listas siguen en tu orden.",
-        "**Escucha tu música mientras el móvil carga,** también con Órbita cerrada. Con esta versión la vuelve a oír entera: estos días los cambios irán a mejor.",
-        "**«Salta al estribillo»:** díselo a Nova, escrito o hablando. También entiende «otra vez el coro» y «ponme el estribillo de…» con el nombre de una canción tuya.",
+    /** 9.0 beta 2 · Lo que trae cada beta de la 9.0, la de ahora la primera. Quien ya vio lo de la 9.0 ve solo las betas que le faltan ([faltan]); quien llega de una versión de antes, todo junto. */
+    private val BETAS = linkedMapOf(
+        3 to listOf(
+            "**Nova se acuerda de todo:** antes olvidaba lo de hace meses. Ahora guarda cada canción que escuchas, lo que le cuentas y lo que le pides, sin límite, y Órbita abre igual de rápido.",
+            "**Pregúntale:** «¿qué escuchaba en verano?», «¿cuántas veces he escuchado esta?», «¿cuál fue la primera canción que escuché contigo?», «¿cómo han cambiado mis gustos?».",
+            "**Y pídeselo:** «pon lo que escuchaba en verano», «pon lo de anoche», «pon lo del coche».",
+            "**Sabe con qué escuchas:** auriculares, coche o altavoz. Si no conoce tu Bluetooth, te pregunta qué es una vez.",
+            "**Acierta más:** la radio, la mezcla del día y las sesiones cuentan con lo que te gusta a esa hora y donde estás. Te propone lo que sueles pedirle y, con el tiempo, en «Para ti hoy» saldrá lo que no parabas de poner hace medio año o hace uno.",
+            "**Tus partes favoritas y tus fechas:** sabe qué trozo repites de una canción y cuál te saltas. Y si le dices «mañana tengo un examen» o cuándo es tu cumpleaños, ese día se acuerda.",
+            "**«Lo que sé de ti», de nuevo:** Nova te lo cuenta con sus palabras y debajo está todo, para verlo, cambiarlo o borrarlo. También vale decirle «olvida lo del coche». Se queda en tu móvil y va entero en tu copia de seguridad.",
+        ),
+        2 to listOf(
+            "**Nova oye cuándo canta alguien:** sabe dónde canta cada canción, dónde está su estribillo y dónde acaba de verdad. Al pasar de una a otra, busca que no canten dos a la vez y que nadie se quede a media frase.",
+            "**Mezcla de DJ, unión a unión:** para cada cambio prueba todas las salidas, todas las entradas y ocho trucos, y se queda con lo que mejor le va a esa música. En su hoja te dice cómo casan y qué va a hacer en cada unión.",
+            "**Trucos nuevos entre canciones:** «A trocitos», «Freno» y «Rebobinar». «Automática» elige el que pega con cada música; si prefieres uno fijo, está en Ajustes › Sonido › Entre canciones.",
+            "**Lo que viene casa mejor:** la radio, la ruleta, «Más como esta» y las mezclas eligen la siguiente también por su ritmo, su tono y cómo suena. Tus listas siguen en tu orden.",
+            "**Escucha tu música mientras el móvil carga,** también con Órbita cerrada. Con esta versión la vuelve a oír entera: estos días los cambios irán a mejor.",
+            "**«Salta al estribillo»:** díselo a Nova, escrito o hablando. También entiende «otra vez el coro» y «ponme el estribillo de…» con el nombre de una canción tuya.",
+        ),
     )
+    private val BETA = BETAS.keys.max()
+    /** Lo que traen las betas que no ha visto quien vio por última vez la [vista], de la más nueva a la más vieja. */
+    fun faltan(vista: Int): List<String> = BETAS.filterKeys { it > vista }.values.flatten()
     /** Lo de esta versión ya está visto (o no hace falta: acaba de instalarla). */
     fun vistas(mm: String) { Prefs.set("newsSeen", mm); Prefs.set("newsBeta", BETA) }
 
@@ -165,11 +178,12 @@ object Novedades {
         var list = NEWS[mm] ?: return
         val seen = Prefs.str("newsSeen", "")
         if (seen == mm) {
-            // (9.0 beta 2 · ya vio lo de la 9.0: solo lo que trae esta beta)
-            if (mm == "9.0" && Prefs.num("newsBeta", 1.0) < BETA) { vistas(mm); ver = "Versión $v instalada"; items = DE_LA_BETA; titulo = "Órbita se ha actualizado"; Ventanas.open("news") }
+            // (9.0 beta 2 · ya vio lo de la 9.0: solo lo que traen las betas que le faltan)
+            val nuevo = if (mm == "9.0") faltan(Prefs.num("newsBeta", 1.0).toInt()) else emptyList()
+            if (nuevo.isNotEmpty()) { vistas(mm); ver = "Versión $v instalada"; items = nuevo; titulo = "Órbita se ha actualizado"; Ventanas.open("news") }
             return
         }
-        if (mm == "9.0") list = DE_LA_BETA + list
+        if (mm == "9.0") list = faltan(1) + list
         // (quien llega a la 6.1 sin haber pasado por la 6.0 —desde la 3.9, por ejemplo— ve también lo de la 6.0)
         if (mm == "6.1" && seen != "6.0") list = list + NEWS.getValue("6.0")
         // (y quien llega a la 6.2 sin la 6.1 ve también lo de la 6.1, y lo de la 6.0 si tampoco la tuvo)
@@ -195,7 +209,7 @@ object Novedades {
     }
     /** 9.0 · En Ajustes › Permisos: lo nuevo de esta versión, otra vez. */
     fun otraVez() {
-        val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString("."); val list = (if (mm == "9.0") DE_LA_BETA else emptyList()) + (NEWS[mm] ?: NEWS.values.first())
+        val v = Ajustes.version(); val mm = v.split('.').take(2).joinToString("."); val list = (if (mm == "9.0") faltan(1) else emptyList()) + (NEWS[mm] ?: NEWS.values.first())
         ver = "Versión $v"; items = list; titulo = "Qué hay de nuevo"; Ventanas.open("news")
     }
 }

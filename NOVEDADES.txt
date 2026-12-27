@@ -1,3 +1,29 @@
+Órbita 9.0 beta 3: la memoria. Va encima de la 9.0 beta 2.
+
+Nova se acuerda de todo
+- Antes guardaba como mucho 25.000 escuchas, 60 cosas que le contabas y medio año de diario, y lo más viejo lo olvidaba. Ahora lo guarda todo, sin límite. Los meses de antes los resume una vez, así que Órbita abre igual de rápido.
+- También recuerda cosas nuevas: lo que buscas y lo que le pides, qué partes repites y cuáles te saltas, con qué escuchas, qué canción pones después de cuál, y tus karaokes, remixes y mezclas.
+
+Pregúntale
+- «¿Qué escuchaba en verano?», «¿cuántas veces he escuchado esta?», «¿cuál fue la primera canción que escuché contigo?», «¿cómo han cambiado mis gustos?», «¿cuál es mi parte favorita?», «¿cuál es mi mejor nota?».
+- Y pídeselo: «pon lo que escuchaba en verano», «pon lo de anoche», «pon lo del coche», «pon lo de siempre».
+
+Con qué escuchas
+- Distingue tus auriculares, tu coche y tus altavoces. Si no sabe qué es un Bluetooth, te lo pregunta una vez, y lo que ya habías escuchado con él también queda apuntado.
+
+Acierta más
+- La radio, la mezcla del día y las sesiones cuentan con lo que te gusta a esa hora, con ese aparato y después de esa canción.
+- Te propone lo que sueles pedirle. Y con el tiempo, en «Para ti hoy» saldrá lo que no parabas de poner hace medio año o hace uno.
+- Le puedes contar fechas: «mañana tengo un examen», «mi cumpleaños es el 3 de mayo». Ese día, al abrir Órbita, se acuerda.
+
+«Lo que sé de ti»
+- Hecha de nuevo: Nova te lo cuenta con sus palabras y debajo está todo por apartados, para verlo, cambiarlo o borrarlo.
+- También vale decírselo: «olvida lo del coche», «olvida lo de ayer». Antes de borrar, te pregunta.
+- Se queda todo en tu móvil. Y va entero en tu copia de seguridad (Ajustes › Copia).
+
+Arreglado
+- En la ventana de novedades, los botones quedaban abajo del todo: ahora están siempre a la vista.
+
 Órbita 9.0 beta 2: las mezclas. Va encima de la 9.0 beta 1.
 
 Nova oye mejor
