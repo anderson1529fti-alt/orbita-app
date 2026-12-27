@@ -7,6 +7,15 @@ package __PACKAGE__
 object Novedades {
     /** 9.0 beta 2 · Lo que trae cada beta de la 9.0, la de ahora la primera. Quien ya vio lo de la 9.0 ve solo las betas que le faltan ([faltan]); quien llega de una versión de antes, todo junto. */
     private val BETAS = linkedMapOf(
+        4 to listOf(
+            "**Remix, hecho de nuevo:** Nova mira toda tu música y te propone las parejas que mejor casan, con su porqué: mismo tono, ritmo parecido, la voz de una sobre la base de otra. Pídele otras, o elígelas tú.",
+            "**Las partes, en el orden que quiera:** un remix puede abrir con el estribillo, volver a él y hacer que dos canciones se contesten. Nova distingue mejor la estrofa, la subida y el estribillo, también en el reguetón.",
+            "**Sube y baja de verdad:** antes, en un remix el estribillo sonaba casi igual de fuerte que la estrofa. Ahora entra con la fuerza que tiene en tu canción.",
+            "**Siete efectos nuevos:** voz troceada, bombeo, sonido que gira alrededor de tu cabeza, nota congelada, voz de robot, a medio tiempo y subidas en el tono de la canción. Cualquiera puede ir solo en la voz o solo en la base.",
+            "**Doce combinaciones ya montadas,** para ponerlas de un toque: Club, Bajo el agua, Túnel 8D, Vinilo, Estadio…",
+            "**Lo oyes mientras lo hace:** el remix empieza a sonar antes de estar acabado. Al final lo ves por partes: toca una para oírla o cambiarla.",
+            "**El Estudio, hecho de nuevo:** el remix entero a la vista, trozo a trozo. Arrastra uno para moverlo, repítelo, cámbiale la parte, o toca lo que hay entre dos para elegir cómo se pasa. Y si te equivocas, se deshace.",
+        ),
         3 to listOf(
             "**Nova se acuerda de todo:** antes olvidaba lo de hace meses. Ahora guarda cada canción que escuchas, lo que le cuentas y lo que le pides, sin límite, y Órbita abre igual de rápido.",
             "**Pregúntale:** «¿qué escuchaba en verano?», «¿cuántas veces he escuchado esta?», «¿cuál fue la primera canción que escuché contigo?», «¿cómo han cambiado mis gustos?».",

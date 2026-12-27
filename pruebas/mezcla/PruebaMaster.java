@@ -39,6 +39,7 @@ public class PruebaMaster {
         remixMal();
         remixBien();
         remixPaso();
+        remixTrozos();
         wavFlac();
         velocidad();
         System.out.println(fails == 0 ? "TODO BIEN" : ("FALLOS: " + fails));
@@ -217,6 +218,18 @@ public class PruebaMaster {
         NovaMaster.Ajuste[] aj = new NovaMaster.Ajuste[1]; NovaMaster.Mide[] d = new NovaMaster.Mide[1];
         String inf = masteriza(mz, "paso", aj, d);
         check("paso que se amontona: lo ve y lo baja", inf.contains("\"t\":\"paso\",\"i\":2"), grab(inf, "(\\{\"t\":\"paso\"[^}]*\\})", 1));
+    }
+    /** 9.0 beta 4 · Con varios trozos de cada canción, el volumen se iguala canción a canción: entre sus trozos queda lo que hay en ella. */
+    static void remixTrozos() throws Exception {
+        // A (floja y fuerte, 5 dB) y B, que es 6 dB más alta, en cuatro trozos: A floja, B floja, A fuerte, B fuerte
+        Mezcla mz = mezcla(new double[] { 0.12, 0.24, 0.213, 0.427 }, false, false, false); mz.t.de = new int[] { 7, 3, 7, 3 };
+        NovaMaster.Mide antes = new NovaMaster.Mide(false); antes.push(mz.x, mz.x.length / 2); NovaMaster.Ajuste a = NovaMaster.decide(antes, mz.t, -14, -1); double[] r = new double[4]; for (int i = 0; i < 4; i++) r[i] = a.ride.at((a.s0[i] + a.s1[i]) / 2);
+        check("dos canciones en cuatro trozos: los de la misma canción se mueven igual, y la que iba más alta baja", Math.abs(r[0] - r[2]) < 1e-9 && Math.abs(r[1] - r[3]) < 1e-9 && r[0] - r[1] > 3 && r[0] - r[1] < 6.5, arr(r) + " · iban " + arr(a.lv));
+        mz.t.de = new int[] { 7, 7, 7, 7 }; NovaMaster.Ajuste b = NovaMaster.decide(antes, mz.t, -14, -1); boolean quieta = b.ride.vacia();
+        check("cuatro trozos de una sola canción: no se toca ninguno", quieta && b.corr0.toString().indexOf("igualar") < 0, b.corr0.toString());
+        // (sin saber de qué canción es cada uno —las mezclas de siempre—, cada trozo por su cuenta, como hasta ahora)
+        mz.t.de = null; NovaMaster.Ajuste c = NovaMaster.decide(antes, mz.t, -14, -1); mz.t.de = new int[] { 0, 1, 2, 3 }; NovaMaster.Ajuste d = NovaMaster.decide(antes, mz.t, -14, -1); boolean igual = true; for (int i = 0; i < 4; i++) igual &= Math.abs(c.ride.at((c.s0[i] + c.s1[i]) / 2) - d.ride.at((d.s0[i] + d.s1[i]) / 2)) < 1e-9;
+        check("cuatro canciones distintas se igualan una a una, como siempre", igual && !c.ride.vacia(), "");
     }
     /** El parecido del volumen de cada 100 ms (en dB) entre dos medidas. */
     static double envCorr(NovaMaster.Mide a, NovaMaster.Mide b) {

@@ -475,7 +475,7 @@ object Charla {
         if (Regex("(^| )(la )?cabina( de (dj|diyei|nova))?$").containsMatchIn(q) ||
             Regex("^((abre|abreme|abrir|ir|ve|vamos|llevame|quiero ir|entra|entrar)( a)?l? )(el )?estudio( de (dj|diyei|nova))?$|^(el )?estudio de (dj|diyei|nova)$").containsMatchIn(q)) {
             if (Cabina.plan != null || Cabina.busy) { say(pick(listOf("Aquí tienes el Estudio, como lo dejaste.", "Vamos al Estudio."))); main.postDelayed({ Ventanas.open("cabina") }, 600) }
-            else { say(pick(listOf("En el Estudio montas tú el remix, con efectos, y yo te ayudo. Elige al menos tres canciones y toca «Abrir el Estudio».", "¡Vamos! Elige las canciones del remix y toca «Abrir el Estudio»."))); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id) }, 600) }
+            else { say(pick(listOf("En el Estudio montas tú el remix, con efectos, y yo te ayudo. Elige tus canciones y toca «Montarlo yo en el Estudio».", "¡Vamos! Elige las canciones del remix y toca «Montarlo yo en el Estudio»."))); main.postDelayed({ Remix.open() }, 600) }
             return true
         }
         // (8.0 fase 5 · «convierte esta pop en techno melódico y mantén la voz»: también es pedir un remix, si dice cómo)
@@ -488,10 +488,12 @@ object Charla {
             // (8.2 beta 2 · «conviértela en deep house»: con un género y su banda basta una canción, la que suena)
             val gen = if (pd.perso >= 0 && !pd.sinBanda && (pd.convierte || PIDE2_RE.containsMatchIn(q))) NovaRemix.PTITULO[pd.perso] else ""
             if (gen.isNotEmpty()) say(if (t != null && Remix.usable(t)) pick(listOf("¡Hecho! Te la paso entera a $gen, con mi banda. Toca «Convertir a $gen».", "Me encanta: «${Remix.spokenTitle(t.title)}» en $gen. Toca «Convertir a $gen» y mi banda toca encima."))
-                else "¡Hecho! Elige la canción que quieres pasar a $gen y toca «Convertir a $gen». Si eliges tres o más, te hago un remix en $gen.")
-            else if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
-            else say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
-            Libreta.cumplido(); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
+                else "¡Hecho! Elige la canción que quieres pasar a $gen y toca «Convertir a $gen». Si eliges dos o más, te hago un remix en $gen.")
+            else if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Te propongo parejas que casan: elige una, o las que tú quieras.", "Me encanta la idea: $ent. Mira las parejas que te propongo, o elige tú las canciones.", "¡Vamos! $ent. Elige la pareja que más te guste y lo monto como un DJ.")))
+            else say(pick(listOf("¡Vamos a montar un remix! Te propongo parejas que casan: elige una, o las que tú quieras.", "¡Me encanta! Mira las parejas que te propongo, o elige tú hasta quince canciones.", "¡Hecho! Elige la pareja que más te guste y yo me encargo del resto.")))
+            // (9.0 beta 4 · «conviértela en…»: ella sola, ya en «¿Cómo lo quieres?»; sin ninguna sonando, a elegirla. Lo demás, con las parejas que propone)
+            val ella = if (gen.isNotEmpty()) t?.takeIf { Remix.usable(it) }?.id else null
+            Libreta.cumplido(); main.postDelayed({ Remix.open(ella, nova = ella != null); if (pd.algo()) Remix.ponPide(q); if (ella != null) Remix.irPaso(2) else if (gen.isNotEmpty()) RemixDuo.eligeTu() }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {

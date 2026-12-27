@@ -2,28 +2,11 @@ package __PACKAGE__
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -174,50 +157,4 @@ internal object Pistas {
         .put("usable", usable()).put("bytes", SRC.sumOf { file(it.first).let { f -> if (f.isFile) f.length() else 0L } })
         .put("runs", lastRuns).put("ms", lastMs).put("secs", lastSecs).put("bat", lastBat).put("baj", lastBaj).put("voz", lastVoz).put("lastErr", lastErr)
 }
-
-/** En «Crear un remix» y en el Estudio, debajo de las voces: descargar el separador de pistas, o si Nova lo usa. */
-@Composable
-internal fun PistasRow(sk: Skin, cabina: Boolean = false) {
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val v = Pistas.ver
-    @Suppress("UNUSED_VARIABLE") val vv = Voces.ver
-    LaunchedEffect(Unit) { Pistas.ensure(); Voces.ensure() }
-    // (sin el separador de voces todavía, nada: primero ese)
-    if (Voces.state != "lista") return
-    Column(Modifier.fillMaxWidth().spot(if (cabina) "cab-pistas" else "remix-pistas"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (Pistas.state) {
-            "lista" -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lbl("Las 4 pistas", sk, Modifier.weight(1f))
-                    Box(Modifier.spot(if (cabina) "cab-pistas-onoff" else "remix-pistas-onoff")) {
-                        Seg(listOf("si" to "Sí", "no" to "No"), if (Pistas.on) "si" else "no", sk, padH = 12.dp) { Pistas.pickOn(it == "si"); if (cabina) Cabina.replan() }
-                    }
-                }
-                Note(if (!Pistas.on) "Sin separar pistas: los pasos y las roturas como siempre."
-                    else if (!Voces.on) "Enciende «Voces separadas» para usar las 4 pistas."
-                    else if (cabina) "En cada canción puedes bajar o quitar su voz, su batería, su bajo o lo demás, y escucharlas. ${Nova.djName()} mezcla algunos pasos por pistas. Separar tarda más."
-                    else "${Nova.djName()} mezcla algunos pasos por pistas (la nueva entra por su batería y los bajos se cambian de verdad) y hace roturas sin batería ni bajo. Tarda bastante más.", sk)
-            }
-            "bajando", "comprobando" -> {
-                Lbl("Las 4 pistas", sk)
-                T(if (Pistas.state == "comprobando") "Comprobando que están enteros…" else "Descargando el separador de pistas · ${(Pistas.prog * 100).roundToInt()} % de $PISTAS_MB", Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, num = true)
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(ink(.08f))) {
-                    Box(Modifier.fillMaxWidth(Pistas.prog.coerceIn(0.02f, 1f)).height(8.dp).clip(CircleShape).background(p.grad))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SmallBtn(sk, "Parar") { Pistas.cancel() } }
-            }
-            else -> {
-                val shape = sk.r(12f)
-                Column(Modifier.fillMaxWidth().clip(shape).background(p.wash).border(sk.b, p.accent.copy(alpha = .4f), shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Las 4 pistas", Tipo.SUB * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-                    Note("Con el separador de pistas (se descarga una vez, $PISTAS_MB), ${Nova.djName()} separa cada canción en voz, batería, bajo y lo demás: mezcla por pistas, como un DJ con sus controles, y en el Estudio puedes tocar cada pista. Todo en tu móvil.", sk)
-                    if (Pistas.err.isNotEmpty()) T("La última vez falló: ${Pistas.err}", Tipo.DATO * sk.tk, p.bad, weight = FontWeight.SemiBold, maxLines = 2)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Box(Modifier.spot(if (cabina) "cab-pistas-bajar" else "remix-pistas-bajar")) { SmallBtn(sk, "Descargar ($PISTAS_MB)", primary = true) { Pistas.download() } }
-                    }
-                }
-            }
-        }
-    }
-}
-private const val PISTAS_MB = "60 MB"
+internal const val PISTAS_MB = "60\u00A0MB"

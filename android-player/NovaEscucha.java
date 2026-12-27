@@ -387,6 +387,32 @@ final class NovaEscucha {
 
     /** Dónde canta una canción, en tramos (ver [tramos]). */
     static int[] canta(Red red, float[] l, float[] r, int sr) { return tramos(oido(red, l, r, sr)); }
+    /** Cada cuánto se mira [boca] (s). */
+    static final double BOCA = 256 / 11025.0;
+    /**
+     * 9.0 beta 4 · Lo fuerte que suena, cada [BOCA] segundos, donde va la voz: en el centro y de 300 a 3400 Hz (de medio en medio dB desde −120). La red
+     * sabe si alguien canta, pero no ve lo corto: a quien no para, le ve cantando todo el rato. Aquí se ven los huecos entre una palabra y la siguiente.
+     */
+    static byte[] boca(float[] l, float[] r, int sr) {
+        final int h = Math.max(1, (int) Math.round(BOCA * sr)), n = r == null ? l.length : Math.min(l.length, r.length); byte[] o = new byte[n / h];
+        // (dos filtros seguidos, para el centro y para lo que solo está a los lados)
+        double[] g = filtro(300, sr, true), a = filtro(3400, sr, false); double[][] z = new double[2][4]; double[] e = new double[2];
+        for (int i = 0, k = 0; k < o.length; k++) {
+            e[0] = e[1] = 0;
+            for (int j = 0; j < h; j++, i++) for (int c = 0; c < (r == null ? 1 : 2); c++) {
+                double x = r == null ? l[i] : c == 0 ? (l[i] + r[i]) / 2.0 : (l[i] - r[i]) / 2.0; double[] w = z[c];
+                double y = g[0] * x + w[0]; w[0] = g[1] * x - g[3] * y + w[1]; w[1] = g[2] * x - g[4] * y; x = y; y = a[0] * x + w[2]; w[2] = a[1] * x - a[3] * y + w[3]; w[3] = a[2] * x - a[4] * y; e[c] += y * y;
+            }
+            double v = 10 * Math.log10(Math.max(e[0] - e[1], 0.03 * e[0]) / h + 1e-12); o[k] = (byte) Math.max(0, Math.min(255, Math.round(2 * (v + 120))));
+        }
+        return o;
+    }
+    /** Un filtro suave (12 dB por octava) que deja pasar lo de encima o lo de debajo de f. */
+    private static double[] filtro(double f, int sr, boolean encima) {
+        double w = 2 * Math.PI * Math.min(f, sr * 0.45) / sr, c = Math.cos(w), al = Math.sin(w) / Math.sqrt(2), a0 = 1 + al, b = encima ? (1 + c) / 2 : (1 - c) / 2;
+        return new double[] { b / a0, (encima ? -2 : 2) * b / a0, b / a0, -2 * c / a0, (1 - al) / a0 };
+    }
+
     /** Los dos lados, en uno. */
     static float[] mono(float[] l, float[] r) { int n = r == null ? l.length : Math.min(l.length, r.length); float[] m = new float[n]; for (int i = 0; i < n; i++) m[i] = r == null ? l[i] : (l[i] + r[i]) / 2; return m; }
     /** Cuánto cree que canta (más de 0, que sí), cada [Red.CADA] segundos: lo que oye la red y, si las dos voces de los lados dejan sacar la del centro, lo que dice esa también cuenta. */

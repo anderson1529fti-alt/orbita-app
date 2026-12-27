@@ -46,9 +46,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -86,8 +90,8 @@ internal object Bar {
     var dur by mutableDoubleStateOf(0.0)
     /** Lo de abajo del todo del móvil (la raya de gestos o sus botones), en «px» de CSS. */
     var inset by mutableDoubleStateOf(0.0)
-    /** (para las pruebas) dónde está cada botón en la pantalla, en píxeles: x, y, ancho, alto. */
-    val rects = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+    /** (para las pruebas) dónde está ahora cada cosa con nombre ([spot]), en píxeles de la pantalla: x, y, ancho, alto. */
+    val rects: Map<String, FloatArray> get() = EnSitio.todos()
     /** 6.2 · Dónde está, en píxeles de la ventana: el borde de arriba de la barra y la portada pequeña (x, y, ancho, alto),
      *  para que el reproductor salga de ahí y la portada vuele de una a otra. */
     @Volatile var topWin = 0f
@@ -108,9 +112,28 @@ internal val TABS = listOf(Pestana("inicio", "Ahora", Dib.AHORA), Pestana("busca
 
 private val EASE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-/** (para las pruebas) apunta dónde se ha dibujado algo. */
-internal fun Modifier.spot(name: String): Modifier = this.onGloballyPositioned { c ->
-    try { val o = c.localToScreen(Offset.Zero); Bar.rects[name] = floatArrayOf(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat()) } catch (ignored: Throwable) { }
+/** (para las pruebas) le pone nombre a algo, para saber dónde está ([Bar.rects]). Solo se mira cuando se pregunta: que se mueva no cuesta nada. */
+internal fun Modifier.spot(name: String): Modifier = this then Sitio(name)
+private data class Sitio(val nombre: String) : ModifierNodeElement<EnSitio>() {
+    override fun create() = EnSitio(nombre)
+    override fun update(node: EnSitio) = node.llama(nombre)
+    override fun InspectorInfo.inspectableProperties() { name = "spot"; value = nombre }
+}
+/** Algo con nombre, mientras está en la pantalla (en una lista larga, lo que no se ve no está). */
+private class EnSitio(private var nombre: String) : Modifier.Node(), LayoutAwareModifierNode {
+    private var donde: LayoutCoordinates? = null
+    override fun onAttach() = entra()
+    override fun onDetach() { sale(); donde = null }
+    override fun onPlaced(coordinates: LayoutCoordinates) { donde = coordinates }
+    fun llama(n: String) { if (n != nombre) { if (isAttached) sale(); nombre = n; if (isAttached) entra() } }
+    private fun entra() { hay.getOrPut(nombre) { ArrayList(1) }.add(this) }
+    private fun sale() { val l = hay[nombre] ?: return; l.remove(this); if (l.isEmpty()) hay.remove(nombre) }
+    private fun mide(): FloatArray? = try { donde?.takeIf { it.isAttached }?.let { c -> val o = c.localToScreen(Offset.Zero); floatArrayOf(o.x, o.y, c.size.width.toFloat(), c.size.height.toFloat()) } } catch (ignored: Throwable) { null }
+    companion object {
+        private val hay = HashMap<String, ArrayList<EnSitio>>()
+        /** Dónde está cada una. Si dos se llaman igual (una pantalla que se va y la que llega), la última en llegar. */
+        fun todos(): Map<String, FloatArray> { val r = HashMap<String, FloatArray>(); for ((n, l) in hay) l.asReversed().firstNotNullOfOrNull { it.mide() }?.let { r[n] = it }; return r }
+    }
 }
 
 /** La barra entera, pegada abajo (con el hueco de los botones del móvil debajo de las pestañas). */

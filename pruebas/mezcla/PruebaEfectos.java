@@ -43,6 +43,34 @@ public class PruebaEfectos {
     /** Dónde (s) está el máximo de un canal en [a, b) s. */
     static double argmax(float[] b, int ch, double a, double z) { int i0 = (int) (a * SR), i1 = Math.min(b.length / 2, (int) (z * SR)); int bi = i0; double bv = -1; for (int i = i0; i < i1; i++) { double v = Math.abs(b[2 * i + ch]); if (v > bv) { bv = v; bi = i; } } return bi / (double) SR; }
 
+    /** Cuánto le llega después al oído izquierdo que al derecho (ms, con decimales): dónde más se parecen. */
+    static double retardo(float[] b, double a, double z) {
+        int i0 = (int) (a * SR), i1 = (int) (z * SR), M = 60; double best = -1e18; int bk = 0; double[] c = new double[2 * M + 1];
+        for (int k = -M; k <= M; k++) { double s = 0; for (int i = i0; i < i1; i++) s += b[2 * (i + k)] * b[2 * i + 1]; c[k + M] = s; if (s > best) { best = s; bk = k; } }
+        double d = 0; if (bk > -M && bk < M) { double y0 = c[bk + M - 1], y1 = c[bk + M], y2 = c[bk + M + 1]; d = 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2); }
+        return (bk + d) * 1000.0 / SR;
+    }
+    /** La energía media de una banda (dB): varios tonos repartidos por ella. */
+    static double goertzelBanda(float[] b, double f0, double f1, double a, double z) { double s = 0; int n = 24; for (int k = 0; k < n; k++) s += Math.pow(10, goertzel(b, f0 * Math.pow(f1 / f0, k / (n - 1.0)), a, z) / 10); return 10 * Math.log10(s / n + 1e-20); }
+    /** Toda la energía de una banda (dB), con una transformada: para lo que tiene notas sueltas, que con tonos repartidos no se ven. */
+    static double banda(float[] b, double f0, double f1, double a, double z) {
+        int N = 4096, i0 = (int) (a * SR), i1 = (int) (z * SR), k = 0; double s = 0;
+        for (int q = i0; q + N <= i1; q += N / 2, k++) { double[] re = new double[N], im = new double[N]; for (int i = 0; i < N; i++) re[i] = b[2 * (q + i)] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); NovaTrucos.fft(re, im); for (int i = (int) (f0 * N / SR); i <= f1 * N / SR; i++) s += re[i] * re[i] + im[i] * im[i]; }
+        return 10 * Math.log10(s / Math.max(1, k) / N / N + 1e-20);
+    }
+    /** Una voz de mentira: pulsos a f0 por dos formantes, una vocal detrás de otra. */
+    static float[] vocal(double f0, double[] v1, double s1, double[] v2, double s2) {
+        int n1 = (int) (s1 * SR), n = n1 + (int) (s2 * SR); float[] b = new float[2 * n]; double ph = 0; double[][] z = new double[2][2]; double mx = 0; double[] y = new double[n];
+        for (int i = 0; i < n; i++) {
+            ph += f0 / SR; double x = 0; if (ph >= 1) { ph -= 1; x = 1; }
+            double[] fs = i < n1 ? v1 : v2; double o = 0;
+            for (int k = 0; k < 2; k++) { double w = 2 * Math.PI * fs[k] / SR, q = Math.exp(-Math.PI * 90 / SR), v = x + 2 * q * Math.cos(w) * z[k][0] - q * q * z[k][1]; z[k][1] = z[k][0]; z[k][0] = v; o += v * (1 - q); }
+            y[i] = o; mx = Math.max(mx, Math.abs(o));
+        }
+        for (int i = 0; i < n; i++) b[2 * i] = b[2 * i + 1] = (float) (0.5 * y[i] / mx);
+        return b;
+    }
+
     public static void main(String[] a) {
         // ---------------------------------------------------------------- 1 · todos, con lo de partida: nada roto ni disparado
         System.out.println("== 1 · cada efecto, con sus mandos de partida (ruido, golpe y tono)");
@@ -261,6 +289,126 @@ public class PruebaEfectos {
             for (int i = (int) (1.01 * SR); i < (int) (1.99 * SR); i += 64) { double v = sc[2 * i]; double dd = Math.signum(v - prev); if (i > (int) (1.01 * SR) + 64 && dd != 0 && dd != dir && dir != 0) vueltas++; if (dd != 0) dir = dd; prev = v; }
             check("scratch: adelante y atrás sobre lo que acaba de sonar, y luego vuelve tal cual", mxv <= in1 + 1e-3 && vueltas >= 8 && maxDiff(Arrays.copyOfRange(sc, (int) (2.05 * SR) * 2, 4 * SR * 2), Arrays.copyOfRange(rp, (int) (2.05 * SR) * 2, 4 * SR * 2)) < 1e-6,
                 "de " + f3(mnv) + " a " + f3(mxv) + " (al entrar " + f3(in1) + ") · " + vueltas + " cambios de sentido");
+        }
+
+        // ---------------------------------------------------------------- 7c · (9.0) los nuevos
+        System.out.println("== 7c · los de la 9.0: bombeo, alrededor, congelar, medio tiempo, robot, subida afinada y voz troceada");
+        {
+            // bombeo: un tono de 1 kHz se hunde con cada golpe y vuelve; el bombo (60 Hz) se queda como está
+            float[] t1k = sine(1000, 0.4, 4), t60 = sine(60, 0.4, 4);
+            float[] bo = run(fx("bombeo", "fondo", 1, "vuelve", 0.6), t1k), bg = run(fx("bombeo", "fondo", 1, "vuelve", 0.6), t60);
+            double hunde = rms(bo, 2.02, 2.05) - rms(t1k, 2.02, 2.05), vuelve = rms(bo, 2.42, 2.49) - rms(t1k, 2.42, 2.49), grave = rms(bg, 2.02, 2.05) - rms(t60, 2.02, 2.05);
+            check("bombeo: lo de arriba se hunde con el golpe y vuelve; los graves no", hunde < -12 && vuelve > -1.5 && Math.abs(grave) < 1, "con el golpe " + f1(hunde) + " dB · antes del siguiente " + f1(vuelve) + " dB · 60 Hz " + f1(grave) + " dB");
+            // … y si el bombo cae 30 ms después del golpe, va con el bombo
+            float[] kk = sine(1000, 0.2, 6); for (int k = 0; k < 12; k++) for (int i = 0; i < SR / 8; i++) { int j = (int) ((k * BEAT + 0.03) * SR) + i; if (2 * j + 1 >= kk.length) break; float v = (float) (0.7 * Math.exp(-i / (0.03 * SR)) * Math.sin(2 * Math.PI * 55 * i / SR)); kk[2 * j] += v; kk[2 * j + 1] += v; }
+            float[] ko = run(fx("bombeo", "fondo", 1, "vuelve", 0.6), kk);
+            double antesB = goertzel(ko, 1000, 4.005, 4.027) - goertzel(kk, 1000, 4.005, 4.027), conB = goertzel(ko, 1000, 4.055, 4.077) - goertzel(kk, 1000, 4.055, 4.077);
+            check("bombeo: se agarra al bombo de verdad, no solo al compás", antesB > -3 && conB < -9, "justo antes del bombo " + f1(antesB) + " dB · con el bombo " + f1(conB) + " dB");
+            check("bombeo a cero: no toca nada", maxDiff(run(fx("bombeo", "fondo", 0), t1k), t1k) < 0.02, "");
+
+            // alrededor: una vuelta cada 8 golpes (4 s). Al cuarto de vuelta está a la derecha; a los tres cuartos, a la izquierda; delante y detrás, en medio
+            float[] nzm = noise(0.25, 8.2); for (int i = 0; i < nzm.length; i += 2) nzm[i + 1] = nzm[i];
+            float[] al = run(fx("alrededor", "cada", 8, "fondo", 1), nzm);
+            double der = rmsR(al, 0.9, 1.1) - rmsL(al, 0.9, 1.1), izq = rmsL(al, 2.9, 3.1) - rmsR(al, 2.9, 3.1), del = Math.abs(rmsL(al, 3.95, 4.05) - rmsR(al, 3.95, 4.05)), det = Math.abs(rmsL(al, 1.95, 2.05) - rmsR(al, 1.95, 2.05));
+            check("alrededor: pasa por la derecha y por la izquierda, y delante y detrás está en medio", der > 5 && izq > 5 && del < 1.5 && det < 1.5, "derecha +" + f1(der) + " dB · izquierda +" + f1(izq) + " dB · delante " + f1(del) + " · detrás " + f1(det));
+            double lag = retardo(al, 0.95, 1.05);
+            check("alrededor: a la derecha, al oído izquierdo le llega un poco después (como de verdad)", lag > 0.4 && lag < 0.95, f3(lag) + " ms");
+            double brD = goertzelBanda(al, 6000, 9000, 3.9, 4.1) - goertzelBanda(al, 6000, 9000, 1.9, 2.1);
+            check("alrededor: detrás suena más apagado que delante", brD > 2, "de 6 a 9 kHz, " + f1(brD) + " dB menos");
+            float[] alg = run(fx("alrededor", "cada", 8, "fondo", 1), sine(70, 0.4, 4.2));
+            check("alrededor: los graves se quedan en el centro", Math.abs(rmsL(alg, 0.9, 1.1) - rmsR(alg, 0.9, 1.1)) < 1, f1(rmsL(alg, 0.9, 1.1) - rmsR(alg, 0.9, 1.1)) + " dB de lado a lado");
+            double lo8 = 99, hi8 = -99; for (double tt = 0.3; tt < 7.9; tt += 0.2) { double v = rms(al, tt, tt + 0.2); lo8 = Math.min(lo8, v); hi8 = Math.max(hi8, v); }
+            check("alrededor: gira sin que suba ni baje el volumen", hi8 - lo8 < 3.5, "entre " + f1(lo8) + " y " + f1(hi8) + " dB");
+
+            // congelar: un acorde de 1 s y silencio; congelado desde 0,9 s, a los 3 s sigue sonando ese acorde, liso
+            NovaFx.Reloj r = c -> c * 4 * BEAT;
+            float[] ac = new float[2 * SR * 5]; for (int i = 0; i < SR; i++) { float v = (float) (0.15 * (Math.sin(2 * Math.PI * 440 * i / SR) + Math.sin(2 * Math.PI * 554.37 * i / SR) + Math.sin(2 * Math.PI * 659.26 * i / SR))); ac[2 * i] = v; ac[2 * i + 1] = v; }
+            float[] cg = run(fx("congela", r, "dura", 8, "activo", new float[] { 0, 0, 0.449f, 0, 0.45f, 1 }), ac);
+            double nv = rms(cg, 3, 4) - rms(ac, 0.5, 0.9), n1 = goertzel(cg, 440, 3, 4), n2 = goertzel(cg, 554.37, 3, 4), n3 = goertzel(cg, 659.26, 3, 4), nf = goertzelBanda(cg, 480, 520, 3, 4), mnC = 99, mxC = -99;
+            for (double tt = 2; tt < 4.7; tt += 0.1) { double v = rms(cg, tt, tt + 0.1); mnC = Math.min(mnC, v); mxC = Math.max(mxC, v); }
+            check("congelar: la nota se queda sonando, igual de fuerte y sin latir", Math.abs(nv) < 4 && Math.min(n1, Math.min(n2, n3)) > nf + 15 && mxC - mnC < 6, "a los 3 s " + f1(nv) + " dB · 440 " + f1(n1) + " · 554 " + f1(n2) + " · 659 " + f1(n3) + " · entre notas " + f1(nf) + " dB · de " + f1(mnC) + " a " + f1(mxC));
+            float[] cs2 = run(fx("congela", r, "dura", 2, "activo", new float[] { 0, 0, 0.449f, 0, 0.45f, 1 }), ac), cs3 = run(fx("congela", r, "dura", 8, "activo", new float[] { 0, 0, 0.449f, 0, 0.45f, 1, 1.5f, 1, 1.501f, 0 }), ac);
+            check("congelar: dura lo que se le dice y se apaga poco a poco; si se suelta, vuelve la canción", rms(cs2, 1.6, 1.9) > rms(ac, 0.5, 0.9) - 4 && rms(cs2, 2.6, 2.7) < rms(cs2, 1.6, 1.9) - 12 && rms(cs2, 2.0, 2.1) > rms(cs2, 1.6, 1.9) - 8 && rms(cs3, 3.2, 5) < -100, "a 1,8 s " + f1(rms(cs2, 1.6, 1.9)) + " · a 2 s " + f1(rms(cs2, 2.0, 2.1)) + " · a 2,6 s " + f1(rms(cs2, 2.6, 2.7)) + " dB");
+            check("congelar: hasta que se congela, pasa tal cual", maxDiff(Arrays.copyOf(cg, 2 * (int) (0.88 * SR)), Arrays.copyOf(ac, 2 * (int) (0.88 * SR))) < 1e-6, "");
+            // (con un golpe de batería justo antes: se queda con la nota, no con el golpe)
+            float[] ag = ac.clone(); Random rg = new Random(3); for (int i = 0; i < SR / 40; i++) { int j = (int) (0.88 * SR) + i; float v = (float) ((rg.nextDouble() * 2 - 1) * 0.8 * Math.exp(-i / (0.006 * SR))); ag[2 * j] += v; ag[2 * j + 1] += v; }
+            float[] cb = run(fx("congela", r, "dura", 8, "activo", new float[] { 0, 0, 0.449f, 0, 0.45f, 1 }), ag);
+            double g1 = goertzel(cb, 440, 3, 4), gf = goertzelBanda(cb, 2000, 6000, 3, 4);
+            check("congelar: con un golpe encima, se queda con la nota y no con el ruido", g1 > gf + 15, "440 " + f1(g1) + " · de 2 a 6 kHz " + f1(gf) + " dB");
+
+            // medio tiempo: cada compás, su primera mitad al doble de largo (y una octava más grave, o en su tono)
+            float[] ck = new float[2 * SR * 6]; for (int k = 0; k < 24; k++) for (int i = 0; i < 400; i++) { int j = (int) (k * 0.25 * SR) + i; float v = (float) (0.8 * Math.exp(-i / 60.0) * Math.sin(2 * Math.PI * 3000 * i / SR)); ck[2 * j] = v; ck[2 * j + 1] = v; }
+            float[] mt = run(fx("medio", "cada", 4, "tono", -12), ck);
+            // (los golpes que entran cada 0,25 s salen cada 0,5 s: en el compás que empieza en 2 s, en 2, 2,5, 3 y 3,5)
+            double si = rms(mt, 2.0, 2.02), no = rms(mt, 2.25, 2.27), si2 = rms(mt, 2.5, 2.52), no2 = rms(mt, 2.75, 2.77), si3 = rms(mt, 3.5, 3.52);
+            check("medio tiempo: los golpes van al doble de despacio", si > no + 20 && si2 > no2 + 20 && si3 > no + 20, "en su sitio " + f1(si) + ", " + f1(si2) + " y " + f1(si3) + " dB · entre medias " + f1(no) + " y " + f1(no2) + " dB");
+            double z1 = zeroCross(run(fx("medio", "cada", 4, "tono", -12), sine(440, 0.4, 4)), 2.2, 3.8), z2 = zeroCross(run(fx("medio", "cada", 4, "tono", 0), sine(440, 0.4, 4)), 2.2, 3.8);
+            check("medio tiempo: una octava abajo, o en su tono", Math.abs(z1 / 220 - 1) < 0.02 && Math.abs(z2 / 440 - 1) < 0.04, f1(z1) + " Hz · " + f1(z2) + " Hz");
+
+            // robot: una voz de mentira a 150 Hz que dice «a» y luego «i» sale en la nota elegida (La), y se sigue distinguiendo qué dice
+            float[] vz = vocal(150, new double[] { 700, 1150 }, 1.5, new double[] { 300, 2300 }, 1.5);
+            float[] ro = run(fx("robot", "nota", 9, "acorde", 0, "claro", 0.2), vz);
+            double pA = goertzel(ro, 220, 0.4, 1.4), pV = Math.max(goertzel(ro, 150, 0.4, 1.4), goertzel(ro, 300, 0.4, 1.4));
+            check("robot: canta en la nota elegida, no en la de quien canta", pA > pV + 12, "La " + f1(pA) + " dB · la de la voz " + f1(pV) + " dB");
+            double aM = banda(ro, 600, 1300, 0.4, 1.4) - banda(ro, 1900, 2700, 0.4, 1.4), iM = banda(ro, 600, 1300, 1.9, 2.9) - banda(ro, 1900, 2700, 1.9, 2.9), aV = banda(vz, 600, 1300, 0.4, 1.4) - banda(vz, 1900, 2700, 0.4, 1.4), iV = banda(vz, 600, 1300, 1.9, 2.9) - banda(vz, 1900, 2700, 1.9, 2.9);
+            check("robot: se entiende lo que dice (la «a» no suena como la «i»)", aM > iM + 8, "medios frente a agudos: a " + f1(aM) + " · i " + f1(iM) + " dB (en la voz, " + f1(aV) + " y " + f1(iV) + ")");
+            float[] vs = Arrays.copyOf(vz, vz.length + 2 * SR * 2); float[] rs1 = run(fx("robot"), vs);
+            check("robot: si no canta nadie, no suena", rms(rs1, 4, 5) < -60 && Math.abs(rms(rs1, 0.4, 2.8) - rms(vz, 0.4, 2.8)) < 5, "en silencio " + f1(rms(rs1, 4, 5)) + " dB · cantando " + f1(rms(rs1, 0.4, 2.8) - rms(vz, 0.4, 2.8)) + " dB frente a la voz");
+
+            // robot que sigue la canción: con «El de la canción», canta el acorde que suena en cada momento (Do mayor y luego La menor)
+            {
+                float[] va = vocal(150, new double[] { 700, 1150 }, 1.5, new double[] { 700, 1150 }, 1.5);
+                NovaTrucos.Robot rk = (NovaTrucos.Robot) fx("robot", "nota", -1, "acorde", 4, "claro", 0); rk.canta = s -> s < 1.5 ? 0 : 21; float[] rc = run(rk, va);
+                double doG = Math.max(goertzel(rc, 392, 0.4, 1.4), goertzel(rc, 196, 0.4, 1.4)), doA = Math.max(goertzel(rc, 220, 0.4, 1.4), goertzel(rc, 440, 0.4, 1.4)), laG = Math.max(goertzel(rc, 392, 1.9, 2.9), goertzel(rc, 196, 1.9, 2.9)), laA = Math.max(goertzel(rc, 220, 1.9, 2.9), goertzel(rc, 440, 1.9, 2.9));
+                double doE = goertzel(rc, 329.63, 0.4, 1.4), laC = goertzel(rc, 523.25, 1.9, 2.9), laCs = goertzel(rc, 554.4, 1.9, 2.9);
+                check("robot: sigue los acordes de la canción (Do mayor y luego La menor)", doG > doA + 12 && laA > laG + 12 && doE > doA + 8 && laC > laCs + 12, "en Do, Sol " + f1(doG) + " y La " + f1(doA) + " dB · en La menor, La " + f1(laA) + " y Sol " + f1(laG) + " dB");
+                double salto = 0, norm = 0; for (int i = (int) (1.3 * SR); i < 1.7 * SR; i++) { double dd2 = Math.abs(rc[2 * i] - 2.0 * rc[2 * i - 2] + rc[2 * i - 4]); if (i > 1.495 * SR && i < 1.52 * SR) salto = Math.max(salto, dd2); else norm = Math.max(norm, dd2); }
+                check("robot: cambia de acorde sin chasquido", salto < norm * 1.6, f1(salto / norm) + "× lo de al lado");
+                NovaTrucos.Robot rn = (NovaTrucos.Robot) fx("robot", "nota", -1, "acorde", 0, "claro", 0); rn.canta = s -> -1; rn.propia = 4; rn.listo(); float[] rm = run(rn, va);   // (no se saben los acordes: la nota de su tono, Mi)
+                check("robot: si no se saben los acordes, canta en el tono de la canción", Math.max(goertzel(rm, 329.63, 0.4, 2.8), goertzel(rm, 164.8, 0.4, 2.8)) > Math.max(goertzel(rm, 220, 0.4, 2.8), goertzel(rm, 261.63, 0.4, 2.8)) + 12, "");
+                check("robot: con una nota elegida y «El de la canción», quintas", maxDiff(run(fx("robot", "nota", 4, "acorde", 4), va), run(fx("robot", "nota", 4, "acorde", 3), va)) == 0, "");
+            }
+
+            // subida afinada: al final de su trozo sube, cada vez más fuerte, hasta la nota de la canción justo en el compás, y ahí se calla
+            {
+                float[] can = sine(110, 0.2, 7); NovaFx.Reloj re = c -> c * 4 * BEAT;
+                for (int como = 0; como < 3; como++) {
+                    NovaTrucos.Subida su = (NovaTrucos.Subida) fx("subida", re, "dura", 8, "nota", -1, "como", como, "activo", new float[] { 0.999f, 0, 1, 1 }); su.propia = 16;   // (Mi menor; de 2 a 6 s)
+                    float[] y = run(su, can), so = new float[y.length]; for (int i = 0; i < y.length; i++) so[i] = y[i] - can[i];
+                    double v1 = rms(so, 2.5, 3), v2 = rms(so, 4, 4.5), v3 = rms(so, 5.4, 5.9);
+                    check("subida «" + NovaTrucos.SUBIDAS[como] + "»: crece hasta el compás y ahí se calla", rms(so, 0, 1.95) < -90 && rms(so, 6.05, 7) < -90 && v2 > v1 + 2 && v3 > v2 + 2 && v3 > -22 && v3 < -8, f1(v1) + ", " + f1(v2) + " y " + f1(v3) + " dB");
+                    double mi = -200, otra = -200; for (int k = 0; k < 12; k++) for (int o = 0; o < 3; o++) { double v = goertzel(so, 164.81 * Math.pow(2, o + k / 12.0), 5.93, 5.985); if (k == 0) mi = Math.max(mi, v); else if (k != 7 && k != 3 && k != 1 && k != 11) otra = Math.max(otra, v); }
+                    check("subida «" + NovaTrucos.SUBIDAS[como] + "»: acaba en la nota de la canción", mi > otra + 5, "Mi " + f1(mi) + " dB · las que no pegan " + f1(otra) + " dB");
+                    double ch = 0; for (int i = (int) (1.99 * SR); i < 2.02 * SR; i++) ch = Math.max(ch, Math.abs(so[2 * i] - 2.0 * so[2 * i - 2] + so[2 * i - 4])); check("subida «" + NovaTrucos.SUBIDAS[como] + "»: entra sin chasquido", ch < 0.01, String.format(Locale.US, "%.4f", ch));
+                }
+                float[] floja = sine(110, 0.02, 7); NovaTrucos.Subida s2 = (NovaTrucos.Subida) fx("subida", re, "dura", 8, "activo", new float[] { 0.999f, 0, 1, 1 }), s3 = (NovaTrucos.Subida) fx("subida", re, "dura", 8, "activo", new float[] { 0.999f, 0, 1, 1 });
+                float[] y2 = run(s2, floja), y3 = run(s3, can); for (int i = 0; i < y2.length; i++) { y2[i] -= floja[i]; y3[i] -= can[i]; }
+                check("subida: tan fuerte como pide la canción (una canción floja, una subida floja)", Math.abs(rms(y3, 5, 5.9) - rms(y2, 5, 5.9) - 20) < 1.5, f1(rms(y3, 5, 5.9)) + " y " + f1(rms(y2, 5, 5.9)) + " dB");
+            }
+
+            // voz troceada: en el primer compás solo canta un trozo (de 1 a 1,25 s); en el siguiente, ese trozo suena donde dice el patrón
+            float[] vt = new float[2 * SR * 6]; for (int k = 0; k < 3; k++) for (int i = 0; i < SR / 4; i++) { int j = (int) ((k * 2 + 1) * SR) + i; float e = Math.min(1f, Math.min(i / 200f, (SR / 4 - i) / 200f)), v = (float) (0.4 * e * Math.sin(2 * Math.PI * 330 * i / SR)); vt[2 * j] = v; vt[2 * j + 1] = v; }
+            float[] tr = run(fx("trocea", "trozo", 0.25, "patron", 0, "notas", 0), vt);
+            int suena = 0, bien = 0; for (int k = 0; k < 16; k++) { double v = rms(tr, 2 + k * 0.125 + 0.01, 2 + k * 0.125 + 0.05); if (v > -30) { suena++; if (Math.abs(goertzel(tr, 330, 2 + k * 0.125 + 0.01, 2 + k * 0.125 + 0.05) - v) < 6) bien++; } }
+            check("voz troceada: el trozo que canta se toca varias veces en el compás, con ritmo", suena >= 6 && suena <= 13 && bien == suena, suena + " de 16 sitios");
+            float[] tn2 = run(fx("trocea", "trozo", 0.25, "patron", 0, "notas", 1), vt); int otras = 0;
+            for (int k = 0; k < 16; k++) { double tt = 2 + k * 0.125; if (rms(tn2, tt + 0.01, tt + 0.05) > -30) { double z = zeroCross(tn2, tt + 0.012, tt + 0.05); if (Math.abs(z / 330 - 1) > 0.08) { otras++; double st12 = 12 * Math.log(z / 330) / Math.log(2); if (Math.min(Math.abs(st12 - 7), Math.min(Math.abs(st12 - 12), Math.min(Math.abs(st12 - 5), Math.min(Math.abs(st12 + 5), Math.abs(st12 + 12))))) > 0.8) otras += 100; } } }
+            check("voz troceada con melodía: cambia de nota, y siempre a notas que casan (cuartas, quintas y octavas)", otras >= 2 && otras < 100, otras + " trozos en otra nota");
+            check("voz troceada: siempre suena igual", maxDiff(tn2, run(fx("trocea", "trozo", 0.25, "patron", 0, "notas", 1), vt)) == 0, "");
+            // (si se enciende a mitad, ya sabe lo que se cantó antes)
+            float[] tm = run(fx("trocea", r, "trozo", 0.25, "m", new float[] { 0, 0, 0.99f, 0, 1, 1 }), vt);
+            check("voz troceada: al encenderse ya sabe lo que se acaba de cantar", rms(tm, 2.0, 2.9) > -30 && maxDiff(Arrays.copyOf(tm, 2 * (int) (1.95 * SR)), Arrays.copyOf(vt, 2 * (int) (1.95 * SR))) < 1e-6, f1(rms(tm, 2.0, 2.9)) + " dB");
+            // (encendidos desde el principio, sin saber aún qué ha sonado: pasan de la canción a lo suyo sin chasquido)
+            float[] s2 = sine(220, 0.4, 4.2), sm = run(fx("medio"), s2), sr = run(fx("trocea"), s2); double chM = 0, chT = 0, nor = 0;
+            for (int i = (int) (1.95 * SR); i < 2.1 * SR; i++) { chM = Math.max(chM, Math.abs(sm[2 * i] - 2.0 * sm[2 * i - 2] + sm[2 * i - 4])); chT = Math.max(chT, Math.abs(sr[2 * i] - 2.0 * sr[2 * i - 2] + sr[2 * i - 4])); nor = Math.max(nor, Math.abs(s2[2 * i] - 2.0 * s2[2 * i - 2] + s2[2 * i - 4])); }
+            check("medio tiempo y voz troceada: empiezan sin chasquido", chM < nor * 6 && chT < nor * 12, "frente a la onda: " + f1(chM / nor) + "× y " + f1(chT / nor) + "×");
+            // (y el robot, igual de fuerte con una voz floja, con una fuerte y con otro acorde)
+            double vf = 0, vmx = 0; for (float am : new float[] { 0.05f, 1 }) for (int aa = 0; aa < 4; aa++) { float[] vq = vz.clone(); for (int i = 0; i < vq.length; i++) vq[i] *= am; double d = rms(run(fx("robot", "nota", 4, "acorde", aa), vq), 0.6, 2.8) - rms(vq, 0.6, 2.8); vf += Math.abs(d); vmx = Math.max(vmx, Math.abs(d)); }
+            check("robot: suena igual de fuerte que la voz, sea floja o fuerte y con cualquier acorde", vmx < 2, "de media " + f1(vf / 8) + " dB, lo que más " + f1(vmx));
+            // en el catálogo
+            NovaFx.Tipo rb = NovaFx.tipo("robot"), bd = NovaFx.tipo("trocea");
+            check("los nuevos, en el catálogo: con su familia y sus mandos en palabras", NovaFx.TIPOS.length == 46 && NovaFx.unaVez("subida") && NovaFx.FAMILIAS.length == NovaFx.FAMILIA_NOMBRE.length && rb.familia.equals("voz") && NovaFx.tipo("trocea").familia.equals("voz")
+                && rb.p[rb.idx("nota")].texto(9).equals("La") && rb.p[rb.idx("nota")].texto(-1).equals("La de la canción") && bd.p[2].texto(0).equals("Su nota") && bd.p[2].texto(1).equals("Melodía 1") && NovaFx.unaVez("congela") && rb.p[rb.idx("acorde")].texto(2).equals("Acorde menor") && NovaFx.tipo("alrededor").p[0].texto(16).equals("4 compases"), NovaFx.TIPOS.length + " efectos · " + NovaFx.tipo("alrededor").p[0].texto(16));
         }
 
         // ---------------------------------------------------------------- 8 · curvas, mezcla y partitura

@@ -321,14 +321,6 @@ internal fun InfoBox(bold: String, rest: String, sk: Skin) {
     }
 }
 
-/** La etiqueta pequeña con el degradado («nuevo», «beta»). */
-@Composable
-internal fun BetaTag(t: String, sk: Skin) {
-    Box(Modifier.clip(RoundedCornerShape(99.dp)).background(sk.pal.grad).padding(horizontal = 7.dp, vertical = 0.dp)) {
-        T(t.uppercase(), 9.92f * Nativo.sysFont, Color.White, weight = FontWeight.Bold, lh = 1.5f, ls = 0.06f, maxLines = 1)
-    }
-}
-
 /** Una pastilla pequeña («Natural», «En uso»). */
 @Composable
 internal fun Pill(t: String, sk: Skin, accent: Boolean = false) {
@@ -399,7 +391,7 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
     // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
-    val quieto = Mov.nivel() == 0 || Tapa.on; val s = pulso(!quieto)
+    val quieto = Mov.nivel() == 0 || Tapa.on && !LocalEncima.current; val s = pulso(!quieto)
     Canvas(modifier) {
         val f = if (quieto) null else s()
         val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
@@ -456,9 +448,15 @@ internal object Dib {
     val COPIA = Dibujo("M12 4v10M8 10.5l4 4 4-4M4.5 15v4.5h15V15")
     val APP = Dibujo("M12 8v.1M12 11.5V16.5" + o(12f, 12f, 8.5f))
     val BIEN = Dibujo("M5 12.5l4.5 4.5L19 7.5")
+    val CRUZA = Dibujo("M4 8.5h13M13.5 4.5l4 4-4 4M20 15.5H7M10.5 11.5l-4 4 4 4")
+    val ESTUDIO = Dibujo(I_CABINA); val CHISPA = Dibujo(I_PRODUCTOR)
     val SUBE = Dibujo("M12 18.5V6M6.5 11.5L12 6l5.5 5.5")
     val BAJAR = Dibujo("M12 5.5V18M6.5 12.5L12 18l5.5-5.5")
     val QUITA = Dibujo("M6 6l12 12M18 6L6 18")
+    // el Estudio
+    val DESHACE = Dibujo("M8 5.5L4.5 9 8 12.5M4.5 9h9a5.5 5.5 0 0 1 0 11H9")
+    val ASIDERO = Dibujo("M5 9.5h14M5 14.5h14")
+    val TONOS = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 4f), o(18f, 6f, 2.1f) + o(8.9f, 14.5f, 1.7f))
     val LAPIZ = Dibujo("M4.5 19.5l1-4.4L16 4.7a1.7 1.7 0 0 1 2.5 0l.8.8a1.7 1.7 0 0 1 0 2.5L8.9 18.5zM13.9 6.8l3.3 3.3")
     val ESCUDO = Dibujo("M12 3.5l7 2.7v5.3c0 4.3-2.9 7.3-7 9-4.1-1.7-7-4.7-7-9V6.2zM8.8 12l2.3 2.3 4.2-4.4")
     val LLAVE = Dibujo("M11 13l8.5-8.5M16 8l2.5 2.5" + o(8f, 16f, 4f))

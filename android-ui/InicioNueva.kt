@@ -479,7 +479,7 @@ private fun Botones(sk: Skin, alto: Float, pid: () -> Float) {
             Boton(sk, "ruleta", "Ruleta", Dib.RULETA, h, principal = true) { Nova.spinRoulette() }
             Boton(sk, "radio", "Radio", Dib.RADIO, h, puesto = radio) { Nova.radioButton() }
             Boton(sk, "mezcla", "Mezcla DJ", Dib.MEZCLA, h, van = { if (Remix.busy && Remix.mezcla) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Ventanas.open("mezcladj") }
-            Boton(sk, "remix", "Remix", Dib.REMIX, h, van = { if (Remix.busy && !Remix.mezcla) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
+            Boton(sk, "remix", "Remix", Dib.REMIX, h, van = { if (Remix.busy && !Remix.mezcla) Remix.prog.coerceIn(.02f, 1f) else 0f }) { Remix.open() }
         }
     }
 }

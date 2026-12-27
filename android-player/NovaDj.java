@@ -96,9 +96,11 @@ final class NovaDj {
         /** El compás en que se acaba lo fuerte y ya no vuelve (si acaba fuerte, el último): desde ahí, irse en cualquier «uno» suena natural. */
         final int seco;
         private final double[] t, pasa, cum, calma, hondo; private final float[] e; private final boolean[] corte;
+        /** Lo fuerte que suena donde va la voz cuando suena fuerte (en medios dB, como s.boca). */
+        private final double alto;
 
         Mapa(NovaRemix.Song s) {
-            this.s = s; nb = s.bars(); sabe = s.oye();
+            this.s = s; nb = s.bars(); sabe = s.oye(); alto = alto(s.boca);
             double q = nb > 0 ? (s.barT[1] - s.barT[0]) / G : 1; ant = nb > 0 ? Math.max(0, Math.min(G, (int) Math.floor((s.barT[0] - 0.02) / q))) : 0;
             int n = ant + G * nb + 1; t = new double[n]; pasa = new double[n]; cum = new double[n]; calma = new double[n];
             for (int i = 0; i < n; i++) t[i] = s.tBar((i - ant) / (double) G);
@@ -124,6 +126,22 @@ final class NovaDj {
             corte = new boolean[nb + 1]; int[] sb = s.secBars(); for (int j = 1; j < sb.length; j++) if (sb[j] >= 0 && sb[j] <= nb) corte[sb[j]] = true;
         }
         private int en(int g) { return Math.max(0, Math.min(t.length - 1, g + ant)); }
+        /** Lo fuerte que suena donde va la voz cuando suena fuerte: lo que solo pasa una de cada diez veces (en medios dB, como s.boca). */
+        private static int alto(byte[] b) { if (b == null) return 0; int[] c = new int[256]; for (byte x : b) c[x & 255]++; int v = 255, n = 0; while (v > 0 && (n += c[v]) < b.length / 10) v--; return v; }
+        /** El momento (s) que cae a x cuartos de golpe, también entre uno y otro. */
+        private double momento(double x) { int g = (int) Math.floor(x); return t(g) + (x - g) * (t(g + 1) - t(g)); }
+        /**
+         * 9.0 beta 4 · Lo que suena su voz justo a los x cuartos: de 0, callada (o entre una palabra y otra), a 1, a plena voz. Con lo que se mide donde va la
+         * voz se ve lo corto; si no se ha medido, lo que diga la red.
+         */
+        double suena(double x) {
+            if (s.boca == null || !sabe) return pasa((int) Math.rint(x)); final double q = momento(x); double m = 0; for (int k = -2; k <= 2; k++) m = Math.max(m, s.seguro(q + 0.05 * k)); if (m < 0.2) return 0;
+            int v = 255; for (int i = (int) Math.ceil((q - 0.035) / NovaEscucha.BOCA - 0.5); (i + 0.5) * NovaEscucha.BOCA <= q + 0.035; i++) v = Math.min(v, i < 0 || i >= s.boca.length ? 0 : s.boca[i] & 255);
+            double r = Math.max(0, Math.min(1, ((v - alto) / 2.0 + 14) / 9)); return r * r * Math.min(1, m / 0.5);
+        }
+        /** Los segundos que canta de x0 a x1, también entre un cuarto y otro. */
+        double canta(double x0, double x1) { return x1 <= x0 ? 0 : hasta(x1) - hasta(x0); }
+        private double hasta(double x) { int g = (int) Math.floor(x); return cum[en(g)] + (x - g) * (cum[en(g + 1)] - cum[en(g)]); }
         /** Lo seguro que está de que una voz pasa por ahí sin parar (de 0 a 1; en la duda, poco): cortar ahí es dejarla a media palabra. */
         double pasa(int g) { return pasa[en(g)]; }
         /** Lo que cuesta que se calle en g: poco si ahí acaba una frase, algo más si solo coge aire, y mucho a media palabra. */
@@ -292,6 +310,31 @@ final class NovaDj {
     }
     static double volB(double h, int sw) { return h >= sw ? 1 : Math.sin(h / sw * Math.PI / 2); }
     private static double pot(double db) { return Math.pow(10, db / 10); }
+
+    /**
+     * 9.0 beta 4 · El salto de un remix, del compás ka de una canción al kb de otra (o de la misma): un corte limpio. Devuelve cuánto se corre desde el
+     * compás para no dejar a nadie a media palabra (cuartos de golpe; menos: antes, y así entra con la palabra de antes del «uno») y lo que cuesta.
+     */
+    static double[] salto(Mapa a, int ka, Mapa b, int kb, boolean misma) {
+        final int ga = G * ka, gb = G * kb; double mejor = 1e9, en = 0;
+        for (int h = -2 * Math.min(G, Math.min(gb + b.ant, ga)); h <= 8; h++) {
+            final double g = h / 2.0;
+            // (a media palabra, mucho; donde una respira de verdad, mejor que en un hueco de nada; y lo que se pierde de la que se va o de la que entra)
+            double v = CORTA * a.suena(ga + g) + MEDIAS * b.suena(gb + g) + 0.15 * (a.pasa((int) Math.rint(ga + g)) + b.pasa((int) Math.rint(gb + g)))
+                + (g > 0 ? (misma ? 0.06 : 0.15) * g + 2 * b.canta(gb, gb + g) : 0.012 * -g + 0.6 * a.canta(ga + g, (double) ga) + 0.3 * b.canta(gb + g, (double) gb)) + (h % 2 != 0 ? 0.06 : h % 8 != 0 ? 0.03 : 0);
+            if (v < mejor - 1e-9 || v < mejor + 1e-9 && Math.abs(g) < Math.abs(en)) { mejor = v; en = g; }
+        }
+        return new double[] { en, mejor };
+    }
+    /**
+     * 9.0 beta 4 · La que entra en su compás kb: si en el «uno» está a media palabra, cuánto antes empieza esa palabra (cuartos de golpe, menos: antes;
+     * 0: en el «uno» no hay nadie a medias, o empieza demasiado antes).
+     */
+    static double antes(Mapa b, int kb) {
+        final int g0 = G * kb; if (b.s.boca == null || b.suena(g0) < 0.4) return 0;
+        for (int h = 1; h <= 16 && g0 - h / 2.0 >= -b.ant; h++) if (b.suena(g0 - h / 2.0) < 0.12) return h == 1 ? 0 : -h / 2.0;
+        return 0;
+    }
     /** El hueco que queda (o no) alrededor de la unión: compás a compás, lo que suman las dos con sus volúmenes y sus filtros (más o menos, como lo cuenta NovaQC.nivel). */
     private static double hueco(Mapa a, Mapa b, int k, int x, int q, int sw, int fin, boolean filtro) {
         double c = 0; final int X = G * x;

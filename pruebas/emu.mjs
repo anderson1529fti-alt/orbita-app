@@ -296,6 +296,48 @@ try {
     }
     return false;
   };
+  // 9.0 beta 4 · el Estudio es una lista larga en la que solo está hecho lo que se ve: baja (y, si se acaba, sube) hasta dejar «id» a «top» puntos de
+  // arriba. Con el dedo por el borde de la derecha: un poco más adentro están las asas, y moverían su trozo. (La lista de una hoja, solo hacia abajo:
+  // arriba del todo, seguir bajando el dedo la cerraría)
+  const enLista = async (id, top = 420, lista = 'cab-lista', x = 1066) => {
+    let baja = true, antes = '';
+    for (let k = 0; k < 22; k++) {
+      const R = ((await js(NI).catch(() => null)) || {}).rects || {}, L = R[lista], r = R[id]; if (!L) return false;
+      const a = Math.max(150, L[1] + 40), b = Math.min(2300, L[1] + L[3] - 40), cabe = b - a;
+      const ve = Object.keys(R).filter(n => n !== lista && R[n][1] >= L[1] && R[n][1] < L[1] + L[3]).sort().map(n => n + Math.round(R[n][1] / 8)).join(), quieta = ve === antes; antes = ve;
+      let d = r ? Math.round(r[1] - top) : 0;
+      if (r && Math.abs(d) < 110) return true;
+      // (en una punta de la lista ya no puede ir más allá: si se ve, vale)
+      if (r && quieta) return seVe(r);
+      if (!r) { if (quieta) { if (!baja || lista !== 'cab-lista') return false; baja = false; } d = (baja ? 1 : -1) * 900; }
+      d = Math.sign(d) * Math.min(Math.abs(d), cabe);
+      sh(`input swipe ${x} ${d > 0 ? b : a} ${x} ${(d > 0 ? b : a) - d} 900`); await sleep(1100);
+    }
+    return false;
+  };
+  // (un archivo de musica/ se comparte con Órbita, como desde cualquier otra app: al teléfono, a su almacén de música y «Compartir». Dice si ha entrado)
+  const comparte = async (archivo, titulo) => {
+    sh('mkdir -p /sdcard/Download'); adb(`push musica/${archivo} /sdcard/Download/${archivo}`);
+    sh(`am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/${archivo}`);
+    let id = null;
+    for (let k = 0; k < 6 && !id; k++) {
+      id = (sh('content query --uri content://media/external/audio/media --projection _id:title').match(new RegExp(`_id=(\\d+), title=${titulo}(?:\\s|$)`)) || [])[1];
+      if (!id) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(4000); }
+    }
+    if (!id) return false;
+    const own = (await js(NI)).own;
+    sh(`am start -a android.intent.action.SEND -t audio/mpeg --eu android.intent.extra.STREAM content://media/external/audio/media/${id} --grant-read-uri-permission -n ${PKG}/.MainActivity`);
+    const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${own + 1};`, 30000); await sleep(1500);
+    // (si ya lo había visto en el teléfono, entra sin sumar una más)
+    return ok || !!((((await js(NI)) || {}).nueve || {}).ids || {})[titulo];
+  };
+  // (la hoja del remix, solo hacia arriba: hacia abajo se cierra)
+  const enHoja = async (id, top = 900) => {
+    for (let k = 0; k < 6; k++) { const r = await sitio9(id); if (!r) return false; const d = Math.round(r[1] - top); if (d < 120) return true; sh(`input swipe 540 1900 540 ${1900 - Math.min(1100, d)} 900`); await sleep(1100); }
+    return true;
+  };
+  // (el Estudio, listo: abierto, sin nada a medias y con su remix montado)
+  const CABINA = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
   // (una tarjeta, por su título, arriba a la izquierda: en medio puede haber mandos)
   const tocaTitulo = async (id, ms = 6000) => {
     const t = Date.now();
@@ -1175,10 +1217,14 @@ try {
     await sleep(700); shot('remix-menu');
     const rxXY = at(await js(NI), 'menu-remix'); if (rxXY) tap(...rxXY);
     const rxUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
-    await sleep(900); shot('remix-ventana');
-    const r0 = await R();
-    check('el menú «⋮» tiene «Crear un remix» y abre su ventana con la canción que suena ya elegida', moUp && rxUp && !!r0 && r0.open && r0.picked.length === 1 && r0.picked[0] === now,
-      JSON.stringify({ moUp, rxUp, moXY, rxXY, now, r0 }));
+    // (9.0 beta 4 · se abre en las parejas de esa canción: las busca en ese momento)
+    const duoUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const d = (s.remix || {}).duo || {}; return d.buscando === false && (d.cartas || []).length > 0;`, 30000);
+    await sleep(1600); shot('remix-ventana');
+    const r0 = await R(); const d0 = (r0 || {}).duo || {}; const k0 = d0.cartas || [];
+    log('  parejas de la que suena: ' + JSON.stringify(k0));
+    check('el menú «⋮» tiene «Crear un remix» y abre su hoja con la canción que suena: en todas las cartas está ella, cada una con su motivo, y al final ella sola', moUp && rxUp && duoUp && !!r0 && r0.open && d0.fase === 1 && r0.picked.includes(now) &&
+      k0.every(c => c.ids.includes(now) && !!c.porque) && k0[k0.length - 1].ids.length === 1,
+      JSON.stringify({ moUp, rxUp, duoUp, moXY, rxXY, now, picked: r0 && r0.picked, duo: d0 }));
     // tres canciones (las de la prueba: 40 s cada una) y a hacerlo
     // (8.2 · el remix dura lo que elijas, de 5 a 20 min; en el emulador se hace muy despacio: aquí, de 2 min)
     await U('remixOpts', { minPrueba: 2 });
@@ -1213,9 +1259,12 @@ try {
       !!r2 && q2.versiones === 3 && q2.elegida >= 1 && q2.elegida <= 3 && !!q2.creativa && typeof q2.creativa.puntos === 'number' && Array.isArray(q2.correcciones) && Array.isArray(q2.pruebas) &&
       /He hecho 3 versiones y me quedo con la [123]\.ª/.test(r2.qcCrea || '') && r2.haySegunda === true && r2.segunda === q2.segunda && r2.seed === q2.semilla,
       JSON.stringify(r2 && { versiones: q2.versiones, elegida: q2.elegida, semilla: q2.semilla, segunda: q2.segunda, puntos: q2.puntos, final: q2.final, por: q2.por, correcciones: q2.correcciones, pruebas: q2.pruebas, msQC: q2.msQC, crea: r2.qcCrea, haySegunda: r2.haySegunda, seed: r2.seed }));
-    // «Escuchar ahora»: suena el remix (con su portada en el reproductor)
-    await U('remixPlay'); await sleep(3000);
-    const sp = await js(NI).catch(() => null);
+    // «Escuchar»: suena el remix, con la hoja abierta (la aguja va por su línea), y su portada en el reproductor
+    await toca('remix-escuchar'); await sleep(3000);
+    let sp = await js(NI).catch(() => null);
+    if (!(sp && sp.now === (r2 && r2.result))) { log('  («Escuchar» no se ha tocado bien: se pone con la orden)'); await U('remixPlay'); await sleep(3000); sp = await js(NI).catch(() => null); }
+    shot('remix-escuchando');
+    await U('remixClose'); await sleep(700);
     await U('np-open'); await sleep(2500); shot('remix-sonando');
     const cu = (await R() || {}).coverUi;
     log('  portada del remix sonando: ' + JSON.stringify(cu));
@@ -1223,7 +1272,7 @@ try {
     //  en «ventana nueva», más arriba)
     check('la portada del remix se ve en el reproductor (también con la pantalla vuelta a abrir por Android)', !!cu && cu.ui && cu.bar && cu.cachedL, JSON.stringify(cu));
     await U('np-close'); await sleep(800);
-    check('«Escuchar ahora» pone el remix', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && !(sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
+    check('«Escuchar» pone el remix sin cerrar su hoja', !!sp && !!r2 && sp.now === r2.result && sp.playing === true && (sp.wins || []).includes('remix'), JSON.stringify(sp && { now: sp.now, playing: sp.playing, wins: sp.wins }));
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
     // ===== 7.0 beta 1 · Remix 2.0: el plan, las opciones, «otra versión» y el estilo pedido a Nova
     const pj = (r) => { try { return JSON.parse(r && r.info || '{}'); } catch (e) { return {}; } };
@@ -1234,8 +1283,7 @@ try {
       JSON.stringify({ style: ri.style, songs: (ri.songs || []).map(x => [x.key, x.keyOut, x.secs]), trans: ri.trans, opts: r2 && r2.opts }));
     // «Otra versión» con «Larga» y «Reguetón»: sin volver a escuchar las canciones, otro remix en la biblioteca
     await U('remixOpen'); await sleep(900);
-    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await U('remixPaso', { n: 2, mas: true }); await sleep(900);
-    shot('remix-opciones');
+    await U('remixOpts', { dur: '8', style: 'regueton', names: true }); await sleep(900);
     const ro = await R();
     await U('remixOther'); await sleep(400);
     const rMid = await R(); await sleep(1500); shot('remix-otra-haciendo');
@@ -1350,9 +1398,10 @@ try {
         q3.tarjeta === 'deep' && !!q3.opts && q3.opts.perso === 'deep' && q3.opts.style === 'chill' && q3.habla === 'poco' && q3.vozRx === 'cine' && q4.masOpc === true && !!rect(s4, 'remix-opciones'),
         JSON.stringify({ q1: { paso: q1.paso, picked: (q1.picked || []).length }, sigXY, q2: { paso: q2.paso }, tjXY, q3: { tarjeta: q3.tarjeta, opts: q3.opts, habla: q3.habla, vozRx: q3.vozRx }, q4: { masOpc: q4.masOpc } }));
       // (y la ventana, larga y bajada, no se mete bajo la barra de arriba —la hora, la batería— ni bajo la raya de gestos)
-      const vw = rect(s4, 'ventana'), vBajo = (s4.webY || 0) + (s4.webH || 0) - (s4.inset || 0) * (s4.dens || 1);
-      check('8.2 beta 4: la ventana larga (con «Más opciones» abierto y bajada) no queda bajo la barra de arriba ni bajo la raya de gestos',
-        !!vw && vw[1] >= (s4.topCut || 0) && vw[1] + vw[3] <= vBajo + 1, JSON.stringify({ ventana: vw, topCut: s4.topCut, inset: s4.inset, dens: s4.dens, webH: s4.webH, webY: s4.webY }));
+      // (9.0 beta 4 · la hoja llega hasta abajo del todo; lo que no puede quedar bajo la raya son sus botones)
+      const vw = rect(s4, 'ventana'), vc = rect(s4, 'remix-crear'), vBajo = (s4.webY || 0) + (s4.webH || 0) - (s4.inset || 0) * (s4.dens || 1);
+      check('8.2 beta 4: la hoja larga (con «Más opciones» abierto y bajada) no queda bajo la barra de arriba, ni sus botones bajo la raya de gestos',
+        !!vw && vw[1] >= (s4.topCut || 0) && !!vc && vc[1] > vw[1] && vc[1] + vc[3] <= vBajo + 1, JSON.stringify({ ventana: vw, crear: vc, topCut: s4.topCut, inset: s4.inset, dens: s4.dens, webH: s4.webH, webY: s4.webY }));
       await U('remixHabla', { v: 'mucho' }); await U('remixVozRx', { v: 'auto' }); await U('remixPaso', { n: 1, mas: false });
       await U('remixOpts', { dur: '5', style: 'fiesta', names: true, perso: '', pide: '', banda: true });
       // «Que lo haga Nova» desde el menú «⋮» de una canción: con ella sola y «para correr», Nova lo hace todo (y con «Cuánto habla: Nada», sin hablar)
@@ -1432,17 +1481,19 @@ try {
       const up1 = await until(CAB, 90000);
       await sleep(1500); shot('est83-una');
       const c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
-      await U('cabAnadir', { on: true }); await sleep(900);
-      for (let k = 0; k < 6; k++) { const r = rect(await js(NI), 'cab-anadir'); if (r && r[1] < 1500) break; sh('input swipe 540 1900 540 900 900'); await sleep(1100); }
-      await sleep(700); shot('est83-anadir');
-      const sA = await js(NI).catch(() => ({}));
-      await U('cabAdd', { id: dos[1] }); await sleep(1500);
+      // (9.0 beta 4 · «Añadir canciones», al final de la lista, abre tu música: se toca una y «Añadir»)
+      await enLista('cab-anadir', 1300); await toca('cab-anadir');
+      let eli = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.rects || {})['cab-anadir-lista'];`, 8000);
+      if (!eli) { await U('cabAnadir', { on: true }); await sleep(1200); eli = !!(await sitio9('cab-anadir-lista')); }
+      await sleep(1200); await enLista('cab-anadir-' + dos[1], 1100, 'cab-anadir-lista'); const tE = await toca('cab-anadir-' + dos[1], 4000); await sleep(900); shot('est83-anadir');
+      const sA = await js(NI).catch(() => ({})); const tL = tE && await toca('cab-anadir-listo', 4000); await sleep(1500);
+      if (!tL) { log('  (no se ha podido tocar su fila: se añade con la orden)'); await U('cabAnadir', { on: false }); await U('cabAdd', { id: dos[1] }); await sleep(1500); }
       const up2 = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan && c.ids.length === 2;`, 90000);
       await sleep(1000); shot('est83-dos');
       const c2 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
       check('8.2 beta 5: «Abrir en el Estudio» en el menú «⋮» de una canción abre el Estudio con ella sola, y dentro se añaden más',
-        !!esXY && up1 && (c1.ids || []).length === 1 && c1.ids[0] === dos[0] && !c1.err && !!rect(sA, 'cab-anadir') && up2 && (c2.ids || []).length === 2 && c2.ids[1] === dos[1] && !c2.err,
-        JSON.stringify({ esXY, up1, c1: { ids: c1.ids, err: c1.err, total: c1.total }, anadir: rect(sA, 'cab-anadir'), up2, c2: { ids: c2.ids, err: c2.err, total: c2.total } }));
+        !!esXY && up1 && (c1.ids || []).length === 1 && c1.ids[0] === dos[0] && !c1.err && eli && !!rect(sA, 'cab-anadir-lista') && up2 && (c2.ids || []).length === 2 && c2.ids[1] === dos[1] && !c2.err,
+        JSON.stringify({ esXY, up1, c1: { ids: c1.ids, err: c1.err, total: c1.total }, eli, tE, tL, lista: rect(sA, 'cab-anadir-lista'), up2, c2: { ids: c2.ids, err: c2.err, total: c2.total } }));
       await U('cabClose'); await sleep(800);
       // «Que lo haga Nova» sin elegir ninguna canción: las elige ella y lo hace todo (con una entrada que no es la de antes y
       // sus efectos elegidos)
@@ -1505,15 +1556,14 @@ try {
       const up = await until(CAB, 90000); await sleep(1200);
       const W = 's:' + una[0];
       await U('cabSel', { sel: W }); await sleep(900);
-      await U('cabFxPick', { where: W, fam: 'dj' }); await sleep(1000);
-      // (la lista de la familia «Mesa de DJ»: se baja hasta ella)
-      let sl = await js(NI).catch(() => ({}));
-      // (8.2 final · se lleva el scratch a la vista: se sube o se baja lo justo, despacio, para que la captura enseñe la lista)
-      for (let k = 0; k < 7; k++) { const q = rect(sl, 'cab-fx-tipo-scratch'); if (q && q[1] >= 300 && q[1] + q[3] <= 1950) break; const d = q ? Math.max(-1100, Math.min(1100, q[1] - 1100)) : 800; sh(`input swipe 540 1500 540 ${1500 - d} 1500`); await sleep(1300); sl = await js(NI).catch(() => ({})); }
+      await U('cabAbre', { que: 'fx', on: true }); await U('cabFxPick', { where: W, fam: 'dj' }); await sleep(1000);
+      // (la lista de la familia «Mesa de DJ»: se baja hasta ella, con el scratch a la vista)
+      await enLista('cab-fx-tipo-scratch', 1300); await sleep(500);
+      const sl = await js(NI).catch(() => ({}));
       shot('mesa87-lista');
       const ids = ['filtro_dj', 'flanger', 'phaser', 'espiral', 'helice', 'ruido', 'tono', 'rebobinado', 'scratch'];
       const vistos = ids.filter(x => !!rect(sl, 'cab-fx-tipo-' + x));
-      const chip = !!rect(sl, 'cab-fx-fam-dj');
+      const chip = !!rect(sl, 'cab-fx-fams') && (sl.cabina || {}).fxFam === 'dj';
       const ts = await tapR('cab-fx-tipo-scratch'); await sleep(1300);
       let c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
       if (!(fxl(c1, una[0]) || []).some(x => x.t === 'scratch')) { await U('cabFxAdd', { where: W, t: 'scratch' }); await sleep(1000); c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {}; }
@@ -1536,7 +1586,7 @@ try {
       r = rect(sl, 'remix-voz-hd'); shot('voz88-remix');
       // (8.3 · y arriba, lo que recomienda Nova para esa canción: género y estilo, con un botón «Usar»)
       const RC = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(s.rects && s.rects['remix-recom']);`;
-      for (let k = 0; k < 4; k++) { sh('input swipe 540 900 540 1700 600'); await sleep(700); }
+      await U('remixPaso', { n: 1 }); await sleep(900); await U('remixPaso', { n: 2 }); await sleep(900);
       const rc = await until(RC, 60000); await sleep(800); shot('mm83-recom');
       const sr = await js(NI).catch(() => ({}));
       check('8.3: en el paso 2, Nova recomienda un género y un estilo para tus canciones', rc && !!rect(sr, 'remix-recom'), JSON.stringify({ rc, r: rect(sr, 'remix-recom') }));
@@ -1565,25 +1615,16 @@ try {
     const C = async () => { const s = await js(NI).catch(() => null); return s && s.cabina; };
     // (solo si se ve en la pantalla: lo de más abajo, sin deslizar, no se toca)
     const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
-    // (que se vea: desliza la ventana hasta que lo de n quede arriba)
-    const see = async (n, top = 320, x = 1060) => {
-      for (let k = 0; k < 5; k++) {
-        const r = rect(await js(NI), n); if (!r) return false;
-        const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
-        const d = Math.max(-1300, Math.min(1300, dy));
-        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
-      }
-      return true;
-    };
+    const see = (n, top) => enLista(n, top);
     const pj = (c) => (c && c.plan) || {};
     const ids = await tresA120();
-    // desde «Crear un remix»: tres canciones y «Abrir la Cabina»
+    // desde «Crear un remix»: tres canciones y «Montarlo yo en el Estudio»
     await U('remixAgain'); await U('remixOpen'); await sleep(900);
     await U('remixPick', ids.length >= 3 ? { ids } : { n: 3 }); await sleep(900);
     await sinTeclado('en «Crear un remix»');
     // (el botón queda abajo de la ventana: si no se ve, se abre igual que con él)
-    const tapped = await tapAt('remix-cabina'); if (!tapped) await U('cabOpen');
-    log('  «Abrir la Cabina» tocado: ' + tapped);
+    await enHoja('remix-cabina', 1700); const tapped = await tapAt('remix-cabina'); if (!tapped) await U('cabOpen');
+    log('  «Montarlo yo en el Estudio» tocado: ' + tapped);
     const upQ = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
     let up = await until(upQ, 150000);
     // (8.2 beta 2 · y si al abrirse el Estudio está el teclado, se cierra; si con eso se cerrase el Estudio, se vuelve a abrir)
@@ -1592,31 +1633,44 @@ try {
     await U('cabAuto'); await sleep(1500); shot('cabina-arriba');
     const c0 = await C(); const p0 = pj(c0);
     log('  cabina: ' + JSON.stringify(c0 && { ids: c0.ids, marks: c0.marks, total: c0.total, trozos: c0.trozos, err: c0.err, plan: (JSON.stringify(c0.plan) || '').slice(0, 900) }));
-    check('«Abrir la Cabina» enseña las canciones con su ritmo, su tono, lo que dura y si casan (verde, amarilla o roja)',
+    check('«Montarlo yo en el Estudio» enseña las canciones con su ritmo, su tono, lo que dura y si casan (verde, amarilla o roja)',
       up && !!c0 && c0.ids.length === 3 && (p0.songs || []).length === 3 && (c0.marks || []).length === 2 && (p0.songs || []).every(x => /^(\d{1,2}[AB]|\?)$/.test(x.key) && x.bpm > 40) && c0.total > 20,
       JSON.stringify({ up, tapped, c0: c0 && { ids: c0.ids, marks: c0.marks, total: c0.total, err: c0.err, busy: c0.busy, open: c0.open } }));
-    await see('cab-rueda', 260); await sleep(700); shot('cabina-rueda');
-    // mover una canción con su flecha, y «Nova lo ordena» la devuelve a su sitio
-    await see('cab-lista', 300); await sleep(500);
-    await tapAt('cab-baja-0'); await sleep(1200);
-    const c1 = await C();
-    await U('cabAuto'); await sleep(1000);
+    // (9.0 beta 4 · lo que es de todo el remix va plegado al final: la órbita de los tonos se abre tocándola)
+    await see('cab-s-tonos', 900); const tR = await tapAt('cab-s-tonos'); await sleep(900); if (!(await sitio9('cab-rueda'))) { await U('cabAbre', { que: 'tonos', on: true }); await sleep(900); }
+    await see('cab-rueda', 420); await sleep(700); shot('cabina-rueda');
+    check('9.0 beta 4: lo que es de todo el remix va plegado, y al tocar «La órbita de los tonos» se abre', tR && !!(await sitio9('cab-rueda')), JSON.stringify({ tR, rueda: await sitio9('cab-rueda') }));
+    await U('cabAbre', { que: 'tonos', on: false });
+    // mover una canción con el dedo, por su asa: la primera, debajo de la segunda; «Deshacer» la devuelve, y «Nova las ordena» también
+    await see('cab-c-0', 520); await sleep(500);
+    const lleva9 = async (a, b) => {
+      const s = await js(NI).catch(() => null), x = at(s, 'cab-asa-' + a), y = at(s, 'cab-asa-' + b); if (!x || !y) return false;
+      const z = y[1] + (b > a ? 40 : -40), n = 8; sh(`input motionevent DOWN ${x[0]} ${x[1]}`); await sleep(350);
+      for (let k = 1; k <= n; k++) { sh(`input motionevent MOVE ${x[0]} ${Math.round(x[1] + (z - x[1]) * k / n)}`); await sleep(120); }
+      await sleep(900); shot('cabina-llevando'); sh(`input motionevent UP ${x[0]} ${z}`); await sleep(1500); return true;
+    };
+    const tA = await lleva9(0, 1);
+    const c1 = await C(); shot('cabina-movida');
+    const tD = await tapAt('cab-deshacer'); await sleep(1300); const c1b = await C();
+    await U('cabLleva', { i: 0, j: 2 }); await sleep(900); const c1c = await C();
+    await see('cab-ordena', 700); const tO = await tapAt('cab-ordena'); await sleep(1500); if (!tO) { await U('cabAuto'); await sleep(1000); }
     const c2 = await C();
-    check('en la Cabina se cambia el orden con las flechas, y «Nova lo ordena» lo vuelve a ordenar',
-      !!c1 && c1.ids[0] === c0.ids[1] && c1.ids[1] === c0.ids[0] && (pj(c1).songs || [])[0]?.id === c0.ids[1] && !!c2 && c2.ids.join() === c0.ids.join(),
-      JSON.stringify({ antes: c0 && c0.ids, flecha: c1 && c1.ids, nova: c2 && c2.ids }));
+    check('9.0 beta 4: en el Estudio un trozo se lleva con el dedo a otro sitio, y «Deshacer» lo devuelve al suyo',
+      tA && !!c1 && c1.ids[0] === c0.ids[1] && c1.ids[1] === c0.ids[0] && (pj(c1).songs || [])[0]?.id === c0.ids[1] && c1.puede === true && tD && !!c1b && c1b.ids.join() === c0.ids.join(),
+      JSON.stringify({ tA, antes: c0 && c0.ids, llevada: c1 && c1.ids, tD, deshecho: c1b && c1b.ids }));
+    check('«Nova las ordena» las vuelve a poner en el orden que mejor casa', !!c1c && c1c.ids.join() !== c0.ids.join() && !!c2 && c2.ids.join() === c0.ids.join(), JSON.stringify({ antes: c1c && c1c.ids, tO, nova: c2 && c2.ids }));
     // el trozo de la segunda: empieza en el compás 4 (así hay sitio para un paso largo) y se acorta arrastrando su final
     await U('cabSeg', { i: 1, body: 4, len: 12 }); await sleep(600);
-    await see('cab-lista', 300); await tapAt('cab-c-1'); await sleep(900);
-    await see('cab-trozo', 330); await sleep(700);
+    await see('cab-c-1', 900); await tapAt('cab-c-1'); await sleep(900);
+    await see('cab-c-1', 420); await sleep(700);
     const c3 = await C(); const s3 = await js(NI);
     const tz = (c3 && c3.trozos && c3.trozos[1]) || [0, 0, 1];
     const ro = rect(s3, 'cab-onda'); const dens = s3.dens || 2.625;
     let dragged = false;
     if (ro && tz[2] > 0) {
-      const pad = 8 * dens, bw = (ro[2] - 2 * pad) / tz[2];
-      const xe = ro[0] + pad + (tz[0] + tz[1]) * bw, y = ro[1] + ro[3] / 2;
-      sh(`input swipe ${Math.round(xe)} ${Math.round(y)} ${Math.round(xe - 3 * bw)} ${Math.round(y)} 900`); dragged = true; await sleep(1400);
+      const pad = 15 * dens, bw = (ro[2] - 2 * pad) / tz[2];
+      const xe = ro[0] + pad + (tz[0] + tz[1]) * bw + 5 * dens, y = ro[1] + ro[3] / 2;
+      sh(`input swipe ${Math.round(xe)} ${Math.round(y)} ${Math.round(xe - 3.6 * bw)} ${Math.round(y)} 900`); dragged = true; await sleep(1400);
     }
     shot('cabina-trozo');
     const c4 = await C(); const tz4 = (c4 && c4.trozos && c4.trozos[1]) || [];
@@ -1625,11 +1679,11 @@ try {
       JSON.stringify({ antes: tz, despues: tz4, onda: ro, segs: c4 && c4.segs }));
     // el paso de la 1 a la 2: «Filtro» y luego «Personalizado», moviendo una curva con el dedo
     await U('cabSel', { sel: '' }); await sleep(600);
-    await see('cab-lista', 300); await tapAt('cab-t-0'); await sleep(900);
-    await see('cab-paso', 300); await sleep(500);
+    await see('cab-t-0', 900); await tapAt('cab-t-0'); await sleep(900);
+    await see('cab-t-0', 420); await sleep(500);
     await tapAt('cab-tipo-filtro'); await sleep(1000);
     const c5 = await C(); shot('cabina-paso');
-    await see('cab-paso', 300); await tapAt('cab-tipo-personal'); await sleep(1200);
+    await see('cab-t-0', 420); await tapAt('cab-tipo-personal'); await sleep(1200);
     await see('cab-curvas-0', 520); await sleep(500);
     const s6 = await js(NI); const rc = rect(s6, 'cab-curvas-0');
     if (rc) sh(`input swipe ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] * 0.3)} ${Math.round(rc[0] + rc[2] / 2)} ${Math.round(rc[1] + rc[3] - 4)} 900`);
@@ -1643,7 +1697,7 @@ try {
       tr5.t === 'filtro' && tr6.t === 'personal' && tr6.curvas === true && cv.length === 40 && cv[2] < 0.15 && cv[0] > 0.9,
       JSON.stringify({ filtro: tr5, personal: tr6, curva: cv.slice(0, 5), rect: rc }));
     // escuchar el paso: se hace solo ese trozo y suena
-    await see('cab-escuchar', 900); await tapAt('cab-escuchar');
+    await see('cab-escuchar', 1300); await tapAt('cab-escuchar');
     const pvOn = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!s.cabina && s.cabina.pv.state === 'sonando';`, 90000);
     await sleep(2500); shot('cabina-escuchando');
     const c7 = await C(); const ply = (await js(NI).catch(() => ({}))).playing;
@@ -1651,10 +1705,13 @@ try {
     check('«Escuchar el paso» hace solo ese paso (unos 30 s) y lo pone, con la música de Órbita en pausa',
       pvOn && !!c7?.pv && c7.pv.dur > 8 && c7.pv.dur < 75 && c7.pv.pos > 0.5 && ply !== true, JSON.stringify({ pvOn, pv: c7 && c7.pv, playing: ply }));
     // guardar el proyecto, cerrar y volver a abrirlo desde «Crear un remix»
-    await see('cab-guardar', 900); await tapAt('cab-guardar'); await sleep(900);
+    await tapAt('cab-guardar'); await sleep(900);
     const c8 = await C();
     await U('cabClose'); await sleep(1000);
-    await U('remixAgain'); await sleep(600); await see('remix-proy-0', 900, 540); shot('cabina-proyectos');
+    // (los guardados van en su fila, a la derecha de «Montarlo yo en el Estudio»: se pasa con el dedo)
+    await U('remixAgain'); await U('remixOpen'); await sleep(1500); await enHoja('remix-proyectos', 1700);
+    for (let k = 0; k < 4; k++) { const r = await sitio9('remix-proy-0'), f = await sitio9('remix-proyectos'); if (!r || !f || r[0] + r[2] / 2 < 900) break; const y = Math.round(f[1] + f[3] / 2); sh(`input swipe 900 ${y} 420 ${y} 700`); await sleep(1000); }
+    shot('cabina-proyectos');
     const pr = await tapAt('remix-proy-0');
     const back = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 60000);
     await sleep(800);
@@ -1663,7 +1720,7 @@ try {
       !!c8 && c8.projects.length >= 1 && !!c8.proj && pr && back && (c9?.ids || []).join() === c0.ids.join() && tr9.t === 'personal' && (c9?.trozos?.[1] || [])[0] === 4 && c9?.proj === c8.proj,
       JSON.stringify({ guardado: c8 && { proj: c8.proj, projects: c8.projects }, pr, back, abierto: c9 && { ids: c9.ids, proj: c9.proj, trozos: c9.trozos, paso: tr9 } }));
     // hacer el remix con lo de la Cabina
-    await see('cab-hacer', 900); await tapAt('cab-hacer'); await sleep(2500);
+    await tapAt('cab-hacer'); await sleep(2500);
     const done = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix; return !!r && !r.busy && (!!r.result || !!r.err);`, 360000);
     await sleep(1500); shot('cabina-remix-listo');
     const r1 = (await js(NI).catch(() => ({}))).remix || {}; let ri = {}; try { ri = JSON.parse(r1.info || '{}'); } catch (e) { }
@@ -1683,7 +1740,8 @@ try {
     check('«Retocar en la Cabina» abre el remix hecho, con sus pasos', rt && !!c10 && c10.ids.length === 3 && c10.own.length === 2, JSON.stringify(c10 && { ids: c10.ids, own: c10.own }));
     // con el modo claro
     await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1800);
-    await U('cabSel', { sel: 't:0' }); await sleep(900); await see('cab-rueda', 260); await sleep(700); shot('cabina-claro');
+    await U('cabSel', { sel: 't:0' }); await sleep(900); await see('cab-t-0', 420); await sleep(700); shot('cabina-claro');
+    await U('cabAbre', { que: 'tonos', on: true }); await sleep(700); await see('cab-rueda', 420); await sleep(700); shot('cabina-claro-tonos');
     await U('estiloModo', { v: 'oscuro' }); await sleep(1000);
     // borrar el proyecto
     await U('cabClose'); await sleep(400);
@@ -1693,6 +1751,130 @@ try {
     check('un proyecto se borra', before2.length >= 1 && after2.length === before2.length - 1, JSON.stringify({ antes: before2.length, despues: after2.length }));
     await U('remixAgain'); await U('remixClose'); await sleep(500);
     check('sin cierres por error con la Cabina', crashes() === 0, crashText().slice(0, 1500));
+  };
+
+  // ================= 9.0 beta 4 · el remix: las parejas que propone Nova, las partes en otro orden y el Estudio, trozo a trozo =================
+  // (las canciones de la prueba son un tono de 40 s: con una sola parte no hay a dónde volver. Esta se hace aquí, a su ritmo y con sus partes —intro de 8 compases,
+  //  estrofa 16, estribillo 16, estrofa 16, estribillo 16 y final 8— y entra en Órbita compartiéndola)
+  const conPartes = async (titulo, bpm, est, cor, bajo) => {
+    const q = 60 / bpm, c = 4 * q, f = titulo.toLowerCase().replace(/ /g, '-') + '.mp3';
+    const notas = (l, v) => l.map(h => `${v}*sin(2*PI*${h}*t)`).join('+'), bombo = v => `${v}*sin(2*PI*(45*mod(t,${q})+90*(1-exp(-30*mod(t,${q})))/30))*exp(-12*mod(t,${q}))`;
+    const a = notas(est, 0.05) + '+' + bombo(0.5);
+    const b = notas(cor, 0.08) + '+' + bombo(0.9) + `+0.2*sgn(sin(2*PI*${bajo}*t))*exp(-6*mod(t,${q}))+0.15*(2*random(0)-1)*exp(-60*mod(t+${q / 2},${q}))`;
+    const segs = [[8, notas(est, 0.05)], [16, a], [16, b], [16, a], [16, b], [8, `(1-t/${8 * c})*(${notas(est, 0.05)})`]];
+    execSync(`ffmpeg -loglevel error -y ${segs.map(([n, e]) => `-f lavfi -i "aevalsrc='${e}':s=44100:d=${(n * c).toFixed(6)}"`).join(' ')} -filter_complex "[0][1][2][3][4][5]concat=n=6:v=0:a=1,volume=0.9" -ac 2 -ar 44100 -b:a 128k -metadata title="${titulo}" -metadata artist="Prueba ${titulo.slice(-1)}" -metadata album="Con partes" musica/${f}`);
+    return await comparte(f, titulo);
+  };
+  const remix9 = async () => {
+    log('\n== El remix de la 9.0 beta 4');
+    const R = async () => { const s = await js(NI).catch(() => null); return (s && s.remix) || {}; };
+    const D = async () => (await R()).duo || {};
+    const C = async () => { const s = await js(NI).catch(() => null); return (s && s.cabina) || {}; };
+    const hasta = (que, ms) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const r = s.remix || {}, d = r.duo || {}, c = s.cabina || {}; return ${que};`, ms);
+    const par = c => c.ids.slice().sort().join('+');
+    const suyas = {};
+    try {
+      const llegan = [await conPartes('Marea A', 120, [220, 261.63, 329.63], [174.61, 220, 261.63], 87.31), await conPartes('Marea B', 124, [174.61, 220, 261.63], [220, 261.63, 329.63], 110)];
+      await U('win-close', { id: 'saber' }); await despeja(); await U('cabClose'); await U('remixAgain'); await U('remixClose'); await U('remixModo', { m: 'remix' }); await sleep(800);
+      { const m = (((await js(NI).catch(() => null)) || {}).nueve || {}).ids || {}; suyas.a = m['Marea A']; suyas.b = m['Marea B']; }
+      check('9.0 beta 4: las dos canciones con partes de la prueba entran en Órbita', llegan[0] && llegan[1] && !!suyas.a && !!suyas.b, JSON.stringify({ llegan, suyas }));
+
+      // 1 · desde Inicio: Nova ya trae las parejas pensadas, cada una con su motivo
+      await U('tab', { view: 'inicio' }); await sleep(1500);
+      const tI = await toca('inicio-remix'); if (!tI) await U('remixOpen');
+      const hay = await hasta(`s.wins.includes('remix') && d.buscando === false && (d.cartas || []).length > 1 && (d.oye || 0) === 0`, 150000); await sleep(1800); shot('rx9-cartas');
+      const s0 = (await js(NI).catch(() => null)) || {}, V = s0.rects || {}, r0 = s0.remix || {}, d0 = r0.duo || {}, k0 = d0.cartas || [];
+      log('  parejas: ' + JSON.stringify(k0) + ' · ' + d0.parejas);
+      check('9.0 beta 4: al abrir el remix desde Inicio, Nova trae parejas de tus canciones ya pensadas: ninguna repetida, cada una con su motivo, y la de delante es la que se haría',
+        hay && d0.fase === 1 && k0.length > 1 && k0.every(c => c.ids.length === 2 && c.ids[0] !== c.ids[1] && !!c.porque) && new Set(k0.map(par)).size === k0.length && (r0.picked || []).join() === k0[0].ids.join(),
+        JSON.stringify({ tI, hay, duo: d0, picked: r0.picked }));
+      check('9.0 beta 4: la carta de delante y sus botones caben en la pantalla sin deslizar', ['remix-duo-0', 'remix-duo-1', 'remix-porque', 'remix-otras', 'remix-elijo', 'remix-siguiente'].every(n => seVe(V[n])),
+        JSON.stringify(Object.fromEntries(['remix-duo-0', 'remix-duo-1', 'remix-porque', 'remix-otras', 'remix-elijo', 'remix-siguiente'].map(n => [n, V[n] || null]))));
+
+      // 2 · se pasan con el dedo; tocar una canción la cambia por otra que case; «Otras» trae más
+      const m0 = V['remix-mazo'], y0 = m0 ? Math.round(m0[1] + m0[3] * 0.45) : 0;
+      if (m0) { sh(`input swipe ${Math.round(m0[0] + m0[2] * 0.78)} ${y0} ${Math.round(m0[0] + m0[2] * 0.2)} ${y0} 350`); await hasta('d.va === 1', 5000); await sleep(1300); }
+      const r1 = await R(), d1 = r1.duo || {}, c1 = (d1.cartas || [])[1] || { ids: [] }; shot('rx9-otra-carta');
+      check('9.0 beta 4: las cartas se pasan con el dedo, y el remix se haría con la que queda delante', d1.va === 1 && c1.ids.length === 2 && (r1.picked || []).join() === c1.ids.join(), JSON.stringify({ mazo: m0, va: d1.va, picked: r1.picked, carta: c1 }));
+      const tC = await toca('remix-duo-1'); await hasta(`d.cambios > ${d1.cambios || 0}`, 15000); await sleep(1500); shot('rx9-cambiada');
+      const r2 = await R(), d2 = r2.duo || {}, c2 = (d2.cartas || [])[d1.va || 0] || { ids: [] };
+      check('9.0 beta 4: al tocar una canción de la carta, Nova la cambia por otra que casa, y la otra se queda en su sitio',
+        tC && d2.cambios === (d1.cambios || 0) + 1 && c2.ids[0] === c1.ids[0] && !!c2.ids[1] && c2.ids[1] !== c1.ids[1] && !!c2.porque && c2.casan === true && (r2.picked || []).join() === c2.ids.join(), JSON.stringify({ tC, antes: c1, luego: c2, cambios: [d1.cambios, d2.cambios], picked: r2.picked }));
+      const vistas = new Set([...k0, ...(d2.cartas || [])].map(par));
+      const tO = await toca('remix-otras'); await hasta(`d.buscando === false && d.n !== ${d2.n}`, 30000); await sleep(1600); shot('rx9-otras');
+      const d3 = await D(), k3 = d3.cartas || [];
+      check('9.0 beta 4: «Otras» trae parejas que aún no habías visto', tO && d3.n !== d2.n && d3.va === 0 && k3.length > 0 && k3.some(c => !vistas.has(par(c))), JSON.stringify({ tO, n: [d2.n, d3.n], va: d3.va, cartas: k3 }));
+
+      // 3 · «Elegir yo»: las dos de la prueba, tocándolas en la lista; al dar a «Listo», su carta queda delante
+      const tE = await toca('remix-elijo'); await hasta('d.fase === 2 && d.fichas > 0', 8000); await sleep(1200); shot('rx9-elegir-yo');
+      const marca9 = async id => { const n = 'remix-c-' + id; return (await toca(n, 1500)) || ((await enLista(n, 1100, 'remix-lista')) && (await toca(n))); };
+      const mA = await marca9(suyas.a); await hasta('d.casan > 0', 60000); await sleep(1200); shot('rx9-elegir-yo-casan'); const dA = await D();
+      const mB = await marca9(suyas.b); await sleep(900); shot('rx9-elegir-yo-dos'); const dB = await D();
+      const tL = await toca('remix-listo'); await hasta('d.fase === 1', 5000); await sleep(1500); shot('rx9-la-tuya');
+      const r4 = await R(), d4 = r4.duo || {}, c4 = (d4.cartas || [])[0] || { ids: [] };
+      check('9.0 beta 4: «Elegir yo»: al marcar una, Nova dice cuáles casan con ella; con las dos marcadas y «Listo», la tuya queda delante de las demás',
+        tE && !!mA && (dA.casan || 0) > 0 && !!mB && (dB.mias || []).join() === [suyas.a, suyas.b].join() && tL && d4.fase === 1 && c4.tuya === true && c4.ids.join() === [suyas.a, suyas.b].join() && (r4.picked || []).join() === c4.ids.join() && (d4.cartas || []).length > 1,
+        JSON.stringify({ tE, mA, casan: dA.casan, mB, mias: dB.mias, tL, fase: d4.fase, carta: c4, picked: r4.picked }));
+
+      // 4 · el remix: con dos canciones con partes, las alterna, vuelve a las dos y no sigue el orden de sus partes. Y se oye mientras lo hace
+      await U('remixOpts', { minPrueba: 2.5 });
+      const tS = await toca('remix-siguiente'); await hasta('d.fase === 3', 5000); await sleep(1300); shot('rx9-como');
+      const t0 = Date.now(); const tH = await toca('remix-crear'); if (!tH) await U('remixStart');
+      const v = { estados: [], fases: [], linea: 0, sono: -1, max: 0, toca: false }; let fin = false, fotoL = false, fotoS = false;
+      while (Date.now() - t0 < 900000) {
+        const r = await R(), d = r.duo || {}, p = r.previa || {}, e = p.estado || '';
+        if (d.fase && v.fases[v.fases.length - 1] !== d.fase) v.fases.push(d.fase);
+        if (r.busy) {
+          if (e && v.estados[v.estados.length - 1] !== e) v.estados.push(e);
+          v.linea = Math.max(v.linea, (r.linea || {}).n || 0);
+          if (!fotoL && v.linea > 0 && (r.rprog || 0) > 0.15) { fotoL = true; await sleep(700); shot('rx9-haciendo'); }
+          if (e === 'lista' && !v.toca) v.toca = await toca('mezcla-previa', 2500);
+          if (e === 'sonando') { if (v.sono < 0) v.sono = Math.round((Date.now() - t0) / 1000); v.max = Math.max(v.max, p.seg || 0); if (!fotoS && v.max > 3) { fotoS = true; shot('rx9-suena-haciendo'); } }
+        } else if (r.result || r.err) { fin = true; break; }
+        await sleep(900);
+      }
+      const secs = Math.round((Date.now() - t0) / 1000); await sleep(1800); shot('rx9-listo');
+      const s5 = (await js(NI).catch(() => null)) || {}, r5 = s5.remix || {}; let i5 = {}; try { i5 = JSON.parse(r5.info || '{}'); } catch (e) { }
+      const tr = i5.songs || [];
+      log('  remix: ' + JSON.stringify({ secs, result: r5.result, title: r5.title, dur: r5.dur, err: r5.err, ms: r5.ms, v, trozos: tr.map(x => [x.id === suyas.a ? 'A' : x.id === suyas.b ? 'B' : x.id, x.body, x.len]), pasos: (i5.trans || []).map(x => x.t), efectos: i5.novaFx }));
+      meter.remix9 = { s: secs, dur: r5.dur };
+      check('9.0 beta 4: el remix de dos canciones con partes las alterna, vuelve a las dos y cambia de orden sus partes (una de más adelante suena antes que otra de más atrás)',
+        fin && !!r5.result && !r5.err && tr.length >= 4 && tr.every((x, i) => !i || x.id !== tr[i - 1].id) && [suyas.a, suyas.b].every(q => tr.filter(x => x.id === q).length >= 2) && tr.some((x, i) => tr.slice(0, i).some(y => y.id === x.id && y.body > x.body)),
+        JSON.stringify({ fin, secs, result: r5.result, err: r5.err, trozos: tr.map(x => [x.id, x.body, x.len]) }));
+      check('9.0 beta 4: mientras hace el remix se ve su línea y se puede oír; al acabar sigue la buena, guardada, desde donde iba',
+        tH && v.fases.includes(4) && v.linea >= 4 && v.sono > 0 && v.sono < secs && v.max > 1 && (r5.duo || {}).fase === 5 && s5.now === r5.result && s5.playing === true && ((s5.pos || {}).pos || 0) >= v.max - 4,
+        JSON.stringify({ tS, tH, v, secs, fase: (r5.duo || {}).fase, now: s5.now, playing: s5.playing, pos: s5.pos }));
+      if (s5.playing) { await U('toggle'); await sleep(600); }
+
+      // 5 · «Retocar en el Estudio»: se abre tal cual, trozo a trozo; «Que salga otra vez», «Deshacer» y «Que lo monte Nova»
+      await enHoja('remix-retocar', 1700); await sleep(500); shot('rx9-listo-abajo'); const tR = await toca('remix-retocar'); if (!tR) await U('cabRetocar');
+      const up = await until(CABINA, 120000); await sleep(1500); shot('rx9-estudio');
+      const e0 = await C(), de = id => (id || '').split('~')[0];
+      check('9.0 beta 4: «Retocar en el Estudio» abre el remix tal cual, trozo a trozo, con las canciones que vuelven',
+        up && (e0.ids || []).length === tr.length && e0.ids.every((x, i) => de(x) === tr[i].id) && new Set(e0.ids).size === e0.ids.length && e0.canciones === 2 && (e0.trozos || []).every((t, i) => t[0] === tr[i].body && t[1] === tr[i].len),
+        JSON.stringify({ tR, up, ids: e0.ids, canciones: e0.canciones, trozos: e0.trozos }));
+      await U('cabSel', { sel: 's:' + (e0.ids || [])[1] }); await sleep(900); await enLista('cab-otra-vez', 1200); await sleep(500); shot('rx9-estudio-trozo');
+      const tV = await toca('cab-otra-vez'); if (!tV) await U('cabOtraVez', { i: 1 }); await until(CABINA, 60000); await sleep(1300); const e1 = await C(); shot('rx9-estudio-otra-vez');
+      const tX = await toca('cab-deshacer'); if (!tX) await U('cabDeshacer'); await until(CABINA, 60000); await sleep(1300); const e2 = await C();
+      check('9.0 beta 4: «Que salga otra vez» repite el trozo justo detrás, y «Deshacer» lo quita',
+        (e1.ids || []).length === tr.length + 1 && de(e1.ids[2]) === de(e0.ids[1]) && !e0.ids.includes(e1.ids[2]) && (e2.ids || []).join() === e0.ids.join(), JSON.stringify({ tV, tX, antes: e0.ids, otra: e1.ids, luego: e2.ids }));
+      await enLista('cab-monta', 700); await sleep(500); const tM = await toca('cab-monta'); if (!tM) await U('cabMonta');
+      await hasta(`c.montando === false && c.semilla !== ${e2.semilla} && !c.busy && !!c.plan`, 120000); await sleep(1800); shot('rx9-estudio-montado');
+      const e3 = await C(), p3 = e3.plan || {};
+      check('9.0 beta 4: «Que lo monte Nova», en el Estudio, monta otro remix con las mismas canciones, y se puede deshacer',
+        e3.montando === false && e3.semilla !== e2.semilla && (e3.ids || []).length >= 2 && new Set(e3.ids.map(de)).size === 2 && (p3.songs || []).length === e3.ids.length && e3.puede === true, JSON.stringify({ tM, semilla: [e2.semilla, e3.semilla], ids: e3.ids, puede: e3.puede, err: e3.err }));
+
+      // 6 · y al cerrarlo todo no queda nada suyo en la pantalla
+      await U('cabClose'); await sleep(500); await U('remixClose'); await despeja(); await sleep(1200);
+      const q = Object.keys((((await js(NI).catch(() => null)) || {}).rects) || {}).filter(n => /^(remix|cab|mashup|mezcla)-/.test(n));
+      check('9.0 beta 4: al cerrar el remix y el Estudio no queda nada suyo en la pantalla', q.length === 0, JSON.stringify(q));
+      if (r5.result) await U('del', { id: r5.result });
+    } catch (e) { check('la prueba del remix de la 9.0 beta 4 terminó', false, e && e.stack || e); }
+    // (como estaba: sin las dos canciones de aquí, que las demás partes no esperan)
+    await U('remixOpts', { minPrueba: 2 }); await U('remixAgain'); await U('remixClose'); await U('cabClose');
+    for (const id of [suyas.a, suyas.b]) if (id) await U('del', { id });
+    await sleep(600);
+    check('sin cierres por error con el remix de la 9.0 beta 4', crashes() === 0, crashText().slice(0, 1500));
   };
 
   // ================= 7.0 beta 3 · voces separadas =================
@@ -1903,8 +2085,8 @@ try {
       await U('remixModo', { m: 'mezcla' }); await sleep(700);
       await U('remixPick', { n: 3 }); await sleep(1800); shot('mez84-elegir');
       const r0 = (await R()) || {};
-      check('8.4: «Mezcla de DJ» se elige en la ventana y deja elegir 3 canciones (con cómo encaja cada una)',
-        r0.modo === 'mezcla' && (r0.picked || []).length === 3 && (r0.encajes || []).length === 2, JSON.stringify({ modo: r0.modo, picked: r0.picked, encajes: r0.encajes }));
+      check('8.4: la mezcla de DJ se hace con las 3 canciones que se le dan',
+        r0.modo === 'mezcla' && (r0.picked || []).length === 3, JSON.stringify({ modo: r0.modo, picked: r0.picked }));
       const t0 = Date.now();
       await U('mezclaCrear'); await sleep(2500); shot('mez84-haciendo');
       const r1 = (await R()) || {};
@@ -1961,12 +2143,13 @@ try {
       await U('remixAgain'); await U('remixOpen'); await sleep(900);
       await U('remixModo', { m: 'mashup' }); await sleep(700);
       await U('remixPick', { n: 3 }); await sleep(1800); shot('mash84-elegir');
-      const r0 = (await R()) || {};
-      await U('mashupCambiar'); await sleep(400); const r0b = (await R()) || {};
+      const r0 = (await R()) || {}; const h0 = ((await js(NI).catch(() => ({}))) || {}).rects || {};
+      // (9.0 beta 4 · en medio de la carta, el botón que las cambia de sitio)
+      const tM = await toca('mashup-cambiar', 4000); await sleep(1300); shot('mash84-cambiadas'); if (!tM) { await U('mashupCambiar'); await sleep(400); } const r0b = (await R()) || {};
       await U('mashupCambiar'); await sleep(400);
-      check('8.4 beta 6: «Mashup» se elige en la ventana, deja elegir solo dos (voz y música) y «Cambiar» les da la vuelta',
-        r0.modo === 'mashup' && (r0.picked || []).length === 2 && (r0b.picked || [])[0] === (r0.picked || [])[1] && (r0b.picked || [])[1] === (r0.picked || [])[0] && (r0.mashup || {}).voces === true,
-        JSON.stringify({ modo: r0.modo, picked: r0.picked, cambiadas: r0b.picked, encaje: (r0.mashup || {}).encaje, voces: (r0.mashup || {}).voces }));
+      check('8.4 beta 6: «Mashup» se elige en la hoja, lleva solo dos (la voz y la música) y el botón de en medio les da la vuelta',
+        r0.modo === 'mashup' && (r0.picked || []).length === 2 && !!h0['remix-duo-0'] && !!h0['remix-duo-1'] && tM && (r0b.picked || [])[0] === (r0.picked || [])[1] && (r0b.picked || [])[1] === (r0.picked || [])[0] && (r0.mashup || {}).voces === true,
+        JSON.stringify({ modo: r0.modo, picked: r0.picked, tM, cambiadas: r0b.picked, voces: (r0.mashup || {}).voces }));
       await U('mashupCrear'); await sleep(2500); shot('mash84-haciendo');
       const w1 = await espera(600000);
       await sleep(1500); shot('mash84-listo');
@@ -2035,15 +2218,7 @@ try {
     const rect = (s, n) => s && s.rects && s.rects[n] || null;
     const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
     const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
-    const see = async (n, top = 320, x = 1060) => {
-      for (let k = 0; k < 5; k++) {
-        const r = rect(await js(NI), n); if (!r) return false;
-        const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
-        const d = Math.max(-1300, Math.min(1300, dy));
-        sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
-      }
-      return true;
-    };
+    const see = (n, top) => enLista(n, top);
     const all = async () => (await js(NI).catch(() => null)) || {};
     const V = async () => (await all()).voces;
     const C = async () => (await all()).cabina;
@@ -2129,7 +2304,7 @@ try {
     await U('cabSeg', { i: 1, body: 4, len: 12 }); await U('cabSeg', { i: 2, body: 4, len: 8 }); await sleep(500);
     await U('cabTrans', { i: 0, t: 'mashup' }); await sleep(700);
     await U('cabSel', { sel: 't:0' }); await sleep(900);
-    await see('cab-paso', 300); await sleep(700); shot('cabina-mashup');
+    await see('cab-t-0', 420); await sleep(700); shot('cabina-mashup');
     const c1 = await C(); const t1 = (pj(c1 && c1.plan).trans || [])[0] || {};
     check('en la Cabina, el paso «Mashup» se elige (con el separador puesto) y separa las voces',
       up && t1.t === 'mashup' && t1.sep === true && pj(c1.plan).stems === true && c1.sepSecs > 3, JSON.stringify({ up, paso: t1, sepSecs: c1 && c1.sepSecs, err: c1 && c1.err }));
@@ -2147,9 +2322,20 @@ try {
     await U('cabSinVoz', { i: 2, on: true }); await sleep(700);
     const id2 = ((pj((await C()).plan).songs || [])[2] || {}).id || '';
     await U('cabSel', { sel: 's:' + id2 }); await sleep(900);
-    await see('cab-trozo', 330); await sleep(700); shot('cabina-sinvoz');
+    await see('cab-voz-cancion', 1300); await sleep(700); shot('cabina-sinvoz');
     const c4 = await C(); const s4 = (pj(c4 && c4.plan).songs || [])[2] || {};
     check('una canción se queda sin su voz (solo su música)', s4.inst === true && (c4.noVoz || []).includes(id2), JSON.stringify({ song: s4, noVoz: c4 && c4.noVoz }));
+    // (9.0 beta 4) un efecto, solo en su voz o solo en su música: se elige tocándolo, y Nova las separa
+    const id0 = ((pj((await C()).plan).songs || [])[0] || {}).id || '', W0 = 's:' + id0, fxl = (c) => { try { return JSON.parse(((c && c.fx) || {})[id0] || '[]'); } catch (e) { return []; } };
+    await U('cabSel', { sel: W0 }); await U('cabAbre', { que: 'fx', on: true }); await U('cabFxAdd', { where: W0, t: 'ping_pong' }); await U('cabFxPick', { where: '' }); await sleep(1200);
+    const hE = await see('cab-fx-en-0', 1100); await sleep(500); const rE = rect(await js(NI), 'cab-fx-en-0');
+    if (rE) { tap(rE[0] + rE[2] / 2, rE[1] + rE[3] / 2); await sleep(1100); } shot('cabina-efecto-en-su-voz');
+    const e1 = await C(); if (rE) { tap(rE[0] + rE[2] * .84, rE[1] + rE[3] / 2); await sleep(1100); }
+    const e2 = await C(); await U('cabFxDel', { where: W0, k: 0 }); await sleep(700); const e3 = await C();
+    check('9.0 beta 4: un efecto se pone solo en su voz o solo en su música, y entonces Nova las separa',
+      hE && (fxl(e1)[0] || {}).t === 'ping_pong' && (fxl(e1)[0] || {}).en === 'voz' && (fxl(e2)[0] || {}).en === 'base' && e1.sepSecs > e3.sepSecs + 1 && fxl(e3).length === 0,
+      JSON.stringify({ hE, rE, enVoz: fxl(e1), enBase: fxl(e2), secs: [e1 && e1.sepSecs, e2 && e2.sepSecs, e3 && e3.sepSecs] }));
+    await U('cabAbre', { que: 'fx', on: false });
     // escuchar el mashup (se separa también al escucharlo; en el emulador, unas 6 tandas de 35–40 s)
     await U('cabSel', { sel: 't:0' }); await sleep(600);
     await U('cabListen', { i: 0 }); await sleep(1200); shot('cabina-mashup-preparando');
@@ -2190,15 +2376,7 @@ try {
       const P = async () => (await all()).pistas;
       const C = async () => (await all()).cabina;
       const pj = (x) => { try { return typeof x === 'string' ? JSON.parse(x || '{}') : (x || {}); } catch (e) { return {}; } };
-      const see = async (n, top = 320, x = 1060) => {
-        for (let k = 0; k < 5; k++) {
-          const r = rect(await js(NI), n); if (!r) return false;
-          const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
-          const d = Math.max(-1300, Math.min(1300, dy));
-          sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
-        }
-        return true;
-      };
+      const see = (n, top) => enLista(n, top);
       const seeUp = async (n, top = 700) => {
         for (let k = 0; k < 3; k++) {
           const r = rect(await js(NI), n); if (!r) return false;
@@ -2251,7 +2429,7 @@ try {
       await U('cabSeg', { i: 0, body: 4, len: 16 }); await U('cabSeg', { i: 1, body: 8, len: 12 }); await sleep(400);
       await U('cabTrans', { i: 0, t: 'fundido', x: 8 }); await sleep(900);
       const c1 = await C(); const pl1 = pj(c1 && c1.plan); const t1 = (pl1.trans || [])[0] || {};
-      await see('cab-pistas', 300); await sleep(700); shot('estudio-pistas');
+      await U('cabAbre', { que: 'voces', on: true }); await see('cab-s-voces', 900); await see('cab-pistas', 700); await sleep(700); shot('estudio-pistas');
       check('en el Estudio, un fundido de 8 compases va por pistas (la nueva entra por su batería y se cambian los bajos)',
         up && pl1.pistas === true && t1.t === 'fundido' && t1.pistas === true && c1.pasosPistas >= 1 && c1.sepPistas === true && c1.sepEst > 0 && (pl1.necesita & 6) === 6,
         JSON.stringify({ up, paso: t1, pistas: pl1.pistas, pasos: c1 && c1.pasosPistas, sepPistas: c1 && c1.sepPistas, est: c1 && c1.sepEst, secs: c1 && c1.sepSecs, necesita: pl1.necesita }));
@@ -2259,7 +2437,7 @@ try {
       await U('cabNivel', { i: 1, k: 1, v: 0 }); await U('cabNivel', { i: 1, k: 2, v: 0.5 }); await sleep(800);
       const c2 = await C(); const pl2 = pj(c2 && c2.plan); const s2 = (pl2.songs || [])[1] || {};
       await U('cabSel', { sel: 's:' + (s2.id || '') }); await sleep(900);
-      await see('cab-nivel-0', 420); await sleep(700); shot('estudio-pistas-cancion');
+      await see('cab-nivel-0', 900); await sleep(700); shot('estudio-pistas-cancion');
       check('el volumen de las pistas de una canción: sin batería y con el bajo flojo (se ve en el plan y en el Estudio)',
         Array.isArray(s2.pistas) && s2.pistas[1] === 0 && s2.pistas[2] === 0.5 && s2.pistas[0] === 1 && !!(c2.niveles || {})[s2.id],
         JSON.stringify({ song: s2.id, pistas: s2.pistas, niveles: c2 && c2.niveles }));
@@ -2801,40 +2979,38 @@ try {
       const at = (s, n) => { const r = rect(s, n); return r ? [Math.round(r[0] + r[2] / 2), Math.round(r[1] + r[3] / 2)] : null; };
       const C = async () => { const s = await js(NI).catch(() => null); return s && s.cabina; };
       const tapAt = async (n) => { const xy = at(await js(NI), n); if (!xy || xy[1] < 80 || xy[1] > 2330) return false; tap(...xy); return true; };
-      const see = async (n, top = 320, x = 1060) => {
-        for (let k = 0; k < 5; k++) {
-          const r = rect(await js(NI), n); if (!r) return false;
-          const dy = Math.round(r[1] - top); if (Math.abs(dy) < 120) return true;
-          const d = Math.max(-1300, Math.min(1300, dy));
-          sh(`input swipe ${x} ${d > 0 ? 1950 : 650} ${x} ${d > 0 ? 1950 - d : 650 - d} 900`); await sleep(1100);
-        }
-        return true;
-      };
+      const see = (n, top) => enLista(n, top);
       const pj = (c) => (c && c.plan) || {};
       const fxl = (c, id) => { try { return JSON.parse(((c && c.fx) || {})[id] || '[]'); } catch (e) { return null; } };
       const ftl = (c) => { try { return c && c.fxTotal ? JSON.parse(c.fxTotal) : null; } catch (e) { return null; } };
       const READY = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
       await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixClose'); await sleep(600);
-      // abrirlo con tres canciones: Nova pone sus efectos (en el total, al menos ecualizador y compresor)
+      // abrirlo con tres canciones: Nova pone sus efectos (en el total, su ecualizador; desde la 9.0 beta 4, sin compresor: el remix sube y baja)
       await U('remixPick', { n: 3 }); await U('cabOpen');
       const up = await until(READY, 150000); await sleep(1200);
       const c0 = await C(); const ids = (c0 && c0.ids) || []; const id0 = ids[0] || '';
       log('  estudio: ' + JSON.stringify(c0 && { ids, novaFx: c0.novaFx, fxN: c0.fxN, fxTotalN: c0.fxTotalN, efectos: pj(c0).efectos }));
-      await see('cab-efectos', 300); await sleep(600); shot('estudio-efectos');
-      // «Efectos de DJ Nova»: «No» (tocándolo) y otra vez «Sí»
-      const rn = rect(await js(NI), 'cab-novafx'); let tappedNo = false;
-      if (rn && rn[1] > 80 && rn[1] < 2330) { tap(Math.round(rn[0] + rn[2] * 0.78), Math.round(rn[1] + rn[3] / 2)); tappedNo = true; await sleep(1500); }
+      // (9.0 beta 4 · los efectos de todo el remix, en su apartado plegado: su interruptor es el de los de Nova)
+      await see('cab-s-efectos', 900); await U('cabAbre', { que: 'efectos', on: true }); await sleep(900); await see('cab-s-efectos', 420); await sleep(600); shot('estudio-efectos');
+      const tappedNo = await tapAt('cab-novafx'); await sleep(1500);
       if (!tappedNo) { await U('cabNovaFx', { on: false }); await sleep(1500); }
       const c1 = await C();
       await U('cabNovaFx', { on: true }); await sleep(1200);
-      check('en el Estudio, Nova pone sus efectos (en el total, ecualizador y compresor) y se apagan con «No»',
-        up && !!c0 && c0.novaFx === true && pj(c0).novaFx === true && c0.fxTotalN >= 2 && pj(c0).efectos >= 2 && !!c1 && c1.novaFx === false && pj(c1).efectos === 0,
+      check('en el Estudio, Nova pone sus efectos (en el total, su ecualizador) y se apagan con su interruptor',
+        up && !!c0 && c0.novaFx === true && pj(c0).novaFx === true && c0.fxTotalN >= 1 && pj(c0).efectos >= 2 && !!c1 && c1.novaFx === false && pj(c1).efectos === 0,
         JSON.stringify({ up, tappedNo, c0: c0 && { novaFx: c0.novaFx, fxTotalN: c0.fxTotalN, efectos: pj(c0).efectos }, c1: c1 && { novaFx: c1.novaFx, efectos: pj(c1).efectos } }));
-      // un efecto tuyo en la primera canción: «Añadir efecto» → «Paso bajo», y su frecuencia a 600 Hz
-      await U('cabSel', { sel: 's:' + id0 }); await sleep(900);
-      await see('cab-fx', 300); await sleep(500);
+      await U('cabAbre', { que: 'efectos', on: false });
+      // un efecto tuyo en la primera canción: se abre «Efectos», «Añadir un efecto» → «Paso bajo», y su frecuencia a 600 Hz
+      await see('cab-c-0', 700); await tapAt('cab-c-0'); await sleep(1000); if (((await C()) || {}).sel !== 's:' + id0) { await U('cabSel', { sel: 's:' + id0 }); await sleep(900); }
+      await see('cab-fx-abre', 900); const tx = await tapAt('cab-fx-abre'); await sleep(900); if (!(await sitio9('cab-fx'))) { await U('cabAbre', { que: 'fx', on: true }); await sleep(700); }
+      await see('cab-fx-anadir', 900); await sleep(500);
       const ta = await tapAt('cab-fx-anadir'); await sleep(900);
-      if (!ta) { await U('cabFxPick', { where: 's:' + id0, fam: 'filtros' }); await sleep(600); }
+      if (!ta) { await U('cabFxPick', { where: 's:' + id0, fam: 'montadas' }); await sleep(600); }
+      // (9.0 beta 4) la lista se abre por las combinaciones ya montadas; los efectos sueltos, en su familia
+      await see('cab-fx-lista', 400); await sleep(500); shot('estudio-montadas');
+      const combos = Object.keys((await js(NI)).rects || {}).filter(k => k.startsWith('cab-fx-combo-')).length;
+      const tf = await tapText('Filtros', 900);
+      if (((await C()) || {}).fxFam !== 'filtros') { await U('cabFxPick', { where: 's:' + id0, fam: 'filtros' }); await sleep(600); }
       await see('cab-fx-lista', 400); await sleep(500); shot('estudio-lista');
       const tb = await tapAt('cab-fx-tipo-paso_bajo'); await sleep(1200);
       if (!tb) { await U('cabFxAdd', { where: 's:' + id0, t: 'paso_bajo' }); await sleep(900); }
@@ -2843,20 +3019,22 @@ try {
       const c2 = await C(); const f2 = fxl(c2, id0) || [];
       check('a una canción se le añade un efecto tuyo («Paso bajo») y se cambia su mando (600 Hz)',
         f2.length === 1 && f2[0].t === 'paso_bajo' && Math.abs((f2[0].p || {}).frec - 600) < 1 && !f2[0].de && ((c2.fxN || [])[0] || 0) >= 1 && pj(c2).efectos > pj(c0).efectos,
-        JSON.stringify({ ta, tb, fx: f2, fxN: c2 && c2.fxN, efectos: pj(c2).efectos }));
+        JSON.stringify({ tx, ta, tf, tb, fx: f2, fxN: c2 && c2.fxN, efectos: pj(c2).efectos }));
       // (8.0 beta 2 · fase 2) mover un mando con el tiempo: la frecuencia del paso bajo con una curva dibujada con el dedo
       const W = 's:' + id0;
       const segTap = async (n, frac) => { const r = rect(await js(NI), n); if (!r || r[1] < 80 || r[1] > 2330) return false; tap(Math.round(r[0] + r[2] * frac), Math.round(r[1] + r[3] / 2)); return true; };
-      await see('cab-fxa-0', 500); await sleep(500);
-      const ta1 = await tapAt('cab-fxa-0-frec'); await sleep(900);
-      if (!ta1) { await U('cabFxAuto', { a: W + '|0|frec' }); await sleep(600); }
-      await see('cab-fxa-panel', 500); await sleep(400);
+      await U('cabFxPick', { where: '' }); await sleep(500); await see('cab-fxa-0', 700); await sleep(500);
+      // (los mandos que se pueden mover, en fichas: se toca «Frecuencia» —la de este apartado, no la del mando de arriba—)
+      const ficha9 = async (id, texto) => { const r = await sitio9(id); const n = r && ui().find(x => x.text === texto && x.b[1] >= r[1] - 4 && x.b[3] <= r[1] + r[3] + 4 && x.b[0] < 1040); if (!n) return false; tap(...center(n)); return true; };
+      const ta1 = await ficha9('cab-fxa-0', 'Frecuencia'); await sleep(900);
+      if (((await C()) || {}).fxAuto !== W + '|0|frec') { await U('cabFxAuto', { a: W + '|0|frec' }); await sleep(600); }
+      await see('cab-fxa-modo', 900); await sleep(400);
       const ta2 = await segTap('cab-fxa-modo', 0.5); await sleep(1000);
       let ca = await C(); if (!((fxl(ca, id0) || [])[0] || {}).c) { await U('cabFxModo', { where: W, k: 0, p: 'frec', modo: 'curva' }); await sleep(800); }
       await see('cab-fxa-lienzo', 700); await sleep(500);
       const rl = rect(await js(NI), 'cab-fxa-lienzo'); let drew = false;
       if (rl && rl[1] > 80 && rl[1] + rl[3] < 2330) {
-        const pad = 10 * ((await js(NI)).dens || 2.625);
+        const pad = 12 * ((await js(NI)).dens || 2.625);
         sh(`input swipe ${Math.round(rl[0] + pad + 2)} ${Math.round(rl[1] + rl[3] - pad - 2)} ${Math.round(rl[0] + rl[2] - pad - 2)} ${Math.round(rl[1] + pad + 2)} 1200`); drew = true; await sleep(1500);
       }
       shot('estudio-curva');
@@ -2865,33 +3043,42 @@ try {
         drew && cf.length === 66 && cf[1] < 300 && cf[65] > 6000 && cf[64] > 4,
         JSON.stringify({ ta1, ta2, drew, lienzo: rl, puntos: cf.length, primero: cf.slice(0, 2), ultimo: cf.slice(-2) }));
       // y la resonancia con un vaivén en triángulo
-      const tv1 = await tapAt('cab-fxa-0-reso'); await sleep(900);
-      if (!tv1) { await U('cabFxAuto', { a: W + '|0|reso' }); await sleep(600); }
-      await see('cab-fxa-panel', 500); await sleep(400);
+      await see('cab-fxa-0', 700); const tv1 = await ficha9('cab-fxa-0', 'Resonancia'); await sleep(900);
+      if (((await C()) || {}).fxAuto !== W + '|0|reso') { await U('cabFxAuto', { a: W + '|0|reso' }); await sleep(600); }
+      await see('cab-fxa-modo', 900); await sleep(400);
       const tv2 = await segTap('cab-fxa-modo', 0.84); await sleep(1000);
       ca = await C(); if (!(((fxl(ca, id0) || [])[0] || {}).v || {}).reso) { await U('cabFxModo', { where: W, k: 0, p: 'reso', modo: 'vaiven' }); await sleep(800); }
       await see('cab-fxa-ola', 600); await sleep(400);
-      const tv3 = await tapAt('cab-fxa-forma-1'); await sleep(1000);
-      if (!tv3) { await U('cabFxVaiven', { where: W, k: 0, p: 'reso', forma: 1, cada: 4, cuanto: 0.5 }); await sleep(700); }
+      const tv3 = await ficha9('cab-fxa-formas', 'Triángulo'); await sleep(1000);
+      if (((((fxl(await C(), id0) || [])[0] || {}).v || {}).reso || [])[0] !== 1) { await U('cabFxVaiven', { where: W, k: 0, p: 'reso', forma: 1, cada: 4, cuanto: 0.5 }); await sleep(700); }
       shot('estudio-vaiven');
       const cv = await C(); const fv = ((fxl(cv, id0) || [])[0] || {}); const vr = (fv.v || {}).reso || [];
       check('otro mando sube y baja al ritmo con un vaivén (la resonancia, en triángulo, cada compás)', vr[0] === 1 && vr[1] === 4 && vr[2] > 0 && ((fv.c || {}).frec || []).length === 66,
         JSON.stringify({ tv1, tv2, tv3, v: fv.v }));
       await U('cabFxAuto', { a: '' }); await sleep(400);
+      // (9.0 beta 4) una combinación de un toque en la segunda canción: «Añadir efecto» → «Club», y entran los tres, cada uno donde le toca
+      const id1 = ids[1] || '';
+      await U('cabSel', { sel: 's:' + id1 }); await sleep(900); await U('cabFxPick', { where: '', fam: 'montadas' }); await see('cab-fx-anadir', 900); await sleep(500);
+      const tk = await tapAt('cab-fx-anadir'); await sleep(900); if (!tk) { await U('cabFxPick', { where: 's:' + id1, fam: 'montadas' }); await sleep(600); }
+      await see('cab-fx-combo-club', 900); const tk2 = await tapAt('cab-fx-combo-club'); await sleep(1200); if (!tk2) { await U('cabFxCombo', { where: 's:' + id1, id: 'club' }); await sleep(900); }
+      await U('cabFxPick', { where: '' }); await sleep(500); await see('cab-fx-0', 700); await sleep(500); shot('estudio-club');
+      const ck = await C(); const fk = fxl(ck, id1) || [];
+      check('las combinaciones salen lo primero, y con un toque entra entera («Club»: el bombeo solo en la base, y el resto en todo)',
+        combos >= 10 && fk.map(x => x.t).join() === 'bombeo,eq,compresor' && fk[0].en === 'base' && !fk[1].en && fk.every(x => !x.de), JSON.stringify({ combos, tk, tk2, fx: fk }));
       // el total: «Efectos del total» → «Añadir efecto» → «Creativos» → «Frenazo de vinilo» (empieza desde los de Nova)
       await U('cabSel', { sel: '' }); await sleep(500);
-      await see('cab-total', 400); const tt = await tapAt('cab-total'); await sleep(900);
-      if (!tt) { await U('cabSel', { sel: 'fx:total' }); await sleep(600); }
-      await see('cab-fx', 300); await sleep(400);
+      await see('cab-s-efectos', 900); const tt = await tapAt('cab-s-efectos'); await sleep(900);
+      if (!(await sitio9('cab-total'))) { await U('cabAbre', { que: 'efectos', on: true }); await sleep(600); }
+      await see('cab-fx-anadir', 900); await sleep(400);
       const tc = await tapAt('cab-fx-anadir'); await sleep(900);
-      if (!tc) { await U('cabFxPick', { where: 'total', fam: 'creativos' }); await sleep(600); }
-      await see('cab-fx-lista', 400); await tapAt('cab-fx-fam-creativos'); await sleep(900);
+      await U('cabFxPick', { where: 'total', fam: 'creativos' }); await sleep(900);
+      await see('cab-fx-tipo-frenazo_vinilo', 900);
       const td = await tapAt('cab-fx-tipo-frenazo_vinilo'); await sleep(1200);
       if (!td) { await U('cabFxAdd', { where: 'total', t: 'frenazo_vinilo' }); await sleep(900); }
-      await see('cab-fx', 300); await sleep(600); shot('estudio-total');
+      await U('cabFxPick', { where: '' }); await sleep(500); await see('cab-total', 600); await sleep(600); shot('estudio-total');
       const c3 = await C(); const t3 = ftl(c3) || [];
       check('en los efectos del total se añade uno («Frenazo de vinilo»), y los de Nova pasan a ser tuyos',
-        t3.length >= 3 && t3[t3.length - 1].t === 'frenazo_vinilo' && t3.some(x => x.t === 'compresor' || x.t === 'eq') && t3.every(x => !x.de) && c3.fxTotalN === t3.length,
+        t3.length >= 2 && t3[t3.length - 1].t === 'frenazo_vinilo' && t3.some(x => x.t === 'eq') && t3.every(x => !x.de) && c3.fxTotalN === t3.length,
         JSON.stringify({ tt, tc, td, total: t3.map(x => x.t), fxTotalN: c3 && c3.fxTotalN }));
       // guardar, cerrar y volver a abrirlo: los efectos siguen
       await U('cabSave'); await sleep(700); await U('cabClose'); await sleep(700);
@@ -2908,7 +3095,8 @@ try {
       await sleep(1500);
       const s5 = await js(NI).catch(() => ({})); const r5 = s5.remix || {};
       let rv = {}, pt = {}, ri = {}; try { rv = JSON.parse(r5.rev || '{}'); } catch (e) { } try { pt = JSON.parse(r5.partitura || '{}'); } catch (e) { } try { ri = JSON.parse(r5.info || '{}'); } catch (e) { }
-      await see('remix-revision', 900, 540); await sleep(600); shot('estudio-remix-listo');
+      // (9.0 beta 4 · lo que ha hecho y cómo lo ha revisado, plegado en «Cómo lo he hecho»)
+      await enHoja('remix-detalle', 1000); const tH = await tapAt('remix-detalle'); await sleep(1100); await enHoja('remix-revision', 1300); await sleep(600); shot('estudio-remix-listo');
       log('  remix del Estudio: ' + JSON.stringify({ result: r5.result, dur: r5.dur, err: r5.err, ms: r5.ms, efectos: ri.efectos }) + ' · revisión: ' + (r5.rev || '') + ' · ' + (r5.revText || ''));
       log('  partitura: ' + (r5.partitura || '').slice(0, 1500));
       const p0 = (pt.pistas || [])[0] || {}, mae = (pt.maestro || {}).efectos || [];
@@ -2931,12 +3119,12 @@ try {
       check('(fase 7) Nova escucha el remix entero, lo corrige y lo masteriza (volumen de plataformas, -14 LUFS, picos ≤ -1 dB)',
         typeof rv.lufs === 'number' && Math.abs(rv.lufs - (-14 - (rv.menos || 0))) <= 1 &&  /* (si aprieta mucho el limitador, sale hasta 3 dB más bajo a propósito: «menos») */ typeof rv.tp === 'number' && rv.tp <= -0.9 && rv.obj === -14
           && /^(bien|corregido|saltos)$/.test(rv.nota || '') && Array.isArray(rv.correcciones) && /Revisado y masterizado por/.test(r5.revText || '')
-          && !!at(await js(NI), 'remix-revision') && mst.on === true && mst.lufs === -14,
-        JSON.stringify({ rev: rv, txt: r5.revText, mastering: mst }));
+          && tH && !!at(await js(NI), 'remix-revision') && mst.on === true && mst.lufs === -14,
+        JSON.stringify({ rev: rv, txt: r5.revText, tH, revision: at(await js(NI), 'remix-revision'), mastering: mst }));
       // (fase 7) guardarlo en WAV y en FLAC (en Descargas › Orbita), desde el remix sin masterizar
       try {
         const x0 = (r5.exp || {});
-        await see('remix-exportar', 900, 540); await sleep(600); shot('estudio-remix-exportar');
+        await enHoja('remix-exportar', 1100); await tapAt('remix-exportar'); await sleep(1100); await enHoja('remix-wav', 1500); await sleep(500); shot('estudio-remix-exportar');
         const EXP = (f) => `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const e = (s.remix || {}).exp || {}; return e.fmt === '${f}' && (e.state === 'listo' || e.state === 'error');`;
         await U('remixExport', { fmt: 'flac' });
         const okF = await until(EXP('flac'), 240000); await sleep(800);
@@ -2982,9 +3170,9 @@ try {
         const m2 = await C();
         await U('cabMaster', { on: true, lufs: -14 }); await sleep(500);
         const m3 = await C();
-        await see('cab-master', 600); await sleep(500); shot('estudio-mastering');
+        await U('cabAbre', { que: 'volumen', on: true }); await see('cab-s-volumen', 700); await sleep(500); shot('estudio-mastering');
         check('(fase 7) el Estudio deja quitar el mastering o ponerlo fuerte, de club (-9 LUFS)',
-          !!m1 && m1.masterLufs === -9 && m1.master === true && !!m2 && m2.master === false && !!m3 && m3.master === true && m3.masterLufs === -14 && !!at(await js(NI), 'cab-master'),
+          !!m1 && m1.masterLufs === -9 && m1.master === true && !!m2 && m2.master === false && !!m3 && m3.master === true && m3.masterLufs === -14 && !!at(await js(NI), 'cab-master-onoff') && !!at(await js(NI), 'cab-master-vol'),
           JSON.stringify({ m1: m1 && [m1.master, m1.masterLufs], m2: m2 && [m2.master, m2.masterLufs], m3: m3 && [m3.master, m3.masterLufs] }));
       } catch (e) { check('(fase 7) mastering en el Estudio', false, 'ERR ' + e); }
       // borrar el proyecto de la prueba
@@ -3005,18 +3193,7 @@ try {
           [16, '(1-t/16)*(' + pad(220, 261.63, 329.63, 0.05) + ')'],
         ];
         execSync(`ffmpeg -loglevel error -y ${segs.map(([d, e]) => `-f lavfi -i "aevalsrc='${e}':s=44100:d=${d}"`).join(' ')} -filter_complex "[0][1][2][3]concat=n=4:v=0:a=1,volume=0.9" -ac 2 -ar 44100 -b:a 128k -metadata title="Partes de prueba" -metadata artist="Prueba" -metadata album="Estudio" musica/partes.mp3`);
-        sh('mkdir -p /sdcard/Download'); adb('push musica/partes.mp3 /sdcard/Download/partes.mp3');
-        sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/partes.mp3');
-        let pmid = null;
-        for (let k = 0; k < 6 && !pmid; k++) {
-          pmid = (sh('content query --uri content://media/external/audio/media --projection _id:title').match(/_id=(\d+), title=Partes de prueba/) || [])[1];
-          if (!pmid) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(4000); }
-        }
-        const own1 = (await js(NI)).own;
-        if (pmid) {
-          sh(`am start -a android.intent.action.SEND -t audio/mpeg --eu android.intent.extra.STREAM content://media/external/audio/media/${pmid} --grant-read-uri-permission -n ${PKG}/.MainActivity`);
-          await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${own1 + 1};`, 30000); await sleep(1500);
-        }
+        const pmid = await comparte('partes.mp3', 'Partes de prueba');
         await U('win-close', { id: 'saber' }); await U('cabClose'); await U('remixAgain'); await U('remixClose'); await sleep(600);
         const ra = ((await js(NI).catch(() => ({}))) || {}).remix || {};
         await U('remixPick', { titles: ['Partes de prueba'], n: 3 }); await U('cabOpen');
@@ -3036,13 +3213,15 @@ try {
         // en el Estudio: sus partes, en colores; tocando la primera, el trozo pasa a ser esa parte
         const pid = ids7[pi] || '';
         await U('cabSel', { sel: 's:' + pid }); await sleep(900);
-        await see('cab-partes', 520); await sleep(700); shot('estudio-partes');
-        const tq = await tapAt('cab-parte-0'); await sleep(1500);
+        await see('cab-c-' + pi, 420); await sleep(700); shot('estudio-partes');
+        // (9.0 beta 4 · sus partes van debajo de la onda, en colores: tocar encima de una la elige)
+        const ro7 = await sitio9('cab-onda'), dn7 = (await js(NI)).dens || 2.625; const hf = !!(await sitio9('cab-partes'));
+        if (ro7) tap(ro7[0] + 15 * dn7 + (ro7[2] - 30 * dn7) * (((pl[1] || [0, 8])[1] / 2) / Math.max(1, tz[2])), ro7[1] + ro7[3] * .4); const tq = !!ro7; await sleep(1500);
         let c8 = await C(); let tz8 = ((c8 && c8.trozos) || [])[pi] || [];
         const want = [pl[0] ? pl[0][1] : -1, pl[1] ? Math.max(4, pl[1][1] - pl[0][1]) : -1];
         if (!(tz8[0] === want[0] && tz8[1] === want[1])) { await U('cabParte', { i: pi, j: 0 }); await sleep(1200); c8 = await C(); tz8 = ((c8 && c8.trozos) || [])[pi] || []; }
         shot('estudio-parte-elegida');
-        check('en el Estudio se ven sus partes y, tocando una, el trozo pasa a ser esa parte', tq && tz8[0] === want[0] && tz8[1] === want[1] && (c8.segs || []).includes(pid),
+        check('en el Estudio se ven sus partes y, tocando una en la onda, el trozo pasa a ser esa parte', tq && hf && tz8[0] === want[0] && tz8[1] === want[1] && (c8.segs || []).includes(pid),
           JSON.stringify({ tocada: tq, trozo: tz8, quiero: want }));
         // el análisis guardado: olvidar lo escuchado en memoria y volver a abrirlas → se leen de lo guardado
         await U('cabClose'); await sleep(400);
@@ -3065,7 +3244,7 @@ try {
           const tr0 = ((ps1.trans || [])[0] || {}).t;
           check('Nova pone sus sonidos en el remix (con un corte: subida, redoble y golpe)', upS && tr0 === 'corte' && ps1.novaSynth === true && (ps1.sonidos || 0) >= 3 && cs1.novaSynth === true,
             JSON.stringify({ paso: tr0, sonidos: ps1.sonidos, novaSynth: ps1.novaSynth }));
-          await see('cab-sonidos', 520); await sleep(700); shot('estudio-sonidos');
+          await U('cabAbre', { que: 'sonidos', on: true }); await see('cab-s-sonidos', 700); await sleep(700); shot('estudio-sonidos');
           const tg = await tapAt('cab-son-golpe');
           let sonando = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'golpe' && c.pv && c.pv.state === 'sonando';`, 20000);
           if (!sonando) { await U('cabSon', { t: 'golpe' }); sonando = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'golpe' && c.pv && c.pv.state === 'sonando';`, 20000); }
@@ -3082,7 +3261,7 @@ try {
           // (8.0 fase 5) su personalidad en el Estudio: EDM pone un parón antes del corte; y su caja de ritmos se escucha
           await U('cabPerso', { perso: 'edm' }); await sleep(1800);
           const cs5 = await C(); const ps5 = pj(cs5);
-          await see('cab-perso-edm', 420); await sleep(600); shot('estudio-personalidad');
+          await U('cabAbre', { que: 'estilo', on: true }); await see('cab-s-estilo', 700); await sleep(600); shot('estudio-personalidad');
           check('en el Estudio, con la personalidad EDM: un parón antes del corte, sus arreglos y la partitura lo dice',
             cs5.perso === 'edm' && ps5.perso === 'edm' && (ps5.parones || 0) >= 1 && (ps5.arreglos || 0) >= 1,
             JSON.stringify({ perso: [cs5.perso, ps5.perso], parones: ps5.parones, arreglos: ps5.arreglos, trans: ps5.trans }));
@@ -3093,7 +3272,7 @@ try {
           // (8.2 beta 2 · con EDM toca su banda: lo dice, y su batería se escucha, la de EDM)
           await U('cabSon', { t: 'bateria' });
           const bat = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.sonPv === 'bateria' && c.pv && c.pv.state === 'sonando';`, 20000);
-          await see('cab-banda-texto', 420); await sleep(400); shot('estudio-banda');
+          await see('cab-banda-texto', 700); await sleep(400); shot('estudio-banda');
           check('8.2 beta 2: en el Estudio, con EDM, toca su banda («Su banda toca batería, bajo… de EDM») y su batería se escucha',
             cs5.bandaPlan === true && /de EDM/.test(cs5.bandaText || '') && bat, JSON.stringify({ banda: cs5.banda, bandaPlan: cs5.bandaPlan, bandaText: cs5.bandaText, pv: (await C() || {}).pv }));
           await U('cabStop'); await sleep(400);
@@ -4229,7 +4408,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     // (9.0 · las canciones de verdad, como las que se quedan al probar encima de una versión publicada: algunas partes las ponen a sonar)
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
-    const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
+    const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
       base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual };
     let conVoces = false;
     for (const x of SECCIONES) {
@@ -4247,6 +4426,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await temas();
   await remix();
   await cabina();
+  await remix9();
   await voces();
   await karaoke();
   await canta();

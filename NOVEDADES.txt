@@ -1,3 +1,27 @@
+Órbita 9.0 beta 4: el remix. Va encima de la 9.0 beta 3.
+
+Nova te propone parejas
+- Mira toda tu música y te enseña las canciones que mejor casan, con el motivo: mismo tono, ritmo parecido o la voz de una sobre la base de otra. Pídele otras, cambia una de las dos o elígelas tú.
+- La ventana del remix está hecha de nuevo en tres pasos: qué canciones, cómo lo quieres y a esperar. Mientras lo monta, tus canciones giran a su alrededor y el remix se va dibujando.
+- Empieza a sonar antes de estar acabado. Al final lo ves por partes: toca una para oírla o cambiarla.
+
+El orden de las partes
+- Un remix puede abrir con el estribillo, volver a él y hacer que dos canciones se contesten.
+- Nova distingue mejor la estrofa, la subida y el estribillo, también en el reguetón, y se fija en no cortar a quien canta.
+
+Sube y baja de verdad
+- Antes, en un remix el estribillo sonaba casi igual de fuerte que la estrofa, porque todo se apretaba tres veces seguidas. Ahora entra con la fuerza que tiene en tu canción.
+
+Efectos
+- Siete nuevos: voz troceada, bombeo, sonido que gira alrededor de tu cabeza, nota congelada, voz de robot, a medio tiempo y subidas en el tono de la canción. Ya son 46.
+- Cualquiera puede ir solo en la voz o solo en la base (hace falta tener descargadas las voces por separado).
+- Doce combinaciones ya montadas, para ponerlas de un toque: Club, Bajo el agua, Túnel 8D, Vinilo, Estadio…
+
+El Estudio
+- Hecho de nuevo: el remix entero a la vista, trozo a trozo. Arrastra uno para moverlo, repítelo, cámbiale la parte, elige qué suena en él (voz, batería, bajo y lo demás) y ponle efectos.
+- Toca lo que hay entre dos trozos para elegir cómo se pasa del uno al otro, y escúchalo ahí mismo.
+- Si te equivocas, se deshace. Los proyectos que tenías guardados siguen sonando como sonaban.
+
 Órbita 9.0 beta 3: la memoria. Va encima de la 9.0 beta 2.
 
 Nova se acuerda de todo

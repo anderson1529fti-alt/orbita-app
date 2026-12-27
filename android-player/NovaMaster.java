@@ -223,6 +223,11 @@ final class NovaMaster {
     /** Dónde manda cada canción y dónde está cada paso (segundos del remix; paso i: el que lleva a la canción i). */
     static final class Tramos {
         final int n; final double[] manda, acaba, pasoA, pasoZ; final double total;
+        /**
+         * 9.0 beta 4 · De qué canción es cada trozo, y lo que ese trozo suena más fuerte o más flojo ya en ella (dB sobre sus partes
+         * fuertes; null: no se sabe). Sin [de], cada trozo se iguala por su cuenta y se comprime como hasta ahora.
+         */
+        int[] de; double[] suyo;
         Tramos(double[] manda, double[] acaba, double[] pasoA, double[] pasoZ, double total) {
             n = manda.length; this.manda = manda; this.acaba = acaba; this.pasoA = pasoA; this.pasoZ = pasoZ; this.total = total;
         }
@@ -255,7 +260,7 @@ final class NovaMaster {
         final Curva ride = new Curva(), paso = new Curva(), bajo = new Curva();
         double bajoFijo, agudos, ancho = 1;
         final double[] thr = new double[3];            // el umbral de cada banda (dB de potencia, sin gain)
-        double[] lv = new double[0], s0 = new double[0], s1 = new double[0], rb = new double[0];
+        double[] lv = new double[0], s0 = new double[0], s1 = new double[0], rb = new double[0], suyo;
         double graves, corr = 1, corrGraves = 1, dc, picoAntes, lufsAntes; long satura;
         final List<String> corr0 = new ArrayList<>();  // las correcciones, en JSON
         // (lo que hizo el limitador en la última vuelta)
@@ -292,12 +297,17 @@ final class NovaMaster {
         }
         // (los tramos en orden y sin pisarse)
         for (int i = 1; i < n; i++) if (s0[i] < s1[i - 1]) { double c = (s0[i] + s1[i - 1]) / 2; s0[i] = c; s1[i - 1] = c; }
-        a.lv = lv; a.s0 = s0; a.s1 = s1; a.rb = rb;
-        double ref = mediana(lv);
+        a.lv = lv; a.s0 = s0; a.s1 = s1; a.rb = rb; a.suyo = t.suyo;
+        // (9.0 beta 4 · con varios trozos de una canción se iguala canción a canción, y sin contar lo que cada trozo sube o baja ya en
+        // ella: trozo a trozo, al estribillo se le quitaba justo lo que hace que suba)
+        double[] nv = t.de == null ? lv : porCancion(lv, s0, s1, t);
+        double[] una = nv.clone();
+        if (t.de != null) for (int i = 0; i < n; i++) if (t.de[i] != i) una[i] = Double.NaN;
+        double ref = mediana(una);
         double[] cr = new double[n];
         for (int i = 0; i < n; i++) {
-            if (Double.isNaN(lv[i]) || Double.isNaN(ref)) continue;
-            double d = lv[i] - ref;
+            if (Double.isNaN(nv[i]) || Double.isNaN(ref)) continue;
+            double d = nv[i] - ref;
             if (Math.abs(d) > 1.5) {
                 cr[i] = clamp(-0.75 * d, -6, 6);
                 a.nota("{\"t\":\"igualar\",\"i\":" + i + ",\"db\":" + r2(cr[i]) + ",\"antes\":" + r2(d) + "}");
@@ -367,9 +377,11 @@ final class NovaMaster {
         // 5 · la continua (la limpieza de subgraves la quita siempre)
         if (a.dc > 0.003) a.nota("{\"t\":\"continua\",\"v\":" + r2(a.dc * 100) + "}");
         // 6 · los umbrales de la compresión por bandas: solo el 10 % más fuerte de cada banda se comprime (un poco)
-        a.thr[0] = m.pct(0, 0.9) + a.bajoFijo + 2;
-        a.thr[1] = m.pct(1, 0.9) + 2;
-        a.thr[2] = m.pct(2, 0.9) + a.agudos + 3;
+        // (9.0 beta 4 · y desde 4 dB más arriba: las canciones ya vienen comprimidas, y otra vez encima no subía ni el estribillo)
+        final double h = t.de != null ? 4 : 0;
+        a.thr[0] = m.pct(0, 0.9) + a.bajoFijo + 2 + h;
+        a.thr[1] = m.pct(1, 0.9) + 2 + h;
+        a.thr[2] = m.pct(2, 0.9) + a.agudos + 3 + h;
         // 7 · el volumen final: lo que falta para el objetivo, contando lo que cambia la curva de volumen
         double se = 0, sw = 0, ref2 = m.lufs();
         for (int j = 0; j < m.ne; j++) if (m.fuerte(j, ref2)) {
@@ -379,6 +391,21 @@ final class NovaMaster {
         double dRide = se > 0 ? 10 * Math.log10(sw / se) : 0;
         a.gain = obj - (a.lufsAntes + dRide);
         return a;
+    }
+
+    /** El volumen de la canción de cada trozo: el de todos sus trozos juntos, sin lo que cada uno sube o baja ya en ella. */
+    private static double[] porCancion(double[] lv, double[] s0, double[] s1, Tramos t) {
+        double[] o = new double[lv.length];
+        for (int i = 0; i < o.length; i++) {
+            double s = 0, w = 0;
+            for (int j = 0; j < o.length; j++) {
+                if (t.de[j] != t.de[i] || Double.isNaN(lv[j])) continue;
+                double q = Math.max(1, s1[j] - s0[j]);
+                s += q * Math.pow(10, (lv[j] - (t.suyo == null ? 0 : t.suyo[j])) / 10); w += q;
+            }
+            o[i] = w > 0 ? 10 * Math.log10(s / w) : Double.NaN;
+        }
+        return o;
     }
 
     /** Un ajuste sencillo (si algo falla al decidir): solo el volumen final y el techo. */
@@ -628,7 +655,7 @@ final class NovaMaster {
             .append(",\"satura\":").append(d.overs).append(",\"aplasta\":").append(r2(a.gr3 * d.secs()))
             .append(",\"antes\":{\"lufs\":").append(r2(a.lufsAntes)).append(",\"pico\":").append(r2(a.picoAntes)).append(",\"satura\":").append(a.satura).append(",\"pistas\":").append(arr(a.lv)).append('}')
             .append(",\"pistas\":").append(arr(lv2));
-        b.append(",\"saltosAntes\":").append(saltos(a.lv)).append(",\"saltos\":").append(saltos(lv2));
+        b.append(",\"saltosAntes\":").append(saltos(a.lv, a.suyo)).append(",\"saltos\":").append(saltos(lv2, a.suyo));
         b.append(",\"graves\":{\"antes\":").append(r2(a.graves)).append(",\"despues\":").append(r2(d.banda(0, 0, d.ne))).append(",\"fijo\":").append(r2(a.bajoFijo)).append('}');
         b.append(",\"fase\":{\"corr\":").append(r2(a.corr)).append(",\"corrGraves\":").append(r2(a.corrGraves)).append(",\"despues\":").append(r2(d.corr(false, 0, d.ne)))
             .append(",\"graves\":").append(r2(d.corr(true, 0, d.ne))).append(",\"ancho\":").append(r2(a.ancho)).append('}');
@@ -638,7 +665,7 @@ final class NovaMaster {
         for (int i = 0; i < a.corr0.size(); i++) { if (i > 0) b.append(','); b.append(a.corr0.get(i)); }
         b.append(']');
         if (partitura != null && !partitura.isEmpty()) b.append(",\"partitura\":").append(partitura);
-        boolean quedan = !"[]".equals(saltos(lv2));
+        boolean quedan = !"[]".equals(saltos(lv2, a.suyo));
         int nc = 0;
         for (String c : a.corr0) if (!c.contains("\"mono\"")) nc++;
         b.append(",\"nota\":\"").append(quedan ? "saltos" : nc > 0 ? "corregido" : "bien").append("\"}");
@@ -649,13 +676,13 @@ final class NovaMaster {
         for (int i = 0; i < v.length; i++) { if (i > 0) b.append(','); b.append(Double.isNaN(v[i]) ? "null" : r2(v[i])); }
         return b.append(']').toString();
     }
-    /** Los saltos de más de 3,5 dB de una canción a la siguiente. */
-    static String saltos(double[] lv) {
+    /** Los saltos de más de 3,5 dB de una canción a la siguiente (sin contar los suyos: lo que sube del trozo de una estrofa al de un estribillo). */
+    static String saltos(double[] lv, double[] suyo) {
         StringBuilder b = new StringBuilder("[");
         int k = 0;
         for (int i = 1; i < lv.length; i++) {
             if (Double.isNaN(lv[i]) || Double.isNaN(lv[i - 1])) continue;
-            double d = lv[i] - lv[i - 1];
+            double d = lv[i] - lv[i - 1] - (suyo == null ? 0 : suyo[i] - suyo[i - 1]);
             if (Math.abs(d) <= 3.5) continue;
             if (k++ > 0) b.append(',');
             b.append("{\"a\":").append(i).append(",\"db\":").append(r2(d)).append('}');

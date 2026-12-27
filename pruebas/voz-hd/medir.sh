@@ -20,7 +20,7 @@ for v in $VOCES; do [ -d dl-piper/vits-piper-$v ] || { get dl-piper/$v.tar.bz2 $
 # el motor de la app, sin su paquete
 sed '1s/^package .*$//' "$R/android-ui/Fonemas.kt" > h/src/Fonemas.kt
 sed '1s/^package .*;$//' "$R/android-audio/NovaAudioEngine.java" > h/src/NovaAudioEngine.java
-for f in NovaRemix NovaFx NovaSynth NovaMaster NovaVozStudio NovaFirma; do sed '1s/^package .*;$//' "$R/android-player/$f.java" > h/src/$f.java; done
+for f in NovaRemix NovaDj NovaFx NovaTrucos NovaPartes NovaOrden NovaSynth NovaMaster NovaVozStudio NovaFirma NovaEscucha NovaBanda; do sed '1s/^package .*;$//' "$R/android-player/$f.java" > h/src/$f.java; done
 cp "$R/pruebas/voz-hd/Harness.kt" h/src/
 javac -nowarn -encoding UTF-8 -d h/cls h/src/*.java 2>&1 | grep -v "^Picked up\|^Note:" || true
 kotlinc/bin/kotlinc -cp h/cls -d h/cls h/src/Fonemas.kt h/src/Harness.kt 2>&1 | grep -v "^Picked up\|warning" || true

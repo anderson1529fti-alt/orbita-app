@@ -2,28 +2,11 @@ package __PACKAGE__
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -152,45 +135,3 @@ internal object Voces {
         .put("bytes", file().let { if (it.isFile) it.length() else 0L }).put("from", from)
         .put("runs", lastRuns).put("ms", lastMs).put("secs", lastSecs).put("lastErr", lastErr)
 }
-
-/** En «Crear un remix» y en la Cabina: descargar el separador de voces, o si Nova lo usa. */
-@Composable
-internal fun VocesRow(sk: Skin, cabina: Boolean = false) {
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val v = Voces.ver
-    LaunchedEffect(Unit) { Voces.ensure() }
-    Column(Modifier.fillMaxWidth().spot(if (cabina) "cab-voces" else "remix-voces"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (Voces.state) {
-            "lista" -> {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Lbl("Voces separadas", sk, Modifier.weight(1f))
-                    Box(Modifier.spot(if (cabina) "cab-voces-onoff" else "remix-voces-onoff")) {
-                        Seg(listOf("si" to "Sí", "no" to "No"), if (Voces.on) "si" else "no", sk, padH = 12.dp) { Voces.pickOn(it == "si"); if (cabina) Cabina.replan() }
-                    }
-                }
-                Note(if (Voces.on) (if (cabina) "Puedes quitar la voz de una canción, de la que se va en un paso o hacer un mashup (la voz de la nueva sobre la música de la que se va). Separar tarda unos segundos más." else "${Nova.djName()} quita la voz de la que se va en algunos pasos y hace algún mashup: la voz de una sobre la música de otra. Tarda un poco más.")
-                    else "Sin separar voces: los remix como siempre.", sk)
-            }
-            "bajando", "comprobando" -> {
-                Lbl("Voces separadas", sk)
-                T(if (Voces.state == "comprobando") "Comprobando que está entero…" else "Descargando el separador · ${(Voces.prog * 100).roundToInt()} % de $MB_TXT", Tipo.TEXTO * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1, num = true)
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(ink(.08f))) {
-                    Box(Modifier.fillMaxWidth(Voces.prog.coerceIn(0.02f, 1f)).height(8.dp).clip(CircleShape).background(p.grad))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SmallBtn(sk, "Parar") { Voces.cancel() } }
-            }
-            else -> {
-                val shape = sk.r(12f)
-                Column(Modifier.fillMaxWidth().clip(shape).background(p.wash).border(sk.b, p.accent.copy(alpha = .4f), shape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Voces separadas", Tipo.SUB * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-                    Note("Con el separador de voces (se descarga una vez, $MB_TXT), ${Nova.djName()} puede quitar la voz de una canción o hacer mashups: la voz de una sobre la música de otra. Todo en tu móvil.", sk)
-                    if (Voces.err.isNotEmpty()) T("La última vez falló: ${Voces.err}", Tipo.DATO * sk.tk, p.bad, weight = FontWeight.SemiBold, maxLines = 2)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        Box(Modifier.spot(if (cabina) "cab-voces-bajar" else "remix-voces-bajar")) { SmallBtn(sk, "Descargar ($MB_TXT)", primary = true) { Voces.download() } }
-                    }
-                }
-            }
-        }
-    }
-}
-private const val MB_TXT = "30 MB"

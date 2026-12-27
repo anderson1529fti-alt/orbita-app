@@ -274,7 +274,7 @@ internal fun <T> Filas(cosas: List<T>, nombre: (T) -> String, hueco: Dp, modifie
 @Composable
 internal fun pulso(anda: Boolean = true, paso: Int = 1): () -> Float {
     val s = remember { mutableFloatStateOf(0f) }
-    if (anda && Mov.nivel() > 0 && !Tapa.on) LaunchedEffect(paso) {
+    if (anda && Mov.nivel() > 0 && (!Tapa.on || LocalEncima.current)) LaunchedEffect(paso) {
         var de = 0L; val pon = { t: Long -> if (de == 0L) de = t - (s.floatValue * 1e9f).toLong(); s.floatValue = (t - de) / 1e9f }
         when (paso) { 0 -> despacio(pon); 1 -> latiendo(pon); else -> sinParar(pon) }
     }

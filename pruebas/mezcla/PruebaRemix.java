@@ -135,7 +135,10 @@ public class PruebaRemix {
         try (FileOutputStream f = new FileOutputStream(path)) { f.write(b.array()); }
     }
 
-    /** Dónde suenan los golpes graves en un trozo (subidas fuertes de la energía de graves, cada 2 ms). */
+    /**
+     * Dónde suenan los golpes graves en un trozo (subidas fuertes de la energía de graves, cada 2 ms). Cuenta lo que sube por encima de lo
+     * que sonaba en los 30 ms de antes: las ondas de la cola de un golpe largo, cada vez más bajas, no son otro golpe.
+     */
     static List<Double> kicks(float[] st, double a, double b) {
         int hop = 88; List<Double> out = new ArrayList<>();
         int fa = (int) (a * SR / hop), fb = (int) (b * SR / hop);
@@ -144,8 +147,8 @@ public class PruebaRemix {
         int last = -1000, W = (int) (1.0 * SR / hop);
         for (int k = 3; k < e.length; k++) {
             double mx = 0; for (int q = Math.max(0, k - W); q < Math.min(e.length, k + W); q++) mx = Math.max(mx, e[q]);
-            double rise = e[k] - e[k - 3];
-            if (rise > mx * 0.35 && e[k] > e[k - 1] && k - last > 40) { out.add((fa + k - 2) * hop / (double) SR); last = k; }
+            double antes = 0; for (int q = Math.max(0, k - 15); q <= k - 3; q++) antes = Math.max(antes, e[q]);
+            if (e[k] - antes > mx * 0.35 && e[k] > e[k - 1] && k - last > 40) { out.add((fa + k - 2) * hop / (double) SR); last = k; }
         }
         return out;
     }
@@ -614,6 +617,7 @@ public class PruebaRemix {
     }
     // ---------------------------------------------------------------- 8.0 fase 5 · personalidades, arreglos y tus palabras
     static int cuenta(NovaRemix.Plan p, String t) { int k = 0; for (NovaSynth.Sonido s : p.sonidos) if (s.t.equals(t)) k++; return k; }
+    static String totalDe(NovaRemix.Plan p) { StringBuilder b = new StringBuilder(); for (NovaFx.Spec x : p.fxTotal) b.append(b.length() > 0 ? " " : "").append(x.t); return b.toString(); }
     static int cuentaA(NovaRemix.Plan p, String t) { int k = 0; for (NovaRemix.Arreglo a : p.arreglos) if (a.t.equals(t)) k++; return k; }
     /** La energía por debajo de 150 Hz, de a a b s (canal izquierdo). */
     static double loRms(float[] w, double a, double b) {
@@ -654,7 +658,9 @@ public class PruebaRemix {
             String.format(Locale.US, "techno %.1f · house %.1f · hip-hop %.1f (no llega a 84–100: como siempre)", tec.T, hou.T, hh.T));
         boolean dub = false; for (int i = 0; i < tec.trans.length; i++) if (tec.trans[i] == NovaRemix.BLEND) for (NovaFx.Spec x : tec.fxDe(i)) if (x.t.equals("dub")) dub = true;
         boolean blendT = false; for (int t : tec.trans) if (t == NovaRemix.BLEND) blendT = true;
-        check("techno: el dub en sus fundidos y su cadena del total", (!blendT || dub) && tec.fxTotal.size() == 2, ids(tec) + " · " + NovaFx.Spec.json(tec.fxTotal));
+        // (9.0 beta 4 · el compresor del total solo lo llevan los remixes guardados antes: la canción sube y baja como ella es)
+        NovaRemix.Opts oA = new NovaRemix.Opts(); oA.perso = NovaRemix.TECHNO; oA.banda = false; oA.entrada = NovaBanda.E_BOMBO; oA.mv = 1; NovaRemix.Plan teA = NovaRemix.plan(copies(b3), oA);
+        check("techno: el dub en sus fundidos y su cadena del total (la de antes, además con su compresor)", (!blendT || dub) && totalDe(tec).equals("eq") && totalDe(teA).equals("eq compresor"), ids(tec) + " · " + totalDe(tec) + " · antes " + totalDe(teA));
         // 2 · el parón: el último golpe antes del corte, en silencio (sin sus efectos ni sus sonidos, para medirlo)
         NovaRemix.Opts po = new NovaRemix.Opts(); po.perso = NovaRemix.EDM; po.novaFx = false; po.novaSynth = false; po.order = new int[] { 0, 1, 2 }; po.banda = false;
         po.tType = new int[] { NovaRemix.CORTE, NovaRemix.CORTE }; po.tBars = new int[] { 1, 1 };
@@ -1580,7 +1586,7 @@ public class PruebaRemix {
                 if (!so.apoyo || so.palmas || !(so.t.equals("bateria") || so.t.equals("textura")) || so.parte.equals("groove") || so.parte.equals("drop")) mal++;
             }
             float[] w = renderR(p, st);
-            boolean ok = p.mv == 1 && p.banda && mal == 0 && sola + apoyo > 0 && st[2] == 0 && st[3] == 1 && st[1] <= 0.892;
+            boolean ok = p.mv == NovaRemix.MV && p.banda && mal == 0 && sola + apoyo > 0 && st[2] == 0 && st[3] == 1 && st[1] <= 0.892;
             if (!ok) ok1 = false;
             d.append(ok ? "" : "✗ ").append(NovaRemix.PNAME[pz]).append(": ").append(sola).append(" sola, ").append(apoyo).append(" acompañando")
                 .append(mal > 0 ? ", " + mal + " mal" : "").append(String.format(Locale.US, ", pico %.2f · ", st[1]));
@@ -1610,7 +1616,7 @@ public class PruebaRemix {
         // 4 · la banda, más baja: su entrada sola suena a BANDA_MV de lo de antes
         NovaRemix.Opts oi = new NovaRemix.Opts(); oi.perso = NovaRemix.HOUSE; oi.novaSynth = false; oi.novaFx = false; oi.entrada = NovaBanda.E_PERCU;
         NovaRemix.Plan pi = NovaRemix.plan(copies(b3), oi);
-        float[] w1 = renderR(pi, st); double off = lastR.decks.get(0).outStart;
+        pi.mv = 1; float[] w1 = renderR(pi, st); double off = lastR.decks.get(0).outStart;   // (con mv 2 cambia además el volumen de todo: eso, en remix9)
         pi.mv = 0; float[] w0 = renderR(pi, st);
         double e1 = rms(w1, 0.3, off - 0.3), e0 = rms(w0, 0.3, off - 0.3), ra = e0 > 0 ? e1 / e0 : 0;
         check("8.3 menos es más: la banda suena más baja (su entrada sola, a " + NovaRemix.BANDA_MV + " de antes)", off > 2 && Math.abs(ra - NovaRemix.BANDA_MV) < 0.08,

@@ -264,7 +264,7 @@ internal fun MoreWindow(sk: Skin) {
             val local = !t.net && !t.demo
             if (!t.net) MenuItem(sk, M_LIST, "Añadir a una lista") { MenuCancion.go("addlist") }
             if (!t.demo) MenuItem(sk, M_SHARE, "Compartir") { Ventanas.gone("more"); MenuCancion.share(t) }
-            if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", if (Remix.picked.isNotEmpty() && !Remix.busy) "${Remix.picked.size} elegidas" else "") { Ventanas.gone("more"); Remix.open(t.id) }
+            if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", "Con otra que case con ella") { Ventanas.gone("more"); Remix.open(t.id) }
             // (8.2 beta 4 · el productor: con esta canción, Nova lo hace todo sola; y un remix suyo se retoca por secciones)
             if (Remix.usable(t)) MenuItem(sk, I_PRODUCTOR, "Que lo haga ${Nova.name()}") { Ventanas.gone("more"); Remix.open(t.id, nova = true) }
             // (8.2 beta 5 · el Estudio, con cualquier canción: dentro se añaden más)
