@@ -82,7 +82,7 @@ object Prefs {
 /** La biblioteca: las canciones (del móvil, importadas y de prueba), las listas, las grabaciones y lo que quieres. */
 object Lib {
     val tracks = ArrayList<Track>()
-    private val byId = HashMap<String, Track>()
+    private val byId = java.util.concurrent.ConcurrentHashMap<String, Track>()
     var playlists: MutableList<Map<String, Any?>> = ArrayList()
     var loaded = false; private set
 

@@ -30,7 +30,7 @@ object Pregunta {
         g("^(?:olvida|olvidate de|borra|elimina) (?:lo que te (?:he pedido|pedi|suelo pedir)|mis peticiones)(.*)$")?.let { return P(Que.OLVIDA, cuando(it.groupValues[1].trim())?.rato, extra = "pide") }
         g("^(?:olvida|olvidate de|borra|elimina) (?:lo que (?:mas )?$OIR|lo|la musica|las canciones)( .+)$")?.let { m -> val h = cuando(m.groupValues[1].trim()) ?: return@let; if (nombre(h.resto).isEmpty()) return P(Que.OLVIDA, h.rato, extra = "escuchas") }
         // ---- con qué se oye
-        g("^(?:ahora )?(?:est[oae]|esos?|estos|estas) (no )?(?:es|son) (?:el |la |los |las |mi |mis |un |una |unos )?(?:altavoz del |equipo del |manos libres del )?(coche|carro|auto|furgoneta|camion|auriculares|cascos|audifonos|altavoz|bafle|parlante|bocina|tele|television)$")?.let { return P(Que.APARATO, extra = (if (it.groupValues[1].isNotEmpty()) "no " else "") + cosa(it.groupValues[2])) }
+        g("^(?:ahora )?(?:(?:est[oae]|esos?|estos|estas) )?(no )?(?:es|son) (?:el |la |los |las |mi |mis |un |una |unos )?(?:altavoz del |equipo del |manos libres del )?(coche|carro|auto|furgoneta|camion|auriculares|cascos|audifonos|altavoz|bafle|parlante|bocina|tele|television)$")?.let { return P(Que.APARATO, extra = (if (it.groupValues[1].isNotEmpty()) "no " else "") + cosa(it.groupValues[2])) }
         g("^(?:ya )?(?:estoy|voy) (?:en|con) (?:el |los |mi |mis )?(coche|carro|auto|furgoneta|camion|auriculares|cascos|audifonos)$")?.let { return P(Que.APARATO, extra = cosa(it.groupValues[1])) }
         if (g("^(?:con que|donde|en que aparato) (?:suelo escuchar|escucho|oigo|pongo)(?: yo)?(?: mas)?(?: la)?(?: musica| mi musica)?(?: mas)?$") != null) return P(Que.CON_QUE)
         // ---- tu parte favorita
@@ -78,6 +78,9 @@ object Pregunta {
         return null
     }
 
+    private val ES_UN = Regex("^(?:(?:pues|si|es|son|el|la|los|las|mi|mis|un|una|unos|en|con) )*(coche|carro|auto|furgoneta|camion|auriculares|cascos|audifonos|altavoz|bafle|parlante|bocina|tele|television)(?: (?:de|del|inalambricos|bluetooth)(?: .*)?)?$")
+    /** Lo que es un aparato, dicho a secas («el coche», «mis cascos») porque se lo acaba de preguntar; null, si habla de otra cosa. */
+    fun esUn(q: String): String? = ES_UN.find(q)?.let { cosa(it.groupValues[1]) }
     private fun cosa(s: String): String = when (s) { "coche", "carro", "auto", "furgoneta", "camion" -> Con.COCHE; "auriculares", "cascos", "audifonos" -> Con.AURICULARES; else -> Con.ALTAVOZ }
 
     /** Lo que se pone de la memoria: tiene que nombrar lo que escuchabas («lo que…», «lo de…», «mis canciones de…»), no un tipo de música. */

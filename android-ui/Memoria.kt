@@ -18,6 +18,7 @@ object Memoria {
         override fun cuantas() = Store.evCount()
         override fun apunta(v: String, ts: Long) { try { Store.addEvent(v, null, ts) } catch (ignored: Throwable) { } }
         override fun quita(a: Long, b: Long): Int = if (a == Long.MIN_VALUE && b == Long.MAX_VALUE) { Store.clearEvents(); cuantas } else Store.evQuita(a, b)
+        override fun quita(ts: List<Long>): Int = Store.evQuita(ts)
         override fun resumenes() = Store.recs("mes")
         override fun resumen(k: String, v: String?) { if (v == null) Store.delRec("mes", k) else Store.putRec("mes", k, v) }
     }
@@ -26,8 +27,14 @@ object Memoria {
         override fun escuchas(a: Long, b: Long) = emptyList<String>(); override fun antesDe(t: Long): String? = null; override fun primera(desde: Long) = 0L; override fun haceK(k: Int) = 0L; override fun cuantas() = 0
         override fun apunta(v: String, ts: Long) {}; override fun quita(a: Long, b: Long) = 0; override fun resumenes() = emptyList<Pair<String, String>>(); override fun resumen(k: String, v: String?) {}
     }
-    private fun nuevo(a: Archivo, tz: TimeZone) = Historial(a, tz, { System.currentTimeMillis() }, { Biblio.artistKey(it) })
+    private val claves = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** La clave de un artista (se pregunta miles de veces por los mismos). */
+    fun clave(artista: String): String = claves.getOrPut(artista) { if (claves.size > 20000) claves.clear(); Biblio.artistKey(artista) }
+    private fun nuevo(a: Archivo, tz: TimeZone) = Historial(a, tz, { System.currentTimeMillis() }, { clave(it) }, { Libreta.que(it) })
     @Volatile private var h = nuevo(Nada, TimeZone.getDefault()).also { it.carga() }
+    /** Todo lo escuchado (para lo que se le pregunta: [Recordar]) y la hora con la que se cuentan los días. */
+    val historial: Historial get() = h
+    @Volatile var tz: TimeZone = TimeZone.getDefault(); private set
 
     fun on(): Boolean = Prefs.bool("memOn", true)
     /** Cambia cada vez que cambia algo de lo escuchado. */
@@ -39,7 +46,8 @@ object Memoria {
     @Synchronized fun load() {
         val g = Prefs.str("memTz", "").split("|"); val hoy = System.currentTimeMillis()
         val z = Zona.elige(g[0], g.getOrElse(1) { "" }, g.getOrElse(2) { "" }.toLongOrNull() ?: 0L, TimeZone.getDefault().id, hoy)
-        val x = nuevo(base, TimeZone.getTimeZone(z.id))
+        tz = TimeZone.getTimeZone(z.id); val x = nuevo(base, tz)
+        try { Libreta.load(tz) } catch (t: Throwable) { Nativo.note("libreta: ${t.message}") }   // (antes que las escuchas: sabe qué es cada aparato)
         if (z.id != g[0] && g[0].isNotEmpty()) x.rehaz() else x.carga()   // (te has mudado: los días y los meses, con la hora de allí)
         val t = "${z.id}|${z.otra}|${z.desde}"; if (t != g.joinToString("|")) Prefs.set("memTz", t)
         h = x
@@ -60,7 +68,7 @@ object Memoria {
     /** «recordEvent»: se guarda, se suma a la canción y se lo cuenta a Nova. */
     fun record(ev: Escucha) {
         if (!on()) return
-        h.suma(ev)
+        h.suma(ev); Libreta.usa(ev.con, ev.sec, ev.ts)
         val t = Lib.byId(ev.id)
         if (t != null && !t.net) {
             t.listenSec += ev.sec
@@ -79,10 +87,23 @@ object Memoria {
     fun forget() {
         try { h.olvidaTodo() } catch (ignored: Throwable) { }
         for (t in Lib.tracks) if (t.listenSec != 0.0 || t.skips != 0 || t.hours != null) { t.listenSec = 0.0; t.skips = 0; t.hours = null; Biblio.save(t) }
-        Cerebro.olvida(); Nativo.onMemory()
+        Libreta.olvidaPartes(); Cerebro.olvida(); Nativo.onMemory()
     }
-    /** «Olvida lo de anoche»: las escuchas de ese rato. Devuelve cuántas eran. */
-    fun olvida(a: Long, b: Long): Int { val n = h.olvida(a, b); if (n > 0) { if (!h.completo) Nativo.bg.execute { abre() }; Nativo.onMemory() }; return n }
+    /** «Olvida lo de anoche», «olvida lo del coche»: esas escuchas y lo que cada canción sabía de ellas. Devuelve cuántas eran (tarda: nunca en el hilo de la pantalla). */
+    fun olvida(r: Rato): Int {
+        val l = h.todas(r); val n = h.olvida(r); if (n == 0) return 0
+        h.abre(); val ult = HashMap<String, Long>(); for (c in h.cuenta(0).all) ult[c.id] = c.last
+        val fuera = HashSet<String>()
+        for ((id, v) in l.groupBy { it.id }) {
+            val t = Lib.byId(id) ?: continue; if (t.net) continue
+            t.listenSec = maxOf(0.0, t.listenSec - v.sumOf { it.sec }); t.skips = maxOf(0, t.skips - v.count { it.skip }); t.plays = maxOf(0, t.plays - v.size)
+            t.hours?.let { x -> if (x.size == 24) for (e in v) if (e.sec >= 30) x[e.hour] = maxOf(0.0, x[e.hour] - 1) }
+            if (v.any { it.ts >= t.lastPlayed }) { t.lastPlayed = (ult[id] ?: 0L).toDouble(); fuera.add(id) }
+            Biblio.save(t)
+        }
+        if (fuera.isNotEmpty()) Prefs.set("history", Biblio.history().filter { it !in fuera })
+        Nativo.onMemory(); return n
+    }
 
     // ---------------------------------------------------------------- lo que se cuenta
     fun dayKey(ts: Long = System.currentTimeMillis()): String { val c = Calendar.getInstance(); c.timeInMillis = ts; return "${c.get(Calendar.YEAR)}-${Momento.pad(c.get(Calendar.MONTH) + 1)}-${Momento.pad(c.get(Calendar.DAY_OF_MONTH))}" }

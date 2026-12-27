@@ -1458,6 +1458,7 @@ internal object Remix {
         Store.putRec("audio", id, Json.str(mapOf("\$blob" to rel, "type" to "audio/mp4", "size" to t.size, "name" to "$title.m4a", "lastModified" to System.currentTimeMillis())))
         Lib.save(t)
         synchronized(Lib) { Lib.add(t) }
+        Libreta.hice(tipo, title, ids)
         return id
     }
 

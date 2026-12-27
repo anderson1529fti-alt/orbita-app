@@ -131,6 +131,7 @@ object Store {
     /** La fecha de la que hace [k] contando desde la última (0: no hay tantas). */
     fun evHaceK(k: Int): Long = numero("SELECT ts FROM ev ORDER BY ts DESC LIMIT 1 OFFSET ?", (k - 1).toString())
     fun evQuita(a: Long, b: Long): Int = db.delete("ev", "ts >= ? AND ts < ?", arrayOf(a.toString(), b.toString()))
+    fun evQuita(ts: List<Long>): Int { var n = 0; tx { for (t in ts) n += db.delete("ev", "ts = ?", arrayOf(t.toString())) }; return n }
     /** Todas, una por una y sin juntarlas en memoria (para la copia). */
     fun evCada(f: (String) -> Unit) { db.rawQuery("SELECT v FROM ev ORDER BY ts, n", null).use { while (it.moveToNext()) f(it.getString(0)) } }
     /** Las que hay de un momento exacto (para no repetir una al recuperar una copia). */

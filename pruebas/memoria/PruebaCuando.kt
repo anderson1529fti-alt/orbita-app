@@ -91,6 +91,9 @@ fun pruebaCuando() {
     rato("lo de semana santa", ms(2026, 3, 29, 0), ms(2026, 4, 7, 0), "en Semana Santa")
     rato("lo de carnaval", ms(2026, 2, 13, 0), ms(2026, 2, 18, 6), "en Carnaval")
     rato("lo de mi cumpleanos", ms(2026, 10, 3, 0), ms(2026, 10, 4, 6), "en tu cumpleaños", cumple = 10 to 3)
+    for ((s, d) in listOf("3 de octubre" to (10 to 3), "3 de octubre de 1990" to (10 to 3), "el 15 de marzo" to (3 to 15), "Uno de Enero" to (1 to 1), "veintitrés de mayo" to (5 to 23), "treinta y uno de diciembre" to (12 to 31), "15/3" to (3 to 15), "15-03-1990" to (3 to 15), "29 de febrero" to (2 to 29)))
+        mira("«$s» es el día ${d.second} del mes ${d.first}", Cuando.diaMes(s) == d, Cuando.diaMes(s))
+    for (s in listOf("mayo", "pronto", "31 de febrero", "45 de mayo", "", "3 del 15")) mira("«$s» no es un día del año", Cuando.diaMes(s) == null, Cuando.diaMes(s))
     mira("«mi cumpleaños», sin saber cuándo es: nada", ve("lo de mi cumpleanos") == null, ve("lo de mi cumpleanos")?.rato?.dice)
     // ---- años
     rato("que escuche el ano pasado", ms(2025, 1, 1, 0), ms(2026, 1, 1, 0), "el año pasado")

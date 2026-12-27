@@ -137,7 +137,7 @@ object Nativo {
                 show(start)
                 Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
                 Estreno.despues(12000) { bg.execute { try { Store.app?.let { Noche.pide(it) } } catch (t: Throwable) { note("noche: ${t.message}") } } }   // (lo que falte por escuchar, mientras el móvil carga)
-                Estreno.despues(1500) { bg.execute { try { Memoria.abre() } catch (t: Throwable) { note("memoria, los meses: ${t.message}") } } }   // (9.0 beta 3 · lo de los meses de antes)
+                Estreno.despues(1500) { Libreta.prepara(); bg.execute { try { Memoria.abre() } catch (t: Throwable) { note("memoria, los meses: ${t.message}") } } }   // (9.0 beta 3 · lo de los meses de antes)
                 Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
@@ -398,7 +398,7 @@ object Nativo {
     @Volatile var awake = true; private set
     private var lastBack = 0L
     /** Fuera de Órbita (otra app, la pantalla apagada). */
-    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway() }
+    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway(); Libreta.cierraPartes() }
     /** De vuelta: lo que esperaba (el vídeo), y la música del móvil, por si hay canciones nuevas. */
     fun onBack() {
         awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()

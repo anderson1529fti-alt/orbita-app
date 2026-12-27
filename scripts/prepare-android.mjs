@@ -61,6 +61,10 @@ if (!manifest.includes('"android.permission.READ_EXTERNAL_STORAGE"')) {
 if (!manifest.includes('android.speech.RecognitionService')) {
   manifest = manifest.replace('</manifest>', '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n</manifest>');
 }
+// 9.0 beta 3 · para saber si el móvil está conectado a Android Auto (lo que suena en el coche): Android solo deja preguntárselo si se dice aquí
+if (!manifest.includes('androidx.car.app.connection')) {
+  manifest = manifest.replace('</queries>', '        <provider android:authorities="androidx.car.app.connection" />\n    </queries>');
+}
 if (!manifest.includes('android:hardwareAccelerated')) manifest = manifest.replace('<application', '<application\n        android:hardwareAccelerated="true"');
 // Radios de internet que emiten por http (sin cifrar)
 if (!manifest.includes('android:usesCleartextTraffic')) manifest = manifest.replace('<application', '<application\n        android:usesCleartextTraffic="true"');

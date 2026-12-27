@@ -54,9 +54,14 @@ object Recordar {
         Pregunta.Que.SOBRE -> sobre(p, f); Pregunta.Que.DATO -> dato(p, f); Pregunta.Que.OLVIDA -> olvida(p, f)
     }
 
+    private const val YA = "(?:(?:si|vale|venga|claro|pues|ok|dale|bueno|anda|va) )*"; private const val COLA = "(?: (?:tod[ao]s?|ya|ahora|por favor|porfa|venga|nova))*"
+    private val PONLAS = Regex("^$YA(?:pon(?:me)?l[ao]s?|ponmel[ao]s?|reproducel[ao]s?|pon(?:me)? eso|quiero (?:oir|escuchar)l[ao]s?)$COLA$"); private val BORRALAS = Regex("^$YA(?:borra|olvida|elimina|quita)l[ao]s?$COLA$")
+    /** Lo que se contesta a lo que ofrece [r], además de sí o no: 1, que sí («ponlas», «bórralas»); 2, no se sabe («olvídalo» puede ser que lo olvide o que lo deje); 0, es otra cosa. */
+    fun responde(q: String, r: R): Int = if (r.olvida.isNotEmpty()) (if (q == "olvidalo") 2 else if (BORRALAS.matches(q)) 1 else 0) else if (r.ids.isNotEmpty() && PONLAS.matches(q)) 1 else 0
+
     private const val DIA = 86_400_000L
     private const val TOPE = 60
-    private const val NADIE = "Ahora mismo no suena nada."
+    private const val NADIE = "Ahora mismo no suena ninguna canción tuya."
 
     // ---------------------------------------------------------------- cómo se dicen las cosas
     private val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
@@ -290,6 +295,7 @@ object Recordar {
     }
     private fun aparato(p: Pregunta.P, f: Fuente): R {
         val no = p.extra.startsWith("no "); val c = p.extra.removePrefix("no "); val s = f.salida(); val el = Aparatos.dice(c)
+        if (s != null && !s.bt && !no && s.clase == c) return R("Sí, ya lo sé: ahora mismo suena ${Aparatos.enEl(c)}.")
         if (s == null || !s.bt || s.nombre.isEmpty()) return R(if (no) "Vale." else "Ahora mismo suena ${if (s == null || s.clase == Con.MOVIL || s.clase.isEmpty()) "por el altavoz del móvil" else Aparatos.enEl(s.clase)}. Cuando esté conectado ${if (c == Con.COCHE) "al coche" else "por Bluetooth"}, dímelo otra vez y me lo apunto.")
         if (no) return R("Vale, «${s.nombre}» no es $el. Dime qué es, por ejemplo «estos son mis auriculares», y me lo apunto.", aparato = "?")
         return R("Apuntado: «${s.nombre}» ${if (c == Con.AURICULARES) "son tus auriculares" else "es $el"}. Me acordaré de lo que escuchas ahí: luego puedes pedirme «pon lo que escucho ${Aparatos.enEl(c)}».", aparato = c)
@@ -322,7 +328,7 @@ object Recordar {
     // ---------------------------------------------------------------- olvida
     private fun olvida(p: Pregunta.P, f: Fuente): R {
         val r = p.rato; val cu = r?.let { " " + it.dice } ?: ""
-        if (p.extra == "escuchas") { val n = if (r == null) 0 else f.h.todas(r); return if (n == 0) nada(r, f) else R("¿Olvido lo que ${if (r!!.siempre) "has escuchado" else oir(r, f)}$cu? ${if (n == 1) "Es una escucha" else "Son $n escuchas"}, y no se puede deshacer.", olvida = "escuchas", rato = r) }
+        if (p.extra == "escuchas") { val n = if (r == null) 0 else f.h.todas(r).size; return if (n == 0) nada(r, f) else R("¿Olvido lo que ${if (r!!.siempre) "has escuchado" else oir(r, f)}$cu? ${if (n == 1) "Es una escucha" else "Son $n escuchas"}, y no se puede deshacer.", olvida = "escuchas", rato = r) }
         val a = if (p.extra == "pide") f.pide else f.busca; val n = if (r == null) a.ultimas(Int.MAX_VALUE).size else deRato(a, r, f).distinct().size; val que = if (p.extra == "pide") "me has pedido" else "has buscado"
         return if (n == 0) R("No hay nada que olvidar: no tengo apuntado nada que ${if (p.extra == "pide") "me hayas pedido" else "hayas buscado"}$cu.") else R("¿Olvido lo que $que$cu? ${if (n == 1) "Es una cosa" else "Son $n cosas"}, y no se puede deshacer.", olvida = p.extra, rato = r)
     }

@@ -17,10 +17,10 @@ class Partes {
     var ts = 0L; private set
     /** Dónde empiezan y acaban de verdad los trozos repetidos y los saltados (para no quedarse en las casillas): los últimos. */
     private val trozos = ArrayList<DoubleArray>(); private val saltos = ArrayList<DoubleArray>()
-    val vacia: Boolean get() = trozos.isEmpty() && saltos.isEmpty()
+    val vacia: Boolean @Synchronized get() = trozos.isEmpty() && saltos.isEmpty()
 
     /** Apunta un salto (ya junto, [junta]). */
-    fun apunta(s: Salto) {
+    @Synchronized fun apunta(s: Salto) {
         val x = min(s.de, s.a); val y = max(s.de, s.a); val d = y - x; if (d < 4) return
         if (s.a < s.de) { if (d > LARGO) return; rep = suma(rep, x, y); trozos.add(doubleArrayOf(x, y)); if (trozos.size > 24) trozos.removeAt(0) }
         else { sal = suma(sal, x, y); saltos.add(doubleArrayOf(x, y)); if (saltos.size > 24) saltos.removeAt(0) }
@@ -29,9 +29,9 @@ class Partes {
     private fun suma(v: IntArray, x: Double, y: Double): IntArray { val a = (x / CASILLA).toInt(); val b = ((y - 0.5) / CASILLA).toInt().coerceIn(a, 4000); val w = if (v.size > b) v else v.copyOf(b + 1); for (i in a..b) w[i]++; return w }
 
     /** La parte que repites (desde, hasta), o null si aún no se sabe (hacen falta dos veces). */
-    fun favorita(dur: Double): Pair<Double, Double>? = trozo(rep, trozos, dur, 2)
+    @Synchronized fun favorita(dur: Double): Pair<Double, Double>? = trozo(rep, trozos, dur, 2)
     /** La que te saltas siempre (tres veces o más, y más que las que la repites). Lo que tardas en tocar la barra al empezar cuenta como principio. */
-    fun saltada(dur: Double): Pair<Double, Double>? = trozo(IntArray(sal.size) { i -> sal[i] - (rep.getOrNull(i) ?: 0) }, saltos, dur, 3)?.let { if (it.first < 8) 0.0 to it.second else it }
+    @Synchronized fun saltada(dur: Double): Pair<Double, Double>? = trozo(IntArray(sal.size) { i -> sal[i] - (rep.getOrNull(i) ?: 0) }, saltos, dur, 3)?.let { if (it.first < 8) 0.0 to it.second else it }
     private fun trozo(v: IntArray, de: List<DoubleArray>, dur: Double, minimo: Int): Pair<Double, Double>? {
         val m = v.maxOrNull() ?: 0; if (m < minimo) return null
         val i = v.indexOfFirst { it == m }; var a = i; var b = i; val corte = m * 0.6
@@ -42,7 +42,7 @@ class Partes {
         val r = max(0.0, med(0, x)) to min(if (dur > 0) dur else 1e9, med(1, y)); return if (r.second - r.first >= 4) r else null
     }
 
-    fun guarda(): Map<String, Any?> = linkedMapOf("ts" to ts, "r" to rep.toList(), "s" to sal.toList(), "tr" to trozos.map { t -> t.map { Math.round(it * 10) } }, "ts2" to saltos.map { t -> t.map { Math.round(it * 10) } })
+    @Synchronized fun guarda(): Map<String, Any?> = linkedMapOf("ts" to ts, "r" to rep.toList(), "s" to sal.toList(), "tr" to trozos.map { t -> t.map { Math.round(it * 10) } }, "ts2" to saltos.map { t -> t.map { Math.round(it * 10) } })
 
     companion object {
         const val CASILLA = 5.0

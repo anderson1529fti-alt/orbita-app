@@ -362,7 +362,7 @@ private fun ElNombre(sk: Skin, pon: (String) -> Unit) {
 @Composable
 private fun LaToma(sk: Skin, x: Canta.Toma, i: Int, todas: List<Canta.Toma>, modifier: Modifier) {
     val p = sk.pal; val es = Bar.track?.id == x.id; val suena = es && Bar.playing
-    fun oye() { if (es) Player.toggle() else Player.playQueue(todas.map { it.id }, i, "todo") }
+    fun oye() { if (es) Player.toggle() else Player.playQueue(todas.map { it.id }, i, "todo", suya = true) }
     fun menu() { Nativo.haptic(longArrayOf(0, 12)); MenuCancion.open(x.id) }
     Row(modifier.banda().height(66.dp).spot("canta-toma-$i").semantics(mergeDescendants = true) { customActions = listOf(CustomAccessibilityAction("Opciones") { menu(); true }); onClick("Escuchar") { oye(); true } }.pointerInput(x.id, es) { detectTapGestures(onLongPress = { menu() }) { Toque.tick(); oye() } }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
         Box(Modifier.size(48.dp).semantics { contentDescription = (if (suena) "Parar " else "Oír ") + x.titulo; role = Role.Button }.press(.88f, feel = true) { oye() }.background(blanco(.09f), CircleShape), contentAlignment = Alignment.Center) { PlayPausa(suena, 20f, p.accent) }

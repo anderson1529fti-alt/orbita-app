@@ -268,7 +268,7 @@ object Paginas {
     /** «tu-play»: esa canción y, después, la radio. */
     private fun playRadioFrom(id: String) {
         if (Lib.byId(id) == null) return
-        Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio")
+        Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio", suya = true)
         Radio.set(true, true)
     }
 

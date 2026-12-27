@@ -29,6 +29,8 @@ fun pruebaAparatos() {
     mira("algo raro no rompe nada", de("bt") == "" && de("btx:algo") == "" && de("nevera") == "")
     mira("y se sabe qué aparato era", Aparatos.deBt("bt26:Buds: los míos") == (26 to "Buds: los míos") && Aparatos.deBt("coche") == null && Aparatos.deBt("bt") == null)
 
+    mira("en un Android de antes, si hay varios, manda el Bluetooth, luego el cable y al final el móvil", listOf(2, 1, 22, 8, 9).sortedBy { Aparatos.turno(it) } == listOf(8, 22, 9, 2, 1), listOf(2, 1, 22, 8, 9).sortedBy { Aparatos.turno(it) })
+
     // los aparatos con los que escuchas
     val hoy = ms(2026, 12, 23, 20); val DIA = 86_400_000L; val a = Aparato("MI-XYZ123")
     a.usa(8, 200.0, hoy - 3 * DIA); a.usa(8, 100.0, hoy - 2 * DIA)
@@ -40,6 +42,7 @@ fun pruebaAparatos() {
     a.pregunta(hoy); mira("pregunta una vez, y no insiste", !Aparatos.duda(a, hoy + 1000) && !Aparatos.duda(a, hoy + 29 * DIA))
     mira("si no le contestas, otra al mes, y ya está", Aparatos.duda(a, hoy + 31 * DIA).also { a.pregunta(hoy + 31 * DIA) } && !Aparatos.duda(a, hoy + 400 * DIA))
     val b = Aparato.lee(a.nombre, a.guarda()); mira("guardado y vuelto a leer, igual", b != null && b.n == a.n && b.sec == a.sec && b.ts0 == a.ts0 && b.ult == a.ult && b.tipo == a.tipo && b.dicho == a.dicho && !Aparatos.duda(b, hoy + 400 * DIA) && b.guarda() == a.guarda())
+    run { val x = Aparato("SEAT BT"); x.dicho = Aparato.NO; mira("«no, esto no es el coche»: deja de creer lo que decía el nombre", x.clase == "" && Aparato.lee("SEAT BT", x.guarda())!!.clase == "" && de("bt8:SEAT BT", mapOf("SEAT BT" to "")) == "") }
     a.dicho = Con.COCHE; mira("lo que le dices manda", a.clase == Con.COCHE && !Aparatos.duda(a, hoy + 900 * DIA) && Aparato.lee(a.nombre, a.guarda())!!.clase == Con.COCHE); mira("uno estropeado no rompe nada", Aparato.lee("x", "roto") == null)
 
     // si cambias a mitad de canción

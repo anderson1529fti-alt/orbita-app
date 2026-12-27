@@ -42,6 +42,9 @@ object Aparatos {
     /** Lo que es hoy lo que se guardó: con lo que le hayas dicho ([dichos]). "" si no se sabe. */
     fun deCruda(con: String, dichos: Map<String, String> = emptyMap()): String = if (con in Con.TODOS) con else deBt(con)?.let { (t, n) -> clase(t, n, false, dichos) } ?: ""
 
+    /** El orden en que un Android de antes elige por dónde suena la música, si hay varias cosas conectadas. */
+    fun turno(tipo: Int): Int = when (tipo) { A2DP, 23, 26, 27, 30 -> 0; 3, 4, 11, 22 -> 1; 12, 13 -> 2; 9, 10, 5, 6, 19 -> 3; 2 -> 4; 24 -> 5; 1 -> 6; else -> 7 }
+
     private const val MES = 30 * 86_400_000L
     /** ¿Le pregunta Nova qué es? Cuando lo usas (tres canciones o diez minutos) y el nombre no lo dice. Una vez, y si no contestas, otra al mes. */
     fun duda(a: Aparato, ahora: Long): Boolean = a.nombre.isNotBlank() && a.clase.isEmpty() && (a.n >= 3 || a.sec >= 600) && (a.veces == 0 || a.veces == 1 && ahora - a.cuando >= MES)
@@ -51,17 +54,18 @@ object Aparatos {
     fun enEl(c: String): String = when (c) { Con.COCHE -> "en el coche"; Con.AURICULARES -> "con auriculares"; Con.ALTAVOZ -> "en un altavoz"; else -> "con el altavoz del móvil" }
 }
 
-/** Un Bluetooth con el que escuchas: cuánto y desde cuándo, lo que le has dicho a Nova que es ([dicho], de [Con]; "" si nada) y cuándo te lo ha preguntado. */
+/** Un Bluetooth con el que escuchas: cuánto y desde cuándo, lo que le has dicho a Nova que es ([dicho], de [Con]; "" si nada; [NO], que no es lo que creía) y cuándo te lo ha preguntado. */
 class Aparato(val nombre: String) {
     var tipo = Aparatos.A2DP; var dicho = ""; var n = 0; var sec = 0.0; var ts0 = 0L; var ult = 0L; var veces = 0; var cuando = 0L
     /** Lo que es ("" si no se sabe). */
-    val clase: String get() = dicho.ifEmpty { Aparatos.clase(tipo, nombre) ?: "" }
+    val clase: String get() = if (dicho == NO) "" else dicho.ifEmpty { Aparatos.clase(tipo, nombre) ?: "" }
     fun usa(t: Int, s: Double, ts: Long) { tipo = t; n++; sec += s; if (ts0 == 0L || ts < ts0) ts0 = ts; if (ts > ult) ult = ts }
     fun pregunta(ts: Long) { veces++; cuando = ts }
     fun guarda(): String = Json.str(linkedMapOf<String, Any?>("t" to tipo, "n" to n, "s" to Math.round(sec), "a" to ts0, "u" to ult).also { if (dicho.isNotEmpty()) it["d"] = dicho; if (veces > 0) { it["q"] = veces; it["qt"] = cuando } })
     companion object {
+        const val NO = "?"
         fun lee(k: String, v: String): Aparato? = Json.obj(Json.parseOr(v, null))?.let { m -> Aparato(k).also { a ->
-            a.tipo = Json.l(m["t"]).toInt(); a.n = Json.l(m["n"]).toInt(); a.sec = Json.d(m["s"]); a.ts0 = Json.l(m["a"]); a.ult = Json.l(m["u"]); a.dicho = Json.s(m["d"]).takeIf { it in Con.TODOS } ?: ""; a.veces = Json.l(m["q"]).toInt(); a.cuando = Json.l(m["qt"])
+            a.tipo = Json.l(m["t"]).toInt(); a.n = Json.l(m["n"]).toInt(); a.sec = Json.d(m["s"]); a.ts0 = Json.l(m["a"]); a.ult = Json.l(m["u"]); a.dicho = Json.s(m["d"]).takeIf { it in Con.TODOS || it == NO } ?: ""; a.veces = Json.l(m["q"]).toInt(); a.cuando = Json.l(m["qt"])
         } }
     }
 }

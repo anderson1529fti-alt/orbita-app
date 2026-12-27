@@ -58,6 +58,12 @@ fun pruebaPregunta() {
     // ---- olvida
     va("olvida lo que he buscado", Pregunta.Que.OLVIDA, extra = "busca"); va("borra mis busquedas", Pregunta.Que.OLVIDA, extra = "busca"); va("olvida lo que te he pedido", Pregunta.Que.OLVIDA, extra = "pide"); va("olvida lo que te pedi ayer", Pregunta.Que.OLVIDA, "ayer", extra = "pide")
     va("olvida lo que escuche ayer", Pregunta.Que.OLVIDA, "ayer", extra = "escuchas"); va("borra lo que sono anoche", Pregunta.Que.OLVIDA, "anoche", extra = "escuchas"); va("olvida lo del coche", Pregunta.Que.OLVIDA, "en el coche", extra = "escuchas"); va("olvida lo de esta tarde", Pregunta.Que.OLVIDA, "esta tarde", extra = "escuchas")
+    // (lo que se le contesta cuando pregunta qué es un aparato)
+    va("es el coche", Pregunta.Que.APARATO, extra = "coche"); va("son mis auriculares", Pregunta.Que.APARATO, extra = "auriculares"); va("es un altavoz", Pregunta.Que.APARATO, extra = "altavoz"); va("no es el coche", Pregunta.Que.APARATO, extra = "no coche"); va("no son mis auriculares", Pregunta.Que.APARATO, extra = "no auriculares")
+    // (y si lo dice a secas, porque se lo acaba de preguntar)
+    for ((q, c) in listOf("el coche" to "coche", "coche" to "coche", "mis auriculares" to "auriculares", "unos cascos" to "auriculares", "un altavoz" to "altavoz", "el altavoz del salon" to "altavoz", "la tele" to "altavoz", "pues el coche" to "coche", "el coche de mi padre" to "coche", "en el coche" to "coche", "es mi coche" to "coche"))
+        mira("«$q», cuando pregunta qué es: $c", Pregunta.esUn(q) == c, Pregunta.esUn(q))
+    for (q in listOf("pon algo para el coche", "musica de coche", "no", "si", "que es eso", "pon rock", "ninguna de las tres")) mira("«$q» no dice qué es", Pregunta.esUn(q) == null, Pregunta.esUn(q))
     // ---- lo que NO es de la memoria
     for (q in listOf("pon musica de verano", "pon musica de navidad", "ponme algo de verano", "pon algo para la noche", "pon canciones de los 80", "pon lo nuevo de bad bunny", "pon lo mejor de estopa", "ponme a rosalia", "pon algo para el coche", "pon musica para conducir",
         "pon algo tranquilo por la noche", "cada noche ponme algo tranquilo", "los viernes por la noche al abrir pon modo fiesta", "no me pongas regueton por la manana", "me encanta el rap", "que hora es", "que suena", "que tiempo hace hoy", "que me recomiendas hoy", "que puedo escuchar hoy",

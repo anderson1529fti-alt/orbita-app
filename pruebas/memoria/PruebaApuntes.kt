@@ -44,9 +44,12 @@ fun pruebaApuntes() {
     run { val x = java.util.TreeMap<String, String>(); val g = caja(x); for (d in 0 until 365) g.apunta("lo de siempre", "lo de siempre", ms(2025, 12, 23, 8) + d * 86_400_000L); mira("un año de lo mismo ocupa como una semana", g.de("lo de siempre")!!.n == 365 && x.values.first().length < 420, x.values.first().length) }
 
     // ---- qué se apunta de lo que le dices (lo que es una orden suelta, o cosas tuyas, no)
-    for (q in listOf("algo para entrenar", "pon a rosalia", "musica tranquila para estudiar", "canciones de los 80", "hazme una mezcla de fiesta", "pon la radio", "que tiempo hace", "hablame de queen", "una hora de reggaeton", "jazz"))
+    for (q in listOf("algo para entrenar", "pon a rosalia", "musica tranquila para estudiar", "canciones de los 80", "hazme una mezcla de fiesta", "pon la radio", "que tiempo hace", "hablame de queen", "una hora de reggaeton", "jazz", "apagate en 30 minutos", "despiertame a las 7", "hazme un remix de regueton", "otra noche de fiesta", "mas musica de los 80"))
         mira("«$q» se apunta", Apuntes.vale(q))
     for (q in listOf("pausa", "siguiente", "para", "sigue", "sube el volumen", "volumen al 40", "si", "no", "vale", "gracias", "hola", "me gusta", "otra", "que te pedi ayer", "pon lo que te pedi ayer", "ponme lo mismo que te pedi anoche", "repite lo que te pedi", "olvida lo que he buscado", "que suena", "quien canta", "ayuda", "me llamo ana", "vivo en lima", "a", ""))
+        mira("«$q» no se apunta", !Apuntes.vale(q))
+    // (lo que depende de lo que sonaba o de lo que se acababa de pedir, dicho otro día no significa nada)
+    for (q in listOf("mas como esta", "mas parecidas a esta", "algo parecido", "otra mezcla", "hazme otra", "hazme otra mezcla", "ponme otra", "otra igual", "otra mezcla parecida", "mas de este artista", "pon mas canciones de este grupo", "otra de ella", "mas de lo mismo", "repite la mezcla", "mas movida", "un poco mas tranquila", "que no se acabe", "hazla sin fin", "despues pon la bachata", "quita a bad bunny", "nada de regueton"))
         mira("«$q» no se apunta", !Apuntes.vale(q))
 
     // ---- lo que has hecho con ella

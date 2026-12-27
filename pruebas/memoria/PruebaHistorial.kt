@@ -134,12 +134,12 @@ fun pruebaHistorial() {
     run {
         val b = BaseFalsa(inventa(ms(2024, 3, 1), hoy, 9000, Random(31))); val x = historial(b, { hoy }); x.carga(); x.abre(); val antes = b.todas()
         val coche = Rato(0, hoy, "en el coche", con = Con.COCHE); val son = antes.filter { it.con == Con.COCHE && it.ts < hoy }
-        mira("«olvida lo del coche» sabe cuántas son: todas, no solo las del último año", x.todas(coche) == son.size && x.en(coche).size < son.size, "${x.todas(coche)} ${son.size} ${x.en(coche).size}")
+        mira("«olvida lo del coche» sabe cuántas son: todas, no solo las del último año", x.todas(coche).size == son.size && x.en(coche).size < son.size, "${x.todas(coche).size} ${son.size} ${x.en(coche).size}")
         mira("… y quita esas y nada más", x.olvida(coche) == son.size && !x.completo && x.abre() && b.todas().map { it.ts to it.id } == antes.filter { it !in son }.map { it.ts to it.id } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
         val dom = Rato(0, hoy, "los domingos por la noche", intArrayOf(20, 5), setOf(0)); val q = b.todas(); val van = q.count { dom.vale(it) }
         mira("«olvida lo de los domingos por la noche», también", van > 20 && x.olvida(dom) == van && (x.completo || x.abre()) && b.todas().none { dom.vale(it) } && b.todas().size == q.size - van && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
         val mes = Rato(ms(2026, 12, 1, 0), ms(2026, 12, 11, 0), "a principios de mes"); val m = b.todas().count { mes.vale(it) }
-        mira("un rato del calendario, por fechas", m > 0 && x.todas(mes) == m && x.olvida(mes) == m && x.completo && b.todas().none { mes.vale(it) } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
+        mira("un rato del calendario, por fechas", m > 0 && x.todas(mes).size == m && x.olvida(mes) == m && x.completo && b.todas().none { mes.vale(it) } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
         val tarde = Rato(ms(2024, 5, 1, 0), ms(2024, 6, 1, 0), "por las tardes de mayo", intArrayOf(15, 20)); val t = b.todas().filter { it.ts < ms(2024, 6, 1, 0) && it.ts >= ms(2024, 5, 1, 0) }
         mira("y un rato con horas, solo a esas horas", x.olvida(tarde) == t.count { it.hour in 15..19 } && x.abre() && b.todas().count { it.ts in ms(2024, 5, 1, 0) until ms(2024, 6, 1, 0) } == t.count { it.hour !in 15..19 } && igual(x, b, hoy).isEmpty(), igual(x, b, hoy))
         mira("si no hay ninguna, no pasa nada", x.olvida(coche) == 0 && x.completo)

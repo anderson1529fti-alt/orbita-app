@@ -431,11 +431,15 @@ object Charla {
     fun offer(q: String): Boolean {
         val o = offer ?: return false
         if (now() > Json.d(o["until"])) { offer = null; return false }
-        if (YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
+        // (9.0 beta 3 · lo que ofrece su memoria: «ponlas», «bórralas»; y «olvídalo», cuando pregunta si lo olvida, puede ser las dos cosas)
+        val rec = (o["recuerdo"] as? Recordar.R)?.let { Recordar.responde(q, it) } ?: 0
+        if (rec == 2) { offer = o + ("until" to now() + 60000); say("¿Lo borro de mi memoria o lo dejamos como está? Dime «bórralo» o «déjalo»."); return true }
+        if (rec == 1 || YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
         if (NO.containsMatchIn(q)) { offer = null; say(if (o["confirm"] != null) pick(listOf("Vale. ¿Me lo dices de otra forma?", "Entendido, no era eso. Prueba a decírmelo con otras palabras.")) else pick(listOf("Vale, como quieras.", "Sin problema.", "De acuerdo, aquí sigo."))); return true }
         return false   // otra cosa: la oferta se queda un minuto, por si el cerebro oye un «sí» con otras palabras
     }
     private fun doOffer(o: Map<String, Any?>) {
+        (o["recuerdo"] as? Recordar.R)?.let { Libreta.acepta(it); return }
         val rec = o["rec"] as? String
         if (rec != null) { val i = Recos.list().indexOfFirst { Json.s(it["id"]) == rec }; if (i >= 0) { if (o["now"] == true) Recos.play(i, false) else Recos.offerDo(rec) }; return }
         val confirm = o["confirm"] as? String
@@ -475,7 +479,7 @@ object Charla {
                 else "¡Hecho! Elige la canción que quieres pasar a $gen y toca «Convertir a $gen». Si eliges tres o más, te hago un remix en $gen.")
             else if (ent.isNotEmpty()) say(pick(listOf("¡Hecho! $ent. Elige al menos tres canciones y yo me encargo del resto.", "Me encanta la idea: $ent. Dime qué canciones van al remix, al menos tres.", "¡Vamos! $ent. Elige de tres a quince canciones y lo monto como un DJ.")))
             else say(pick(listOf("¡Vamos a montar un remix! Elige al menos tres canciones y yo me encargo del resto.", "¡Me encanta! Elige de tres a quince canciones y las mezclo como un DJ.", "¡Hecho! Dime qué canciones van al remix: al menos tres.")))
-            main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
+            Libreta.cumplido(); main.postDelayed({ Remix.open(t?.takeIf { Remix.usable(it) }?.id); if (pd.algo()) Remix.ponPide(q) }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
@@ -596,14 +600,14 @@ object Charla {
         if (it.startsWith("c_")) { chat(it); return }
         offer = null
         when (it) {
-            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
+            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0, false); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
             "artista" -> { Ordenes.aboutArtist(artistIn(raw, q) ?: (if (t != null && !t.net) t.artist else null)); return }
             "recuerdos" -> { Saber.show(); return }
             // 7.0 beta 4 · un remix, la Cabina y «recuerda que…» dichos con tus palabras
             "remix" -> { follow("hazme un remix " + q); return }
             "cabina" -> { follow("la cabina"); return }
             "recordar" -> { remember(raw, q); return }
-            "sorpresa" -> { Mezclas.create(surprise = true, autoplay = true); return }
+            "sorpresa" -> { Libreta.cumplido(); Mezclas.create(surprise = true, autoplay = true); return }
             "favoritas", "descubrir" -> { Ordenes.mixFromChat(clean, meta?.run ?: ""); return }
         }
         val run = meta?.run
@@ -692,7 +696,7 @@ object Charla {
         if (a == "cancion") {
             val tr = if (det.isNotEmpty()) Recuerdos.resolveTarget(det) else null
             when (Json.s(tr?.get("type"))) {
-                "track" -> { val id = Json.s(tr!!["value"]); if (Player.current() == null) Player.playQueue(listOf(id), 0) else { Player.playNext(id); Player.next(false) }; say(resp.ifEmpty { "Marchando ${Json.s(tr["name"])}." }) }
+                "track" -> { Libreta.cumplido(); val id = Json.s(tr!!["value"]); if (Player.current() == null) Player.playQueue(listOf(id), 0) else { Player.playNext(id); Player.next(false) }; say(resp.ifEmpty { "Marchando ${Json.s(tr["name"])}." }) }
                 "artist" -> { if (resp.isNotEmpty()) chatOnly(resp); Ordenes.mixFromChat("canciones de ${Json.s(tr!!["name"])}") }
                 "genre" -> { if (resp.isNotEmpty()) chatOnly(resp); Ordenes.mixFromChat(clean, det) }
                 else -> say(if (det.isNotEmpty()) "No encuentro «$det» en tu música. ¿Te pongo algo parecido?" else "¿Qué canción quieres?").also { if (det.isNotEmpty()) offer = mapOf("req" to det, "until" to now() + 60000) }

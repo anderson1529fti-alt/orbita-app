@@ -125,7 +125,7 @@ object Buscar {
     /** «runSearch»: lo que tienes al momento; las muestras de internet y las ideas de la IA, cuando llegan. */
     fun run(q0: String) {
         val qq = q0.trim(); if (qq.isEmpty()) return
-        val my = Net(qq, libMatches(qq)); my.loading = Ia.ready(); my.onLoading = ONLINE
+        Libreta.busco(qq); val my = Net(qq, libMatches(qq)); my.loading = Ia.ready(); my.onLoading = ONLINE
         cur = my; Ver.bump()
         net.execute {
             var list: List<Track>? = null; var err = ""
@@ -188,7 +188,7 @@ object Buscar {
     /** «net-play»: una tuya y, después, la radio. */
     fun playLib(id: String) {
         if (Lib.byId(id) == null) return
-        Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio")
+        Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio", suya = true)
         Radio.set(true, true)
     }
     fun playOnline(i: Int) { val l = cur?.online ?: return; if (l.isNotEmpty()) Player.playQueue(l.map { it.id }, i, "online") }
@@ -366,7 +366,7 @@ object Buscar {
         val lk = Tubo.linkFrom(v)
         if (lk != null) { Tubo.playV(Tubo.V(lk.first, lk.second), "now"); Ventanas.open("np"); ytQ = "" }
         else if (Regex("https?://", RegexOption.IGNORE_CASE).containsMatchIn(v)) Nativo.toast("Ese enlace no es de un vídeo ni de una lista de YouTube.")
-        else Tubo.doSearch(v)
+        else { Libreta.busco(v); Tubo.doSearch(v) }
     }
     fun saveKey() {
         val v = keyIn.replace(Regex("\\s+"), ""); if (v.isEmpty()) return

@@ -9,11 +9,12 @@ import org.json.JSONObject
  * sonó, cuándo y cómo acabó) aunque la parte web de la app esté dormida o cerrada; la app se lo lleva al despertar y lo
  * suma a «Tú», a «Tu año en Órbita» y a lo que Nova aprende. Solo se guarda en el móvil.
  * 4.2: pasado a Kotlin tal cual (mismos datos y mismo formato que la 4.1).
+ * 9.0 beta 3: y con qué se oía (el coche, unos auriculares…), tal como lo dice Android.
  */
 class NovaListenLog(private val sp: SharedPreferences) {
     companion object {
         const val PREFS = "orbita_escuchas"
-        private const val MAX = 400
+        private const val MAX = 2000
     }
 
     private val log: JSONArray = try { JSONArray(sp.getString("log", "[]")) } catch (t: Throwable) { JSONArray() }
@@ -28,6 +29,7 @@ class NovaListenLog(private val sp: SharedPreferences) {
     private var lastPos = -1.0
     private var savedSec = 0.0
     private var start = 0L
+    private val con = Reparto()
 
     init {
         // la que sonaba cuando se cerró la app (o Android la cerró): cuenta hasta donde llegó
@@ -36,7 +38,7 @@ class NovaListenLog(private val sp: SharedPreferences) {
             if (cur != null) {
                 val o = JSONObject(cur)
                 if (o.optDouble("sec", 0.0) >= 1) add(o.optString("src"), o.optString("title"), o.optString("artist"), o.optDouble("dur", 0.0),
-                    o.optLong("start", 0), o.optLong("ts", System.currentTimeMillis()), o.optDouble("sec", 0.0), "corte")
+                    o.optLong("start", 0), o.optLong("ts", System.currentTimeMillis()), o.optDouble("sec", 0.0), "corte", o.optString("con"))
                 sp.edit().remove("cur").apply()
             }
         } catch (ignored: Throwable) {
@@ -47,7 +49,7 @@ class NovaListenLog(private val sp: SharedPreferences) {
      * Cuatro veces por segundo, lo que suena en el plato del aviso. Los segundos salen de lo que avanza la canción
      * (como en la app: un salto de más de 3 s es mover la barra, no escuchar).
      */
-    @Synchronized fun tick(slot: Int, src: String?, playing: Boolean, pos: Double, dur: Double, title: String?, artist: String?) {
+    @Synchronized fun tick(slot: Int, src: String?, playing: Boolean, pos: Double, dur: Double, title: String?, artist: String?, con: String = "") {
         if (src.isNullOrEmpty()) { if (this.src != null) close("app"); return }
         if (this.src == null || slot != this.slot || src != this.src) {
             // en el mismo plato la cambió el motor solo; en el otro plato, la puso la app
@@ -58,7 +60,7 @@ class NovaListenLog(private val sp: SharedPreferences) {
         if (!title.isNullOrEmpty()) { this.title = title; this.artist = artist ?: "" }
         if (playing && lastPos >= 0) {
             val d = pos - lastPos
-            if (d > 0 && d < 3) sec += d
+            if (d > 0 && d < 3) { sec += d; this.con.suma(con, d) }
         }
         lastPos = if (playing) pos else -1.0
         // cada 10 s escuchados se guarda la de ahora (por si Android cierra la app sin avisar)
@@ -101,24 +103,24 @@ class NovaListenLog(private val sp: SharedPreferences) {
     private fun open(slot: Int, src: String, dur: Double, title: String?, artist: String?) {
         this.slot = slot; this.src = src; this.dur = dur; this.sec = 0.0; this.lastPos = -1.0
         this.title = title ?: ""; this.artist = artist ?: ""
-        this.start = System.currentTimeMillis(); this.savedSec = 0.0
+        this.start = System.currentTimeMillis(); this.savedSec = 0.0; con.limpia()
     }
 
     private fun close(how: String) {
         val s = src
         src = null; slot = -1
-        if (s != null && sec >= 1) add(s, title, artist, dur, start, System.currentTimeMillis(), sec, how)
+        if (s != null && sec >= 1) add(s, title, artist, dur, start, System.currentTimeMillis(), sec, how, con.mas())
         sec = 0.0; lastPos = -1.0
         sp.edit().remove("cur").apply()
     }
 
-    private fun add(src: String, title: String, artist: String, dur: Double, start: Long, ts: Long, sec: Double, how: String) {
+    private fun add(src: String, title: String, artist: String, dur: Double, start: Long, ts: Long, sec: Double, how: String, con: String) {
         try {
             val o = JSONObject()
             o.put("seq", ++seq)
             o.put("src", src); o.put("title", title); o.put("artist", artist)
             o.put("dur", Math.round(dur * 10) / 10.0); o.put("start", start); o.put("ts", ts)
-            o.put("sec", Math.round(sec * 10) / 10.0); o.put("end", how)
+            o.put("sec", Math.round(sec * 10) / 10.0); o.put("end", how); if (con.isNotEmpty()) o.put("con", con)
             log.put(o)
             while (log.length() > MAX) log.remove(0)
             sp.edit().putString("log", log.toString()).putLong("seq", seq).apply()
@@ -130,7 +132,7 @@ class NovaListenLog(private val sp: SharedPreferences) {
         try {
             val o = JSONObject()
             o.put("src", src); o.put("title", title); o.put("artist", artist); o.put("dur", dur)
-            o.put("start", start); o.put("ts", now); o.put("sec", sec)
+            o.put("start", start); o.put("ts", now); o.put("sec", sec); o.put("con", con.mas())
             sp.edit().putString("cur", o.toString()).apply()
         } catch (ignored: Throwable) {
         }

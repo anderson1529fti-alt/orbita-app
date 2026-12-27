@@ -107,7 +107,7 @@ object Nova {
         var talk = talk0
         if (talk?.first == "@yt") talk = Tubo.intro(t) to talk.second
         if (talk == null && !again && shouldTalk(t)) talk = if (t.net) (Online.netIntro(t) to "siguiente") else (introFor(t) to (if (Biblio.liked(t)) "favorita" else "siguiente"))
-        if (talk != null) djTalk(talk.first, talk.second, cortinilla = cortinillaPara(talk.second))
+        if (talk != null) djTalk(talk.first, talk.second, talk.second == "chat", cortinilla = cortinillaPara(talk.second))
         Cerebro.onBegin(t)
         if (Online.on()) main.postDelayed({ Player.queue.getOrNull(Player.qi + 1)?.let { Lib.byId(it) }?.let { Online.artistFact(it.artist) } }, 2500)
         val nx = Player.queue.getOrNull(Player.qi + 1)

@@ -65,7 +65,7 @@ fun pruebaRecordar() {
     dice("cual fue mi cancion del verano", "«Despechá»", "ROSALÍA", "30 veces", "¿Te la pongo?", ids = listOf("d"), ya = false)
     dice("a quien escuchaba en verano", "En verano", "ROSALÍA", "Bad Bunny"); dice("cual es mi artista mas escuchado", "Estopa", "49 veces")
     // ---- cuántas veces, cuánto
-    dice("cuantas veces he escuchado despecha", "«Despechá»", "30 veces"); dice("cuantas veces he escuchado esta cancion", "30 veces", f = F(suena = DESPECHA)); dice("cuantas veces he escuchado esta cancion", "no suena nada")
+    dice("cuantas veces he escuchado despecha", "«Despechá»", "30 veces"); dice("cuantas veces he escuchado esta cancion", "30 veces", f = F(suena = DESPECHA)); dice("cuantas veces he escuchado esta cancion", "no suena ninguna canción tuya")
     dice("cuantas veces he puesto a rosalia", "ROSALÍA", "42 veces"); dice("cuantas veces escuche despecha en noviembre", "en noviembre", "ninguna"); dice("cuantas veces he puesto lo que no existe", "no me suena")
     dice("cuantas veces he escuchado tu calorro de estopa", "«Tu calorro»", "49 veces")
     dice("cuantas canciones escuche ayer", "Ayer", "3 canciones"); dice("cuanto he escuchado hoy", "hoy", "nada"); dice("cuantas horas he escuchado a estopa", "Estopa", "2 horas y media")
@@ -96,6 +96,8 @@ fun pruebaRecordar() {
         f.aparato = Recordar.Salida("", "movil", false); dice("esto es el coche", "conect", f = f).also { mira("por el altavoz del móvil, no", it.aparato.isEmpty()) }
         f.aparato = Recordar.Salida("MAZDA", "coche", true); dice("esto no es el coche", f = f).also { mira("y si no lo es, lo olvida", it.aparato == "?", it.aparato) }
         f.aparato = null; dice("esto es el coche", f = f).also { mira("sin nada conectado, tampoco", it.aparato.isEmpty()) }
+        f.aparato = Recordar.Salida("", "coche", false); dice("esto es el coche", "ya lo sé", "en el coche", f = f).also { mira("con Android Auto ya lo sabe", it.aparato.isEmpty(), it.aparato) }
+        f.aparato = Recordar.Salida("", "auriculares", false); dice("estos son mis auriculares", "ya lo sé", "con auriculares", f = f); dice("esto es el coche", "conect", f = f)
     }
     // ---- lo que has hecho
     run {
@@ -113,6 +115,15 @@ fun pruebaRecordar() {
     dice("olvida lo que escucho en el coche", "15 escuchas", f = F((1..5).map { Escucha(ms(2024, 3, it, 8), "co", 180.0, .95, false, 8, 1, "library", COCHE.t, COCHE.a, false, "coche") } + vida())).also { mira("… y cuenta también las de hace años, que son las que se borran", it.olvida == "escuchas", it.olvida) }
     dice("olvida lo que he buscado", "nada").also { mira("si no hay nada que olvidar, no pregunta", it.olvida.isEmpty()) }
     run { val f = F(); f.busca.apunta("quevedo", "Quevedo", ms(2026, 12, 22, 10)); dice("olvida lo que he buscado", "¿", f = f).also { mira("lo de buscar, también", it.olvida == "busca") } }
+    // ---- lo que se contesta a lo que ofrece
+    run {
+        val pon = Recordar.R("¿Te las pongo?", listOf("a")); val borra = Recordar.R("¿Lo olvido?", olvida = "escuchas")
+        for (q in listOf("ponlas", "ponmelas", "si ponlas", "venga ponmelas", "ponla", "ponlo", "pues ponlas", "reproducelas", "ponlas todas", "pon eso", "quiero oirlas", "si ponmela por favor")) mira("«$q»: que las ponga", Recordar.responde(q, pon) == 1, Recordar.responde(q, pon))
+        for (q in listOf("olvidalas", "borralas", "borralo", "si olvidalo", "si borralas", "olvidalo todo", "si olvidalas todas", "eliminalas", "borralo todo")) mira("«$q»: que lo olvide", Recordar.responde(q, borra) == 1, Recordar.responde(q, borra))
+        mira("«olvídalo», a secas, no se sabe: pregunta otra vez", Recordar.responde("olvidalo", borra) == 2, Recordar.responde("olvidalo", borra))
+        for (q in listOf("pon rock", "que suena", "ponlas mas alto", "borra mi nombre", "olvida que vivo en lima", "si", "no")) mira("«$q» no lo contesta la memoria", Recordar.responde(q, pon) == 0 && Recordar.responde(q, borra) == 0, listOf(Recordar.responde(q, pon), Recordar.responde(q, borra)))
+        mira("«ponlas» no vale para borrar, ni «bórralas» para poner", Recordar.responde("ponlas", borra) == 0 && Recordar.responde("borralas", pon) == 0 && Recordar.responde("olvidalo", pon) == 0)
+    }
     // ---- sin escuchas
     run { val f = F(emptyList()); for (q in listOf("pon lo de siempre", "que escuchaba en verano", "cuantas veces he escuchado despecha", "cual es mi artista mas escuchado", "con que escucho musica", "como han cambiado mis gustos", "cual fue la primera cancion que escuche contigo", "pon lo ultimo que escuche", "que he descubierto este mes")) { val r = di(q, f); mira("recién instalada, «$q» → ${r.texto}", r.texto.length > 10 && r.ids.isEmpty() && !r.ya, r.ids) } }
 

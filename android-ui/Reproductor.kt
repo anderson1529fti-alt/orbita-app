@@ -39,7 +39,11 @@ object Player {
     private var plKey = ""
     private var lastSave = 0L; private var saveQ: List<String>? = null; private var saveKey = ""
     /** La escucha de ahora (lo que solo sabe la app: si se cambió a mano y de dónde venía). */
-    private class Listen(val id: String, val at: Long, val src: String, val nat: String?) { var manual = false }
+    private class Listen(val id: String, val at: Long, val src: String, val nat: String?, val el: Boolean = false) { var manual = false }
+    /** 9.0 beta 3 · Las que has elegido tú, hasta que suenan: no las que venían detrás en la lista ni las que pone Nova (lo que pones después de otra dice más de lo que te gusta). */
+    private val elegidas = HashSet<String>()
+    private fun elige(id: String) { if (elegidas.size > 60) elegidas.clear(); elegidas.add(id) }
+    private val DE_OTROS = Meses.DE_NOVA + setOf("recuerdo", "todo", "online", "youtube")
     private var listen: Listen? = null
     private val meta = ArrayList<Listen>()
     /** El temporizador para dormir: cuándo para (hora del móvil) y cuánto dura su fundido. */
@@ -119,14 +123,14 @@ object Player {
 
     // ---------------------------------------------------------------- poner música
     /** «playQueue»: una cola nueva desde la canción «start» (con aleatorio, la elegida primero y el resto barajado). */
-    fun playQueue(ids0: List<String>, start: Int = 0, src: String = "library", talk: Pair<String, String>? = null, intros: Map<String, String> = emptyMap(), at: Double = 0.0) {
+    fun playQueue(ids0: List<String>, start: Int = 0, src: String = "library", talk: Pair<String, String>? = null, intros: Map<String, String> = emptyMap(), at: Double = 0.0, suya: Boolean = src !in DE_OTROS) {
         val ids = ids0.filter { Lib.byId(it) != null }
         if (ids.isEmpty()) return
         var q = ids; var i = start.coerceIn(0, ids.size - 1)
-        if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo")) {
+        if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo", "recuerdo")) {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }
-        markManual(); MezclaDj.otraCosa()
+        markManual(); MezclaDj.otraCosa(); if (suya) elige(q[i])
         queue = q; qi = i; source = src; mixEndless = null
         this.intros = intros; pendingTalk = talk
         loadCurrent(true, if (playing) MANUAL_XF else 0.0, at)
@@ -259,13 +263,13 @@ object Player {
         try { NovaCore.setExternal(t.title, t.artist.ifEmpty { if (t.kind == "radio") "Radio en directo" else "" }, t.album.ifEmpty { "Órbita · internet" }, null, playing, pos, dur) } catch (ignored: Throwable) { }
     }
     /** Lo que se oyó de internet cuenta como escucha (la web lo apuntaba igual). */
-    private var netAcc = 0.0; private var netLast = -1.0; private var netId = ""; private var netManual = false; private var netSrc = ""
+    private var netAcc = 0.0; private var netLast = -1.0; private var netId = ""; private var netManual = false; private var netSrc = ""; private val netCon = Reparto(); private var netVez = 0
     private fun netListenTick(dt: Double) {
         val t = current() ?: return
         if (!t.net || mode == 0) return
-        if (netId != t.id) { netListenEnd(); netId = t.id; netAcc = 0.0; netLast = -1.0; netManual = false; netSrc = source }
+        if (netId != t.id) { netListenEnd(); netId = t.id; netAcc = 0.0; netLast = -1.0; netManual = false; netSrc = source; netCon.limpia(); netVez = 0 }
         // (cada vuelta del reloj, lo que haya pasado desde la anterior, si suena)
-        if (playing) netAcc += dt
+        if (playing) { netAcc += dt; if (netVez++ % 16 == 0) NovaCore.salida(); netCon.suma(NovaCore.con, dt) }
     }
     private fun netListenEnd() {
         if (netId.isEmpty()) return
@@ -274,7 +278,7 @@ object Player {
         if (t == null) return
         try { Recos.heard(t, acc) } catch (ignored: Throwable) { }
         if (acc < 1) return
-        Memoria.record(Memoria.makeEvent(id, acc, netManual, t.title, t.artist, if (t.kind == "radio") 0.0 else t.duration, true, netSrc, System.currentTimeMillis()))
+        Memoria.record(Memoria.makeEvent(id, acc, netManual, t.title, t.artist, if (t.kind == "radio") 0.0 else t.duration, true, netSrc, System.currentTimeMillis(), netCon.mas()))
     }
 
     /**
@@ -314,7 +318,7 @@ object Player {
         finishListen()
         if (!silent) {
             playedOnce = true
-            listen = Listen(t.id, System.currentTimeMillis(), source, Lib.src(t))
+            listen = Listen(t.id, System.currentTimeMillis(), source, Lib.src(t), elegidas.remove(t.id))
             t.prevPlayed = t.lastPlayed
             Biblio.addPlay(t)
             val h = Biblio.history().filter { it != t.id }.toMutableList(); h.add(0, t.id); Prefs.set("history", h.take(30))
@@ -455,28 +459,29 @@ object Player {
         if (queue.isEmpty()) return
         val pos = if (mode == 2) Calle.pos() else if (mode == 3) Tubo.pos() else try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (t: Throwable) { 0.0 }
         val live = mode == 2 && Calle.dur() <= 0
-        if (pos > 3 && !live) { seek(0.0); return }
+        if (pos > 3 && !live) { seek(0.0, false); return }
         markManual(); Mascota.saltada()
         Bar.dir = -1
         qi = if (qi > 0) qi - 1 else if (Prefs.str("repeat", "off") == "all") queue.size - 1 else 0
         loadCurrent(true, if (playing) MANUAL_XF else 0.0)
     }
 
-    fun seek(pos: Double) {
+    /** [apunta]: mueves tú la barra (dice qué partes repites y cuáles te saltas); volver al principio o saltar al estribillo, no. */
+    fun seek(pos: Double, apunta: Boolean = true) {
         if (Previa.manda()) { MezclaDj.ve(pos); return }
-        if (current() == null) return
+        val t = current() ?: return; if (apunta && mode == 0 && !t.net) Libreta.salto(t.id, position(), pos)
         when (mode) { 2 -> Calle.seek(max(0.0, pos)); 3 -> Tubo.seek(max(0.0, pos)); else -> NovaCore.eng().seek(slot, max(0.0, pos)) }
         Bar.pos = pos; netState(true)
     }
 
     /** Ir a una canción de la cola (desde «A continuación»), por el segundo [at]. */
-    fun jumpTo(i: Int, at: Double = 0.0) { if (i !in queue.indices) return; markManual(); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0, at) }
+    fun jumpTo(i: Int, at: Double = 0.0) { if (i !in queue.indices) return; markManual(); elige(queue[i]); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0, at) }
 
     /** Subir una canción de la cola un puesto, o quitarla. */
     fun queueUp(i: Int) { if (i <= qi + 1 || i >= queue.size) return; val q = queue.toMutableList(); val x = q.removeAt(i); q.add(i - 1, x); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     fun queueDel(i: Int) { if (i <= qi || i >= queue.size) return; val q = queue.toMutableList(); q.removeAt(i); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     /** Que suene después de la de ahora, o al final de la cola. */
-    fun playNext(id: String) { if (current() == null) { playQueue(listOf(id)); return }; val q = queue.toMutableList(); q.add(qi + 1, id); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
+    fun playNext(id: String) { if (current() == null) { playQueue(listOf(id)); return }; elige(id); val q = queue.toMutableList(); q.add(qi + 1, id); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     /** Cambia lo que viene después de la de ahora (la radio, Nova…). */
     fun replaceAhead(ids: List<String>) { if (qi < 0) return; queue = queue.take(qi + 1) + ids; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     fun append(ids: List<String>) { queue = queue + ids; plKey = ""; syncPlaylist() }
@@ -571,7 +576,7 @@ object Player {
 
     // ---------------------------------------------------------------- las escuchas (lo que se oyó, también con la app dormida)
     private fun finishListen() {
-        val l = listen ?: return; listen = null
+        val l = listen ?: return; listen = null; Libreta.cierraPartes()
         meta.add(l); while (meta.size > 40) meta.removeAt(0)
         main.postDelayed({ takeListens() }, 1500)
     }
@@ -598,7 +603,7 @@ object Player {
                 val end = x.optString("end")
                 val manual = end == "boton" || (end == "app" && m != null && m.manual)
                 if (m == null) unseen.add(t to x)
-                Memoria.record(Memoria.makeEvent(t.id, x.optDouble("sec"), manual, t.title, t.artist, if (x.optDouble("dur", 0.0) > 0) x.optDouble("dur") else t.duration, false, m?.src ?: source, x.optLong("ts")))
+                Memoria.record(Memoria.makeEvent(t.id, x.optDouble("sec"), manual, t.title, t.artist, if (x.optDouble("dur", 0.0) > 0) x.optDouble("dur") else t.duration, false, m?.src ?: source, x.optLong("ts"), x.optString("con"), m?.el == true))
                 added++
             }
             if (unseen.isNotEmpty()) {

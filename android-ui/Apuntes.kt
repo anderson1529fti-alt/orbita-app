@@ -82,11 +82,15 @@ class Apuntes(private val tz: TimeZone, private val guarda: (String, String?) ->
     companion object {
         private const val DIA = 86_400_000L
         private val MANDO = Regex("^(?:pausa|pausala|para|parala|deten|detente|stop|silencio|calla|callate|sigue|continua|reanuda|play|dale|siguiente|la siguiente|pasa|pasala|salta|saltala|otra|otra cancion|cambia|cambiala|next|anterior|la anterior|atras|vuelve atras|sube|baja|subele|bajale|mas alto|mas bajo|(?:sube|baja|pon|deja) ?(?:el )?volumen.*|volumen .*|me gusta.*|no me gusta.*|me encanta.*|like|favorita|ayuda|que puedes hacer|que sabes hacer|que hora es|que suena|que es esto|quien canta.*|por que.*|mas movida|mas tranquila)$")
+        /** Lo que depende de lo que sonaba o de lo que se acababa de pedir: dicho otro día no significa nada. */
+        private val SUELTA = Regex("^(?:(?:hazme |ponme |pon |quiero )?otra(?: mezcla| vez)?(?: (?:igual|parecida|asi|como es[ao]|del mismo estilo|distinta|diferente))?|(?:pon |ponme |quiero )?(?:mas|otras?) (?:canciones |cosas |temas |musica )?(?:de|del) (?:est[aeo]s?|es[aeo]s?|el|ella|ellos|ellas)(?: .*)?|" +
+            "(?:pon |ponme |quiero )?(?:canciones |algo |musica )?(?:mas )?(?:como est[aeo]|parecid[ao]s? a .*)|(?:pon |ponme )?algo parecido|(?:pon |ponme )?mas de lo mismo|repite(?: la mezcla| esta| la cancion)?|(?:pon |ponme )?(?:un poco |algo |mucho )?mas (?:movid[ao]|animad[ao]|marcha|ritmo|energia|cana|caner[ao]|fuerte|rapid[ao]|tranquil[ao]|suave|calmad[ao]|lent[ao]|relajad[ao]|chill)|" +
+            "(?:y )?(?:(?:que sea|hazla|ponla|hazlo|que la mezcla sea) )?(?:sin fin|infinita|sin parar)|que no (?:se acabe|pare).*|(?:despues|luego|a continuacion) .*|(?:nada|sin|menos|quita|quitame) .+)$")
         private val HABLA = Regex("^(?:si|no|vale|ok|okey|claro|venga|gracias|muchas gracias|hola|buenas|buenos dias|buenas (?:tardes|noches)|adios|hasta luego|que tal|como estas|jaja.*|te quiero|perfecto|genial|bien|mal)$")
         private val MIO = Regex("^(?:me llamo|mi nombre|llamame|vivo en|soy|trabajo|estudio|tengo \\d+ anos|mi cumple|recuerda|recuerdame|apunta|apuntate|memoriza|acuerdate|olvida|olvidate|borra|estoy|me siento|manana (?:tengo|es))(?: |$)")
         /** ¿Es algo que se le pide y vale la pena recordar? No lo son los mandos («pausa»), saludar, contarle cosas tuyas ni preguntarle por lo que recuerda. [q], sin tildes ni mayúsculas. */
         fun vale(q: String): Boolean {
-            if (q.length < 3 || q.length > 160 || MANDO.matches(q) || HABLA.matches(q) || MIO.containsMatchIn(q)) return false
+            if (q.length < 3 || q.length > 160 || MANDO.matches(q) || SUELTA.matches(q) || HABLA.matches(q) || MIO.containsMatchIn(q)) return false
             val p = Pregunta.lee(q) { Cuando.busca(it) }; return p == null || p.que == Pregunta.Que.PON && p.extra != "pedido"   // («pon lo que te pedí»: si se apuntara, sería lo último que le pediste)
         }
     }

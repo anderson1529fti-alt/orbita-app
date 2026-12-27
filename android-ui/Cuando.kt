@@ -44,6 +44,16 @@ object Cuando {
     private const val DIA_MS = 86_400_000L; private const val HORA = 3_600_000L
 
     private fun numero(s: String): Int = when (s) { "un", "una", "uno" -> 1; "un par de" -> 2; "quince" -> 15; "veinte" -> 20; "unos", "unas", "varios", "varias" -> 3; else -> NUM.indexOf(s).takeIf { it >= 0 } ?: s.toIntOrNull() ?: 1 }
+    private val DIAS_DEL_MES = NUM.drop(1) + listOf("trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidos", "veintitres", "veinticuatro", "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve", "treinta", "treinta y uno")
+    private val CUANTOS = intArrayOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    /** El día del año de una fecha dicha («3 de octubre de 1990», «15/3»): el mes y el día; null, si no lo es. */
+    fun diaMes(fecha: String): Pair<Int, Int>? {
+        val s = fecha.trim().lowercase().map { c -> "áéíóú".indexOf(c).let { if (it < 0) c else "aeiou"[it] } }.joinToString("")
+        val r = Regex("^(?:el )?(?:dia )?(\\d{1,2}|[a-z ]+?) (?:de |del )?($MES)(?:,? (?:de|del) .*)?$").find(s); val n = Regex("^(?:el )?(\\d{1,2})[/. -](\\d{1,2})(?:[/. -]\\d{2,4})?$").find(s)
+        val x = r?.groupValues?.get(1) ?: n?.groupValues?.get(1) ?: return null; val d = x.toIntOrNull() ?: if (x == "primero") 1 else DIAS_DEL_MES.indexOf(x) + 1
+        val m = if (r != null) MESES.indexOf(r.groupValues[2].replace("setiembre", "septiembre")) + 1 else n!!.groupValues[2].toInt()
+        return if (m in 1..12 && d in 1..CUANTOS[m - 1]) m to d else null
+    }
     private fun dicho(n: Int, fem: Boolean = false): String = if (n == 1) (if (fem) "una" else "un") else NUM.getOrNull(n) ?: n.toString()
 
     /** El calendario de donde vives, y ahora. */

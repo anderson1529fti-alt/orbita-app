@@ -779,6 +779,7 @@ private fun npSource(t: Track?): String = when {
     Player.source == "radio" -> "Órbita FM · modo radio"
     Player.source == "daily" -> "Tu mezcla del día"
     Player.source == "mix" -> "Mezcla · " + (Nova.mixName ?: "")
+    Player.source == "recuerdo" -> "De tu memoria" + (if (Libreta.nombre.isNotEmpty()) " · " + Libreta.nombre else "")
     else -> "Desde tu biblioteca"
 }
 

@@ -156,18 +156,16 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
         if (a < desde) cierraDeNuevo(a, minOf(b, desde))
         rehazAbiertos(); cambia(); return n
     }
-    /** Las de un rato desde el principio, mes a mes (las de una costumbre pueden ser de cualquier año). */
-    private fun cuales(r: Rato): List<Long> {
-        val l = ArrayList<Long>(); val p = db.primera(maxOf(r.a, EPOCA)); if (p == 0L) return l
+    /** Las de un rato, desde el principio y mes a mes (las de una costumbre pueden ser de cualquier año): las que borraría [olvida]. */
+    fun todas(r: Rato): List<Escucha> {
+        val l = ArrayList<Escucha>(); val p = db.primera(maxOf(r.a, EPOCA)); if (p == 0L) return l
         var c = Meses.clave(p, tz); val fin = minOf(r.b, ahora() + DIA)
-        while (true) { val (a, b) = Meses.limites(c, tz); if (a >= fin) return l; for (v in db.escuchas(maxOf(a, r.a), minOf(b, r.b))) lee(v)?.let { if (r.vale(it)) l.add(it.ts) }; c = Meses.mas(c, 1) }
+        while (true) { val (a, b) = Meses.limites(c, tz); if (a >= fin) return l; for (v in db.escuchas(maxOf(a, r.a), minOf(b, r.b))) lee(v)?.let { if (r.vale(it)) l.add(it) }; c = Meses.mas(c, 1) }
     }
-    /** Cuántas escuchas son de un rato: las que borraría [olvida]. */
-    fun todas(r: Rato): Int = cuales(r).size
     /** Borra las de un rato, también las de una costumbre («lo del coche»), y dice cuántas eran. */
     fun olvida(r: Rato): Int {
         if (r.horas == null && r.dias == null && r.con.isEmpty()) return olvida(r.a, r.b)
-        val l = cuales(r); if (l.isEmpty()) return 0
+        val l = todas(r).map { it.ts }; if (l.isEmpty()) return 0
         synchronized(this) {
             val n = db.quita(l.distinct()); val s = l.toHashSet(); cuantas -= n; vivas.removeAll { it.ts in s }
             if (l.first() < desde) cierraDeNuevo(l.first(), l.last { it < desde } + 1)
