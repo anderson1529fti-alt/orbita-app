@@ -137,6 +137,8 @@ object Parejas {
         fun conTuya(c: Carta, n: Int): Mazo = Mazo(n, mash, listOf(c) + cartas.filter { !it.tuya && son(it) != son(c) })
         /** Y detrás, las que se van encontrando. */
         fun suma(l: List<Carta>): Mazo { val ya = cartas.mapTo(HashSet()) { son(it) }; val mas = l.filter { ya.add(son(it)) }; return if (mas.isEmpty()) this else Mazo(n, mash, cartas + mas) }
+        /** Lo mismo, pero si las que había no casan (era lo mejor que tenía hasta entonces) y estas sí, van delante: es otro mazo, el [n]. */
+        fun mejora(l: List<Carta>, n: Int): Mazo { val x = suma(l); val mas = x.cartas.drop(cartas.size); return if (cartas.isNotEmpty() && cartas.none { it.tuya || it.casan } && mas.any { it.casan }) Mazo(n, mash, mas + cartas) else x }
         /** Ha escuchado alguna que le faltaba: lo que ahora se sabe de cada carta (null: lo mismo). */
         fun repasa(sabe: (List<String>) -> Carta?): Mazo {
             val l = cartas.map { c -> sabe(c.ids)?.takeIf { it.porque != c.porque || it.casan != c.casan }?.let { Carta(c.ids, it.porque, it.casan, c.tuya) } ?: c }

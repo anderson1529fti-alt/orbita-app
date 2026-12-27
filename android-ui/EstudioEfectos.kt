@@ -74,7 +74,8 @@ private fun abre(que: String) { Cabina.abierto[que] = !abierto(que) }
 @Composable
 internal fun Efectos(sk: Skin, lv: Int, donde: String, nova: List<NovaFx.Spec>) = Column(Modifier.fillMaxWidth().spot("cab-fx")) {
     val mios = Cabina.fxOf(donde); val total = donde == "total"; val quien = Nova.name()
-    if (nova.isNotEmpty()) Parrafo("$quien pone " + Recordar.junta(nova.mapNotNull { NovaFx.tipo(it.t)?.nombre?.lowercase() }.distinct()) + if (total) ". Si añades uno, estos pasan a ser tuyos y los puedes cambiar." else ". Los tuyos van detrás.", sk, Modifier.padding(bottom = 6.dp))
+    val suyos = nova.mapNotNull { NovaFx.tipo(it.t)?.nombre?.lowercase() }.distinct()
+    if (suyos.isNotEmpty()) Parrafo("$quien pone " + Recordar.junta(suyos) + if (!total) ". Los tuyos van detrás." else if (suyos.size == 1) ". Si añades otro, este pasa a ser tuyo y lo puedes cambiar." else ". Si añades otro, estos pasan a ser tuyos y los puedes cambiar.", sk, Modifier.padding(bottom = 6.dp))
     else if (mios.isEmpty() && !total) Parrafo("Suena tal cual. Ponle uno suelto, o una combinación ya montada.", sk, Modifier.padding(bottom = 6.dp))
     for ((k, s) in mios.withIndex()) key("$donde/$k/${s.t}") { Efecto(sk, lv, donde, k, s, mios.size) }
     val on = Cabina.fxAdd == donde

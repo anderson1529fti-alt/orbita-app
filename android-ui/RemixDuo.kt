@@ -115,7 +115,8 @@ internal object RemixDuo : Elector {
             main.post {
                 if (q == pedido) {
                     todas = c; val r = mazo.repasa { ids -> val s = ids.mapNotNull { por[it] }; if (s.size == ids.size) Parejas.carta(s, m.mash, false) else null }
-                    mazo = r.suma(nuevas); aplica()
+                    // (si lo que tienes delante no casaba y ahora hay parejas que sí, pasan delante; si ya has seguido con ella, no)
+                    mazo = if (fase == 1) r.mejora(nuevas, cuenta + 1) else r.suma(nuevas); if (mazo.n != m.n) { cuenta = mazo.n; va = 0 }; aplica()
                 }
             }
         }

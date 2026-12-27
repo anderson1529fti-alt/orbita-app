@@ -46,12 +46,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -119,12 +122,16 @@ private data class Sitio(val nombre: String) : ModifierNodeElement<EnSitio>() {
     override fun update(node: EnSitio) = node.llama(nombre)
     override fun InspectorInfo.inspectableProperties() { name = "spot"; value = nombre }
 }
-/** Algo con nombre, mientras está en la pantalla (en una lista larga, lo que no se ve no está). */
-private class EnSitio(private var nombre: String) : Modifier.Node(), LayoutAwareModifierNode {
+/**
+ * Algo con nombre, mientras está en la pantalla (en una lista larga, lo que no se ve no está). Al salir de una lista y volver, Compose lo aprovecha tal cual, sin
+ * colocar otra vez lo de dentro (onPlaced no llega): entonces se sabe dónde está cuando se dibuja.
+ */
+private class EnSitio(private var nombre: String) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
     private var donde: LayoutCoordinates? = null
     override fun onAttach() = entra()
     override fun onDetach() { sale(); donde = null }
     override fun onPlaced(coordinates: LayoutCoordinates) { donde = coordinates }
+    override fun ContentDrawScope.draw() { if (donde == null) donde = requireLayoutCoordinates(); drawContent() }
     fun llama(n: String) { if (n != nombre) { if (isAttached) sale(); nombre = n; if (isAttached) entra() } }
     private fun entra() { hay.getOrPut(nombre) { ArrayList(1) }.add(this) }
     private fun sale() { val l = hay[nombre] ?: return; l.remove(this); if (l.isEmpty()) hay.remove(nombre) }

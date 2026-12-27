@@ -1652,13 +1652,16 @@ try {
     const tA = await lleva9(0, 1);
     const c1 = await C(); shot('cabina-movida');
     const tD = await tapAt('cab-deshacer'); await sleep(1300); const c1b = await C();
-    await U('cabLleva', { i: 0, j: 2 }); await sleep(900); const c1c = await C();
+    // (varios órdenes pueden casar igual de bien, y si ya va en uno de esos no lo toca: se la pide desde uno que case peor. Lo que sigue va con el que deje; las marcas: 0 casan, 1 con ajuste, 2 chocan)
+    const choca9 = c => ((c && c.marks) || []).reduce((a, b) => a + b, 0); let c1c = null;
+    for (const [i, j] of [[0, 1], [1, 2], [0, 1], [1, 2], [0, 1]]) { await U('cabLleva', { i, j }); await sleep(900); c1c = await C(); if (choca9(c1c) > choca9(c0)) break; }
     await see('cab-ordena', 700); const tO = await tapAt('cab-ordena'); await sleep(1500); if (!tO) { await U('cabAuto'); await sleep(1000); }
-    const c2 = await C();
+    const c2 = await C(), va9 = (c2 && c2.ids) || [];
     check('9.0 beta 4: en el Estudio un trozo se lleva con el dedo a otro sitio, y «Deshacer» lo devuelve al suyo',
       tA && !!c1 && c1.ids[0] === c0.ids[1] && c1.ids[1] === c0.ids[0] && (pj(c1).songs || [])[0]?.id === c0.ids[1] && c1.puede === true && tD && !!c1b && c1b.ids.join() === c0.ids.join(),
       JSON.stringify({ tA, antes: c0 && c0.ids, llevada: c1 && c1.ids, tD, deshecho: c1b && c1b.ids }));
-    check('«Nova las ordena» las vuelve a poner en el orden que mejor casa', !!c1c && c1c.ids.join() !== c0.ids.join() && !!c2 && c2.ids.join() === c0.ids.join(), JSON.stringify({ antes: c1c && c1c.ids, tO, nova: c2 && c2.ids }));
+    check('«Nova las ordena» las pone en un orden que casa tan bien como el suyo', !!c1c && !!c2 && va9.slice().sort().join() === c0.ids.slice().sort().join() && choca9(c2) <= choca9(c0) && (choca9(c1c) <= choca9(c0) || va9.join() !== c1c.ids.join()),
+      JSON.stringify({ suyo: [c0.ids, c0.marks], antes: c1c && [c1c.ids, c1c.marks], tO, nova: c2 && [c2.ids, c2.marks] }));
     // el trozo de la segunda: empieza en el compás 4 (así hay sitio para un paso largo) y se acorta arrastrando su final
     await U('cabSeg', { i: 1, body: 4, len: 12 }); await sleep(600);
     await see('cab-c-1', 900); await tapAt('cab-c-1'); await sleep(900);
@@ -1675,7 +1678,7 @@ try {
     shot('cabina-trozo');
     const c4 = await C(); const tz4 = (c4 && c4.trozos && c4.trozos[1]) || [];
     check('el trozo de una canción se elige (desde el compás 4) y se cambia arrastrando su final en la onda',
-      tz[0] === 4 && tz[1] === 12 && dragged && tz4[0] === 4 && tz4[1] >= 8 && tz4[1] <= 10 && (c4?.segs || []).includes(c0.ids[1]),
+      tz[0] === 4 && tz[1] === 12 && dragged && tz4[0] === 4 && tz4[1] >= 8 && tz4[1] <= 10 && (c4?.segs || []).includes(va9[1]),
       JSON.stringify({ antes: tz, despues: tz4, onda: ro, segs: c4 && c4.segs }));
     // el paso de la 1 a la 2: «Filtro» y luego «Personalizado», moviendo una curva con el dedo
     await U('cabSel', { sel: '' }); await sleep(600);
@@ -1717,7 +1720,7 @@ try {
     await sleep(800);
     const c9 = await C(); const tr9 = (pj(c9).trans || [])[0] || {};
     check('el proyecto se guarda y se vuelve a abrir desde «Crear un remix» tal cual (orden, trozo y paso)',
-      !!c8 && c8.projects.length >= 1 && !!c8.proj && pr && back && (c9?.ids || []).join() === c0.ids.join() && tr9.t === 'personal' && (c9?.trozos?.[1] || [])[0] === 4 && c9?.proj === c8.proj,
+      !!c8 && c8.projects.length >= 1 && !!c8.proj && pr && back && (c9?.ids || []).join() === va9.join() && tr9.t === 'personal' && (c9?.trozos?.[1] || [])[0] === 4 && c9?.proj === c8.proj,
       JSON.stringify({ guardado: c8 && { proj: c8.proj, projects: c8.projects }, pr, back, abierto: c9 && { ids: c9.ids, proj: c9.proj, trozos: c9.trozos, paso: tr9 } }));
     // hacer el remix con lo de la Cabina
     await tapAt('cab-hacer'); await sleep(2500);
@@ -1726,7 +1729,7 @@ try {
     const r1 = (await js(NI).catch(() => ({}))).remix || {}; let ri = {}; try { ri = JSON.parse(r1.info || '{}'); } catch (e) { }
     log('  remix de la cabina: ' + JSON.stringify({ result: r1.result, title: r1.title, dur: r1.dur, err: r1.err, ms: r1.ms }) + ' · ' + (r1.info || '').slice(0, 900));
     check('«Hacer el remix» hace el remix con lo de la Cabina: tu orden, tu trozo y tu paso «personalizado»',
-      done && !!r1.result && !r1.err && (ri.songs || []).map(x => x.id).join() === c0.ids.join() && ((ri.trans || [])[0] || {}).t === 'personal' && ((ri.songs || [])[1] || {}).body === 4,
+      done && !!r1.result && !r1.err && (ri.songs || []).map(x => x.id).join() === va9.join() && ((ri.trans || [])[0] || {}).t === 'personal' && ((ri.songs || [])[1] || {}).body === 4,
       JSON.stringify({ done, r: { result: r1.result, err: r1.err }, orden: (ri.songs || []).map(x => x.id), trans: ri.trans }));
     // «Retocar en la Cabina» lo abre tal cual; y pedírselo a Nova
     await U('remixClose'); await sleep(500);
@@ -1737,7 +1740,10 @@ try {
     await U('cabRetocar'); 
     const rt = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`, 60000);
     const c10 = await C();
-    check('«Retocar en la Cabina» abre el remix hecho, con sus pasos', rt && !!c10 && c10.ids.length === 3 && c10.own.length === 2, JSON.stringify(c10 && { ids: c10.ids, own: c10.own }));
+    // (9.0 beta 4 · como se hizo en el Estudio, se abre como lo dejaste: solo es tuyo el paso que cambiaste)
+    const tipos = l => (l || []).map(x => x.t).join();
+    check('«Retocar en el Estudio» abre el remix hecho, como lo dejaste: el mismo orden y los mismos pasos', rt && !!c10 && c10.ids.join() === va9.join() && c10.own.includes(va9[0] + '>' + va9[1]) && tipos(pj(c10).trans) === tipos(ri.trans),
+      JSON.stringify(c10 && { ids: c10.ids, own: c10.own, pasos: tipos(pj(c10).trans), hecho: tipos(ri.trans) }));
     // con el modo claro
     await U('estilo', { id: 'orbita' }); await U('estiloModo', { v: 'claro' }); await sleep(1800);
     await U('cabSel', { sel: 't:0' }); await sleep(900); await see('cab-t-0', 420); await sleep(700); shot('cabina-claro');
@@ -1786,7 +1792,7 @@ try {
       const s0 = (await js(NI).catch(() => null)) || {}, V = s0.rects || {}, r0 = s0.remix || {}, d0 = r0.duo || {}, k0 = d0.cartas || [];
       log('  parejas: ' + JSON.stringify(k0) + ' · ' + d0.parejas);
       check('9.0 beta 4: al abrir el remix desde Inicio, Nova trae parejas de tus canciones ya pensadas: ninguna repetida, cada una con su motivo, y la de delante es la que se haría',
-        hay && d0.fase === 1 && k0.length > 1 && k0.every(c => c.ids.length === 2 && c.ids[0] !== c.ids[1] && !!c.porque) && new Set(k0.map(par)).size === k0.length && (r0.picked || []).join() === k0[0].ids.join(),
+        hay && d0.fase === 1 && k0.length > 1 && k0.every(c => c.ids.length === 2 && c.ids[0] !== c.ids[1] && !!c.porque) && new Set(k0.map(par)).size === k0.length && (r0.picked || []).join() === k0[0].ids.join() && (k0[0].casan || !k0.some(c => c.casan)),
         JSON.stringify({ tI, hay, duo: d0, picked: r0.picked }));
       check('9.0 beta 4: la carta de delante y sus botones caben en la pantalla sin deslizar', ['remix-duo-0', 'remix-duo-1', 'remix-porque', 'remix-otras', 'remix-elijo', 'remix-siguiente'].every(n => seVe(V[n])),
         JSON.stringify(Object.fromEntries(['remix-duo-0', 'remix-duo-1', 'remix-porque', 'remix-otras', 'remix-elijo', 'remix-siguiente'].map(n => [n, V[n] || null]))));

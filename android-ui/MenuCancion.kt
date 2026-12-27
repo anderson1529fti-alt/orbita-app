@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.io.File
 
@@ -232,8 +233,9 @@ private fun MenuItem(sk: Skin, icon: String, text: String, tag: String = "", dan
     Row(Modifier.cascadeNext(15).fillMaxWidth().clip(sk.r(12f)).press(0.97f, feel = true, onClick = onClick).spot("menu-" + spotName(icon)).semantics { contentDescription = text }.padding(horizontal = 8.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Ico(icon, 20f, if (danger) p.bad else p.muted, sw = 2f)
-        T(text, 15.5f * sk.tk, c, Modifier.weight(1f), weight = FontWeight.Bold, maxLines = 1)
-        if (tag.isNotEmpty()) T(tag, 12.5f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, maxLines = 1)
+        // (9.0 beta 4 · lo que hace el botón se lee siempre entero: si no caben los dos, se corta lo de la derecha)
+        T(text, 15.5f * sk.tk, c, weight = FontWeight.Bold, maxLines = 1)
+        if (tag.isNotEmpty()) T(tag, 12.5f * sk.tk, p.muted, Modifier.weight(1f), family = Mono, weight = FontWeight.SemiBold, maxLines = 1, align = TextAlign.End)
     }
 }
 
@@ -264,7 +266,7 @@ internal fun MoreWindow(sk: Skin) {
             val local = !t.net && !t.demo
             if (!t.net) MenuItem(sk, M_LIST, "Añadir a una lista") { MenuCancion.go("addlist") }
             if (!t.demo) MenuItem(sk, M_SHARE, "Compartir") { Ventanas.gone("more"); MenuCancion.share(t) }
-            if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", "Con otra que case con ella") { Ventanas.gone("more"); Remix.open(t.id) }
+            if (Remix.usable(t)) MenuItem(sk, I_REMIX, "Crear un remix", "con otra tuya") { Ventanas.gone("more"); Remix.open(t.id) }
             // (8.2 beta 4 · el productor: con esta canción, Nova lo hace todo sola; y un remix suyo se retoca por secciones)
             if (Remix.usable(t)) MenuItem(sk, I_PRODUCTOR, "Que lo haga ${Nova.name()}") { Ventanas.gone("more"); Remix.open(t.id, nova = true) }
             // (8.2 beta 5 · el Estudio, con cualquier canción: dentro se añaden más)

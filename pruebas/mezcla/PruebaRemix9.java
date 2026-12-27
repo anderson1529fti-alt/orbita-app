@@ -495,12 +495,28 @@ public class PruebaRemix9 {
         mira("los remixes guardados antes llevan su compresor de siempre; los nuevos, no", ok && NovaRemix.MV == 2, l.toString());
     }
 
+    // ---------------------------------------------------------------- 11 · los efectos que suenan una vez, en todo el remix
+    static void frena() throws Exception {
+        System.out.println("== 11 · un frenazo en todo el remix para el disco al final del todo, no antes");
+        final NovaRemix.Song s = hace("fren", 40, 9, new int[] { 0 }, 4, 36); double[][] w = new double[4][]; String[] ids = { "", "frenazo_vinilo", "frenazo_cinta", "rebobinado" };
+        for (int k = 0; k < ids.length; k++) {
+            NovaRemix.Opts q = new NovaRemix.Opts(); q.novaFx = false; q.novaSynth = false; q.banda = false; q.arreglos = false; q.segT = new double[][] { { 0, 48 } }; q.fxTotal = k == 0 ? "[]" : fx(new NovaFx.Spec(ids[k]));
+            NovaRemix.Renderer r = motor(NovaRemix.plan(List.of(s.copy()), q), null); NovaRemix.Deck d = r.decks.get(0); double cuerpo = d.outBar(d.s.body + d.s.len), fin = d.outEnd, b = d.beatSec; float[] x = suena(r);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"silencios\":([0-9.]+)").matcher(r.qc());
+            w[k] = new double[] { fin - cuerpo, lado(x, 0, cuerpo + b, fin - 3 * b), tono(x, 0, 220, fin - 0.6 * b, fin - 0.3 * b), m.find() ? Double.parseDouble(m.group(1)) : -1 };
+            if (k == 0) { mira("(después de la canción hay un final de varios compases)", w[0][0] > 4 && w[0][1] > -40, n(w[0][0]) + " s · " + n(w[0][1]) + " dB"); continue; }
+            mira(ids[k] + ": el final suena entero y no deja un silencio", Math.abs(w[k][1] - w[0][1]) < 1 && w[k][3] < 0.5, "final " + n(w[0][1]) + " → " + n(w[k][1]) + " dB · " + n(w[k][3]) + " s en silencio");
+            if (k == 1) mira(ids[k] + ": y el disco se para en el último golpe (su nota se hunde)", w[k][2] < w[0][2] - 8, n(w[0][2]) + " → " + n(w[k][2]) + " dB");
+        }
+    }
+
     /** El mismo sonido, q veces más largo. */
     static float[] estira(float[] w, double q) { float[] o = new float[(int) (w.length / 2 * q) * 2]; for (int i = 0; i < o.length / 2; i++) { double x = i / q; int k = (int) x; double f = x - k; for (int l = 0; l < 2; l++) o[2 * i + l] = 2 * k + 2 + l < w.length ? (float) (w[2 * k + l] * (1 - f) + w[2 * k + 2 + l] * f) : 0; } return o; }
 
     public static void main(String[] a) throws Exception {
-        String q = a.length > 0 ? a[0] : "";   // (una parte suelta: aparte, acordes, nova, combos, dos, saltos, antes, linea, estudio, sube)
+        String q = a.length > 0 ? a[0] : "";   // (una parte suelta: aparte, acordes, nova, combos, dos, saltos, antes, linea, estudio, sube, frena)
         if (q.isEmpty() || q.equals("aparte")) aparte(); if (q.isEmpty() || q.equals("acordes")) acordes(); if (q.isEmpty() || q.equals("nova")) nova(); if (q.isEmpty() || q.equals("combos")) combos(); if (q.isEmpty() || q.equals("dos")) dos(); if (q.isEmpty() || q.equals("saltos")) saltos(); if (q.isEmpty() || q.equals("antes")) antes(); if (q.isEmpty() || q.equals("linea")) linea(); if (q.isEmpty() || q.equals("estudio")) estudio(); if (q.isEmpty() || q.equals("sube")) sube();
+        if (q.isEmpty() || q.equals("frena")) frena();
         System.out.println(bien + " de " + (bien + mal) + " bien"); if (mal > 0) System.exit(1);
     }
 }

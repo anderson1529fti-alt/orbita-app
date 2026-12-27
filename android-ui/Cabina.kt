@@ -432,9 +432,9 @@ internal object Cabina {
         val list = ids.mapNotNull { q -> songs[Piezas.de(q)]?.copy() }
         if (busy || list.size < 2 || canciones() < ids.size) return
         val op = NovaRemix.Opts(); op.perSong = Remix.perSong(); op.style = Remix.styleIdx(); op.perso = Remix.persoIdx()
-        val order = NovaRemix.plan(list, op).order.map { it.id }
-        ids.clear(); ids.addAll(order); sel = ""
-        Toque.tick(); replan()
+        val order = NovaRemix.plan(list, op).order.map { it.id }; Toque.tick()
+        if (order == ids.toList()) { Nativo.toast("Ya van en el orden que mejor casa"); return }
+        ids.clear(); ids.addAll(order); sel = ""; replan()
     }
 
     /** El paso i: t = -1 vuelve a «Auto» (lo decide Nova); x = 0, los compases de ahora. */

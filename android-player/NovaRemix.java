@@ -4291,9 +4291,10 @@ public final class NovaRemix {
                 d.fx = cs[0]; d.fxV = cs[1]; d.fxM = cs[2];
             }
             if (p.fxTotal != null && !p.fxTotal.isEmpty()) {
-                final double bt = 60 / p.T;
+                // (9.0 beta 4 · los que suenan una vez, al final de todo: iban al acabar la última canción, y sus compases de salida se quedaban mudos)
+                final double bt = 60 / p.T, fin = decks.get(n - 1).outEnd / (4 * bt);
                 Deck d0 = decks.get(0);
-                fxT = NovaFx.cadena(suaves(frenos(p.fxTotal, acaba[n - 1] / (4 * bt), bt), p.mv), bt, d0.outBar(d0.s.body), c -> c * 4 * bt);
+                fxT = NovaFx.cadena(suaves(frenos(p.fxTotal, fin, bt), p.mv), bt, d0.outBar(d0.s.body), c -> c * 4 * bt);
                 if (fxT.vacia()) fxT = null;
                 // (9.0 beta 4 · los que cantan, en los acordes de la canción que manda en cada momento)
                 else fxT.canta(t -> { int i = 0; while (i + 1 < n && manda[i + 1] <= t) i++; return decks.get(i).suAcorde(t); }, decks.get(n - 1).s.keyOut);
