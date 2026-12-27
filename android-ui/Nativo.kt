@@ -201,10 +201,10 @@ object Nativo {
         barras()
     }
     private var buscaColores = ""
-    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, la cabina…) y mientras se abre Órbita. */
+    /** 9.0 · Los iconos de arriba y de abajo, según lo que se ve: claros donde siempre es de noche (el Karaoke, el visualizador…) y mientras se abre Órbita. */
     fun barras() {
         var osc: Boolean? = null
-        for (id in Ventanas.stack.asReversed()) { osc = when (id) { "karaoke", "cabina", "viz" -> true; "np", "recap", "onb", "alarm" -> false; else -> null }; if (osc != null) break }
+        for (id in Ventanas.stack.asReversed()) { osc = when (id) { "karaoke", "viz" -> true; "np", "recap", "onb", "alarm", "cabina" -> false; else -> null }; if (osc != null) break }
         bars(UiState.look.light && !Estreno.oscura && !(osc ?: (UiState.screen == "karaoke" && !Dos.on)))
     }
 

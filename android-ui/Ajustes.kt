@@ -456,11 +456,13 @@ object Copia {
         // (8.4 beta 8 · los proyectos del Estudio: con las canciones de este móvil y junto a los que ya tengas)
         var cab = 0
         fun cabDe(p: Map<String, Any?>): Map<String, Any?>? {
-            val ids = (Json.list(p["ids"]) ?: return null).mapNotNull { mapId(Json.s(it)) }.distinct(); if (ids.isEmpty()) return null
+            // (9.0 beta 4 · una canción puede salir varias veces: la misma pieza, con la canción de este móvil)
+            fun pieza(q: String): String? = mapId(Piezas.de(q))?.let { Piezas.como(q, it) }
+            val ids = (Json.list(p["ids"]) ?: return null).mapNotNull { pieza(Json.s(it)) }.distinct(); if (ids.isEmpty()) return null
             val n = LinkedHashMap(p); n["ids"] = ids
-            for (k in listOf("seg", "niveles", "fx")) Json.obj(p[k])?.let { o -> n[k] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) mapId(kk)?.let { m[it] = v } } }
-            Json.obj(p["pasos"])?.let { o -> n["pasos"] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) { val ab = kk.split(">"); if (ab.size != 2) continue; val x = mapId(ab[0]); val y = mapId(ab[1]); if (x != null && y != null) m["$x>$y"] = v } } }
-            Json.list(p["noVoz"])?.let { l -> n["noVoz"] = l.mapNotNull { mapId(Json.s(it)) } }
+            for (k in listOf("seg", "niveles", "fx")) Json.obj(p[k])?.let { o -> n[k] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) pieza(kk)?.let { m[it] = v } } }
+            Json.obj(p["pasos"])?.let { o -> n["pasos"] = LinkedHashMap<String, Any?>().also { m -> for ((kk, v) in o) { val ab = kk.split(">"); if (ab.size != 2) continue; val x = pieza(ab[0]); val y = pieza(ab[1]); if (x != null && y != null) m["$x>$y"] = v } } }
+            Json.list(p["noVoz"])?.let { l -> n["noVoz"] = l.mapNotNull { pieza(Json.s(it)) } }
             return n
         }
         for ((k, v) in Json.obj(j["settings"]) ?: emptyMap()) {

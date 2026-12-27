@@ -157,7 +157,7 @@ final class NovaQC {
         if (p.banda && d.graves) hp = Math.max(hp, d.bhp.at(t));
         double x = k - s.body;
         for (NovaFx.Spec f : p.fxDe(i)) {
-            if (!f.on) continue;
+            if (!f.on || p.stems && f.en.equals("voz")) continue;   // (9.0 beta 4 · uno solo en su voz no le quita graves a la canción)
             boolean pa = f.t.equals("paso_alto"), pb = f.t.equals("paso_bajo"), eq = f.t.equals("eq");
             if (!pa && !pb && !eq) continue;
             if (valor(f, "m", x, f.m) < 0.5) continue;
@@ -386,7 +386,7 @@ final class NovaQC {
         NovaRemix.Song s = p.order.get(i);
         StringBuilder b = new StringBuilder();
         int kb = s.body + k, sec = s.secAt(kb);
-        b.append(s.idx).append(':').append(sec >= 0 && sec < s.secK.length ? s.secK[sec] : -1).append(':');
+        b.append(s.id).append(':').append(sec >= 0 && sec < s.secK.length ? s.secK[sec] : -1).append(':');
         if (s.acK.length > 0) for (int q = 0; q < 4; q++) b.append(s.acordeEn(s.tBar(kb + q / 4.0) + 0.05)).append(',');
         else b.append('b').append(kb);
         b.append(s.inst ? "i" : s.cantaEn(kb, kb + 1, false) ? "v" : "-");
@@ -437,13 +437,12 @@ final class NovaQC {
             forma.append("IGSDPF".charAt(b));
         }
         StringBuilder pasos = new StringBuilder();
-        for (int t : p.trans) pasos.append("fbelcpm".charAt(Math.max(0, Math.min(6, t))));
+        for (int t : p.trans) pasos.append("fbelcpmxds".charAt(Math.max(0, Math.min(9, t))));
         String dados = "-";
         for (NovaSynth.Sonido so : p.sonidos) if (so.banda() && p.genero >= 0) { NovaBanda.Dados d = new NovaBanda.Dados(p.genero, so.var); dados = "" + d.kit + d.bajo + d.acorde + d.melodia; break; }
-        long hs = 0; Set<Integer> ya = new HashSet<>();
-        for (NovaRemix.Song s : p.order) if (ya.add(s.idx)) hs += s.id.hashCode() & 0xffffffffL;
-        Set<Integer> dist = new HashSet<>(); for (NovaRemix.Song s : p.order) dist.add(s.idx);
-        return "1|" + p.perso + "|" + p.style + "|" + dist.size() + "|" + forma + "|" + pasos + "|" + dados + "|" + Long.toHexString(hs);
+        long hs = 0; final List<NovaRemix.Song> unas = NovaRemix.unas(p.order);
+        for (NovaRemix.Song s : unas) hs += s.id.hashCode() & 0xffffffffL;
+        return "1|" + p.perso + "|" + p.style + "|" + unas.size() + "|" + forma + "|" + pasos + "|" + dados + "|" + Long.toHexString(hs);
     }
     private static int letra(Linea L, int j) {
         String b = L.banda[j];
@@ -1023,7 +1022,7 @@ final class NovaQC {
         boolean lat = NovaRemix.latino(full.perso);
         double s = m.drop && !calma ? (lat ? 0.35 * clamp(x.golpe / 6) + 0.65 * clamp((x.contraste + 3) / 4) : 0.7 * clamp((x.golpe - 2) / 10) + 0.3 * clamp((x.contraste + 3) / 4))
             : clamp((x.contraste + 3) / 4);
-        if (x.pico > 6) s *= 0.7;
+        if (x.pico > picoMax(full)) s *= 0.7;
         if (!Double.isNaN(x.tapa) && x.tapa > 0) s *= 0.7;
         if (!Double.isNaN(x.graves) && (x.graves > GRAVES_MAX || x.graves < GRAVES_MIN || x.agudos < AGUDOS_MIN || x.agudos > AGUDOS_MAX)) s *= 0.8;
         x.nota = s;
@@ -1031,6 +1030,8 @@ final class NovaQC {
         return x;
     }
 
+    /** El pico (dB, en crudo) desde el que algo suena demasiado fuerte (9.0 beta 4 · sin el compresor del total, las canciones solas ya llegan a 6). */
+    static double picoMax(NovaRemix.Plan p) { return p.mv >= 2 ? 10 : 6; }
     /** Lo que se corrige después de oírlo (solo en la banda: lo demás lo iguala el mastering): si tapa la voz, si sobran o faltan graves y si pasa de fuerte. */
     static boolean corrigeOido(NovaRemix.Plan p, Version v) {
         if (!p.banda || v.pruebas.isEmpty()) return false;
@@ -1058,7 +1059,7 @@ final class NovaQC {
                 algo = true;
             }
         }
-        if (pk > 6 && v.hechas.add("pico")) {
+        if (pk > picoMax(p) && v.hechas.add("pico")) {
             for (NovaSynth.Sonido so : p.sonidos) if (so.banda()) so.vol *= 0.8f;
             v.corr.add("Al probarlo, mi banda sonaba demasiado fuerte: la he bajado un poco");
             algo = true;
@@ -1262,12 +1263,18 @@ final class NovaQC {
         // (8.2 beta 5 · cómo empieza, dicho para la ficha; la de antes, «con el bombo», no se dice)
         if (p != null && p.entrada > 0 && p.entrada < NovaBanda.ENTRADA_DICHA.length) b.append(",\"entrada\":\"").append(esc(NovaBanda.ENTRADA_DICHA[p.entrada])).append('"');
         b.append(",\"secciones\":[");
+        int de = -1;   // (la última canción que ha sonado)
         for (int q = 0; q < f.secs.size(); q++) {
             Seccion s = f.secs.get(q);
-            String c = p != null && s.pista >= 0 && s.pista < p.order.size() ? p.order.get(s.pista).title : "";
+            NovaRemix.Song c = p != null && s.pista >= 0 && s.pista < p.order.size() ? p.order.get(s.pista) : null;
             if (q > 0) b.append(',');
-            b.append(String.format(Locale.US, "{\"k\":\"%s\",\"n\":\"%s\",\"t0\":%.2f,\"t1\":%.2f,\"j0\":%d,\"j1\":%d,\"p\":%d,\"b\":%b,\"c\":\"%s\"}",
-                s.k, s.nombre(), s.t0, s.t1, s.j0, s.j1, s.pista, s.banda, esc(c)));
+            b.append(String.format(Locale.US, "{\"k\":\"%s\",\"n\":\"%s\",\"t0\":%.2f,\"t1\":%.2f,\"j0\":%d,\"j1\":%d,\"p\":%d,\"b\":%b,\"c\":\"%s\"",
+                s.k, s.nombre(), s.t0, s.t1, s.j0, s.j1, s.pista, s.banda, c != null ? esc(c.title) : ""));
+            // (9.0 beta 4 · «i»: qué canción es, por su clave; «u»: al cambiar de trozo, cómo se une con el de antes)
+            if (c != null) b.append(",\"i\":\"").append(esc(c.id)).append('"');
+            if (c != null && de >= 0 && s.pista != de && s.pista >= 1 && s.pista - 1 < p.trans.length) b.append(",\"u\":\"").append(NovaDj.nombre(p, s.pista - 1)).append('"');
+            if (c != null) de = s.pista;
+            b.append('}');
         }
         return b.append(']').toString();
     }

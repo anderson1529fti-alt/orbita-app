@@ -245,6 +245,8 @@ object Ventanas {
         // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
         if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
         if (top == "mezcladj" && MezclaDj.atras()) return true   // (9.0 · eligiendo canciones: a lo que proponía Nova)
+        if (top == "remix" && RemixDuo.atras()) return true      // (9.0 beta 4 · lo mismo en el remix, y de «¿Cómo lo quieres?» a las cartas)
+        if (top == "cabina" && Cabina.vuelve()) return true      // (9.0 beta 4 · en el Estudio, primero lo que esté abierto)
         close(top); return true
     }
 }
@@ -320,7 +322,7 @@ fun NatWindows() {
             val sale = remember { Animatable(0f) }; val llega = remember { Animatable(if (lv == 0 || !grande || w.id == "karaoke" || Intro.up) 1f else 0f) }
             if (llega.value < 1f) LaunchedEffect(Unit) { llega.animateTo(1f, tween(Mov.ms(lv, 340), easing = CURVA)) }
             if (w.va) LaunchedEffect(Unit) { sale.animateTo(1f, tween(Mov.ms(lv, Pila.tarda(w.id)), easing = LinearEasing)); Ventanas.quita(w.n) }
-            CompositionLocalProvider(LocalSale provides sale.asState()) {
+            CompositionLocalProvider(LocalSale provides sale.asState(), LocalEncima provides grande) {
                 Box(Modifier.fillMaxSize().then(if (grande) Modifier.telaGrande({ llega.value }, { sale.value }, lv) else Modifier).then(if (w.va) Modifier.yaNo() else Modifier), contentAlignment = Alignment.BottomCenter) { Ventana(w.id, sk) }
             }
         }
@@ -332,6 +334,8 @@ fun NatWindows() {
 
 /** 9.0 · Cuánto se ha ido ya la ventana en la que se está (de 0, puesta, a 1, ya no se ve). La lee quien dibuja, así que nada se rehace. */
 internal val LocalSale = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+/** 9.0 beta 4 · Dentro de una ventana que lo tapa todo: aunque lo de debajo esté quieto ([Tapa]), lo suyo se ve y se mueve. */
+internal val LocalEncima = staticCompositionLocalOf { false }
 
 /** 9.0 · Una ventana que ocupa toda la pantalla: llega creciendo un poco desde abajo y, al cerrarla, se encoge y se apaga dejando ver lo de detrás. */
 private fun Modifier.telaGrande(llega: () -> Float, sale: () -> Float, lv: Int): Modifier = this.graphicsLayer {
@@ -362,16 +366,15 @@ private fun Ventana(id: String, sk: Skin) {
         "addlist" -> AddListWindow(sk)
         "speed" -> SpeedWindow(sk)
         "miniviz" -> MiniVizWindow(sk)
-        // 6.2 b4 · los remix de Nova
-        "remix" -> RemixWindow(sk)
         // 7.0 b2 · la Cabina de DJ
-        "cabina" -> CabinaWindow(sk)
+        "cabina" -> EstudioVentana(sk)
         // 7.0 b4 · lo que Nova sabe de ti
         "saber" -> SaberHoja(sk)
         // el karaoke (9.0 · en su apartado va en la propia pantalla)
         "karaoke" -> if (!Canta.aqui()) CantaVentana(sk)
         // 9.0 · las hojas de «Ahora»
         "mezcladj" -> MezclaDjHoja(sk)
+        "remix" -> RemixHoja(sk)
         "mas" -> MasHoja(sk)
         "parati" -> ParaTiHoja(sk)
         "mezcla" -> MezclaHoja(sk)

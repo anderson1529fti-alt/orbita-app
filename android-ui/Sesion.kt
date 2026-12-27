@@ -38,9 +38,9 @@ object Sesion {
         val fina: Boolean get() = this == FUNDE || this == PISTAS || this == RAMPA
     }
 
-    /** Lo que hace falta saber de una canción. [tono] −1 si no se sabe; [gusto] de 0 a 1; [medida]: ya la he escuchado. */
+    /** Lo que hace falta saber de una canción. [tono] −1 si no se sabe; [gusto] de 0 a 1; [medida]: ya la he escuchado; [canta]: en qué parte de ella canta alguien (0…1; NaN, si no se sabe). */
     class Cancion(val id: String, val titulo: String, val artista: String, val dura: Double, bpm: Double, conf: Double, val tono: Int,
-                  val energia: Double, val gusto: Double, val generos: Set<String> = emptySet(), val medida: Boolean = true, ana: Mezcla.Ana? = null) {
+                  val energia: Double, val gusto: Double, val generos: Set<String> = emptySet(), val medida: Boolean = true, ana: Mezcla.Ana? = null, val canta: Double = ana?.vocal ?: Double.NaN) {
         /** Su ritmo; 0 si no está claro. */
         val bpm: Double = if (!medida || bpm <= 0 || conf < CLARO) 0.0 else bpm
         /** Lo que se mira para ver si casa con otra (la misma cuenta que en toda la app: [Mezcla.casan]). */

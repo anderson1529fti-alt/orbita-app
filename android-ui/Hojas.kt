@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * 9.0 · Las hojas: suben desde abajo, con su asa, y dejan ver lo de detrás. Se cierran bajándolas con el dedo (desde el asa, o
@@ -126,6 +130,18 @@ private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin
 @Composable
 internal fun Titular(texto: String, sk: Skin, modifier: Modifier = Modifier, tam: Float = 24f) =
     T(texto, tam * sk.tk, sk.pal.fg, modifier.semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.035f)
+/** El tamaño (dp) con el que cabe en un renglón de [ancho] lo que ocupa [st], que mide 40; como mucho, [tam]. */
+@Composable
+internal fun tamQueCabe(texto: String, st: TextStyle, ancho: Float, tam: Float): Float {
+    val tm = rememberTextMeasurer(1); val d = LocalDensity.current; val an = remember(texto, st, d) { tm.measure(texto, st, softWrap = false, maxLines = 1).size.width / d.density }
+    return min(tam, ancho / max(1f, an) * 39.4f)
+}
+/** La letra de los títulos, a 40: para medirlos ([tamQueCabe]). */
+@Composable
+internal fun letraTitular(sk: Skin): TextStyle = style(40f, sk.pal.fg, sk.display, sk.displayBold, 1.2f, -.035f)
+/** Un título que va en un solo renglón, al lado de otra cosa: si no cabe, un poco más pequeño. */
+@Composable
+internal fun TitularCabe(texto: String, sk: Skin, modifier: Modifier = Modifier, tam: Float = 24f) = BoxWithConstraints(modifier) { Titular(texto, sk, tam = tamQueCabe(texto, letraTitular(sk), maxWidth.value, tam * sk.tk) / sk.tk) }
 
 // ================================================================ «Más limpia»: lo que hay detrás del «+»
 @Composable
@@ -133,7 +149,7 @@ internal fun MasHoja(sk: Skin) = Hoja("mas", sk, "Más cosas") {
     val radio = UiState.hDj.on("radio"); val nova = Nova.name()
     Titular("¿Qué ponemos?", sk, Modifier.padding(bottom = 8.dp))
     Accion(0, sk, "mezcla", Dib.MEZCLA, "Mezcla de DJ", "Hasta ${NovaRemix.MEZ_MAX} canciones, sin cortes entre ellas", true) { Ventanas.open("mezcladj") }
-    Accion(1, sk, "remix", Dib.REMIX, "Remix", "Tus canciones, con otra forma") { Remix.open(Player.current()?.takeIf { Remix.usable(it) }?.id) }
+    Accion(1, sk, "remix", Dib.REMIX, "Remix", "Tus canciones, con otra forma") { Remix.open() }
     Accion(2, sk, "radio", Dib.RADIO, if (radio) "Apagar la radio" else "Radio", if (radio) "Está encendida" else "Música sin parar, presentada por $nova") { Nova.radioButton() }
     Accion(3, sk, "ruleta", Dib.RULETA, "Ruleta", "Una al azar. También girando el disco") { Nova.spinRoulette() }
     Accion(4, sk, "charla", Dib.CHARLA, "Conversación", "Habla con $nova de lo que quieras") { Nativo.go("chat") }

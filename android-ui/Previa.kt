@@ -84,7 +84,8 @@ internal object Previa {
             if (auto) main.post { sola() }
         }
     }
-    private fun sola() { if (estado == "lista" && (if (encima) MezclaDj.quiere else !Player.playing)) play() }
+    /** (9.0 beta 4 · la del remix y la del mashup, solo con su hoja delante: ahí está el botón para pararla) */
+    private fun sola() { if (estado == "lista" && (if (encima) MezclaDj.quiere else !Player.playing && "remix" in Ventanas.stack)) play() }
 
     /** Ya está mezclada entera (lo que falta es masterizarla y guardarla). */
     fun fin() { terminada = true; if (estado == "haciendo") main.post { if (estado == "haciendo") { cambia("lista"); if (auto && encima) sola() } } }

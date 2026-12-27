@@ -53,6 +53,11 @@ public final class NovaFx {
                 case "patron": s = "Patrón " + (Math.round(v) + 1); break;
                 case "golpes": s = golpes(v); break;
                 case "st": s = Math.abs(v) < 0.05 ? "0 semitonos" : (v > 0 ? "+" : "") + fmt(Math.abs(v - Math.round(v)) < 0.05 ? "%.0f" : "%.1f", v) + (Math.abs(Math.abs(v) - 1) < 0.05 ? " semitono" : " semitonos"); break;
+                case "nota": { int k = Math.round(v); s = k < 0 ? "La de la canción" : NovaTrucos.NOTAS[k]; break; }
+                case "acorde": s = NovaTrucos.ACORDES[Math.round(v)]; break;
+                case "subida": s = NovaTrucos.SUBIDAS[Math.round(v)]; break;
+                case "melodia": s = Math.round(v) == 0 ? "Su nota" : "Melodía " + Math.round(v); break;
+                case "vuelta": s = v >= 3.9f && Math.abs(v / 4 - Math.round(v / 4)) < 0.03f ? Math.round(v / 4) + (Math.round(v / 4) == 1 ? " compás" : " compases") : golpes(v); break;
                 case "color": s = Math.abs(v) < 0.02 ? "Abierto" : (v < 0 ? "Tapa " : "Afina ") + fmt("%.0f %%", Math.abs(v) * 100); break;
                 default: s = fmt("%.2f", v);
             }
@@ -79,8 +84,8 @@ public final class NovaFx {
     private static Par L(String id, String n, float a, float b, float d, String u) { return new Par(id, n, a, b, d, true, u, false); }
     private static Par H(String id, String n, float a, float b, float d, String u) { return new Par(id, n, a, b, d, false, u, true); }
 
-    static final String[] FAMILIAS = { "filtros", "ecos", "reverbs", "distorsion", "dinamica", "creativos", "dj" };
-    static final String[] FAMILIA_NOMBRE = { "Filtros", "Ecos", "Reverbs", "Distorsión", "Dinámica", "Creativos", "Mesa de DJ" };
+    static final String[] FAMILIAS = { "filtros", "ecos", "reverbs", "distorsion", "dinamica", "creativos", "voz", "dj" };
+    static final String[] FAMILIA_NOMBRE = { "Filtros", "Ecos", "Reverbs", "Distorsión", "Dinámica", "Creativos", "Voz", "Mesa de DJ" };
 
     static final Tipo[] TIPOS = {
         // --- filtros
@@ -170,10 +175,60 @@ public final class NovaFx {
             H("activo", "Rebobinar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 2, 1, "golpes")),
         new Tipo("scratch", "Scratch", "dj", false, "Al final de su trozo, el disco va adelante y atrás bajo la mano.",
             H("activo", "Rascar", 0, 1, 0, "%"), L("dura", "Duración", 1 / 4f, 4, 1, "golpes"), L("cada", "Cada", 1 / 8f, 1, 1 / 4f, "golpes")),
+        // --- 9.0 · los nuevos (NovaTrucos)
+        new Tipo("bombeo", "Bombeo", "dinamica", false, "La música se aparta con cada bombo y vuelve, como en una discoteca.",
+            L("cada", "Cada", 1 / 2f, 4, 1, "golpes"), P("fondo", "Profundidad", 0, 1, 0.7f, "%"), P("vuelve", "Tarda en volver", 0.1f, 1, 0.6f, "%")),
+        new Tipo("alrededor", "Alrededor", "creativos", false, "El sonido gira alrededor de tu cabeza. Se nota con auriculares.",
+            L("cada", "Una vuelta", 4, 64, 16, "vuelta"), P("fondo", "Cuánto", 0, 1, 0.8f, "%")),
+        new Tipo("congela", "Congelar", "creativos", false, "Al final de su trozo, la última nota se queda sonando y se apaga poco a poco.",
+            H("activo", "Congelar", 0, 1, 0, "%"), L("dura", "Duración", 1, 16, 4, "golpes"), P("brillo", "Brillo", 0, 1, 0.5f, "%")),
+        new Tipo("subida", "Subida afinada", "dj", false, "Al final de su trozo, crece hasta el compás y llega en la nota de la canción.",
+            H("activo", "Subir", 0, 1, 0, "%"), L("dura", "Duración", 4, 32, 16, "vuelta"), P("nota", "Nota", -1, 11, -1, "nota"), P("como", "Sonido", 0, NovaTrucos.SUBIDAS.length - 1, 0, "subida"), P("fuerza", "Fuerza", -18, 6, 0, "dB")),
+        new Tipo("medio", "Medio tiempo", "creativos", false, "Todo va a la mitad de velocidad, sin salirse del ritmo.",
+            L("cada", "Cada", 2, 8, 4, "golpes"), P("tono", "Tono", -12, 0, -12, "st")),
+        new Tipo("robot", "Robot", "voz", false, "La voz canta como un robot, en los acordes de la canción o en la nota que quieras, y se sigue entendiendo.",
+            P("nota", "Nota", -1, 11, -1, "nota"), P("acorde", "Acorde", 0, 4, 4, "acorde"), P("claro", "Claridad", 0, 1, 0.35f, "%")),
+        new Tipo("trocea", "Voz troceada", "voz", false, "Coge trozos de lo que se acaba de cantar y los toca con ritmo.",
+            L("trozo", "Trozo", 1 / 8f, 1, 1 / 4f, "golpes"), P("patron", "Patrón", 0, NovaTrucos.PATRONES - 1, 0, "patron"), P("notas", "Notas", 0, NovaTrucos.MELODIAS, 0, "melodia")),
     };
 
-    /** 8.2 beta 7 · Los que suenan una vez, al final de su trozo (frenazos, rebobinado y scratch): su mando oculto «activo». */
-    static boolean unaVez(String id) { return id.startsWith("frenazo") || id.equals("rebobinado") || id.equals("scratch"); }
+    /** 9.0 beta 4 · Una combinación ya montada: varios efectos que se ponen de un toque. */
+    static final class Combo {
+        final String id, nombre, desc; private final Spec[] l;
+        Combo(String id, String nombre, String desc, Spec... l) { this.id = id; this.nombre = nombre; this.desc = desc; this.l = l; }
+        /** Sus efectos, para ponerlos (copias: cada canción, los suyos). */
+        List<Spec> monta() { List<Spec> o = new ArrayList<>(); for (Spec s : l) o.add(s.copia()); return o; }
+    }
+    static final Combo[] COMBOS = {
+        new Combo("club", "Club", "La música se aparta con cada bombo y todo pega más.",
+            new Spec("bombeo").p("cada", 1).p("fondo", 0.65f).p("vuelve", 0.55f).en("base"), new Spec("eq").p("graves", 2.5f).p("agudos", 1.5f), new Spec("compresor").p("umbral", -14).p("ratio", 2).p("ataque", 15).p("relaj", 140).p("ganancia", 2)),
+        new Combo("agua", "Bajo el agua", "Todo suena hundido y se mece despacio.",
+            new Spec("paso_bajo").p("frec", 900).p("reso", 0.3f).v("frec", 0, 16, 0.3f), new Spec("flanger").p("cada", 16).p("fondo", 0.5f).p("realim", 0.4f).m(0.4f), new Spec("placa").p("tamano", 0.6f).p("oscuro", 0.5f).m(0.25f)),
+        new Combo("tunel", "Túnel 8D", "El sonido da vueltas a tu cabeza. Con auriculares.",
+            new Spec("alrededor").p("cada", 16).p("fondo", 1), new Spec("placa").p("tamano", 0.65f).p("oscuro", 0.35f).m(0.2f)),
+        new Combo("gigante", "Voz gigante", "Su voz llena la sala, y la música se queda igual.",
+            new Spec("eq").p("medios", 1.5f).p("fmedios", 2500).p("agudos", 2).en("voz"), new Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.35f).p("tono", 6000).m(0.2f).en("voz"), new Spec("reverb_sala").p("tamano", 0.85f).p("oscuro", 0.4f).p("antes", 45).m(0.3f).en("voz")),
+        new Combo("lluvia", "Lluvia de voz", "Su voz cae a trozos, con ecos de un lado a otro.",
+            new Spec("trocea").p("trozo", 0.25f).p("patron", 2).p("notas", 1).m(0.85f).en("voz"), new Spec("ping_pong").p("tiempo", 0.75f).p("realim", 0.5f).p("tono", 6500).m(0.35f).en("voz"), new Spec("placa").p("tamano", 0.6f).m(0.25f).en("voz")),
+        new Combo("espacial", "Robot espacial", "Un robot canta los acordes y su voz brilla.",
+            new Spec("robot").p("claro", 0.4f).en("voz"), new Spec("shimmer").p("tamano", 0.7f).p("brillo", 0.45f).m(0.3f).en("voz")),
+        new Combo("lenta", "A cámara lenta", "Todo a la mitad de velocidad y más grave.",
+            new Spec("medio").p("cada", 4).p("tono", -12), new Spec("reverb_sala").p("tamano", 0.7f).p("oscuro", 0.5f).m(0.22f)),
+        new Combo("sucio", "Dembow sucio", "La base, rota y con más bajo. La voz, limpia.",
+            new Spec("saturacion").p("empuje", 11).p("tono", 9000).p("salida", -3).m(0.6f).en("base"), new Spec("bombeo").p("cada", 1).p("fondo", 0.45f).p("vuelve", 0.45f).en("base"), new Spec("eq").p("graves", 3).en("base")),
+        new Combo("radio", "Radio antigua", "Como si saliera de una radio de hace un siglo.",
+            new Spec("paso_banda").p("frec", 1300).p("ancho", 0.5f), new Spec("saturacion").p("empuje", 12).p("tono", 6000).p("salida", 6), new Spec("lofi").p("edad", 0.55f).p("ruido", 0.25f).p("vaiven", 0.25f).m(0.7f)),
+        new Combo("vinilo", "Vinilo viejo", "Con su chisporroteo, cálido y un poco torcido.",
+            new Spec("lofi").p("edad", 0.4f).p("ruido", 0.4f).p("vaiven", 0.35f).m(0.8f), new Spec("valvula").p("empuje", 6).p("calidez", 0.7f).p("salida", 4).m(0.6f), new Spec("eq").p("graves", 1.5f).p("agudos", -3)),
+        new Combo("estadio", "Estadio", "En directo, delante de miles de personas.",
+            new Spec("reverb_sala").p("tamano", 0.95f).p("oscuro", 0.5f).p("antes", 70).m(0.32f), new Spec("eq").p("graves", 2).p("medios", 1).p("fmedios", 2000), new Spec("compresor").p("umbral", -14).p("ratio", 1.8f).p("ataque", 20).p("relaj", 220).p("ganancia", 1)),
+        new Combo("sueno", "Sueño", "Flota, brilla y va girando muy despacio.",
+            new Spec("paso_bajo").p("frec", 5500).p("reso", 0.15f), new Spec("phaser").p("cada", 32).p("fondo", 0.6f).p("realim", 0.35f).m(0.45f), new Spec("shimmer").p("tamano", 0.8f).p("brillo", 0.4f).m(0.32f)),
+    };
+    static Combo combo(String id) { for (Combo c : COMBOS) if (c.id.equals(id)) return c; return null; }
+
+    /** 8.2 beta 7 · Los que suenan una vez, al final de su trozo (frenazos, rebobinado, scratch y, desde la 9.0, congelar y la subida): su mando oculto «activo». */
+    static boolean unaVez(String id) { return id.startsWith("frenazo") || id.equals("rebobinado") || id.equals("scratch") || id.equals("congela") || id.equals("subida"); }
 
     static Tipo tipo(String id) { for (Tipo t : TIPOS) if (t.id.equals(id)) return t; return null; }
 
@@ -187,6 +242,8 @@ public final class NovaFx {
         /** 8.0 fase 2 · Vaivenes: «m» o el id de un mando → {forma, cada (golpes), cuánto (0 a 1), fase (0 a 1)}. */
         final Map<String, float[]> v = new LinkedHashMap<>();
         String quien = "";   // «nova» si lo puso Nova (así el Estudio sabe cuáles son tuyos)
+        /** 9.0 beta 4 · En qué suena: «» (toda la canción), «voz» (solo su voz) o «base» (solo su música). Sin poder separar la voz, en todo. */
+        String en = "";
         Spec(String t) { this.t = t; }
         Spec p(String k, float v) { p.put(k, v); return this; }
         Spec m(float v) { m = v; return this; }
@@ -194,11 +251,27 @@ public final class NovaFx {
         /** Un vaivén al ritmo: forma (0 ola, 1 triángulo, 2 cuadrada, 3 sierra que sube, 4 sierra que baja, 5 al azar), cada cuántos golpes y cuánto. */
         Spec v(String k, int forma, float cada, float cuanto) { v.put(k, new float[] { forma, cada, cuanto, 0 }); return this; }
         Spec nova() { quien = "nova"; return this; }
+        Spec en(String e) { en = e; return this; }
         Spec copia() {
             Spec s = new Spec(t); s.on = on; s.m = m; s.p.putAll(p);
             for (Map.Entry<String, float[]> e : c.entrySet()) s.c.put(e.getKey(), e.getValue().clone());
             for (Map.Entry<String, float[]> e : v.entrySet()) s.v.put(e.getKey(), e.getValue().clone());
-            s.quien = quien; return s;
+            s.quien = quien; s.en = en; return s;
+        }
+        /** 9.0 beta 4 · Los ratos en que hace algo: {desde, hasta} en compases desde su trozo (vacío: nunca; sin curva, todo él). */
+        List<double[]> ratos() {
+            List<double[]> o = new ArrayList<>(); boolean una = unaVez(t); float[] xv = c.get(una ? "activo" : "m");
+            if (!on || !una && m <= 0 && xv == null) return o;
+            if (xv == null || xv.length < 2) { o.add(new double[] { Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY }); return o; }
+            int n = xv.length / 2; Integer[] k = new Integer[n]; for (int i = 0; i < n; i++) k[i] = i; Arrays.sort(k, (a, b) -> Float.compare(xv[2 * a], xv[2 * b]));
+            // (uno que suena una vez, desde que se pone en marcha hasta el final: lo que dure lo sabe él)
+            double a = xv[2 * k[0] + 1] > 0 ? Double.NEGATIVE_INFINITY : Double.NaN;
+            for (int i = 1; i < n; i++) {
+                boolean s0 = xv[2 * k[i - 1] + 1] > 0, s1 = xv[2 * k[i] + 1] > 0;
+                if (!s0 && s1 && Double.isNaN(a)) a = xv[2 * k[i - 1]]; else if (!s1 && !Double.isNaN(a) && !una) { o.add(new double[] { a, xv[2 * k[i]] }); a = Double.NaN; }
+            }
+            if (!Double.isNaN(a)) o.add(new double[] { a, Double.POSITIVE_INFINITY });
+            return o;
         }
         /** Una copia con sus curvas movidas dx compases (para escuchar un paso suelto). */
         Spec mueve(double dx) { Spec s = copia(); for (float[] v : s.c.values()) for (int k = 0; k + 1 < v.length; k += 2) v[k] += (float) dx; return s; }
@@ -207,6 +280,7 @@ public final class NovaFx {
             StringBuilder b = new StringBuilder();
             b.append("{\"t\":\"").append(t).append("\",\"on\":").append(on).append(",\"m\":").append(num(m));
             if (!quien.isEmpty()) b.append(",\"de\":\"").append(quien).append('"');
+            if (!en.isEmpty()) b.append(",\"en\":\"").append(en).append('"');
             b.append(",\"p\":{"); boolean f = true;
             for (Map.Entry<String, Float> e : p.entrySet()) { if (!f) b.append(','); f = false; b.append('"').append(e.getKey()).append("\":").append(num(e.getValue())); }
             b.append('}');
@@ -241,6 +315,7 @@ public final class NovaFx {
             if (m.get("on") instanceof Boolean) s.on = (Boolean) m.get("on");
             if (m.get("m") instanceof Double) s.m = ((Double) m.get("m")).floatValue();
             if (m.get("de") instanceof String) s.quien = (String) m.get("de");
+            if ("voz".equals(m.get("en")) || "base".equals(m.get("en"))) s.en = (String) m.get("en");
             if (m.get("p") instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) m.get("p")).entrySet()) if (e.getValue() instanceof Double) s.p.put(String.valueOf(e.getKey()), ((Double) e.getValue()).floatValue());
             if (m.get("c") instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) m.get("c")).entrySet()) {
                 if (!(e.getValue() instanceof List)) continue;
@@ -406,6 +481,8 @@ public final class NovaFx {
         /** Recalcula lo suyo tras cambiar algún mando. */
         void listo() { }
         abstract void proc(float[] b, int off, int n, long t0);
+        /** (9.0) Lo que suena mientras está parado: los que necesitan saber qué se oyó antes (la voz troceada, congelar…) lo apuntan. */
+        void oye(float[] b, int off, int n, long t0) { }
         /** Vacía su memoria (al despertar después de estar parado). */
         void limpia() { }
         /** Segundos que sigue sonando sin entrada. */
@@ -435,7 +512,7 @@ public final class NovaFx {
             if (m0 <= 0 && m1 <= 0) {
                 // parado: los de envío siguen hasta que se acaba su cola; los de serie, ya
                 quieto += n;
-                if (!tipo.envio || quieto > (cola() + 0.05) * SR) { dormido = true; return; }
+                if (!tipo.envio || quieto > (cola() + 0.05) * SR) { dormido = true; oye(b, off, n, t); return; }
             } else quieto = 0;
             if (dormido) { limpia(); dormido = false; }
             final int a = 2 * off, z = 2 * n;
@@ -470,6 +547,13 @@ public final class NovaFx {
             for (int i = 2 * off, z = 2 * (off + n); i < z; i++) { float v = b[i]; if (v != v || v > 8f || v < -8f) b[i] = v != v ? 0 : v > 0 ? 8f : -8f; }
         }
         double cola() { double c = 0; for (Efecto e : fx) c = Math.max(c, e.cola()); return c; }
+        /** 9.0 · Los que cantan (el robot y la subida) van con los acordes de su canción (null: no se saben) y en su tono (−1: tampoco). */
+        void canta(NovaTrucos.Acordes a, int tono) {
+            for (Efecto e : fx) {
+                if (e instanceof NovaTrucos.Robot) { NovaTrucos.Robot r = (NovaTrucos.Robot) e; r.canta = a; r.propia = tono; r.listo(); }
+                else if (e instanceof NovaTrucos.Subida) ((NovaTrucos.Subida) e).propia = tono;
+            }
+        }
     }
 
     /** Hace la cadena de lo que dice la partitura. beat: segundos por golpe; grid0: dónde cae un primer golpe (s). */
@@ -549,6 +633,13 @@ public final class NovaFx {
             case "ruido": return new Ruido(t, b, g);
             case "tono": return new TonoFx(t, b, g);
             case "rebobinado": return new Rebobina(t, b, g);
+            case "bombeo": return new NovaTrucos.Bombeo(t, b, g);
+            case "alrededor": return new NovaTrucos.Alrededor(t, b, g);
+            case "congela": return new NovaTrucos.Congela(t, b, g);
+            case "subida": return new NovaTrucos.Subida(t, b, g);
+            case "medio": return new NovaTrucos.Medio(t, b, g);
+            case "robot": return new NovaTrucos.Robot(t, b, g);
+            case "trocea": return new NovaTrucos.Trocea(t, b, g);
             default: return new Scratch(t, b, g);
         }
     }

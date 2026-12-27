@@ -4,20 +4,16 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -25,27 +21,17 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -66,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -78,7 +63,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -103,7 +87,7 @@ import kotlin.random.Random
  * ([Previa]) y es lo que suena en Órbita: la barra, el disco, el aviso del móvil y los auriculares son suyos. Cuando está
  * entera se guarda en tu música y sigue sonando ella, ya masterizada, desde donde iba.
  */
-internal object MezclaDj {
+internal object MezclaDj : Elector {
     private val main = Handler(Looper.getMainLooper())
     private val hilo = Executors.newSingleThreadExecutor { r -> Thread(r, "orbita-sesion").apply { priority = 3 } }
     private val azar = Random(System.nanoTime())
@@ -133,7 +117,7 @@ internal object MezclaDj {
 
     // ---------------------------------------------------------------- lo que sabe Nova de tus canciones
     /** Con las que se puede hacer (en el hilo de la pantalla): las tuyas de más de un minuto, si hay bastantes. */
-    private fun tuyas(): List<Track> {
+    fun tuyas(): List<Track> {
         val l = Cerebro.pool().filter { Remix.usable(it) }; val a = l.filter { !it.demo }.let { if (it.size >= 3) it else l }
         return a.filter { it.duration <= 0 || it.duration >= 75 }.let { if (it.size >= 5) it else a }
     }
@@ -151,7 +135,8 @@ internal object MezclaDj {
         if (ahora - t.lastPlayed < 2 * 3600_000.0) v -= .15
         return v.coerceIn(0.0, 1.0)
     }
-    private fun arma(l: List<Track>): List<Sesion.Cancion> { val g = Cerebro.gusto(l); val ahora = System.currentTimeMillis(); return l.map { cancion(it, gusta(it, g, ahora)) } }
+    /** Lo que sabe de cada una (tarda: fuera del hilo de la pantalla). */
+    fun arma(l: List<Track>): List<Sesion.Cancion> { val g = Cerebro.gusto(l); val ahora = System.currentTimeMillis(); return l.map { cancion(it, gusta(it, g, ahora)) } }
     private fun aparte(que: String, f: () -> Unit) = hilo.execute { try { f() } catch (t: Throwable) { Nativo.note("$que: ${t.javaClass.simpleName}: ${t.message}"); main.post { ocupada = false } } }
 
     // ---------------------------------------------------------------- la propuesta
@@ -208,25 +193,25 @@ internal object MezclaDj {
     }
 
     // ---------------------------------------------------------------- «Elegir yo»
-    class Ficha(val id: String, val titulo: String, val artista: String, val busca: String)
     var elige by mutableStateOf(false); private set
-    var busca by mutableStateOf("")
-    val mias = mutableStateListOf<String>()
+    override var busca by mutableStateOf("")
+    override val mias = mutableStateListOf<String>()
     /** Todas las que se pueden poner, primero las que más te gustan. */
-    var fichas by mutableStateOf<List<Ficha>>(emptyList()); private set
+    override var fichas by mutableStateOf<List<Elector.Ficha>>(emptyList()); private set
     /** Las que casan con la última elegida (y cuál es). */
-    var casan by mutableStateOf<Pair<String, List<String>>>("" to emptyList()); private set
+    override var casan by mutableStateOf<Pair<String, List<String>>>("" to emptyList()); private set
+    override val sitio = "dj"; override val minimo = Sesion.MIN; override val maximo = Sesion.MAX
+    override val pista = "Hasta ${Sesion.MAX}. Yo busco el mejor orden."
     fun eligeTu() {
         mias.clear(); if (mia) mias.addAll(ses); busca = ""; casan = "" to emptyList(); elige = true
         val l = Biblio.visible().filter { Remix.usable(it) }; val g0 = todas
         aparte("elegir") {
-            val gu = g0.associate { it.id to it.gusto }
-            val f = l.sortedWith(compareByDescending<Track> { gu[it.id] ?: 0.0 }.thenBy { it.title }).map { Ficha(it.id, it.title, it.artist, Biblio.norm(it.title + " " + it.artist)) }
+            val f = fichasDe(l, g0.associate { it.id to it.gusto })
             main.post { fichas = f }
         }
         buscaCasan()
     }
-    fun marca(id: String) {
+    override fun marca(id: String) {
         if (id in mias) mias.remove(id) else if (mias.size >= Sesion.MAX) { Nativo.toast("Hasta ${Sesion.MAX}: quita una para cambiarla"); return } else { mias.add(id); Lib.byId(id)?.let { Remix.mide(listOf(it)) } }
         Nativo.haptic(longArrayOf(0, 8)); buscaCasan()
     }
@@ -236,12 +221,12 @@ internal object MezclaDj {
         val menos = mias.toSet(); val de = cancion(u) ?: return
         aparte("casan") { val r = Sesion.casan(de, todas, menos).map { it.id }; main.post { if (elige && mias.lastOrNull() == u) casan = u to r } }
     }
-    fun listo() {
+    override fun listo() {
         val l = mias.mapNotNull { cancion(it) }; if (l.size < Sesion.MIN) return
         hecha = ""; pon(Sesion.ordena(l, Pistas.canUi()).map { it.id }, true); elige = false
     }
     /** «Atrás» eligiendo: a la propuesta. Devuelve si estaba eligiendo. */
-    fun atras(): Boolean { if (!elige) return false; elige = false; return true }
+    override fun atras(): Boolean { if (!elige) return false; elige = false; return true }
 
     // ---------------------------------------------------------------- mezclarlas, y que suene
     /** La última que se ha guardado (su canción, en tu música). */
@@ -347,13 +332,13 @@ internal fun MezclaDjHoja(sk: Skin) {
             val d = if (targetState) 1 else -1; val t = Mov.ms(lv, 340)
             if (lv == 0) EnterTransition.None togetherWith ExitTransition.None
             else (fadeIn(tween(t)) + slideInHorizontally(tween(t, easing = CURVA)) { it / 5 * d } togetherWith fadeOut(tween(t / 2)) + slideOutHorizontally(tween(t, easing = CURVA)) { -it / 5 * d }) using SizeTransform(false) { _, _ -> tween(t, easing = CURVA) }
-        }, label = "elige") { e -> if (e) Eligiendo(sk, lv) else LaSesion(sk, lv) }
+        }, label = "elige") { e -> if (e) Eligiendo(sk, lv, m) else LaSesion(sk, lv) }
     }
 }
 
-/** El color de una canción en los platos y en las uniones. */
+/** El color de una canción en los platos, en las uniones y en las cartas del remix. */
 @Composable
-private fun colorDe(sk: Skin, t: Track?): Color { val (h, _) = coloresDe(t); return animateColorAsState(if (sk.pal.light) hsl(h, .75f, .47f) else hsl(h, .95f, .65f), tween(400), label = "color").value }
+internal fun colorDe(sk: Skin, t: Track?): Color { val (h, _) = coloresDe(t); return animateColorAsState(if (sk.pal.light) hsl(h, .75f, .47f) else hsl(h, .95f, .65f), tween(400), label = "color").value }
 
 @Composable
 private fun LaSesion(sk: Skin, lv: Int) {
@@ -366,8 +351,8 @@ private fun LaSesion(sk: Skin, lv: Int) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Titular(if (fase == "suena" || fase == "hace" && suya) "Tu sesión" else "Mezcla de DJ", sk, Modifier.weight(1f))
-            if (fase == "propone" && n > 0) Pastilla(sk, "Otras", "Que ${Nova.name()} proponga otras", Dib.OTRAS, "dj-otras") { m.otras() }
-            if (fase == "suena") Pastilla(sk, "Detalles", "Ver cómo se ha hecho y guardarla fuera", Dib.AJUSTES, "dj-detalles") { Ventanas.open("remix") }
+            if (fase == "propone" && n > 0) Pildora(sk, "Otras", "Que ${Nova.name()} proponga otras", Dib.OTRAS, "dj-otras") { m.otras() }
+            if (fase == "suena" && Remix.result == m.hecha) Pildora(sk, "Detalles", "Ver cómo se ha hecho y guardarla fuera", Dib.AJUSTES, "dj-detalles") { Ventanas.open("remix") }
         }
         val dice = when {
             m.pocas -> "Necesito al menos dos canciones tuyas para unirlas."
@@ -377,7 +362,7 @@ private fun LaSesion(sk: Skin, lv: Int) {
             m.mia -> "Las has elegido tú. Toca una para cambiarla."
             else -> "${Nova.name()} propone $n. Toca una para cambiarla."
         }
-        Dice(sk, dice, lv)
+        LineaViva(sk, dice, lv)
         if (Remix.err.isNotEmpty() && Remix.mezcla && fase == "propone") T(Remix.err, 14f * sk.tk, p.bad, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold)
         if (m.pocas) { Spacer(Modifier.height(18.dp)); return@Column }
         Platos(sk, lv, ids, cols, fase)
@@ -408,13 +393,13 @@ private fun entrando(fase: String): Int { val x by remember(fase) { derivedState
 
 /** Una línea que cambia: la de antes sube y se va, la nueva llega. */
 @Composable
-private fun Dice(sk: Skin, texto: String, lv: Int) = AnimatedContent(texto, Modifier.fillMaxWidth().padding(top = 4.dp), transitionSpec = {
+internal fun LineaViva(sk: Skin, texto: String, lv: Int) = AnimatedContent(texto, Modifier.fillMaxWidth().padding(top = 4.dp), transitionSpec = {
     if (lv == 0) EnterTransition.None togetherWith ExitTransition.None
     else (fadeIn(tween(240, 60)) + slideInVertically(tween(300, easing = CURVA)) { it / 2 } togetherWith fadeOut(tween(120)) + slideOutVertically(tween(200)) { -it / 3 }) using SizeTransform(false)
 }, label = "dice") { T(it, 15f * sk.tk, sk.pal.muted, lh = 1.35f) }
 
 @Composable
-private fun Pastilla(sk: Skin, texto: String, dice: String, dib: Dibujo, sitio: String, toca: () -> Unit) {
+internal fun Pildora(sk: Skin, texto: String, dice: String, dib: Dibujo, sitio: String, toca: () -> Unit) {
     val p = sk.pal; val gira = remember { Animatable(0f) }; var veces by remember { mutableIntStateOf(0) }
     LaunchedEffect(veces) { if (veces > 0 && Mov.nivel() > 0) { gira.snapTo(0f); gira.animateTo(360f, tween(600, easing = CURVA)); gira.snapTo(0f) } }
     Row(Modifier.spot(sitio).semantics { contentDescription = dice; role = Role.Button }.press(.94f, feel = true) { veces++; toca() }.height(42.dp).background(ink(.08f), CircleShape).padding(start = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -425,7 +410,7 @@ private fun Pastilla(sk: Skin, texto: String, dice: String, dib: Dibujo, sitio: 
 // ================================================================ los dos platos
 private fun sua(v: Float): Float { val x = v.coerceIn(0f, 1f); return x * x * (3 - 2 * x) }
 /** Lo fuerte que suena cada trocito de una canción (de .25 a 1), de su principio a su final; si aún no la ha escuchado, uno inventado que siempre es el mismo. */
-private class OndaDj(id: String, a: Mezcla.Ana?) {
+internal class OndaDj(id: String, a: Mezcla.Ana?) {
     private val s = (id.hashCode() and 1023) / 60f; val real = a?.eIn != null
     private val ei = a?.eIn; private val eo = a?.eOut; private val alto = a?.eLoud ?: -10.0
     /** ([k]: la raya; [u]: de 0 a 1, dónde cae) */
@@ -523,103 +508,31 @@ private fun Une(sk: Skin, lv: Int, j: Sesion.Junta?, k: Int, a: Color, b: Color,
 private fun Pie(sk: Skin, lv: Int) {
     val m = MezclaDj; val fase = m.fase; val n = m.ses.size
     @Suppress("UNUSED_VARIABLE") val v = Previa.ver
-    if (fase == "elige") { PieElige(sk, lv); return }
-    if (m.pocas) { Boton(sk, "Añadir música", "dj-anade", Modifier.fillMaxWidth(), true) { Ventanas.close("mezcladj"); Biblio.pick() }; return }
+    if (fase == "elige") { PieElige(sk, lv, m); return }
+    if (m.pocas) { BotonPie(sk, "Añadir música", "dj-anade", Modifier.fillMaxWidth(), true) { Ventanas.close("mezcladj"); Biblio.pick() }; return }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (fase) {
-            "hace" -> Boton(sk, "Parar", "dj-parar") { Remix.cancel() }
-            "suena" -> Boton(sk, "Otra sesión", "dj-otra") { m.otras() }
-            else -> Boton(sk, "Elegir yo", "dj-elijo") { m.eligeTu() }
+            "hace" -> BotonPie(sk, "Parar", "dj-parar") { Remix.cancel() }
+            "suena" -> BotonPie(sk, "Otra sesión", "dj-otra") { m.otras() }
+            else -> BotonPie(sk, "Elegir yo", "dj-elijo") { m.eligeTu() }
         }
         val e = Previa.estado; val suena = if (fase == "suena") Bar.playing else Previa.manda() && Previa.suena()
         val ids = m.ses; val min = remember(ids) { Sesion.minutos(ids.mapNotNull { m.cancion(it) }) }
         val hace = fase == "hace" && !(e == "lista" || Previa.activa())
         val texto = when { fase == "propone" -> if (n < 2) "Mezclar" else "Mezclar, $min min"; hace -> "Preparándola, ${(Remix.prog * 100).roundToInt()} %"; suena -> "Pausa"; e == "lista" && fase == "hace" -> "Escuchar ya"; else -> "Seguir" }
         val van = animateFloatAsState(if (hace) Remix.prog.coerceIn(0f, 1f) else 1f, tween(if (lv == 0) 0 else 400, easing = LinearEasing), label = "van")
-        Boton(sk, texto, if (fase == "propone") "dj-mezclar" else "dj-escuchar", Modifier.weight(1f), true, enabled = !hace && n >= 2, van = { van.value }) { if (fase == "propone") m.mezcla() else m.alterna() }
+        BotonPie(sk, texto, if (fase == "propone") "dj-mezclar" else "dj-escuchar", Modifier.weight(1f), true, enabled = !hace && n >= 2, van = { van.value }) { if (fase == "propone") m.mezcla() else m.alterna() }
     }
 }
 
 /** Un botón del pie. [van]: cuánto está lleno (con lo que falta, apagado). */
 @Composable
-private fun Boton(sk: Skin, texto: String, sitio: String, modifier: Modifier = Modifier, principal: Boolean = false, enabled: Boolean = true, van: () -> Float = { 1f }, toca: () -> Unit) {
+internal fun BotonPie(sk: Skin, texto: String, sitio: String, modifier: Modifier = Modifier, principal: Boolean = false, enabled: Boolean = true, van: () -> Float = { 1f }, toca: () -> Unit) {
     val p = sk.pal; val tam = 16f * min(sk.tk, 1.2f)
     Box(modifier.spot(sitio).semantics { contentDescription = texto; role = Role.Button; if (!enabled) disabled() }.press(.97f, enabled, feel = true, onClick = toca).height(54.dp).clip(CircleShape).background(ink(.08f)), contentAlignment = Alignment.Center) {
         T(texto, tam, p.fg, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
         if (principal) Box(Modifier.matchParentSize().drawWithContent { val v = van(); if (v > 0f) clipRect(right = size.width * v) { this@drawWithContent.drawContent() } }.aColor(p), contentAlignment = Alignment.Center) {
             T(texto, tam, p.onAccent, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
-        }
-    }
-}
-
-// ================================================================ «Elegir yo»
-@Composable
-private fun Eligiendo(sk: Skin, lv: Int) {
-    val p = sk.pal; val m = MezclaDj; val foco = remember { FocusRequester() }; val q = Biblio.norm(m.busca)
-    val lista = remember(m.fichas, q) { if (q.isBlank()) m.fichas else m.fichas.filter { q in it.busca } }
-    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) { Redondo(Dib.ATRAS, "Volver a lo que propone ${Nova.name()}", p.fg, "dj-atras") { m.atras() }; Titular("Elige tú", sk, Modifier.padding(start = 4.dp)) }
-        T("Hasta ${Sesion.MAX}. Yo busco el mejor orden.", 15f * sk.tk, p.muted, Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp), lh = 1.35f)
-        Box(Modifier.padding(horizontal = 20.dp)) { Buscador(sk, foco, m.busca, { m.busca = it }, "Busca en tu música", "Buscar una canción tuya", "dj-busca", ink(.06f)) }
-        // (al irse, se va con lo que tenía)
-        val hay = q.isBlank() && m.casan.second.isNotEmpty(); val casan = remember { arrayOf(m.casan) }; if (hay) casan[0] = m.casan
-        AnimatedVisibility(hay, enter = fadeIn(tween(260)) + expandVertically(tween(Mov.ms(lv, 320), easing = CURVA)), exit = fadeOut(tween(160)) + shrinkVertically(tween(Mov.ms(lv, 240), easing = CURVA))) { Casan(sk, casan[0].first, casan[0].second) }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f).spot("dj-lista"), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
-            items(lista, key = { it.id }) { f -> Elegible(sk, lv, f, m.mias.indexOf(f.id), Modifier.animateItem()) }
-            if (lista.isEmpty() && m.fichas.isNotEmpty()) item("nada") { T("No encuentro ninguna con «${m.busca.trim()}».", 15f * sk.tk, p.muted, Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) }
-        }
-    }
-}
-
-/** Las que se unirían bien con la última elegida. */
-@Composable
-private fun Casan(sk: Skin, de: String, van: List<String>) {
-    val p = sk.pal; val m = MezclaDj; val sitio = rememberLazyListState(); LaunchedEffect(de) { sitio.scrollToItem(0) }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        T("Casan con «${Lib.byId(de)?.title ?: ""}»", 15f * sk.tk, p.fg, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 9.dp).semantics { heading() }, weight = FontWeight.Bold, maxLines = 1)
-        LazyRow(Modifier.fillMaxWidth().spot("dj-casan"), sitio, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(van, key = { it }) { id ->
-                val t = remember(id) { Lib.byId(id) }
-                Row(Modifier.animateItem().semantics(mergeDescendants = true) { contentDescription = "Añadir ${t?.title}, ${t?.artist}"; role = Role.Button }.press(.95f, feel = true) { m.marca(id) }.height(44.dp).background(ink(.08f), CircleShape).padding(start = 6.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    HCover(remember(id) { Inicio.cover(t) }, sk, Modifier.size(32.dp).clip(CircleShape), 13f); T(t?.title ?: "", 14.5f * sk.tk, p.fg, Modifier.widthIn(max = 170.dp), weight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Elegible(sk: Skin, lv: Int, f: MezclaDj.Ficha, n: Int, modifier: Modifier) {
-    val p = sk.pal; val on = n >= 0; val x = animateFloatAsState(if (on) 1f else 0f, tween(if (lv == 0) 0 else 260, easing = REBOTE), label = "elegida")
-    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${f.titulo}, ${f.artista}" + (if (on) ", elegida" else ""); role = Role.Checkbox; selected = on }.press(.98f, feel = true) { MezclaDj.marca(f.id) }.height(62.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        HCover(remember(f.id) { Inicio.cover(Lib.byId(f.id)) }, sk, Modifier.size(48.dp).clip(sk.r(10f)), 18f)
-        Column(Modifier.weight(1f)) {
-            T(f.titulo, 16f * sk.tk, if (on) p.accent else p.fg, weight = FontWeight.Bold, lh = 1.3f, maxLines = 1)
-            T(f.artista, 14f * sk.tk, p.muted, lh = 1.35f, maxLines = 1)
-        }
-        Box(Modifier.size(28.dp).border(1.5.dp, ink(.24f), CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().graphicsLayer { val v = x.value; alpha = v.coerceIn(0f, 1f); scaleX = .4f + .6f * v; scaleY = scaleX }.clip(CircleShape).aColor(p), contentAlignment = Alignment.Center) { if (on) T("${n + 1}", 14f, p.onAccent, weight = FontWeight.ExtraBold, lh = 1.2f, maxLines = 1) }
-        }
-    }
-}
-
-/** Los cinco huecos (tocar una la quita) y «Listo». */
-@Composable
-private fun PieElige(sk: Skin, lv: Int) {
-    val m = MezclaDj; val n = m.mias.size
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val lado = ((maxWidth.value - 124f) / 5 - 6f).coerceIn(26f, 42f)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in 0 until Sesion.MAX) {
-                val id = m.mias.getOrNull(k)
-                Box(Modifier.size(lado.dp).border(1.5.dp, ink(.16f), sk.r(9f)).animateContentSize(), contentAlignment = Alignment.Center) {
-                    AnimatedContent(id, transitionSpec = { if (lv == 0) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(220)) togetherWith fadeOut(tween(140)) using null }, label = "hueco") { x ->
-                        if (x == null) Spacer(Modifier.fillMaxSize())
-                        else HCover(remember(x) { Inicio.cover(Lib.byId(x)) }, sk, Modifier.fillMaxSize().semantics { contentDescription = "Quitar ${Lib.byId(x)?.title}"; role = Role.Button }.press(.9f, feel = true) { m.marca(x) }.clip(sk.r(9f)), 15f)
-                    }
-                }
-            }
-            Boton(sk, if (n == 0) "Elige 2" else if (n == 1) "Una más" else "Listo", "dj-listo", Modifier.padding(start = 4.dp).weight(1f), true, enabled = n >= Sesion.MIN, van = { if (n >= Sesion.MIN) 1f else 0f }) { m.listo() }
         }
     }
 }
