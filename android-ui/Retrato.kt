@@ -64,6 +64,13 @@ object Retrato {
         val hoy = Citas.medianoche(ahora, tz); val (llega, resto) = l.partition { Json.l(it["dia"]) >= hoy }
         return llega.sortedBy { Json.l(it["dia"]) } + resto.sortedByDescending { max(Json.l(it["ts"]), Json.l(it["dia"])) }
     }
+    /** «¿Qué sabes de mí?»: lo que le has contado, de corrido. Lo que ella ha entendido, dicho a ti; lo demás, con tus palabras, y cuándo es si tiene fecha. */
+    fun contado(l: List<Map<String, Any?>>, ahora: Long, tz: TimeZone): String {
+        if (l.isEmpty()) return ""; val v = ordena(l, ahora, tz).take(3).map { f ->
+            val t = Json.s(f["t"]); if (Json.s(f["k"]) != "dato") "que " + t.replaceFirstChar { it.lowercase() } else "«$t»" + (if (Json.l(f["dia"]) == 0L) "" else " (${cuando(f, ahora, tz).replaceFirstChar { it.lowercase() }})")
+        }
+        return "Me has contado " + (if (l.size > 3) "${miles(l.size)} cosas, entre ellas " else if (l.size > 1) "${l.size} cosas: " else if (v[0].startsWith("que ")) "" else "una cosa: ") + Recordar.junta(v) + "."
+    }
     /** Lo que se propone pedir, [n] como mucho: lo que ella acaba de preguntar ([duda]), lo que sueles pedir a esta hora, una cosa de las que recuerda y, hasta llenar, las [fijas]. */
     fun ideas(n: Int, duda: List<String>, costumbre: List<String>, recuerda: List<String>, fijas: List<String>, clave: (String) -> String): List<String> {
         val out = ArrayList<String>(); val ya = HashSet<String>()

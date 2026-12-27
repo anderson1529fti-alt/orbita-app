@@ -77,14 +77,21 @@ object Libreta {
         abre(); var n = 0
         fun cada(s: String, f: (String, Map<String, Any?>) -> Boolean) { for ((k, v) in Json.obj(m[s]) ?: return) { val o = Json.obj(v) ?: continue; if (f(k, o)) n++ } }
         cada("pide") { k, v -> pide.junta(k, Json.str(v)) }; cada("busca") { k, v -> busca.junta(k, Json.str(v)) }
-        cada("partes") { k, v -> val id = mapId(k); val p = Partes.lee(v); val a = id?.let { partes[it] }; (id != null && (a == null || a.menos(p))).also { if (it) { partes[id!!] = p; escribe("partes", id, Json.str(p.guarda())) } } }
+        cada("partes") { k, v -> val id = mapId(k) ?: Reconoce.suelta(k); val p = Partes.lee(v); val a = partes[id]; (a == null || a.menos(p)).also { if (it) { partes[id] = p; escribe("partes", id, Json.str(p.guarda())) } } }
         cada("aparatos") { k, v -> val b = Aparato.lee(k, Json.str(v)); (b != null).also { if (it) { val a = aparatos.getOrPut(k) { Aparato(k) }; a.junta(b!!); sabe(a); escribe("aparatos", k, a.guarda()) } } }
         cada("hecho") { k, v ->
-            val o = Obra.lee(k, Json.str(v))?.let { x -> Obra(x.ts, x.que, x.titulo, x.ids.map { mapId(it) ?: it }, x.nota) }
+            val o = Obra.lee(k, Json.str(v))?.let { x -> Obra(x.ts, x.que, x.titulo, x.ids.map { mapId(it) ?: Reconoce.suelta(it) }, x.nota) }
             (o != null && hechas().none { it.clave == k }).also { if (it) { synchronized(obras) { obras.add(o!!); obras.sortBy { x -> x.ts } }; escribe("hecho", k, o!!.guarda()) } }
         }
         fun l(s: String) = (Json.obj(m[s]) ?: emptyMap()).values.mapNotNull { Json.obj(it) }
         n += Saber.junta(l("saber"), l("diario")); escribe(); cambia(); return n
+    }
+    /** Canciones que han vuelto con otro número ([Memoria.reconoce]): sus partes y lo que has hecho con ellas, a la de ahora. */
+    fun vuelven(n: Map<String, String>) {
+        abre()
+        for ((a, b) in n) { val p = partes.remove(a) ?: continue; escribe("partes", a, null); val y = partes[b]; if (y == null || y.menos(p)) { partes[b] = p; escribe("partes", b, Json.str(p.guarda())) } }
+        synchronized(obras) { for (i in obras.indices) { val o = obras[i]; if (o.ids.any { it in n }) { val x = Obra(o.ts, o.que, o.titulo, o.ids.map { n[it] ?: it }, o.nota); obras[i] = x; escribe("hecho", x.clave, x.guarda()) } } }
+        cambia()
     }
 
     // ---------------------------------------------------------------- lo que le pides y lo que buscas

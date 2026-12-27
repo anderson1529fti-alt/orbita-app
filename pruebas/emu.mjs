@@ -3996,12 +3996,17 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), c = s.chat || [], i = c.map(m => m.who === 'me' ? m.text : '').lastIndexOf(${JSON.stringify(text)}); return s.libreta.idle === true && i >= 0 && JSON.stringify(c) !== ${JSON.stringify(n)} && c.slice(i + 1).some(m => m.who === 'nova');`, ms);
       const s = await S(), c = s.chat || [], i = c.map(m => m.who === 'me' ? m.text : '').lastIndexOf(text); return { t: c.slice(i + 1).filter(m => m.who === 'nova').map(m => m.text).join(' · '), s };
     };
+    // (dos canciones más, solo para esta parte)
+    const mis = [...songs, ['Andén 3', 'Nadia Vela', 'Andenes', 233], ['Lámpara de escritorio', 'Nadia Vela', 'Andenes', 311]], repasa = () => sh('content call --uri content://media --method scan_volume --arg external_primary');
+    const lasDeMas = mis.map((_, i) => `c${i + 1}.mp3`).slice(songs.length);
     try {
       await despeja();
+      mis.slice(songs.length).forEach(([t, a, al, f], i) => execSync(`ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=${f}:duration=40" -ac 2 -ar 44100 -b:a 128k -metadata title="${t}" -metadata artist="${a}" -metadata album="${al}" musica/${lasDeMas[i]}`));
+      for (let k = 0; k < 8 && inStore() < mis.length; k++) { for (const c of lasDeMas) adb(`push musica/${c} /sdcard/Music/${c}`); repasa(); await sleep(3000); }
       if (fs.existsSync(REL)) { adb(`uninstall ${PKG}`); const i = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants(); if (!/Success/.test(i)) { check('9.0 beta 3: la compilada como la que se publica se instala', false, i.trim().split('\n').pop()); return; } await abre(); await U('winClose', { id: 'onb' }); }
       else log('  (sin la compilada como la que se publica: con la de pruebas)');
-      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 90000); await U('winClose', { id: 'news' }); await U('mascota', { on: false }); await sleep(2500);
-      const ids = ((await S()).nueve || {}).ids || {}, art = Object.fromEntries(songs.map(s => [s[0], s[1]])); if (Object.keys(ids).length < songs.length) { check('9.0 beta 3: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
+      await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${mis.length};`, 90000); await U('winClose', { id: 'news' }); await U('mascota', { on: false }); await sleep(2500);
+      const ids = ((await S()).nueve || {}).ids || {}, art = Object.fromEntries(mis.map(s => [s[0], s[1]])); if (mis.some(s => !ids[s[0]])) { check('9.0 beta 3: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
       const COCHE = ['Faros', 'Pulso'], VERANO = ['Luz de las siete', 'Marea lenta'], ANIO = ['Viernes 23:59', 'Domingo', 'Andén 3', 'Lámpara de escritorio'], de = l => l.map(t => ids[t]);
       await para(); const vacia = await abre(); const m0 = (await S()).memoria || {}; await para();
 
@@ -4047,18 +4052,18 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 3: «pon lo del coche» y «pon lo que escuchaba en verano» ponen lo que era', s1.playing === true && s1.queue.length === 2 && s1.queue.every(x => de(COCHE).includes(x)) && s1.source === 'recuerdo' && s2.playing === true && de(VERANO).every(x => s2.queue.includes(x)) && de(VERANO).includes(s2.now) && !de(ANIO).some(x => s2.queue.includes(x)), JSON.stringify({ p1: p1.t, cola1: s1.queue, p2: p2.t, cola2: s2.queue, now: s2.now }));
 
       // ---- lo que propone ella, y la funda de hace un año
-      await U('finge', { v: 'bt8:MAZDA CX-5' }); await sleep(600); const i1 = ((await S()).libreta || {}).ideas || []; const fu = await js(`const h = await Capacitor.Plugins.OrbitaUi.natHome(); return h.fundas;`) || [], an = (((await S()).libreta || {}).antes) || {};
-      check('9.0 beta 3: propone lo que sueles pedir a esta hora, lo del coche si estás en él y lo de hace un año', i1[0] === 'pon la radio de Neón Norte' && i1.includes('Pon lo del coche') && i1.includes('Pon lo que escuchaba hace un año'), JSON.stringify(i1));
+      const i0 = (((await S()).libreta || {}).ideas || []).map(x => x.toLowerCase()); await U('finge', { v: 'bt8:MAZDA CX-5' }); await sleep(600); const i1 = (((await S()).libreta || {}).ideas || []).map(x => x.toLowerCase()); const fu = await js(`const h = await Capacitor.Plugins.OrbitaUi.natHome(); return h.fundas;`) || [], an = (((await S()).libreta || {}).antes) || {};
+      check('9.0 beta 3: propone lo que sueles pedir a esta hora, lo del coche si estás en él y lo de hace un año', i0[0] === 'pon la radio de neón norte' && i1[0] === i0[0] && i1.includes('pon lo del coche') && !i0.includes('pon lo del coche') && i0.includes('pon lo que escuchaba hace un año'), JSON.stringify({ i0, i1 }));
       check('9.0 beta 3: en «Para ti hoy» está la funda «Hace un año», con lo que no parabas de poner entonces', an.titulo === 'Hace un año' && an.n === 4 && fu.some(f => f.t === 'Hace un año'), JSON.stringify({ an, fu: fu.map(f => f.t) }));
       if (((await S()) || {}).playing) { await U('toggle'); await sleep(800); } await U('tab', { view: 'inicio' }); await sleep(1500); shot('memoria-inicio');
 
       // ---- un aparato que no conoce: lo pregunta a la tercera, y lo de antes cambia también
       await U('finge', { v: 'bt8:AKQ-55' }); await U('playIds', { ids: de(['Domingo', 'Faros']) }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing && s.pos && s.pos.pos > 33;`, 60000);
       // (y de paso, dos vueltas atrás a la misma parte: su favorita)
-      await U('seek', { pos: 20 }); await sleep(12500); await U('seek', { pos: 20 }); await sleep(3000); await U('next'); const pre = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return /AKQ-55/.test(JSON.stringify((s.chat || []).slice(-1)));`, 15000); const s3 = await S(); shot('memoria-aparato');
+      await U('seek', { pos: 20 }); await sleep(12500); await U('seek', { pos: 20 }); await sleep(3000); await U('next'); const pre = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return /AKQ-55/.test(JSON.stringify((s.chat || []).slice(-1)));`, 15000); shot('memoria-aparato'); await U('tab', { view: 'chat' }); await sleep(1500); const s3 = await S(); shot('memoria-aparato-chat');
       const r3 = await dile('el coche'), a3 = ((r3.s.libreta || {}).aparatos || []).find(a => a.nombre === 'AKQ-55') || {};
-      check('9.0 beta 3: de un Bluetooth que no conoce pregunta qué es (con tres respuestas a mano) y se lo apunta', pre && (s3.chatIdeas || []).join('|') === 'Es el coche|Son mis auriculares|Es un altavoz' && a3.dicho === 'coche' && (r3.s.libreta.salida || {}).clase === 'coche', JSON.stringify({ chat: (s3.chat || []).slice(-1), ideas: s3.chatIdeas, r3: r3.t, a3 }));
-      const r4 = await dile('¿cuál es mi parte favorita de Domingo?'); check('9.0 beta 3: sabe qué parte repites de una canción', /del 0:20 al 0:3\d/.test(r4.t), r4.t);
+      check('9.0 beta 3: de un Bluetooth que no conoce pregunta qué es (con tres respuestas a mano) y se lo apunta', pre && (s3.chatIdeas || []).slice(0, 3).join('|') === 'Es el coche|Son mis auriculares|Es un altavoz' && a3.dicho === 'coche' && (r3.s.libreta.salida || {}).clase === 'coche', JSON.stringify({ chat: (s3.chat || []).slice(-1), ideas: s3.chatIdeas, r3: r3.t, a3 }));
+      await U('tab', { view: 'inicio' }); const r4 = await dile('¿cuál es mi parte favorita de Domingo?'); check('9.0 beta 3: sabe qué parte repites de una canción', /del 0:20 al 0:3\d/.test(r4.t), r4.t);
       if (((await S()) || {}).playing) { await U('toggle'); await sleep(600); } await U('finge', { v: '' }); await completa();
 
       // ---- «Lo que sé de ti» y una fecha
@@ -4074,6 +4079,11 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       await U('copiaHacer', { prueba: true }); const k1 = (await espera(180000)).info || {}; await U('saberClear'); await sleep(2500); const nada = await S();
       await U('copiaRestaurar', { prueba: true }); const k2 = (await espera(240000)).info || {}; await completa(); await sleep(1500); const vuelta = await S(); log('  la copia: ' + JSON.stringify({ k1, k2 }));
       check('9.0 beta 3: «Borrar todo lo que sé de ti» lo borra todo, y la copia de seguridad lo devuelve entero', k1.hecha === true && k1.escuchas === antes.memoria.cuantas && nada.memoria.cuantas === 0 && nada.libreta.pide.length === 0 && nada.libreta.aparatos.length === 0 && nada.saber.facts.length === 0 && L(vuelta) === L(antes), JSON.stringify({ antes: L(antes), nada: L(nada), vuelta: L(vuelta) }).slice(0, 1500));
+
+      // ---- una canción que cambia de carpeta: para Android es otra, y lo escuchado durante años vuelve con ella
+      const v0 = await dile('¿cuántas veces he escuchado Andén 3?'), ida = ids['Andén 3']; await para(); sh(`mkdir -p /sdcard/Music/otra && mv /sdcard/Music/${lasDeMas[0]} /sdcard/Music/otra/${lasDeMas[0]}`); repasa(); await sleep(4000); await abre(); await completa();
+      const cambia = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.memoria.alias > 0 && s.memoria.completo === true;`, 60000), sv = await S(), idn = ((sv.nueve || {}).ids || {})['Andén 3'], v1 = await dile('¿cuántas veces he escuchado Andén 3?');
+      check('9.0 beta 3: una canción que cambia de carpeta conserva lo que has escuchado de ella', cambia && !!idn && idn !== ida && /Andén 3» ha sonado \d+ veces/.test(v0.t) && v1.t === v0.t && sv.memoria.cuantas === (vuelta.memoria || {}).cuantas, JSON.stringify({ ida, idn, alias: (sv.memoria || {}).alias, v0: v0.t, v1: v1.t }));
 
       // ---- olvidar un trozo
       const o1 = await dile('olvida lo del coche'), n1 = (vuelta.memoria || {}).cuantas, son = +((o1.t.match(/Son (\d+) escuchas/) || [])[1] || 0); await dile('sí', 90000); await sleep(1500); await completa(); const s6 = await S(), o2 = await dile('¿qué escucho en el coche?');

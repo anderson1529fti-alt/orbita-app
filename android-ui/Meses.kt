@@ -17,7 +17,8 @@ class Escucha(val ts: Long, val id: String, val sec: Double, val pct: Double, va
     /** Cuenta como puesta: al menos medio minuto o media canción. */
     val vale: Boolean get() = sec >= 30 || pct >= 0.5
     val yt: Boolean get() = id.startsWith("yt:")
-    fun con(c: String): Escucha = if (c == con) this else Escucha(ts, id, sec, pct, skip, hour, dow, src, title, artist, net, c, el)
+    /** La misma, con lo que se sabe hoy: con qué se oía ([c]) y cuál es la canción ([i]). */
+    fun sabida(c: String, i: String): Escucha = if (c == con && i == id) this else Escucha(ts, i, sec, pct, skip, hour, dow, src, title, artist, net, c, el)
     fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("ts" to ts, "id" to id, "sec" to Math.round(sec), "pct" to pct, "skip" to skip, "hour" to hour, "dow" to dow,
         "src" to src, "title" to title, "artist" to artist, "net" to net).also { if (con.isNotEmpty()) it["con"] = con; if (el) it["el"] = true }
 

@@ -226,6 +226,7 @@ object Biblio {
                     if (gone.isNotEmpty() && manual) msg2 = "${gone.size} ya no están en el móvil y las he quitado"
                 }
                 Prefs.set("devConnected", true)
+                if (added > 0) Nativo.bg.execute { try { Memoria.reconoce() } catch (t: Throwable) { Nativo.note("memoria, las que vuelven: ${t.message}") } }
             } catch (t: Throwable) { if (manual) msg = "No he podido leer la música del móvil."; Nativo.note("móvil: ${t.message}") }
             main.post {
                 scanning = false; scans++

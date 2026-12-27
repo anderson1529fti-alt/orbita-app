@@ -43,8 +43,11 @@ data class Zona(val id: String, val otra: String, val desde: Long) {
     }
 }
 
-/** [con]: lo que es hoy el aparato con el que se oía ([Aparatos.deCruda]); en la base se guarda lo que se vio, y si luego cambia lo que se sabe de él, basta con [rehaz]. */
-class Historial(private val db: Archivo, private val tz: TimeZone, private val ahora: () -> Long, private val clave: (String) -> String, private val con: (String) -> String = { it }) {
+/**
+ * [con]: lo que es hoy el aparato con el que se oía ([Aparatos.deCruda]). [quien]: cuál es hoy la canción, si ha cambiado de número ([Reconoce]). En
+ * la base se guarda lo que se vio; si luego cambia lo que se sabe de un aparato o de una canción, basta con [rehaz].
+ */
+class Historial(private val db: Archivo, private val tz: TimeZone, private val ahora: () -> Long, private val clave: (String) -> String, private val con: (String) -> String = { it }, private val quien: (String) -> String = { it }) {
     companion object {
         /** Las que hay en memoria: las de este mes y los cuatro de antes, y como poco estas. */
         const val MESES = 4; const val VIVAS = 3000
@@ -75,7 +78,7 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
     private fun u(s: String): String = textos.getOrPut(s) { s }
     private fun lee(v: String): Escucha? = try { Json.obj(Json.parseOr(v, null))?.let { Escucha.from(it) }?.takeIf { it.ts >= EPOCA }?.let { sabida(it) } } catch (e: Exception) { null }
     private val cons = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private fun sabida(e: Escucha) = if (e.con.isEmpty()) e else e.con(cons.getOrPut(e.con) { con(e.con) })
+    private fun sabida(e: Escucha) = e.sabida(if (e.con.isEmpty()) "" else cons.getOrPut(e.con) { con(e.con) }, quien(e.id))
     /** (los nombres se repiten mil veces: uno solo para todas) */
     private fun lisa(e: Escucha) = Escucha(e.ts, u(e.id), e.sec, e.pct, e.skip, e.hour, e.dow, u(e.src), u(e.title), u(e.artist), e.net, u(e.con), e.el)
 

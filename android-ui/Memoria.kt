@@ -30,7 +30,11 @@ object Memoria {
     private val claves = java.util.concurrent.ConcurrentHashMap<String, String>()
     /** La clave de un artista (se pregunta miles de veces por los mismos). */
     fun clave(artista: String): String = claves.getOrPut(artista) { if (claves.size > 20000) claves.clear(); Biblio.artistKey(artista) }
-    private fun nuevo(a: Archivo, tz: TimeZone) = Historial(a, tz, { System.currentTimeMillis() }, { clave(it) }, { Libreta.que(it) })
+    /** Las canciones que han cambiado de número ([Reconoce]): el que tenían y el de ahora. */
+    @Volatile private var alias: Map<String, String> = emptyMap()
+    /** Cuál es ahora la canción que tenía ese número. */
+    private fun quien(id: String): String = alias.let { a -> if (a.isEmpty() || Lib.byId(id) != null) id else a[id] ?: id }
+    private fun nuevo(a: Archivo, tz: TimeZone) = Historial(a, tz, { System.currentTimeMillis() }, { clave(it) }, { Libreta.que(it) }, { quien(it) })
     @Volatile private var h = nuevo(Nada, TimeZone.getDefault()).also { it.carga() }
     /** Todo lo escuchado (para lo que se le pregunta: [Recordar]) y la hora con la que se cuentan los días. */
     val historial: Historial get() = h
@@ -46,7 +50,7 @@ object Memoria {
     @Synchronized fun load() {
         val g = Prefs.str("memTz", "").split("|"); val hoy = System.currentTimeMillis()
         val z = Zona.elige(g[0], g.getOrElse(1) { "" }, g.getOrElse(2) { "" }.toLongOrNull() ?: 0L, TimeZone.getDefault().id, hoy)
-        tz = TimeZone.getTimeZone(z.id); val x = nuevo(base, tz)
+        tz = TimeZone.getTimeZone(z.id); alias = Store.recs("alias").toMap(); val x = nuevo(base, tz)
         try { Libreta.load(tz) } catch (t: Throwable) { Nativo.note("libreta: ${t.message}") }   // (antes que las escuchas: sabe qué es cada aparato)
         if (z.id != g[0] && g[0].isNotEmpty()) x.rehaz() else x.carga()   // (te has mudado: los días y los meses, con la hora de allí)
         val t = "${z.id}|${z.otra}|${z.desde}"; if (t != g.joinToString("|")) Prefs.set("memTz", t)
@@ -56,6 +60,24 @@ object Memoria {
     fun abre() { if (!h.completo && mide("meses") { h.abre() }) Nativo.onMemory() }
     /** Se ha recuperado una copia: se vuelve a contar todo. */
     fun rehaz() { h.rehaz(); h.abre() }
+
+    /**
+     * Si una canción que ya no estaba ha vuelto con otro número (otro móvil con tu copia de seguridad, o la has pasado a otra carpeta), lo que
+     * has escuchado de ella vuelve con la de ahora. Nunca en el hilo de la pantalla.
+     */
+    fun reconoce() {
+        if (!h.completo) return
+        val l = synchronized(Lib) { ArrayList(Lib.tracks) }.filter { !it.net && !it.demo }; if (l.isEmpty()) return
+        val sueltas = h.cuenta(0).all.filter { !it.net && Lib.byId(it.id) == null }; if (sueltas.isEmpty()) return
+        val n = Reconoce.vuelven(sueltas.map { Reconoce.Ficha(it.id, it.title, it.artist) }, l.map { Reconoce.Ficha(it.id, it.title, it.artist) }) { Biblio.norm(it) }; if (n.isEmpty()) return
+        val a = Reconoce.suma(alias, n); Store.tx { for (k in alias.keys) if (k !in a) Store.delRec("alias", k); for ((k, v) in a) if (alias[k] != v) Store.putRec("alias", k, v) }; alias = a
+        Libreta.vuelven(n); rehaz(); val todo = h.cuenta(0).all.associateBy { it.id }
+        for (id in n.values.toSet()) {
+            val t = Lib.byId(id) ?: continue; val x = todo[id] ?: continue
+            t.plays = maxOf(t.plays, x.plays); t.skips = maxOf(t.skips, x.skips); t.listenSec = maxOf(t.listenSec, x.sec); t.lastPlayed = maxOf(t.lastPlayed, x.last.toDouble()); Biblio.save(t)
+        }
+        Nativo.note("memoria: ${n.size} canciones han vuelto con otro número"); Nativo.onMemory()
+    }
 
     /** «makeEvent». [con]: con qué se oía; [el]: la elegiste tú. */
     fun makeEvent(id: String, acc: Double, manual: Boolean, title: String, artist: String, dur: Double, net: Boolean, src: String, ts: Long, con: String = "", el: Boolean = false): Escucha {
@@ -85,7 +107,7 @@ object Memoria {
 
     /** «Borrar mi historial»: todas las escuchas, y lo que cada canción sabía de ellas (las favoritas y las listas, igual). */
     fun forget() {
-        try { h.olvidaTodo() } catch (ignored: Throwable) { }
+        try { h.olvidaTodo(); for (k in alias.keys) Store.delRec("alias", k); alias = emptyMap() } catch (ignored: Throwable) { }
         for (t in Lib.tracks) if (t.listenSec != 0.0 || t.skips != 0 || t.hours != null) { t.listenSec = 0.0; t.skips = 0; t.hours = null; Biblio.save(t) }
         Libreta.olvidaPartes(); Cerebro.olvida(); Nativo.onMemory()
     }
@@ -134,5 +156,5 @@ object Memoria {
     /** Lo que tardó cada cosa la última vez, en milésimas. */
     internal val tardo = java.util.concurrent.ConcurrentHashMap<String, Double>()
     internal inline fun <T> mide(que: String, f: () -> T): T { val t = System.nanoTime(); return f().also { tardo[que] = Math.round((System.nanoTime() - t) / 1e4) / 100.0 } }
-    fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("cuantas", cuantas).put("completo", h.completo).put("desde", h.desde).put("meses", meses().size).put("tz", tz.id).put("tardo", org.json.JSONObject(tardo as Map<*, *>))
+    fun natInfo(): org.json.JSONObject = org.json.JSONObject().put("cuantas", cuantas).put("completo", h.completo).put("desde", h.desde).put("meses", meses().size).put("alias", alias.size).put("tz", tz.id).put("tardo", org.json.JSONObject(tardo as Map<*, *>))
 }

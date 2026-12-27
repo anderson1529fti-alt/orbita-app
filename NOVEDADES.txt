@@ -19,7 +19,7 @@ Acierta más
 «Lo que sé de ti»
 - Hecha de nuevo: Nova te lo cuenta con sus palabras y debajo está todo por apartados, para verlo, cambiarlo o borrarlo.
 - También vale decírselo: «olvida lo del coche», «olvida lo de ayer». Antes de borrar, te pregunta.
-- Se queda todo en tu móvil. Y va entero en tu copia de seguridad (Ajustes › Copia).
+- Se queda todo en tu móvil. Y va entero en tu copia de seguridad (Ajustes › Copia): si la recuperas en otro móvil, lo que has escuchado vuelve con cada canción. Y si pasas una canción a otra carpeta, tampoco lo pierde.
 
 Arreglado
 - En la ventana de novedades, los botones quedaban abajo del todo: ahora están siempre a la vista.

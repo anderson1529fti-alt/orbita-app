@@ -197,9 +197,8 @@ object Recuerdos {
     fun recallText(): String {
         val ps = Cerebro.prefList(); val rs = routines(); val st = Memoria.stats(30); val out = ArrayList<String>()
         // 7.0 beta 4 · tu nombre y lo que le has contado
-        val me = Saber.name(); val fs = Saber.facts()
-        if (me.isNotEmpty()) out.add("Te llamas $me.")
-        if (fs.isNotEmpty()) out.add("Me has contado ${if (fs.size == 1) "una cosa" else "${fs.size} cosas"}: " + Cerebro.listES(fs.takeLast(2).reversed().map { lc1(Saber.second(it)) }) + ".")
+        val me = Saber.name(); if (me.isNotEmpty()) out.add("Te llamas $me.")
+        Retrato.contado(Saber.facts(), System.currentTimeMillis(), Memoria.tz).let { if (it.isNotEmpty()) out.add(it) }
         if (ps.isNotEmpty()) out.add("Me has pedido: " + Cerebro.listES(ps.take(5).map { lc1(describePref(it)) }) + ".")
         if (rs.isNotEmpty()) out.add("Rutinas: " + Cerebro.listES(rs.take(3).map { "${whenText(Json.obj(it["when"]))}, ${Json.s(it["request"])}" }) + ".")
         st.artists.firstOrNull()?.let { out.add("Este mes lo que más escuchas es ${it.name}.") }

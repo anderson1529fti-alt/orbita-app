@@ -64,4 +64,12 @@ fun pruebaRetrato() {
     es(Retrato.dia("2026-12-23", HOY4, MADRID), "Hoy"); es(Retrato.dia("2026-12-22", HOY4, MADRID), "Ayer"); es(Retrato.dia("2026-12-19", HOY4, MADRID), "Sábado"); es(Retrato.dia("2026-12-16", HOY4, MADRID), "16 de diciembre"); es(Retrato.dia("2025-06-01", HOY4, MADRID), "1 de junio de 2025"); es(Retrato.dia("raro", HOY4, MADRID), "raro")
     val l = listOf(dato("viejo", ms(2025, 1, 1)), dato("pasó", ms(2026, 9, 1), ms(2026, 10, 3, 0)), dato("lejos", ms(2026, 11, 1), ms(2027, 2, 1, 0)), dato("nuevo", ms(2026, 12, 20)), dato("ya", ms(2026, 12, 21), ms(2026, 12, 24, 0)), dato("hoy", ms(2026, 12, 1), ms(2026, 12, 23, 0)))
     es(Retrato.ordena(l, HOY4, MADRID).map { it["t"] }, listOf("hoy", "ya", "lejos", "nuevo", "pasó", "viejo"))
+
+    // «¿qué sabes de mí?»: lo que le has contado, de corrido (lo que ella ha entendido, dicho a ti; lo demás, con tus palabras)
+    fun sabe(k: String, t: String, hace: Int, dia: Long = 0L) = mapOf<String, Any?>("id" to t, "k" to k, "t" to t, "ts" to HOY4 - hace * 1000L) + (if (dia == 0L) emptyMap() else mapOf("dia" to dia))
+    val lima = sabe("vive", "Vives en Lima", 2); val enf = sabe("trabajo", "Trabajas de enfermero", 3); val exa = sabe("dato", "Tengo un examen de mates", 4, ms(2026, 12, 24, 0)); val perro = sabe("dato", "Mi perro se llama Toby", 1)
+    es(Retrato.contado(emptyList(), HOY4, MADRID), ""); es(Retrato.contado(listOf(lima), HOY4, MADRID), "Me has contado que vives en Lima."); es(Retrato.contado(listOf(perro), HOY4, MADRID), "Me has contado una cosa: «Mi perro se llama Toby».")
+    es(Retrato.contado(listOf(exa, enf, lima), HOY4, MADRID), "Me has contado 3 cosas: «Tengo un examen de mates» (es mañana), que vives en Lima y que trabajas de enfermero.")
+    es(Retrato.contado(List(9) { sabe("dato", "cosa $it", 50 + it) } + listOf(exa, enf, lima, perro), HOY4, MADRID), "Me has contado 13 cosas, entre ellas «Tengo un examen de mates» (es mañana), «Mi perro se llama Toby» y que vives en Lima.")
+    es(Retrato.contado(List(10_000) { sabe("dato", "cosa $it", 50 + it) }, HOY4, MADRID), "Me has contado 10.000 cosas, entre ellas «cosa 0», «cosa 1» y «cosa 2».")
 }
