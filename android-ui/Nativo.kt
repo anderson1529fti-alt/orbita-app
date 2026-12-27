@@ -137,7 +137,7 @@ object Nativo {
                 show(start)
                 Estreno.despues(500) { Analizador.prepara(); Cerebro.bgAnalysis() }   // (lo que puede esperar, cuando acabe la animación al abrir)
                 Estreno.despues(12000) { bg.execute { try { Store.app?.let { Noche.pide(it) } } catch (t: Throwable) { note("noche: ${t.message}") } } }   // (lo que falte por escuchar, mientras el móvil carga)
-                Estreno.despues(1500) { Libreta.prepara(); bg.execute { try { Memoria.abre() } catch (t: Throwable) { note("memoria, los meses: ${t.message}") } } }   // (9.0 beta 3 · lo de los meses de antes)
+                Estreno.despues(1500) { Libreta.prepara(); bg.execute { try { Memoria.abre(); Cerebro.piensaLuego() } catch (t: Throwable) { note("memoria, los meses: ${t.message}") } } }   // (9.0 beta 3 · lo de los meses de antes, y lo que sale de ahí)
                 Estreno.despues(9000) { try { Todo.alDia() } catch (t: Throwable) { note("todo: ${t.message}") } }
                 ui?.nativoBase(bgNow())
                 Player.barSync()
@@ -427,7 +427,7 @@ object Nativo {
         UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
         val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
         UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
-        UiState.chatChips = Ordenes.chips.ifEmpty { if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS }
+        UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
         UiState.chatMic = Oido.available()
     }
     fun onLists() { Paginas.mark("listas") }

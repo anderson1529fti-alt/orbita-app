@@ -64,5 +64,12 @@ object Retrato {
         val hoy = Citas.medianoche(ahora, tz); val (llega, resto) = l.partition { Json.l(it["dia"]) >= hoy }
         return llega.sortedBy { Json.l(it["dia"]) } + resto.sortedByDescending { max(Json.l(it["ts"]), Json.l(it["dia"])) }
     }
+    /** Lo que se propone pedir, [n] como mucho: lo que ella acaba de preguntar ([duda]), lo que sueles pedir a esta hora, una cosa de las que recuerda y, hasta llenar, las [fijas]. */
+    fun ideas(n: Int, duda: List<String>, costumbre: List<String>, recuerda: List<String>, fijas: List<String>, clave: (String) -> String): List<String> {
+        val out = ArrayList<String>(); val ya = HashSet<String>()
+        fun mete(s: String) { val t = cap(s.trim().trimEnd('.')); if (out.size < n && t.isNotEmpty() && t.length <= 44 && ya.add(clave(t))) out.add(t) }
+        duda.forEach { mete(it) }; costumbre.forEach { mete(it) }; recuerda.take(1).forEach { mete(it) }; fijas.forEach { mete(it) }
+        return out
+    }
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 }

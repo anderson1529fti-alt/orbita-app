@@ -330,4 +330,29 @@ object Recordar {
         val a = if (p.extra == "pide") f.pide else f.busca; val n = if (r == null) a.ultimas(Int.MAX_VALUE).size else deRato(a, r, f).distinct().size; val que = if (p.extra == "pide") "me has pedido" else "has buscado"
         return if (n == 0) R("No hay nada que olvidar: no tengo apuntado nada que ${if (p.extra == "pide") "me hayas pedido" else "hayas buscado"}$cu.") else R("¿Olvido lo que $que$cu? ${if (n == 1) "Es una cosa" else "Son $n cosas"}, y no se puede deshacer.", olvida = p.extra, rato = r)
     }
+
+    // ---------------------------------------------------------------- lo que propone ella
+    /** Unas que no parabas de poner hace un tiempo y has dejado: [titulo] («Hace un año»), lo que [dice] al ponerlas y cuáles. */
+    class Antes(val titulo: String, val dice: String, val ids: List<String>)
+    /** (hace cuántos días, cuántos antes y después, y cuántas veces tienen que haber sonado entonces) */
+    private val CUANDO_ANTES = listOf(intArrayOf(730, 12, 2), intArrayOf(365, 12, 2), intArrayOf(182, 12, 2), intArrayOf(91, 10, 2), intArrayOf(35, 8, 3))
+    /** De lo más lejos a lo más cerca, el primer rato con cuatro o más que ya no suenan. Lee escuchas de hace mucho: nunca en el hilo de la pantalla. */
+    fun deAntes(f: Fuente): Antes? {
+        val ahora = suma(f.h.ultimas(f.ahora - 21 * DIA), f).all.associate { it.id to it.plays }; val desde = inicio(f)
+        for ((hace, mas, veces) in CUANDO_ANTES.map { Triple(it[0], it[1], it[2]) }) {
+            val a = f.ahora - (hace + mas) * DIA; val b = f.ahora - (hace - mas) * DIA; if (b <= desde) continue
+            val l = suma(f.h.en(Rato(a, b, "")), f).tracks.filter { it.plays >= veces && (ahora[it.id] ?: 0) <= 1 && f.hay(it.id) }; if (l.size < 4) continue
+            val t = hace(f.ahora - hace * DIA, f.ahora, f.tz); return Antes(cap(t), "${cap(t)}, por estas fechas, no parabas de poner estas. ¿Te acuerdas?", ordena(l, f).take(14))
+        }
+        return null
+    }
+    /** Lo que se le puede pedir ahora a su memoria: lo de donde estás ([con]), si allí ha sonado bastante, y lo de antes, hasta donde llega. [c], lo de siempre. */
+    fun vienen(c: Cuenta, con: String, ahora: Long): List<String> {
+        if (c.plays < 30) return emptyList()
+        val out = ArrayList<String>(); val i = Con.TODOS.indexOf(con); val alli = if (i < 0) 0 else c.all.sumOf { it.con?.get(i) ?: 0 }; val dias = (ahora - c.first) / DIA
+        if (alli >= 15 && alli * 10 <= c.plays * 9) when (con) { Con.COCHE -> out.add("Pon lo del coche"); Con.ALTAVOZ -> out.add("Pon lo del altavoz") }
+        (if (dias >= 360) "un año" else if (dias >= 97) "3 meses" else if (dias >= 38) "un mes" else null)?.let { out.add("Pon lo que escuchaba hace $it") }
+        if (c.tracks.count { it.plays >= 3 } >= 8) out.add("Pon lo que más escucho")
+        return out
+    }
 }

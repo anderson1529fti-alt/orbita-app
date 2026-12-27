@@ -131,4 +131,22 @@ fun pruebaRecordar() {
     mira("segundos dichos", listOf(40.0 to "menos de un minuto", 60.0 to "un minuto", 600.0 to "10 minutos", 3600.0 to "una hora", 5400.0 to "una hora y media", 9000.0 to "2 horas y media", 36000.0 to "10 horas", 7500.0 to "2 horas").all { (s, t) -> Recordar.rato(s) == t }, listOf(40.0, 60.0, 600.0, 3600.0, 5400.0, 9000.0, 36000.0, 7500.0).map { Recordar.rato(it) })
     mira("hace cuánto", listOf(ms(2026, 12, 23, 9) to "hoy", ms(2026, 12, 22, 9) to "ayer", ms(2026, 12, 20) to "hace 3 días", ms(2026, 12, 9) to "hace 2 semanas", ms(2026, 11, 20) to "hace un mes", ms(2026, 6, 24) to "hace medio año", ms(2025, 12, 20) to "hace un año", ms(2024, 12, 20) to "hace 2 años").all { (t, s) -> Recordar.hace(t, YA3, MADRID) == s },
         listOf(ms(2026, 12, 23, 9), ms(2026, 12, 22, 9), ms(2026, 12, 20), ms(2026, 12, 9), ms(2026, 11, 20), ms(2026, 6, 24), ms(2025, 12, 20), ms(2024, 12, 20)).map { Recordar.hace(it, YA3, MADRID) })
+
+    // ---- lo que propone ella: lo que no parabas de poner hace un tiempo y has dejado
+    fun temas(n: Int, k: Int) = (0 until n).map { C("$k-$it", "Tema $k $it", "Quien ${it % 3}") }
+    fun pone(l: List<C>, hace: Int, dias: Int, con: String = "movil") = (0 until dias).flatMap { d -> l.mapIndexed { i, c -> val ts = YA3 - (hace - d) * 86_400_000L + i * 240_000L; Escucha(ts, c.id, 180.0, .95, false, 18, 1, "library", c.t, c.a, false, con) } }
+    val anio = temas(6, 1); val mes = temas(6, 2); val hoy = temas(6, 3); val pone1 = pone(anio, 370, 9); val pone2 = pone(mes, 40, 9); val pone3 = pone(hoy, 12, 11)
+    fun antes(l: List<Escucha>) = Recordar.deAntes(F(l.sortedBy { it.ts }))
+    antes(pone1 + pone2 + pone3).let { mira("propone lo de hace un año, por estas fechas", it?.titulo == "Hace un año" && it.ids.toSet() == anio.map { x -> x.id }.toSet() && "Hace un año" in it.dice, "${it?.titulo} ${it?.ids}") }
+    antes(pone2 + pone3).let { mira("si no llega tan atrás, lo de hace un mes", it?.titulo == "Hace un mes" && it.ids.toSet() == mes.map { x -> x.id }.toSet(), "${it?.titulo} ${it?.ids}") }
+    mira("lo que sigues poniendo no hace falta recordarlo", antes(pone(anio, 370, 9) + pone(anio, 12, 9)) == null, antes(pone(anio, 370, 9) + pone(anio, 12, 9))?.ids)
+    mira("con cuatro días de música no propone nada", antes(pone3) == null); mira("ni con una canción suelta de hace un año", antes(pone(temas(2, 5), 370, 9) + pone3) == null)
+
+    // ---- y lo que se le puede pedir
+    fun vienen(l: List<Escucha>, con: String = "movil") = F(l.sortedBy { it.ts }).let { Recordar.vienen(it.h.cuenta(0), con, YA3) }
+    mira("al principio no propone nada de su memoria", vienen(pone(hoy, 3, 2)).isEmpty(), vienen(pone(hoy, 3, 2)))
+    val larga = pone1 + pone2 + pone3 + pone(temas(4, 6), 20, 9, "coche"); val v1 = vienen(larga, "coche"); val v2 = vienen(larga)
+    mira("en el coche, lo primero, lo del coche", v1.firstOrNull() == "Pon lo del coche", v1); mira("en casa, no", v2.none { "coche" in it }, v2); mira("y lo de hace un año", v2.any { "hace un año" in it }, v2)
+    mira("si solo llega a unos meses, lo de hace un mes", vienen(pone2 + pone3).let { x -> x.any { "hace un mes" in it } && x.none { "año" in it } }, vienen(pone2 + pone3))
+    for (t in (v1 + v2 + vienen(pone(mes, 120, 9) + pone2 + pone3)).distinct()) { val p = Pregunta.lee(clave(t)) { Cuando.busca(it, YA3, MADRID, false, null, ms(2025, 9, 1)) }; mira("«$t» lo entiende ella misma", p?.que == Pregunta.Que.PON, p?.que) }
 }

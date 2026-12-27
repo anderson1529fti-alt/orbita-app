@@ -160,7 +160,7 @@ object RcWin {
         // (la música de debajo: si no suena nada, tus canciones del año)
         val playing = Player.oyendo()
         var started = false
-        if (!playing) { val ids = st.tracks.map { it.id }.filter { Lib.byId(it) != null }.take(30); if (ids.isNotEmpty()) { started = true; Player.playQueue(ids, 0, "library") } }
+        if (!playing) { val ids = st.tracks.map { it.id }.filter { Lib.byId(it) != null }.take(30); if (ids.isNotEmpty()) { started = true; Player.playQueue(ids, 0, "library", suya = false) } }
         val my = gen
         main.postDelayed({ if (my == gen) show(0) }, if (started) 700 else 150)
         loop(my)
@@ -204,7 +204,7 @@ object RcWin {
         val st = s ?: return; val id = st.tracks.getOrNull(0)?.id ?: return
         if (Lib.byId(id) == null) return
         val t = Player.current()
-        if (t == null || t.id != id) Player.playQueue(listOf(id) + st.tracks.drop(1).take(29).map { it.id }.filter { Lib.byId(it) != null }, 0, "library")
+        if (t == null || t.id != id) Player.playQueue(listOf(id) + st.tracks.drop(1).take(29).map { it.id }.filter { Lib.byId(it) != null }, 0, "library", suya = false)
         else if (!Player.playing) Player.toggle()
     }
     fun listen() {

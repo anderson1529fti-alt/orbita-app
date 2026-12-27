@@ -576,7 +576,7 @@ private fun NetOut(sk: Skin) {
                 T("Escribe un título, un artista, un género o un ambiente. Te enseño lo que ya tienes, avances de 30 segundos para escuchar al momento y las ideas de tu DJ." +
                     (if (!Ia.ready()) " Ahora mismo la IA no está disponible." else ""), 15f * sk.tk, p.muted)
                 HFlow(8.dp, 8.dp) {
-                    for (x in IDEAS) Box(Modifier.press { Buscar.q = x; Buscar.run(x) }.dashed(p.line2, 999.dp, sk.b).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
+                    for (x in Libreta.busquedas(6, IDEAS)) Box(Modifier.press { Buscar.q = x; Buscar.run(x) }.dashed(p.line2, 999.dp, sk.b).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
                         T(x, 12.8f * sk.tk, p.muted, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }

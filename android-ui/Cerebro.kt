@@ -193,11 +193,9 @@ object Cerebro {
     // ---------------------------------------------------------------- lo que apetece, con lo que Nova recuerda
     @Volatile private var apego: Apego? = null; @Volatile private var apegoDe = -1; private val pensando = java.util.concurrent.atomic.AtomicBoolean()
     /** 9.0 beta 3 · Lo que ha aprendido de tus escuchas ([Apego]). Si hay algo nuevo se rehace aparte, y mientras vale lo de antes (null: aún no lo ha mirado, o no quieres que recuerde). */
-    private fun apego(): Apego? {
-        if (!Memoria.on()) return null
-        if (apegoDe != Memoria.gen && pensando.compareAndSet(false, true)) Libreta.aparte { try { piensa() } finally { pensando.set(false) } }
-        return apego
-    }
+    private fun apego(): Apego? { if (!Memoria.on()) return null; piensaLuego(); return apego }
+    /** Si hay algo nuevo que mirar, aparte. */
+    fun piensaLuego() { if (Memoria.on() && apegoDe != Memoria.gen && pensando.compareAndSet(false, true)) Libreta.aparte { try { piensa(); Libreta.propone() } finally { pensando.set(false) } } }
     /** Lo mira todo otra vez (nunca en el hilo de la pantalla). */
     fun piensa() {
         val g = Memoria.gen; val hechas = HashMap<String, Int>(); for (o in Libreta.hechas()) if (o.que != "mezcla") for (id in o.ids) hechas[id] = (hechas[id] ?: 0) + 1   // (las de una sesión las elige ella)
@@ -534,7 +532,8 @@ object Cerebro {
             val x = cand.sortedByDescending { it.s + (if (Biblio.liked(it.t)) 0.4 else 0.0) }.firstOrNull() ?: scored.firstOrNull() ?: return@run
             val t = x.t; val r = st.all.firstOrNull { it.id == t.id }; val ago = if (t.lastPlayed > 0) Math.round((now - t.lastPlayed) / 864e5).toInt() else 0
             val top = st.artists.firstOrNull()?.key == Biblio.artistKey(t.artist)
-            val why = if (r != null && r.plays >= 5) "La has escuchado ${r.plays} veces este mes."
+            val why = Libreta.porque(t).ifEmpty { null } ?: if (ap != null && ap.rato(cual(t), h, bc.dow) > 0.6) "${if (bc.dow == 0 || bc.dow == 6) "Los fines de semana" else "Entre semana"}, ${franjaOf(h).phrase}, la pones mucho."
+                else if (r != null && r.plays >= 5) "La has escuchado ${r.plays} veces este mes."
                 else if (Biblio.liked(t) && ago > 6) "Es de tus favoritas y hace $ago días que no suena."
                 else if (top) "${t.artist} es lo que más escuchas últimamente."
                 else if (x.fresh && (gs[t.id] ?: 0.0) >= 0.6) gu.genreOf(t).let { g -> if (g != null) "Apenas la has escuchado y va con lo tuyo: ${g}." else "Apenas la has escuchado, pero suena como lo que más te gusta." }
@@ -552,6 +551,12 @@ object Cerebro {
 
     private fun joinY(l: List<String>): String = if (l.size <= 1) l.joinToString("") else l.dropLast(1).joinToString(", ") + " y " + l.last()
     fun rediscover(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && Biblio.plays(it) >= 4 && it.lastPlayed > 0 && now - it.lastPlayed > 21 * 864e5 && !Memoria.skipProne(it) }.sortedByDescending { Biblio.plays(it) }.take(nmax) }
+    /** 9.0 beta 3 · Para volver a oírlas: las que no parabas de poner hace un tiempo ([Libreta.antes]) o, si no hay bastantes, las tuyas que llevan semanas sin sonar. */
+    class Regreso(val titulo: String, val linea: String, val dice: String, val l: List<Track>)
+    fun regreso(): Regreso {
+        val a = Libreta.antes; val l = a?.ids?.mapNotNull { Lib.byId(it) } ?: emptyList()
+        return if (a != null && l.size >= 4) Regreso(a.titulo, "Lo que no parabas de poner", a.dice, l) else Regreso("Redescubre", "Hace tiempo que no suenan", "¿Te acuerdas de estas?", rediscover())
+    }
     fun newArrivals(nmax: Int = 4): List<Track> { val now = System.currentTimeMillis(); return Biblio.visible().filter { !it.net && !it.demo && it.addedAt > 0 && now - it.addedAt < 14 * 864e5 && Biblio.plays(it) <= 1 }.sortedByDescending { it.addedAt }.take(nmax) }
 
     fun playDaily(i: Int = 0) {

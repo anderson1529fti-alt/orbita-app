@@ -233,6 +233,31 @@ object Libreta {
         override fun salida(): Recordar.Salida? = Libreta.salida()
     }
 
+    // ---------------------------------------------------------------- lo que propone ella
+    @Volatile private var viene: Map<String, List<String>> = emptyMap(); private var antesDe = ""
+    /** Lo que no parabas de poner hace un tiempo y has dejado: la funda «Redescubre» de Inicio (null: nada, o aún no lo ha mirado). */
+    @Volatile var antes: Recordar.Antes? = null; private set
+    /** Piensa qué proponer, con todo lo escuchado (nunca en el hilo de la pantalla). Lo de hace un tiempo, una vez al día, que hay que ir a buscarlo. */
+    @Synchronized fun propone() {
+        val c = Memoria.stats(0); val t = ya(); viene = (Con.TODOS + "").associateWith { Recordar.vienen(c, it, t) }
+        val d = Memoria.dayKey(); if (d == antesDe || !Memoria.historial.completo) return
+        antesDe = d; val x = Recordar.deAntes(F(null)); if (x == null && antes == null) return; antes = x; Nativo.onMemory()
+    }
+    /** (ha olvidado algo: lo que iba a proponer ya no vale) */
+    fun yaNo() { antesDe = ""; antes = null; viene = emptyMap() }
+    /** Lo que se le puede pedir ahora, hasta [n]: lo tuyo por delante de lo de siempre ([fijas]). */
+    fun ideas(n: Int, fijas: List<String>): List<String> {
+        val si = Memoria.on(); return Retrato.ideas(n, if (espera()) DUDA else emptyList(), if (si) pide.aEstaHora(ya(), 2).map { it.t } else emptyList(), if (si) viene[salida()?.clase ?: ""] ?: emptyList() else emptyList(), fijas) { Biblio.norm(it) }
+    }
+    /** Lo último que buscaste, y las de siempre. */
+    fun busquedas(n: Int, fijas: List<String>): List<String> = Retrato.ideas(n, emptyList(), if (Memoria.on()) busca.ultimas(4).map { it.t } else emptyList(), emptyList(), fijas) { Biblio.norm(it) }
+    /** Por qué esta canción, con lo que recuerda de ella ("" si no hay nada que contar). */
+    fun porque(t: Track): String {
+        parte(t.id)?.favorita(t.duration)?.let { return "Siempre vuelves a su mejor parte, la del ${Cerebro.fmt(it.first)}." }
+        val k = hechas().lastOrNull { it.que == "karaoke" && t.id in it.ids } ?: return ""
+        return "La cantaste ${Recordar.hace(k.ts, ya(), Memoria.tz)}" + (if (k.nota >= 60) " y sacaste un ${Math.round(k.nota)}." else ".")
+    }
+
     // ---------------------------------------------------------------- olvidar
     private fun olvida(que: String, r: Rato?): Int {
         fun de(a: Apuntes): Int = if (r != null) a.olvida(r) else a.cuantas().also { a.olvidaTodo() }
@@ -240,6 +265,7 @@ object Libreta {
     }
     /** Con el historial de lo que escuchas se van las partes y cuánto has usado cada aparato (lo que le dijiste que son, no). */
     fun olvidaPartes() {
+        yaNo()
         synchronized(saltos) { saltos.clear() }
         for (a in aparatos.values.toList()) { val b = Aparato(a.nombre).also { it.tipo = a.tipo; it.dicho = a.dicho }; if (b.dicho.isEmpty()) { aparatos.remove(a.nombre); escribe("aparatos", a.nombre, null) } else { aparatos[a.nombre] = b; escribe("aparatos", b.nombre, b.guarda()) } }
         luego { for (k in partes.keys.toList()) escribe("partes", k, null); partes.clear(); cambia() }
@@ -252,5 +278,5 @@ object Libreta {
     // ---------------------------------------------------------------- (para las pruebas)
     fun natInfo(): JSONObject = JSONObject().put("abierta", abierta).put("idle", idle()).put("espera", espera()).put("con", NovaCore.con).put("salida", salida()?.let { JSONObject().put("nombre", it.nombre).put("clase", it.clase).put("bt", it.bt) } ?: JSONObject.NULL)
         .put("pide", JSONArray(pide.ultimas(20).map { it.t })).put("busca", JSONArray(busca.ultimas(20).map { it.t })).put("partes", partes.size).put("hecho", JSONArray(hechas().map { it.que + ": " + it.titulo }))
-        .put("aparatos", JSONArray().also { l -> for (a in aparatos()) l.put(JSONObject().put("nombre", a.nombre).put("clase", a.clase).put("dicho", a.dicho).put("n", a.n)) }).put("nombre", nombre)
+        .put("aparatos", JSONArray().also { l -> for (a in aparatos()) l.put(JSONObject().put("nombre", a.nombre).put("clase", a.clase).put("dicho", a.dicho).put("n", a.n)) }).put("nombre", nombre).put("ideas", JSONArray(ideas(6, emptyList()))).put("antes", antes?.let { JSONObject().put("titulo", it.titulo).put("n", it.ids.size) } ?: JSONObject.NULL)
 }

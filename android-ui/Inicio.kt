@@ -162,7 +162,7 @@ object Inicio {
                     btn("Otra", small = true) { Cerebro.buildDaily(true); mark() }))))
             val so = d.song?.let { Lib.byId(it.id) }
             if (so != null) cards.put(card(false, null, so, listOf(eye("Canción del día"), h3(so.title), sub(so.artist), note(d.song.why),
-                btns(btn("Escuchar", primary = true, small = true, icon = true) { Player.playQueue(listOf(so.id), 0, "library") }))))
+                btns(btn("Escuchar", primary = true, small = true, icon = true) { Player.playQueue(listOf(so.id), 0, "library", suya = false) }))))
             if (!d.ai && !d.aiTried && Ia.ready()) Ia.daily(d)
         }
         Todo.card()?.let { c ->
@@ -176,8 +176,8 @@ object Inicio {
             cards.put(card(true, c.next.map { Lib.byId(it) }, null, body))
         }
         try { Recos.card { fn -> k(fn) }?.let { cards.put(it) } } catch (t: Throwable) { Nativo.note("descubre: ${t.message}") }
-        val red = Cerebro.rediscover(); val nw = Cerebro.newArrivals()
-        if (red.isNotEmpty()) cards.put(mini("Redescubre", red) { t -> Player.playQueue(red.map { it.id }, red.indexOf(t), "library") })
+        val re = Cerebro.regreso(); val nw = Cerebro.newArrivals()
+        if (re.l.isNotEmpty()) cards.put(mini(re.titulo, re.l.take(4)) { t -> Player.playQueue(re.l.map { it.id }, re.l.indexOf(t), "library") })
         if (nw.isNotEmpty()) cards.put(mini("Recién llegadas", nw) { t -> Player.playQueue(nw.map { it.id }, nw.indexOf(t), "library") })
         if (cards.length() == 0) return JSONObject().put("off", 1)
         return JSONObject().put("date", Cerebro.cap(Momento.moment().day)).put("cards", cards)
@@ -388,7 +388,7 @@ internal object Fundas {
             val l = d.ids.mapNotNull { Lib.byId(it) }; val suya = sigue && Player.source == "daily"
             if (l.isNotEmpty()) out.add(Funda("dia", "Mezcla del día", cuantas(l), cuatro(l), tono(l[0]), suya, toca = pon(Player.source == "daily" && cur != null, null) { Cerebro.playDaily(0) }))
             val so = d.song?.let { Lib.byId(it.id) }
-            if (so != null) { val esta = cur?.id == so.id; out.add(Funda("cancion", "Canción del día", Cerebro.nameOf(so), listOf(cara(so)), tono(so), sigue && esta, toca = pon(esta, "Tu canción del día: «${so.title}». ${d.song.why}".trim()) { Player.playQueue(listOf(so.id), 0, "library") })) }
+            if (so != null) { val esta = cur?.id == so.id; out.add(Funda("cancion", "Canción del día", Cerebro.nameOf(so), listOf(cara(so)), tono(so), sigue && esta, toca = pon(esta, "Tu canción del día: «${so.title}». ${d.song.why}".trim()) { Player.playQueue(listOf(so.id), 0, "library", suya = false) })) }
             if (!d.ai && !d.aiTried && Ia.ready()) Ia.daily(d)
         }
         Todo.card()?.let { c ->
@@ -404,9 +404,9 @@ internal object Fundas {
         fun deTuyas(id: String, titulo: String, linea: String, dice: String, l: List<Track>) {
             if (l.isEmpty()) return
             val esta = cur != null && Player.source == "library" && Player.queue.size == l.size && l.any { it.id == cur.id } && Player.queue.containsAll(l.map { it.id })
-            out.add(Funda(id, titulo, linea, if (l.size >= 4) cuatro(l) else listOf(cara(l[0])), tono(l[0]), esta && sigue, toca = pon(esta, dice) { Player.playQueue(l.map { it.id }, 0, "library") }))
+            out.add(Funda(id, titulo, linea, if (l.size >= 4) cuatro(l) else listOf(cara(l[0])), tono(l[0]), esta && sigue, toca = pon(esta, dice) { Player.playQueue(l.map { it.id }, 0, "library", suya = false) }))
         }
-        deTuyas("redescubre", "Redescubre", "Hace tiempo que no suenan", "¿Te acuerdas de estas?", Cerebro.rediscover())
+        Cerebro.regreso().let { deTuyas("redescubre", it.titulo, it.linea, it.dice, it.l) }
         deTuyas("nuevas", "Recién llegadas", "Las últimas que añadiste", "Lo último que has traído a Órbita.", Cerebro.newArrivals())
         return out
     }

@@ -25,6 +25,7 @@ object Pregunta {
     fun lee(q0: String, cuando: (String) -> Cuando.Hallado?): P? {
         val q = q0.replace(Regex("^(?:oye |a ver |y |dime |cuentame |sabes |me dices |recuerdame )+(?=.)"), "").replace(Regex("(?: por favor| porfa)$"), "").trim()
         fun g(re: String) = Regex(re).find(q)
+        if (g("^que h?e escuchado este ano$") != null) return null   // (eso es «Tu año», que lo cuenta entero: [Recap])
         // ---- olvida…
         g("^(?:olvida|olvidate de|borra|elimina|quita) (?:lo que (?:he buscado|busque|estuve buscando)|mis busquedas|las busquedas|el historial de busquedas)(.*)$")?.let { return P(Que.OLVIDA, cuando(it.groupValues[1].trim())?.rato, extra = "busca") }
         g("^(?:olvida|olvidate de|borra|elimina) (?:lo que te (?:he pedido|pedi|suelo pedir)|mis peticiones)(.*)$")?.let { return P(Que.OLVIDA, cuando(it.groupValues[1].trim())?.rato, extra = "pide") }

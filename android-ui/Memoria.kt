@@ -102,7 +102,7 @@ object Memoria {
             Biblio.save(t)
         }
         if (fuera.isNotEmpty()) Prefs.set("history", Biblio.history().filter { it !in fuera })
-        Nativo.onMemory(); return n
+        Libreta.yaNo(); Nativo.onMemory(); return n
     }
 
     // ---------------------------------------------------------------- lo que se cuenta

@@ -46,6 +46,13 @@ fun pruebaRetrato() {
     a.apunta("pon algo tranquilo", "Pon algo tranquilo", HOY4 - 5000); es(Retrato.pide(a), "Lo último, «Pon algo tranquilo»")
     repeat(3) { a.apunta("ponme estopa", "ponme Estopa", HOY4 - 4000 + it) }; a.apunta("pon la radio", "pon la radio", HOY4); es(Retrato.pide(a), "Lo que más, «ponme Estopa» (3 veces)")
 
+    // lo que se propone pedir: primero lo que ha preguntado ella, luego lo que sueles pedir a esta hora, lo que recuerda y lo de siempre
+    val fijas = listOf("Una hora de fiesta", "20 canciones tranquilas", "Algo para el gimnasio", "Para cantar a gritos")
+    es(Retrato.ideas(5, emptyList(), emptyList(), emptyList(), fijas) { clave(it) }, fijas)
+    es(Retrato.ideas(5, emptyList(), listOf("pon algo tranquilo.", "ponme estopa"), listOf("Pon lo del coche", "Pon lo que más escucho"), fijas) { clave(it) }, listOf("Pon algo tranquilo", "Ponme estopa", "Pon lo del coche", "Una hora de fiesta", "20 canciones tranquilas"))
+    es(Retrato.ideas(4, listOf("Es el coche", "Es un altavoz"), listOf("pon algo tranquilo"), emptyList(), fijas) { clave(it) }, listOf("Es el coche", "Es un altavoz", "Pon algo tranquilo", "Una hora de fiesta"))
+    es(Retrato.ideas(4, emptyList(), listOf("una hora de fiesta", "hazme una mezcla larguísima con todas las canciones que tengo guardadas desde siempre"), emptyList(), fijas) { clave(it) }, listOf("Una hora de fiesta", "20 canciones tranquilas", "Algo para el gimnasio", "Para cantar a gritos"))
+
     // cuándo se lo contaste o cuándo es, y en qué orden van
     es(Retrato.cuando(dato("x", HOY4 - 1000), HOY4, MADRID), "Me lo has contado hoy"); es(Retrato.cuando(dato("x", ms(2026, 12, 22)), HOY4, MADRID), "Me lo contaste ayer"); es(Retrato.cuando(dato("x", ms(2026, 12, 19)), HOY4, MADRID), "Me lo contaste hace 4 días")
     es(Retrato.cuando(dato("x", 0L), HOY4, MADRID), "")
