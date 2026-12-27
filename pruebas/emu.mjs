@@ -4085,7 +4085,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 3: «Borrar todo lo que sé de ti» lo borra todo, y la copia de seguridad lo devuelve entero', k1.hecha === true && k1.escuchas === antes.memoria.cuantas && nada.memoria.cuantas === 0 && nada.libreta.pide.length === 0 && nada.libreta.aparatos.length === 0 && nada.saber.facts.length === 0 && L(vuelta) === L(antes), JSON.stringify({ antes: L(antes), nada: L(nada), vuelta: L(vuelta) }).slice(0, 1500));
 
       // ---- una canción que cambia de carpeta: para Android es otra, y lo escuchado durante años vuelve con ella
-      const v0 = await dile('¿cuántas veces he escuchado Andén 3?'), ida = ids['Andén 3']; await para(); sh(`mkdir -p /sdcard/Music/otra && mv /sdcard/Music/${lasDeMas[0]} /sdcard/Music/otra/${lasDeMas[0]}`); repasa(); await sleep(4000); await abre(); await completa();
+      // (copiada y borrada, como de un móvil a otro: con mover el archivo, Android 15 le deja su número y no hay nada que reconocer)
+      const v0 = await dile('¿cuántas veces he escuchado Andén 3?'), ida = ids['Andén 3']; await para(); sh(`mkdir -p /sdcard/Music/otra && cp /sdcard/Music/${lasDeMas[0]} /sdcard/Music/otra/${lasDeMas[0]} && rm /sdcard/Music/${lasDeMas[0]}`); repasa(); await sleep(4000); await abre(); await completa();
       const cambia = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.memoria.alias > 0 && s.memoria.completo === true;`, 60000), sv = await S(), idn = ((sv.nueve || {}).ids || {})['Andén 3'], v1 = await dile('¿cuántas veces he escuchado Andén 3?');
       check('9.0 beta 3: una canción que cambia de carpeta conserva lo que has escuchado de ella', cambia && !!idn && idn !== ida && /Andén 3» ha sonado \d+ veces/.test(v0.t) && v1.t === v0.t && sv.memoria.cuantas === (vuelta.memoria || {}).cuantas, JSON.stringify({ ida, idn, alias: (sv.memoria || {}).alias, v0: v0.t, v1: v1.t }));
 
