@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -62,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -172,18 +175,18 @@ internal fun Fichitas(ops: List<Pair<String, String>>, va: String, sk: Skin, sit
 
 /** «Recientes ⌄»: en qué orden van. Al tocarlo se despliegan los demás. */
 @Composable
-internal fun Ordenar(ops: List<Pair<String, String>>, va: String, sk: Skin, sitio: String, elige: (String) -> Unit) {
+internal fun Ordenar(ops: List<Pair<String, String>>, va: String, sk: Skin, sitio: String, que: String = "Orden", elige: (String) -> Unit) {
     val p = sk.pal; var abierto by remember { mutableStateOf(false) }; val d = LocalDensity.current; val quien = ops.firstOrNull { it.first == va } ?: ops[0]
     LaunchedEffect(UiState.hideN) { abierto = false }   // (si la pantalla se aparta con la lista desplegada, se recoge)
     val g = animateFloatAsState(if (abierto) 180f else 0f, tween(Mov.ms(Mov.nivel(), 240), easing = CURVA), label = "flecha")
     Box {
-        Row(Modifier.height(44.dp).spot(sitio).semantics { contentDescription = "Orden: ${quien.second}"; role = Role.DropdownList }.press(feel = true) { abierto = true }.padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(44.dp).spot(sitio).semantics { contentDescription = "$que: ${quien.second}"; role = Role.DropdownList }.press(feel = true) { abierto = true }.padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
             T(quien.second, 14.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1)
             Dibuja(Dib.BAJA, 18f, p.muted, Modifier.graphicsLayer { rotationX = g.value })
         }
         if (abierto) Popup(Alignment.TopEnd, IntOffset(0, with(d) { 42.dp.roundToPx() }), { abierto = false }) {
             val e = remember { Animatable(if (Mov.nivel() == 0) 1f else 0f) }; LaunchedEffect(e) { e.animateTo(1f, tween(Mov.ms(Mov.nivel(), 200), easing = CURVA)) }
-            Column(Modifier.graphicsLayer { val x = e.value; alpha = x; scaleX = .86f + .14f * x; scaleY = scaleX; transformOrigin = TransformOrigin(1f, 0f) }.padding(12.dp).glow(shadow(.6f), (18f * sk.round).dp, 26.dp, 8.dp, 0.dp).clip(sk.r(18f)).background(p.panelSolid).border(sk.b, p.line2, sk.r(18f)).width(208.dp).padding(vertical = 6.dp)) {
+            Column(Modifier.graphicsLayer { val x = e.value; alpha = x; scaleX = .86f + .14f * x; scaleY = scaleX; transformOrigin = TransformOrigin(1f, 0f) }.padding(12.dp).glow(shadow(.6f), (18f * sk.round).dp, 26.dp, 8.dp, 0.dp).clip(sk.r(18f)).background(p.panelSolid).border(sk.b, p.line2, sk.r(18f)).width(208.dp).heightIn(max = 396.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                 for ((k, n) in ops) {
                     val on = k == va
                     Row(Modifier.fillMaxWidth().height(48.dp).semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on }.clickable(remember { MutableInteractionSource() }, null) { Toque.tick(); abierto = false; elige(k) }.padding(start = 18.dp, end = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -199,9 +202,11 @@ internal fun Ordenar(ops: List<Pair<String, String>>, va: String, sk: Skin, siti
 /** Un botón con su dibujo, para poner música: el principal, con los dos colores; el otro, en gris. */
 @Composable
 internal fun BotonDib(texto: String, dib: Dibujo, sk: Skin, sitio: String, modifier: Modifier = Modifier, principal: Boolean = false, toca: () -> Unit) {
-    val p = sk.pal; val c = if (principal) p.onAccent else p.fg
-    Row(modifier.height(50.dp).spot(sitio).semantics { contentDescription = texto; role = Role.Button }.press(.97f, feel = true, onClick = toca).clip(CircleShape).then(if (principal) Modifier.aColor(p) else Modifier.background(ink(.09f))).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        Dibuja(dib, 20f, c, sw = 2.1f); T(texto, 15.5f * min(sk.tk, 1.15f), c, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+    val p = sk.pal; val c = if (principal) p.onAccent else p.fg; val letra = 15.5f * min(sk.tk, 1.15f)
+    BoxWithConstraints(modifier.height(50.dp).spot(sitio).semantics { contentDescription = texto; role = Role.Button }.press(.97f, feel = true, onClick = toca).clip(CircleShape).then(if (principal) Modifier.aColor(p) else Modifier.background(ink(.09f))), Alignment.Center) {
+        // (en un móvil estrecho o con la letra grande, lo que haga falta más pequeña: cortado no se entiende)
+        val cabe = maxWidth.value >= 130; val lado = if (cabe) 14f else 9f; val tam = tamQueCabe(texto, style(40f, c, weight = FontWeight.Bold, lh = 1.25f), maxWidth.value - 2 * lado - 28f, letra)
+        Row(Modifier.padding(horizontal = lado.dp), Arrangement.spacedBy(if (cabe) 8.dp else 6.dp), Alignment.CenterVertically) { Dibuja(dib, 20f, c, sw = 2.1f); T(texto, tam, c, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1) }
     }
 }
 /** «Reproducir» (en su orden) y «Aleatorio», a medias. */
@@ -224,42 +229,62 @@ internal const val FILA = 64f
 
 /** Un renglón con lo que se busca ([q]) en el color del momento. */
 @Composable
-internal fun Resalta(texto: String, q: String, size: Float, color: Color, sk: Skin, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal, lh: Float = 1.3f) {
-    if (q.isBlank()) return T(texto, size, color, modifier, weight = weight, lh = lh, maxLines = 1)
+internal fun Resalta(texto: String, q: String, size: Float, color: Color, sk: Skin, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal, lh: Float = 1.3f, lineas: Int = 1) {
+    if (q.isBlank()) return T(texto, size, color, modifier, weight = weight, lh = lh, maxLines = lineas)
     val m = remember(texto, q) { Hallar.marca(texto, q) }; val ac = sk.pal.accent
-    BasicText(remember(texto, m, ac) { buildAnnotatedString { append(texto); for (r in m) addStyle(SpanStyle(color = ac, fontWeight = FontWeight.Bold), r.first, min(texto.length, r.last + 1)) } }, modifier.lines(size * lh), style = style(size, color, weight = weight, lh = lh), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BasicText(remember(texto, m, ac) { buildAnnotatedString { append(texto); for (r in m) addStyle(SpanStyle(color = ac, fontWeight = FontWeight.Bold), r.first, min(texto.length, r.last + 1)) } }, modifier.lines(size * lh), style = style(size, color, weight = weight, lh = lh), maxLines = lineas, overflow = TextOverflow.Ellipsis)
+}
+
+/**
+ * Un renglón de una lista: su dibujo a la izquierda ([ancho] dp), sus textos y, a la derecha del todo, un solo botón. El que [suena] se
+ * enciende poco a poco, con sus barras encima del dibujo ([velo]: la forma de lo que lo oscurece; sin ella, van en su color). Tocarlo lo pone.
+ */
+@Composable
+internal fun Renglon9(sk: Skin, suena: Boolean, sitio: String, modifier: Modifier = Modifier, clave: Any? = sitio, ancho: Float = 50f, velo: Shape? = sk.r(10f), cara: @Composable BoxScope.(() -> Float) -> Unit, junto: (@Composable () -> Unit)? = null, fin: @Composable () -> Unit = {}, toca: () -> Unit, textos: @Composable ColumnScope.() -> Unit) {
+    val p = sk.pal; val luz = remember(clave) { Animatable(if (suena) 1f else 0f) }; val viva by remember(clave) { derivedStateOf { luz.value > 0f } }
+    if (suena || viva) LaunchedEffect(suena) { luz.animateTo(if (suena) 1f else 0f, tween(Mov.ms(Mov.nivel(), 380), easing = CURVA)) }
+    Row(modifier.fillMaxWidth().heightIn(min = FILA.dp).then(if (viva) Modifier.drawBehind { drawRect(Brush.horizontalGradient(0f to p.wash, .85f to p.wash.copy(alpha = 0f)), alpha = luz.value) } else Modifier).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = FILA.dp).spot(sitio).semantics(mergeDescendants = true) { role = Role.Button; selected = suena }.press(.985f, feel = true, onClick = toca).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(ancho.dp).heightIn(min = 50.dp), contentAlignment = Alignment.Center) {
+                cara { luz.value }
+                if (viva) Box(Modifier.matchParentSize().graphicsLayer { alpha = luz.value }.then(if (velo != null) Modifier.clip(velo).background(Color(0x85000000)) else Modifier), contentAlignment = Alignment.Center) { Sonando(if (velo != null) Color.White else p.accent, Bar.playing, Modifier.size(20.dp, 17.dp)) }
+            }
+            Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp), content = textos)
+            junto?.invoke()
+        }
+        fin()
+    }
 }
 
 /**
  * Una canción: su portada (o su número, en un disco), cómo se llama, de quién es y [detras] (lo que dura, las veces que ha sonado…).
- * La que suena lleva sus barras encima de la portada y se enciende poco a poco. Tocarla la pone; los tres puntos, todo lo demás.
+ * Tocarla la pone; los tres puntos, todo lo demás.
  */
 @Composable
 internal fun FilaMusica(sk: Skin, t: UiTrack, suena: Boolean, sitio: String, modifier: Modifier = Modifier, detras: String = reloj(t.dur), numero: String = "", q: String = "", quien: String = t.artist.ifBlank { "Sin artista" }, corazon: Boolean = true, fin: (@Composable () -> Unit)? = null, toca: () -> Unit) {
-    val p = sk.pal; val luz = remember(t.id) { Animatable(if (suena) 1f else 0f) }; val viva by remember(t.id) { derivedStateOf { luz.value > 0f } }
-    if (suena || viva) LaunchedEffect(suena) { luz.animateTo(if (suena) 1f else 0f, tween(Mov.ms(Mov.nivel(), 380), easing = CURVA)) }
-    val mala = remember(t.id, t.demo) { !t.demo && Lib.byId(t.id)?.let { Biblio.quality(it)?.tier } == "baja" }
-    Row(modifier.fillMaxWidth().heightIn(min = FILA.dp).then(if (viva) Modifier.drawBehind { drawRect(Brush.horizontalGradient(0f to p.wash, .85f to p.wash.copy(alpha = 0f)), alpha = luz.value) } else Modifier).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = FILA.dp).spot(sitio).semantics(mergeDescendants = true) { role = Role.Button; selected = suena }.press(.985f, feel = true, onClick = toca).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(if (numero.isEmpty()) 50.dp else 34.dp, 50.dp), contentAlignment = Alignment.Center) {
-                if (numero.isEmpty()) Cover(t, sk, 50f, 10f) else T(numero, 15.5f * min(sk.tk, 1.15f), p.muted, Modifier.graphicsLayer { alpha = 1f - luz.value }, weight = FontWeight.SemiBold, lh = 1.2f, maxLines = 1, num = true)
-                if (viva) Box(Modifier.fillMaxSize().graphicsLayer { alpha = luz.value }.then(if (numero.isEmpty()) Modifier.clip(sk.r(10f)).background(Color(0x85000000)) else Modifier), contentAlignment = Alignment.Center) { Sonando(if (numero.isEmpty()) Color.White else p.accent, Bar.playing, Modifier.size(20.dp, 17.dp)) }
-            }
-            Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
-                Resalta(t.title, q, 16f * sk.tk, if (suena) p.accent else p.fg, sk, weight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (mala) Spacer(Modifier.padding(end = 6.dp).size(7.dp).semantics { contentDescription = "Poca calidad" }.background(p.bad, CircleShape))
-                    if (t.demo || t.mine) T(if (t.mine) "Tu voz" else "Prueba", 12f * min(sk.tk, 1.15f), if (t.mine) p.good else p.muted, Modifier.padding(end = 7.dp).background(if (t.mine) p.good.copy(alpha = .14f) else ink(.09f), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), weight = FontWeight.Bold, lh = 1.3f, maxLines = 1)
-                    val de = if (t.demo) "" else quien
-                    if (de.isNotEmpty()) Resalta(de, q, 14f * sk.tk, p.muted, sk, Modifier.weight(1f, false), lh = 1.35f)
-                    if (detras.isNotEmpty()) T(if (de.isEmpty()) detras else " · $detras", 14f * sk.tk, p.muted, lh = 1.35f, maxLines = 1)
-                }
-            }
-            if (t.liked && corazon && fin == null) Box(Modifier.semantics { contentDescription = "Favorita" }) { HeartIco(Dib.CORAZON, true, t.id, 16f, p.accent, p.muted, 22f) }
+    val p = sk.pal; val mala = remember(t.id, t.demo) { !t.demo && Lib.byId(t.id)?.let { Biblio.quality(it)?.tier } == "baja" }
+    Renglon9(sk, suena, sitio, modifier, t.id, if (numero.isEmpty()) 50f else 34f, if (numero.isEmpty()) sk.r(10f) else null,
+        { luz -> if (numero.isEmpty()) Cover(t, sk, 50f, 10f) else T(numero, 15.5f * min(sk.tk, 1.15f), p.muted, Modifier.graphicsLayer { alpha = 1f - luz() }, weight = FontWeight.SemiBold, lh = 1.2f, maxLines = 1, num = true) },
+        if (t.liked && corazon && fin == null) ({ Box(Modifier.semantics { contentDescription = "Favorita" }) { HeartIco(Dib.CORAZON, true, t.id, 16f, p.accent, p.muted, 22f) } }) else null,
+        fin ?: { Redondo(Dib.MAS, "Más opciones de ${t.title}", p.muted, "$sitio-mas", 20f) { MenuCancion.open(t.id) } }, toca) {
+        Resalta(t.title, q, 16f * sk.tk, if (suena) p.accent else p.fg, sk, weight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (mala) Spacer(Modifier.padding(end = 6.dp).size(7.dp).semantics { contentDescription = "Poca calidad" }.background(p.bad, CircleShape))
+            if (t.demo || t.mine) T(if (t.mine) "Tu voz" else "Prueba", 12f * min(sk.tk, 1.15f), if (t.mine) p.good else p.muted, Modifier.padding(end = 7.dp).background(if (t.mine) p.good.copy(alpha = .14f) else ink(.09f), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), weight = FontWeight.Bold, lh = 1.3f, maxLines = 1)
+            val de = if (t.demo) "" else quien
+            if (de.isNotEmpty()) Resalta(de, q, 14f * sk.tk, p.muted, sk, Modifier.weight(1f, false), lh = 1.35f)
+            if (detras.isNotEmpty()) T(if (de.isEmpty()) detras else " · $detras", 14f * sk.tk, p.muted, lh = 1.35f, maxLines = 1)
         }
-        if (fin != null) fin() else Redondo(Dib.MAS, "Más opciones de ${t.title}", p.muted, "$sitio-mas", 20f) { MenuCancion.open(t.id) }
     }
 }
+
+/** El título de un trozo de la pantalla y, a la derecha, lo que lleva a todo lo demás («Ver las 12»). */
+@Composable
+internal fun Titulillo(texto: String, sk: Skin, modifier: Modifier = Modifier, ver: String = "", sitio: String = "", toca: () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 20.dp, end = if (ver.isEmpty()) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Titular(texto, sk, tam = 20f) }
+        if (ver.isNotEmpty()) Row(Modifier.height(44.dp).spot(sitio).semantics { role = Role.Button }.press(feel = true, onClick = toca).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { T(ver, 14.5f * sk.tk, sk.pal.muted, weight = FontWeight.SemiBold, maxLines = 1); Dibuja(Dib.SIGUE, 17f, sk.pal.muted) }
+    }
 
 // ================================================================ portadas
 /** Las portadas de unas canciones, juntas: cuatro en cuadro o, si no hay tantas, la primera entera. Sin ninguna, la inicial de [nombre]. [lado]: lo que miden, en dp. */

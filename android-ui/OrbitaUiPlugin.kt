@@ -225,10 +225,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("intro", introState); r.put("introT", Intro.times()); r.put("estreno", Estreno.info()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
-            val b = JSObject(); val c = Buscar.cur
-            b.put("online", if (c == null) -1 else if (c.onLoading) -2 else c.online?.size ?: -3); b.put("onErr", c?.onErr ?: "")
-            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("rNames", JSArray(Buscar.radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>())); b.put("tab", Buscar.tab)
-            r.put("buscar", b)
+            r.put("buscar", Buscar.natInfo())
             val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
             val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)
             if (last != null) { val l = JSObject(); l.put("start", last.start); l.put("end", last.end); l.put("duration", last.duration); l.put("peaks", last.peaks.size); l.put("label", last.label); vz.put("last", l) }

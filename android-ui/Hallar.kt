@@ -124,6 +124,12 @@ internal object Hallar {
             .ifEmpty { val s = ws.map { suena(it) }.filter { it.isNotEmpty() }; if (j.length < 4 || s.isEmpty()) emptyList() else con { masOMenos(it, s) } }
     }
 
+    /** ¿La canción lleva lo escrito tal cual (no solo se le parece)? */
+    fun casa(q: String, b: Buscada): Boolean {
+        val nq = llana(q); if (nq.isEmpty()) return false
+        val j = nq.replace(" ", ""); return nota(b, nq, nq.split(' ').distinct()) > 0 || j.length >= 4 && (junto(b.campos[0], j) != null || junto(b.campos[1], j) != null)
+    }
+
     /** Los trozos de [texto] que casan con lo escrito, para pintarlos. */
     fun marca(texto: String, q: String): List<IntRange> {
         val nq = llana(q); if (nq.isEmpty()) return emptyList()

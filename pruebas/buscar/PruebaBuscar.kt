@@ -70,7 +70,12 @@ fun letras() {
     mira("entre mil quinientas letras, en un momento", ms < 120, "$ms ms")
 }
 
+fun casan() {
+    val x = b("1", "DESPECHÁ", "ROSALÍA"); mira("lleva lo escrito", Hallar.casa("despecha", x) && Hallar.casa("rosalia desp", x) && Hallar.casa("bad bunny", b("2", "BadBunny", "")) && Hallar.casa("badbunny", b("2", "Bad Bunny", "")))
+    mira("solo se le parece", !Hallar.casa("despacha", x) && !Hallar.casa("rosalai", x)); mira("sin escribir nada, no", !Hallar.casa(" ", x))
+}
+
 fun main() {
-    llana(); canciones(); marca(); letras()
+    llana(); canciones(); marca(); letras(); casan(); rebusca()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

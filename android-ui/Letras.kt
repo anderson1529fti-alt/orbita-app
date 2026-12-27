@@ -129,8 +129,8 @@ object Letras {
     fun mainArtist(s: String): String = s.split(Regex("\\s*(?:,|&|\\bx\\b|\\bfeat\\.?|\\bft\\.?|\\bcon\\b|\\by\\b)\\s*", RegexOption.IGNORE_CASE))[0].trim()
     private fun encQ(vararg kv: Pair<String, String>): String = kv.joinToString("&") { "${it.first}=${Online.enc(it.second)}" }
 
-    /** «lyricsFromLrclib»: primero la exacta (con su álbum y duración); si no, la mejor de la búsqueda. */
-    private fun fromLrclib(t: Track): MutableMap<String, Any?>? {
+    /** «lyricsFromLrclib»: primero la exacta (con su álbum y duración); si no, la mejor de la búsqueda. [falla]: no ha contestado (que no es lo mismo que no tenerla). */
+    private fun fromLrclib(t: Track, falla: () -> Unit = {}): MutableMap<String, Any?>? {
         if (t.net || t.title.isEmpty() || Regex("desconocido", RegexOption.IGNORE_CASE).containsMatchIn(t.artist)) return null
         val tn = "track_name" to Recos.cleanTitle(t.title); val an = "artist_name" to mainArtist(t.artist)
         fun use(r: Map<String, Any?>?): MutableMap<String, Any?>? = if (r != null && !Json.b(r["instrumental"]) && (Json.s(r["syncedLyrics"]).isNotEmpty() || Json.s(r["plainLyrics"]).isNotEmpty()))
@@ -140,13 +140,21 @@ object Letras {
                 val r = try { Json.obj(Online.getJson("https://lrclib.net/api/get?" + encQ(tn, an, "album_name" to t.album, "duration" to Math.round(t.duration).toString()))) } catch (e: Throwable) { null }
                 use(r)?.let { return it }
             }
-            val list = (Json.list(Online.getJson("https://lrclib.net/api/search?" + encQ(tn, an))) ?: return null).mapNotNull { Json.obj(it) }
+            val list = (Json.list(Online.getJson("https://lrclib.net/api/search?" + encQ(tn, an))) ?: return null.also { falla() }).mapNotNull { Json.obj(it) }
             if (list.isEmpty()) return null
             val d = t.duration
             val best = list.filter { r -> (Json.s(r["syncedLyrics"]).isNotEmpty() || Json.s(r["plainLyrics"]).isNotEmpty()) && (d <= 0 || Json.d(r["duration"]) <= 0 || abs(Json.d(r["duration"]) - d) <= 4) }
                 .sortedWith(compareBy({ if (Json.s(it["syncedLyrics"]).isNotEmpty()) 0 else 1 }, { abs((Json.d(it["duration"]).takeIf { x -> x > 0 } ?: d) - d) })).firstOrNull()
             use(best)
-        } catch (e: Throwable) { null }
+        } catch (e: Throwable) { falla(); null }
+    }
+    /** La que falta, sin que nadie la espere: 1, guardada; 0, no la hay (se apunta); -1, no se ha podido preguntar (y no se apunta nada). */
+    fun trae(t: Track): Int {
+        if (saved(t.id) != null) return 0
+        var mal = false; val r = (try { TagLyrics.read(t)?.let { mk(t.id, it, "tag") } } catch (e: Throwable) { null }) ?: fromLrclib(t) { mal = true }
+        if (r == null && mal) return -1
+        if (saved(t.id) == null) Store.putRec("lyrics", t.id, Json.str(r ?: linkedMapOf<String, Any?>("id" to t.id, "none" to true, "offline" to false, "ts" to System.currentTimeMillis())))
+        return if (r != null) 1 else 0
     }
 
     /** «getLyrics»: la guardada; si no, la del archivo o la de LRCLIB (y lo que no se encontró se vuelve a buscar en 7 días). */

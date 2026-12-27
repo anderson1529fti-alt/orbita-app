@@ -128,6 +128,8 @@ object Tubo {
     class Search(val q: String) { var loading = true; var results: List<V>? = null; var err = "" }
     var search by mutableStateOf<Search?>(null); private set
 
+    /** Lo mismo no se busca dos veces: cada búsqueda gasta de las cien del día. */
+    fun busca(q: String) { val s = search; if (s == null || s.q != q || !s.loading && s.err.isNotEmpty()) doSearch(q) }
     fun doSearch(q: String, then: ((Search) -> Unit)? = null) {
         val k = key()
         val s = Search(q)
@@ -169,7 +171,7 @@ object Tubo {
     /** «ytFind»: busca y pone el primero (con clave); si no, la búsqueda en YouTube. */
     fun find(q: String) {
         if (Online.on() && key().isNotEmpty()) {
-            Buscar.tab = "youtube"; Buscar.ytQ = q; Nativo.go("buscar")
+            Buscar.enYouTube(q)
             doSearch(q) { s -> s.results?.firstOrNull()?.let { v -> playV(v, "now"); Ventanas.open("np") } }
         } else Nativo.openExternal("https://www.youtube.com/results?search_query=" + Online.enc(q))
     }

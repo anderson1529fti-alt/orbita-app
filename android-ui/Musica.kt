@@ -212,7 +212,7 @@ private fun Aviso(a: Aviso9, sk: Skin, modifier: Modifier) {
 
 @Composable
 private fun Nada(v: Musica.Visto, sk: Skin) {
-    if (v.q.isNotEmpty()) { Vacio9("No lo encuentro en tu música", "Prueba con menos letras o búscalo fuera.", sk, dib = Dib.BUSCAR) { BotonAj("Buscar «${v.q.take(22)}» fuera", sk, Modifier.padding(top = 16.dp).spot("mus-fuera")) { val q = v.q; Musica.lupa.cierra(); Buscar.q = q; Nativo.go("buscar") } }; return }
+    if (v.q.isNotEmpty()) { Vacio9("No lo encuentro en tu música", "Prueba con menos letras o búscalo fuera.", sk, dib = Dib.BUSCAR) { BotonAj("Buscar «${v.q.take(22)}» fuera", sk, Modifier.padding(top = 16.dp).spot("mus-fuera")) { val q = v.q; Musica.lupa.cierra(); Buscar.otraVez(q) } }; return }
     when (v.ver) {
         "liked" -> Vacio9("Aún no tienes favoritas", "Toca el corazón de una canción, en el reproductor o en sus tres puntos, y aparecerá aquí.", sk, dib = Dibujo(Dib.CORAZON))
         "mine" -> Vacio9("Nada cantado por ti, todavía", "Lo que grabes en «Tu voz» o en el Karaoke vendrá aquí.", sk, dib = Dib.MIC)

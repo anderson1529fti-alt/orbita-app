@@ -434,6 +434,8 @@ internal object Dib {
     val MEZCLA = Dibujo("M6 4v6M6 15v5M12 4v2M12 11v9M18 4v9M18 18v2M3.5 12.5h5M9.5 8.5h5M15.5 15.5h5")
     val REMIX = Dibujo("M20.5 12A8.5 8.5 0 1 1 12 3.5M17 3v7.5" + o(12f, 12f, 2.5f), o(15.3f, 10.5f, 1.9f))
     val RELOJ = Dibujo("M12 8.5V13l3 2M5 4.5L3 6.5M19 4.5l2 2" + o(12f, 13f, 7.5f))
+    /** Un reloj de aguja: lo de antes. */
+    val ANTES = Dibujo("M12 7.5V12l3 2" + o(12f, 12f, 8.2f))
     // las pestañas
     val AHORA = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f))
     val BUSCAR = Dibujo("M20 20l-4.5-4.5" + o(11f, 11f, 6.5f))

@@ -63,6 +63,7 @@ object Nativo {
         if (Ventanas.back()) return true
         if (UiState.screen == "ajustes" && Aj.atras()) return true
         if (UiState.screen == "biblioteca" && Musica.lupa.cierra()) return true
+        if (UiState.screen == "buscar" && Buscar.cierra()) return true
         if (UiState.screen == "chat") { val v = hist.removeLastOrNull() ?: "inicio"; show(v); return true }
         val v = hist.removeLastOrNull() ?: return false
         show(v)
@@ -316,8 +317,10 @@ object Nativo {
             // ---- (pruebas)
             "anaOlvida" -> bg.execute { Analizador.olvida(); Store.app?.let { Noche.pide(it) } }
             "test-seek" -> NovaCore.eng().seek(Player.slot, o.optDouble("pos", 0.0))
-            "buscarRun" -> { Buscar.q = o.optString("q"); Buscar.run(Buscar.q) }
-            "buscarTab" -> Buscar.pickTab(o.optString("tab"))
+            "buscarRun" -> { Buscar.escribe(o.optString("q")); Buscar.ya() }
+            "buscarEscribe" -> Buscar.escribe(o.optString("q"))
+            "buscarGenero" -> Buscar.abreGenero(o.optString("id"))
+            "buscarTab" -> Buscar.mira(o.optString("tab"))
             // («Tu voz»: una toma de prueba hecha aquí: medio segundo de silencio, un segundo de tono y otro medio de silencio)
             "vozTest" -> {
                 val sr = 44100; val n = sr * 2

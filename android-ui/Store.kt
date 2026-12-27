@@ -92,6 +92,8 @@ object Store {
         return out
     }
 
+    /** Solo las claves (sin leer lo que guardan). */
+    fun claves(s: String): Set<String> = db.rawQuery("SELECT k FROM rec WHERE s = ?", arrayOf(s)).use { val o = HashSet<String>(it.count * 2); while (it.moveToNext()) o.add(it.getString(0)); o }
     fun count(s: String): Int = db.rawQuery("SELECT COUNT(*) FROM rec WHERE s = ?", arrayOf(s)).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     fun stores(): List<String> {

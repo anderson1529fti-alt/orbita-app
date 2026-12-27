@@ -384,6 +384,9 @@ private fun Ventana(id: String, sk: Skin) {
         "sumar" -> SumarHoja(sk)
         "nuevalista" -> NuevaListaHoja(sk)
         "traer" -> TraerHoja(sk)
+        "genero" -> GeneroHoja(sk)
+        "conseguir" -> DeseosHoja(sk)
+        "claveyt" -> ClaveHoja(sk)
     }
 }
 

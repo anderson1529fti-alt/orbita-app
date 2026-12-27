@@ -282,4 +282,7 @@ object Deseos {
         Ver.bump()
     }
     fun del(id: String) { Store.delRec("wishlist", id); Ver.bump() }
+    /** Para saber deprisa si una canción ya está apuntada. */
+    fun llave(title: String, artist: String): String = Biblio.norm(title) + "|" + Biblio.norm(artist)
+    fun llaves(): Set<String> = all().mapTo(HashSet()) { llave(Json.s(it["title"]), Json.s(it["artist"])) }
 }
