@@ -591,13 +591,16 @@ object Cerebro {
         if (st.sec > 1800) { val pd = argmax(st.dows); f.add("Tu día con más música es el ${Momento.DAYS[pd]}.") }
         val sk = all.all.filter { it.skips >= 2 && it.skips >= it.plays }.take(3)
         if (sk.isNotEmpty()) f.add("Sueles saltarte ${listES(sk.map { "«${it.title}»" })}, así que te las pongo menos.")
-        val likes = Lib.tracks.count { !it.demo && Biblio.liked(it) }
+        val likes = synchronized(Lib) { ArrayList(Lib.tracks) }.count { !it.demo && Biblio.liked(it) }
         if (likes > 0) f.add("Tienes $likes ${if (likes == 1) "favorita" else "favoritas"}: salen más a menudo en tus mezclas y en la radio.")
         if (all.radioSec > 300) f.add("Has escuchado ${fmtLong(all.radioSec)} de radio por internet.")
         if (n >= 25) f.add("He aprendido de $n canciones que escuchaste enteras o saltaste: ya sé mejor qué ponerte y a qué hora.")
         Memoria.mejorPar()?.takeIf { it.third >= 2 }?.let { (a, b, _) -> val x = Lib.byId(a); val y = Lib.byId(b); if (x != null && y != null) f.add("Te gusta mucho escuchar «${y.title}» justo después de «${x.title}».") }
         return f
     }
+
+    /** Lo que más escuchas y cuándo, en una línea (lo del mes o, si este apenas has puesto música, lo de siempre). */
+    fun gustosEnCorto(): String { val st = Memoria.stats(30).takeIf { it.artists.isNotEmpty() } ?: Memoria.stats(0); return Retrato.gustos(st.artists.take(2).map { it.name }, if (st.sec > 600) franjaOf(argmax(st.hours)).phrase else "") }
 
     /** Lo analizado de tu música (para «Tú»). */
     fun analysedShare(): Pair<Int, Int> { val own = Lib.tracks.filter { !it.net && !it.demo }; return own.count { Analizador.get(it) != null } to own.size }

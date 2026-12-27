@@ -62,6 +62,8 @@ object Libreta {
     }
     /** Abre, si no lo está, y hace algo, en segundo plano. */
     private fun luego(f: () -> Unit) { hilo.execute { try { abre(); f() } catch (t: Throwable) { Nativo.note("libreta: ${t.message}") } } }
+    /** Algo que hay que contar con todo lo guardado, sin parar la pantalla. */
+    fun aparte(f: () -> Unit) = luego(f)
     /** (al rato de abrir Órbita, para tenerla a mano) */
     fun prepara() = luego { Saber.prepara() }
 
@@ -94,6 +96,8 @@ object Libreta {
         val d = dicho ?: return; dicho = null; val ts = ya(); if (ts - d.ts > 90_000 || !Memoria.on()) return
         luego { if (Apuntes.vale(d.k)) { pide.apunta(d.k, d.t, ts); cambia() } }
     }
+    fun olvidaPedido(k: String) { pide.olvida(k); cambia() }
+    fun olvidaBusqueda(k: String) { busca.olvida(k); cambia() }
     private var buscada = "" to 0L
     fun busco(texto: String) {
         val t = texto.trim().take(120); val k = Biblio.norm(t); val ts = ya(); if (k.length < 2 || !Memoria.on() || k == buscada.first && ts - buscada.second < 60_000) return
@@ -156,6 +160,8 @@ object Libreta {
         luego { synchronized(obras) { obras.add(o) }; escribe("hecho", o.clave, o.guarda()); cambia() }
     }
     fun hechas(): List<Obra> = synchronized(obras) { obras.toList() }
+    /** La canción de una de ellas: la que cantaste, o la que salió de hacerla (null: ya no está). */
+    fun cancionDe(o: Obra): Track? = if (o.que == "karaoke") Lib.byId(o.ids.firstOrNull() ?: "") else synchronized(Lib) { Lib.tracks.lastOrNull { it.title == o.titulo && it.srcKey.startsWith("remix|") } }
     fun olvidaObra(o: Obra) { synchronized(obras) { obras.remove(o) }; escribe("hecho", o.clave, null); cambia() }
 
     // ---------------------------------------------------------------- lo que se le pregunta
@@ -198,9 +204,12 @@ object Libreta {
     private fun pon(r: Recordar.R, dice: String) {
         Ordenes.chatAdd("nova", dice); val id = r.ids[0]
         if (r.parte < 0) { nombre = r.lista; Player.playQueue(r.ids, 0, "recuerdo", talk = dice to "chat"); return }
-        if (Player.current()?.id == id && !Previa.manda()) { Player.seek(r.parte, false); if (!Player.playing) Player.resume() }
-        else if (Player.current() == null) Player.playQueue(listOf(id), at = r.parte) else { Player.playNext(id); Player.jumpTo(Player.qi + 1, r.parte) }
-        Nova.setBubble(dice, Nova.name())
+        ponParte(id, r.parte); Nova.setBubble(dice, Nova.name())
+    }
+    /** Una canción desde ese segundo: si ya suena, allí; si no, después de esta sin esperar, y la cola sigue como estaba. */
+    fun ponParte(id: String, seg: Double) {
+        if (Player.current()?.id == id && !Previa.manda()) { Player.seek(seg, false); if (!Player.playing) Player.resume() }
+        else if (Player.current() == null) Player.playQueue(listOf(id), at = seg) else { Player.playNext(id); Player.jumpTo(Player.qi + 1, seg) }
     }
 
     /** Lo que sabe [Recordar] de la biblioteca y de la libreta. */

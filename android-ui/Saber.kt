@@ -2,32 +2,12 @@ package __PACKAGE__
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
 
 /**
@@ -182,8 +162,16 @@ object Saber {
         if (Regex("^(es mi cumple|cumplo( los)?( \\d+)?( años| anos)?$)").containsMatchIn(x.que)) {
             val v = Contado.diaMes(x.dia, Memoria.tz); addFact("Tu cumpleaños es el $v", "cumple", v); say("¡Apuntado! Tu cumpleaños es el $v."); return true
         }
-        addFact(Cerebro.cap(x.que), cita = x); val (dice, ofrece) = Citas.anota(x, ya, Memoria.tz); say(dice); if (ofrece.isNotEmpty()) Charla.ofrece(ofrece)
+        addFact(Cerebro.cap(x.que), cita = x); val (dice, ofrece) = Citas.anota(x, ya, Memoria.tz)
+        if (Ordenes.aparte != null) say(dice.substringBefore(" ¿")) else { say(dice); if (ofrece.isNotEmpty()) Charla.ofrece(ofrece) }   // (en la hoja no hay dónde decirle que sí)
         return true
+    }
+
+    /** Lo que le cuentas desde «Lo que sé de ti»: lo entiende como en la conversación (tu nombre, una fecha, «me encanta el rap»…) y, si no es nada de eso, lo apunta tal cual. Devuelve lo que contesta. */
+    fun cuenta(texto: String): String {
+        val t = texto.trim(); val q = Biblio.norm(t); if (q.isEmpty()) return ""; var dice = ""; Ordenes.aparte = { dice = it }
+        try { if (!command(q, t) && !Recuerdos.command(q, t)) { addFact(Cerebro.cap(t)); dice = "Apuntado. No se me olvida." } } finally { Ordenes.aparte = null }
+        return dice
     }
 
     /** «¿Qué sabes de mí?»: lo dice y abre la ventana. */
@@ -225,14 +213,7 @@ object Saber {
         val q = Biblio.norm(raw); if (q.isEmpty()) return
         abre().habla(dayKey(), topicsOf(raw, q)); main.post { ver++ }
     }
-    private val MES = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-    fun dayLabel(d: String): String {
-        val c = Calendar.getInstance(); val today = dayKey(); c.add(Calendar.DAY_OF_YEAR, -1); val yest = dayKey(c.timeInMillis)
-        if (d == today) return "Hoy"; if (d == yest) return "Ayer"
-        val p = d.split("-"); if (p.size != 3) return d
-        val now = Calendar.getInstance().get(Calendar.YEAR).toString()
-        return "${p[2].toIntOrNull() ?: p[2]} ${MES.getOrElse((p[1].toIntOrNull() ?: 1) - 1) { "" }}" + (if (p[0] != now) " ${p[0]}" else "")
-    }
+    fun dayLabel(d: String): String = Retrato.dia(d, System.currentTimeMillis(), Memoria.tz)
     fun dayText(e: Map<String, Any?>): String {
         val n = Json.d(e["n"]).toInt(); val ts = (Json.list(e["t"]) ?: emptyList()).map { Json.s(it) }
         return (if (n == 1) "Hablamos una vez" else "Hablamos $n veces") + (if (ts.isNotEmpty()) ": " + Cerebro.listES(ts.take(6)) + "." else ".")
@@ -287,6 +268,8 @@ object Saber {
     fun onUi(type: String, o: JSONObject): Boolean {
         when (type) {
             "saberOpen" -> open()
+            "saberAbre" -> LoQueSe.abre(o.optString("id"))
+            "saberCuenta" -> LoQueSe.apunta(o.optString("t"))
             "saberName" -> pickName(o.optString("v"))
             "saberAdd" -> addFact(o.optString("t"))
             "saberEdit" -> editFact(o.optString("id"), o.optString("t"))
@@ -303,137 +286,4 @@ object Saber {
         val da = JSONArray(); for (e in diary().takeLast(5)) da.put(JSONObject().put("d", Json.s(e["d"])).put("n", Json.d(e["n"]).toInt()).put("t", JSONArray((Json.list(e["t"]) ?: emptyList()).map { Json.s(it) })))
         return JSONObject().put("name", name()).put("facts", fa).put("diary", da).put("cuantos", facts().size).put("dias", diary().size).put("diaryOn", diaryOn()).put("ctx", context()).put("open", "saber" in Ventanas.stack)
     }
-}
-
-private const val I_SABER = "M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V17h5.2v-1.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3zM9.5 20.5h5"
-
-/** «Lo que sé de ti»: todo lo que Nova recuerda, para verlo, cambiarlo o borrarlo. */
-@Composable
-internal fun SaberWindow(sk: Skin) {
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val v = Saber.ver + Ver.n
-    val n = Nova.name()
-    Modal(sk, "Lo que sé de ti", { Ventanas.gone("saber") }) {
-        Row(Modifier.fillMaxWidth().spot("saber"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(p.grad), contentAlignment = Alignment.Center) { Ico(I_SABER, 22f, p.onAccent, sw = 2f) }
-            Column(Modifier.weight(1f)) {
-                T("LO QUE SÉ DE TI", 11.2f * sk.tk, p.muted, family = Mono, weight = FontWeight.SemiBold, ls = .14f, maxLines = 1)
-                T("Lo que $n sabe de ti", 20f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, maxLines = 2)
-            }
-            BetaTag("Nuevo", sk)
-        }
-        Note("Todo lo que $n recuerda de ti, para que lo veas, lo cambies o lo borres. Se guarda solo en este móvil y no se envía a ningún sitio.", sk)
-
-        // tu nombre
-        SbSec("Cómo te llamas", sk)
-        var nm by remember { mutableStateOf(Saber.name()) }
-        LaunchedEffect(v) { if (nm.isEmpty()) nm = Saber.name() }
-        KeyRow(field = { m -> Field(nm, { nm = it.take(30) }, sk, m.spot("saber-nombre"), placeholder = "Tu nombre (si quieres)", mono = false, onDone = { Saber.pickName(nm); Nativo.toast("Guardado") }) }) {
-            HBtn("Guardar", sk, kind = 1) { Saber.pickName(nm); Nativo.toast(if (nm.isBlank()) "Nombre borrado" else "Guardado") }
-            if (Saber.name().isNotEmpty()) HBtn("Borrar", sk, kind = 1) { nm = ""; Saber.pickName(null); Nativo.toast("Nombre borrado") }
-        }
-
-        // lo que me has contado
-        SbSec("Lo que me has contado", sk)
-        val facts = Saber.facts()
-        var editing by remember { mutableStateOf("") }
-        var editText by remember { mutableStateOf("") }
-        if (facts.isEmpty()) Note("Cuéntame cosas y las recordaré: «recuerda que mañana tengo un examen», «vivo en Madrid», «trabajo de enfermera», «mi canción favorita es…».", sk)
-        // (9.0 · lo que se borra se apaga y las de debajo suben; lo que se añade se abre su sitio)
-        SbFilas(facts.reversed(), { Json.s(it["id"]) }) { f ->
-            val id = Json.s(f["id"])
-            if (editing == id) {
-                KeyRow(field = { m -> Field(editText, { editText = it.take(160) }, sk, m, mono = false, onDone = { Saber.editFact(id, editText); editing = "" }) }) {
-                    HBtn("Guardar", sk, primary = true, kind = 1) { Saber.editFact(id, editText); editing = "" }
-                    HBtn("Cancelar", sk, kind = 1) { editing = "" }
-                }
-            } else SbRow(Saber.second(f), Saber.dayLabel(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(Json.l(f["ts"])))), sk) {
-                HBtn("Cambiar", sk, kind = 1) { editing = id; editText = Saber.second(f) }
-                HBtn("Borrar", sk, kind = 1) { Saber.delFact(id) }
-            }
-        }
-        var add by remember { mutableStateOf("") }
-        KeyRow(field = { m -> Field(add, { add = it.take(160) }, sk, m.spot("saber-anadir"), placeholder = "Algo que deba saber de ti", mono = false, onDone = { if (add.isNotBlank()) { Saber.addFact(add); add = "" } }) }) {
-            HBtn("Añadir", sk, kind = 1) { if (add.isNotBlank()) { Saber.addFact(add); add = ""; Nativo.toast("Apuntado") } }
-        }
-
-        // lo que me has pedido, tus rutinas, los estilos que me enseñaste y las que no quieres oír
-        val ps = Cerebro.prefList()
-        SbSec("Lo que me has pedido", sk)
-        if (ps.isEmpty()) Note("Nada todavía. Prueba: «no me pongas reguetón por la mañana» o «me encanta el rap».", sk)
-        SbFilas(ps, { Json.s(it["id"]) }) { x ->
-            val pid = Json.s(x["id"]); val said = Json.s(x["said"])
-            SbRow(Recuerdos.describePref(x), if (said.isNotEmpty()) "«$said»" else "", sk) { HBtn("Olvidar", sk, kind = 1) { Cerebro.savePrefs(Cerebro.prefList().filter { Json.s(it["id"]) != pid }); Ver.bump(); Paginas.mark("tu") } }
-        }
-        val rs = Recuerdos.routines()
-        if (rs.isNotEmpty()) {
-            SbSec("Tus rutinas al abrir Órbita", sk)
-            SbFilas(rs, { Json.s(it["id"]) }) { r -> val rid = Json.s(r["id"]); SbRow("${Cerebro.cap(Recuerdos.whenText(Json.obj(r["when"])))}: ${Json.s(r["request"])}", "", sk) { HBtn("Borrar", sk, kind = 1) { Recuerdos.saveRoutines(Recuerdos.routines().filter { Json.s(it["id"]) != rid }); Ver.bump() } } }
-        }
-        val tg = Saber.taught()
-        if (tg.isNotEmpty()) {
-            SbSec("Estilos que me enseñaste", sk)
-            SbFilas(tg, { it.first }) { (k, t) -> SbRow(t, "", sk) { HBtn("Olvidar", sk, kind = 1) { Saber.forgetTaught(k) } } }
-        }
-        val bans = Cerebro.ban.toList().mapNotNull { Lib.byId(it) }
-        if (bans.isNotEmpty()) {
-            SbSec("No me las pongas más", sk)
-            SbFilas(bans, { it.id }) { t -> SbRow("«${t.title}»", t.artist, sk) { HBtn("Volver a ponerla", sk, kind = 1) { Cerebro.unban(t.id); Ver.bump(); Paginas.mark("tu") } } }
-        }
-
-        // lo que he aprendido escuchándote y mis recuerdos
-        val mf = Cerebro.memFacts(); val mm = Recuerdos.memories()
-        SbSec("Lo que he aprendido escuchándote", sk)
-        if (mf.isEmpty() && mm.isEmpty()) Note("Todavía nada: escucha unas cuantas canciones y empezaré a conocer tus gustos.", sk)
-        for (x in mf) SbRow(x, "", sk, null)
-        for (x in mm) SbRow(x.text, "Un recuerdo", sk, null)
-        if (mf.isNotEmpty()) Note("Esto sale de lo que escuchas (qué, cuánto, a qué hora y qué te saltas). Si no quieres que lo apunte, apágalo en «Tú».", sk)
-
-        // nuestras charlas
-        SbSec("Nuestras charlas", sk)
-        val dd = Saber.diary()
-        var more by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().spot("saber-diario"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Toggle("Recordar de qué hablamos", Saber.diaryOn(), sk) { Saber.pickDiaryOn(!Saber.diaryOn()); Nativo.toast(if (Saber.diaryOn()) "Recordaré de qué hablamos" else "Ya no apunto nuestras charlas (y he borrado las que tenía)") }
-        }
-        if (dd.isEmpty()) Note(if (Saber.diaryOn()) "Cada día apunto de qué hemos hablado (no lo que dices palabra por palabra) y lo guardo unos meses, para acordarme." else "Apagado: no apunto nuestras charlas.", sk)
-        val shown = if (more) dd.reversed() else dd.reversed().take(7)
-        SbFilas(shown, { Json.s(it["d"]) }) { e -> val d = Json.s(e["d"]); SbRow(Saber.dayText(e), Saber.dayLabel(d), sk) { HBtn("Borrar", sk, kind = 1) { Saber.delDay(d) } } }
-        if (dd.size > 7 || dd.isNotEmpty()) RowWrap(gap = 8.dp) {
-            if (dd.size > 7) HBtn(if (more) "Ver menos" else "Ver todos (${dd.size} días)", sk, kind = 1) { more = !more }
-            if (dd.isNotEmpty()) SbSure("Borrar las charlas", sk) { Saber.clearDiary(); Nativo.toast("Charlas borradas") }
-        }
-
-        // todo
-        Note("Tus canciones, tus favoritas y tus listas no se tocan al borrar nada de aquí.", sk, Modifier.padding(top = 6.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            SbSure("Borrar todo lo que sé de ti", sk, Modifier.spot("saber-borrar")) { Saber.clearAll(); nm = "" }
-            HBtn("Cerrar", sk, primary = true, kind = 1) { Ventanas.gone("saber") }
-        }
-    }
-}
-
-@Composable
-private fun <T> SbFilas(l: List<T>, nombre: (T) -> String, fila: @Composable (T) -> Unit) = Filas(l, nombre, 12.dp, Modifier.fillMaxWidth()) { _, x -> fila(x) }
-
-@Composable
-private fun SbSec(t: String, sk: Skin) = Eyebrow(t, sk, Modifier.padding(top = 8.dp))
-
-@Composable
-private fun SbRow(text: String, sub: String, sk: Skin, btns: (@Composable () -> Unit)?) {
-    val p = sk.pal
-    val shape = sk.r(12f)
-    Column(Modifier.cascadeNext().fillMaxWidth().clip(shape).background(hole(.22f)).border(sk.b, p.line, shape).padding(horizontal = 12.dp + sk.b, vertical = 10.dp + sk.b), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        T(text, Tipo.SUB * sk.tk, p.fg)
-        if (sub.isNotEmpty()) T(sub, Tipo.DATO * sk.tk, p.muted, maxLines = 2)
-        if (btns != null) RowWrap(gap = 8.dp) { btns() }
-    }
-}
-
-/** Un botón que pide un segundo toque («¿Seguro? Toca otra vez», 3 s). */
-@Composable
-private fun SbSure(t: String, sk: Skin, modifier: Modifier = Modifier, onSure: () -> Unit) {
-    var sure by remember { mutableStateOf(false) }
-    LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(3000); sure = false } }
-    HBtn(if (sure) "¿Seguro? Toca otra vez" else t, sk, modifier, kind = 1, danger = sure) { if (sure) { sure = false; onSure() } else sure = true }
 }

@@ -194,6 +194,8 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
         var i = vivas.size; while (i > 0 && vivas[i - 1].ts >= t) i--
         return ArrayList(vivas.subList(i, vivas.size))
     }
+    /** Con qué has escuchado desde un momento, y cuántas veces (sin las que no llegaron a sonar). */
+    fun conQue(t: Long): Map<String, Int> { val m = HashMap<String, Int>(); for (e in ultimas(t)) if (e.con.isNotEmpty() && e.vale) m[e.con] = (m[e.con] ?: 0) + 1; return m }
     /** Las de un rato. Las de una costumbre («en el coche», «los domingos»), las del último año. */
     fun en(r: Rato): List<Escucha> {
         val a = if (r.siempre) ahora() - 365 * DIA else r.a; val lim: Long; val v: List<Escucha>

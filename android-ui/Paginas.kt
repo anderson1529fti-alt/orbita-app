@@ -335,8 +335,8 @@ object Paginas {
         return panel(items, glow = true)
     }
 
-    private fun toggleMem() {
-        val on = !Memoria.on(); Prefs.set("memOn", on)
+    internal fun toggleMem() {
+        val on = !Memoria.on(); Prefs.set("memOn", on); mark("tu"); Ver.bump()
         val n = Nova.name()
         Nativo.toast(if (on) "$n vuelve a recordar lo que escuchas" else "$n deja de apuntar lo que escuchas. Lo que ya sabe se queda hasta que lo borres.", 3800)
     }

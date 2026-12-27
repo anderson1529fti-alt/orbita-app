@@ -88,6 +88,10 @@ fun pruebaHistorial() {
     }
     val todas = inventa(ms(2023, 11, 20), hoy, 40000, Random(11)); val db = BaseFalsa(todas)
     var h = historial(db, { hoy }); h.carga()
+    run {
+        val t = hoy - 90 * DIA; val q = todas.filter { it.ts >= t && it.vale && it.con.isNotEmpty() }.groupingBy { it.con }.eachCount()
+        mira("con qué has escuchado estos meses: las veces de cada cosa, sin las que se saltaron", h.conQue(t) == q && q.size == 4, "${h.conQue(t)} $q")
+    }
     val vivas = todas.count { it.ts >= ms(2026, 8, 1, 0) }
     mira("al abrir solo se leen las de los últimos meses: $vivas de 40000", db.leidas == vivas && h.desde == ms(2026, 8, 1, 0), "${db.leidas} ${dia(h.desde)}")
     mira("mientras no están los meses de antes, se sabe", !h.completo && h.cuantas == 40000)

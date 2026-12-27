@@ -367,7 +367,7 @@ private fun Ventana(id: String, sk: Skin) {
         // 7.0 b2 · la Cabina de DJ
         "cabina" -> CabinaWindow(sk)
         // 7.0 b4 · lo que Nova sabe de ti
-        "saber" -> SaberWindow(sk)
+        "saber" -> SaberHoja(sk)
         // el karaoke (9.0 · en su apartado va en la propia pantalla)
         "karaoke" -> if (!Canta.aqui()) CantaVentana(sk)
         // 9.0 · las hojas de «Ahora»

@@ -84,11 +84,10 @@ internal fun HojaOpciones(sk: Skin) = HojaCanta(Karaoke.opciones, sk, "Cómo se 
     }
     Row(Modifier.fillMaxWidth().padding(top = 20.dp).cascade(5), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (k.letra == "sync") Opcion(sk, "kar-practicar-op", if (k.practica) "Practicando" else "Practicar verso", Dib.OTRAS, 68f, k.practica) { k.opciones = false; if (k.practica) k.salirPractica() else k.practicar() }
-        if (k.fuenteLetra == "nova" || k.fuenteLetra == "manual") Opcion(sk, "kar-corregir", "Corregir letra", LAPIZ, 68f, false) { k.opciones = false; k.corrigeLetra() }
+        if (k.fuenteLetra == "nova" || k.fuenteLetra == "manual") Opcion(sk, "kar-corregir", "Corregir letra", Dib.LAPIZ, 68f, false) { k.opciones = false; k.corrigeLetra() }
         Opcion(sk, "kar-girar", "Móvil tumbado", TUMBADO, 68f, k.girada) { k.opciones = false; k.girar(!k.girada) }
     }
 }
-private val LAPIZ = Dibujo("M4.5 19.5l1-4.4L16 4.7a1.7 1.7 0 0 1 2.5 0l.8.8a1.7 1.7 0 0 1 0 2.5L8.9 18.5zM13.9 6.8l3.3 3.3")
 private val TUMBADO = Dibujo("M5 7.5h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM18 10.8v2.4")
 private fun semis(n: Int): String = if (n == 1) "1 semitono" else "$n semitonos"
 

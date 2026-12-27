@@ -110,6 +110,10 @@ class Obra(val ts: Long, val que: String, val titulo: String, val ids: List<Stri
     val clave: String get() = ts.toString().padStart(13, '0') + "-" + que
     fun guarda(): String = Json.str(linkedMapOf<String, Any?>("t" to titulo, "ids" to ids).also { if (nota >= 0) it["nota"] = nota })
     companion object {
+        val TODAS = listOf("karaoke", "remix", "mezcla", "mashup")
+        fun nombre(que: String): String = if (que == "mezcla") "mezcla de DJ" else que
+        /** «un karaoke», «3 mezclas de DJ». */
+        fun cuantas(que: String, n: Int): String = if (n == 1) (if (que == "mezcla") "una " else "un ") + nombre(que) else "$n " + when (que) { "mezcla" -> "mezclas de DJ"; "remix" -> "remixes"; else -> que + "s" }
         fun lee(k: String, v: String): Obra? {
             val m = Json.obj(Json.parseOr(v, null)) ?: return null; val ts = k.substringBefore('-').toLongOrNull() ?: return null
             return Obra(ts, k.substringAfter('-'), Json.s(m["t"]), (Json.list(m["ids"]) ?: emptyList()).map { Json.s(it) }, if (m["nota"] == null) -1.0 else Json.d(m["nota"]))

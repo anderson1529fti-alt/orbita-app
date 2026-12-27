@@ -88,7 +88,7 @@ object Recibir {
                     Ventanas.open("np"); return
                 }
                 val q = o.optString("subject").ifEmpty { text }.replace(Regex("https?://\\S+"), "").trim().take(160)
-                if (q.isNotEmpty()) { Ventanas.close("np"); Nativo.go("buscar"); Buscar.pickTab("canciones"); Buscar.q = q; Buscar.run(q) }
+                if (q.isNotEmpty()) { Buscar.otraVez(q) }
                 else Nativo.toast("Ese enlace no es de un vídeo de YouTube. Comparte un vídeo, una lista o una canción.")
             }
             "files" -> {

@@ -185,6 +185,8 @@ object Buscar {
     }
 
     // lo que se toca
+    /** Lo que ya buscaste, otra vez. */
+    fun otraVez(t: String) { Ventanas.close("np"); Nativo.go("buscar"); pickTab("canciones"); q = t; run(t) }
     /** «net-play»: una tuya y, después, la radio. */
     fun playLib(id: String) {
         if (Lib.byId(id) == null) return

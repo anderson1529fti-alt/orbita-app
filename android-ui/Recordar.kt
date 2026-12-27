@@ -288,8 +288,7 @@ object Recordar {
     // ---------------------------------------------------------------- con qué escuchas
     private fun conQue(f: Fuente): R {
         if (f.h.cuantas == 0) return nada(null, f)
-        val m = HashMap<String, Int>(); for (e in f.h.ultimas(f.ahora - 90 * DIA)) if (e.con.isNotEmpty() && e.vale) m[e.con] = (m[e.con] ?: 0) + 1
-        val l = m.entries.sortedByDescending { it.value }; val n = l.sumOf { it.value }; if (n < 3) return R("Aún no lo sé: hace poco que me fijo en eso. Pregúntamelo dentro de unos días.")
+        val l = f.h.conQue(f.ahora - 90 * DIA).entries.sortedByDescending { it.value }; val n = l.sumOf { it.value }; if (n < 3) return R("Aún no lo sé: hace poco que me fijo en eso. Pregúntamelo dentro de unos días.")
         val x = l[0].value * 10.0 / n
         return R((if (x >= 9) "Casi siempre " else "Sobre todo ") + Aparatos.enEl(l[0].key) + (if (x < 9) " (${x.roundToInt()} de cada 10 veces)" else "") + (if (l.size > 1) ", y también ${junta(l.drop(1).map { Aparatos.enEl(it.key) })}" else "") + ".")
     }
@@ -304,11 +303,10 @@ object Recordar {
     // ---------------------------------------------------------------- lo que has hecho con ella
     private fun hice(p: Pregunta.P, f: Fuente): R {
         val r = p.rato; val nota = p.extra == "nota"; val k = if (nota) "karaoke" else p.extra; val l = f.hecho().filter { it.que == k && (r == null || r.cae(it.ts, f.tz)) }.sortedBy { it.ts }
-        val (un, varios) = when (k) { "karaoke" -> "karaoke" to "karaokes"; "remix" -> "remix" to "remixes"; "mashup" -> "mashup" to "mashups"; else -> "mezcla de DJ" to "mezclas de DJ" }
-        val ella = k == "mezcla"; if (l.isEmpty()) return R("No tengo apuntado ${if (ella) "ninguna" else "ningún"} $un ${r?.dice ?: "todavía"}.")
+        val ella = k == "mezcla"; if (l.isEmpty()) return R("No tengo apuntado ${if (ella) "ninguna" else "ningún"} ${Obra.nombre(k)} ${r?.dice ?: "todavía"}.")
         val mejor = l.filter { it.nota >= 0 }.maxByOrNull { it.nota }
         if (nota) return if (mejor == null) R("Aún no tienes ninguna nota: canta una entera con «Nota» y te la digo.") else R("Tu mejor nota es un ${mejor.nota.roundToInt()}, con ${nom(mejor.titulo)}, ${hace(mejor.ts, f.ahora, f.tz)}.")
-        val u = l.last(); val n = if (l.size == 1) "${if (ella) "una" else "un"} $un" else "${l.size} $varios"; val ini = if (r == null) "Has hecho $n" else "${cap(r.dice)} ${if (aun(r, f) || r.siempre) "has hecho" else "hiciste"} $n"
+        val u = l.last(); val n = Obra.cuantas(k, l.size); val ini = if (r == null) "Has hecho $n" else "${cap(r.dice)} ${if (aun(r, f) || r.siempre) "has hecho" else "hiciste"} $n"
         val s = (if (l.size == 1) ": ${nom(u.titulo)}, " else ". ${if (ella) "La última" else "El último"}, ${nom(u.titulo)}, ") + hace(u.ts, f.ahora, f.tz) + (if (u.nota >= 0) ", con un ${u.nota.roundToInt()}" else "") + "."
         return R(ini + s + (if (l.size > 1 && mejor != null && mejor !== u) " Tu mejor nota, un ${mejor.nota.roundToInt()} con ${nom(mejor.titulo)}." else ""))
     }

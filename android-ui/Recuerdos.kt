@@ -224,7 +224,7 @@ object Recuerdos {
             val last = todo.all.filter { it.id in fav.songs }.maxOfOrNull { it.last } ?: 0L
             if (last > 0 && now - last > 30 * DAY) out.add(Mem("artist", null, "Hace ${Math.round((now - last) / DAY)} días que no pones a ${fav.name}, tu artista de siempre."))
         }
-        val forgot = Lib.tracks.filter { !it.demo && !it.net && Biblio.liked(it) && it.lastPlayed > 0 && now - it.lastPlayed > 45 * DAY }.minByOrNull { it.lastPlayed }
+        val forgot = synchronized(Lib) { ArrayList(Lib.tracks) }.filter { !it.demo && !it.net && Biblio.liked(it) && it.lastPlayed > 0 && now - it.lastPlayed > 45 * DAY }.minByOrNull { it.lastPlayed }
         if (forgot != null) out.add(Mem("fav", forgot.id, "Tienes olvidada una favorita: «${forgot.title}». Hace ${Math.round((now - forgot.lastPlayed) / DAY)} días que no suena."))
         val first = Memoria.estreno()
         if (first != null && now - first.ts > 30 * DAY) { val t = Lib.byId(first.id); if (t != null) out.add(Mem("first", t.id, "La primera canción que escuchaste conmigo fue «${t.title}», el ${Recap.fmtDia(first.ts)}.")) }

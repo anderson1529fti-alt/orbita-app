@@ -27,7 +27,9 @@ object Ordenes {
     }
 
     /** «novaSay»: lo dice con su voz (no con tus grabaciones) y queda en la conversación. */
-    fun say(text: String) { chatAdd("nova", text); Nova.djTalk(text, "test", forceTTS = true) }
+    fun say(text: String) { val a = aparte; if (a != null) { a(text); return }; chatAdd("nova", text); Nova.djTalk(text, "test", forceTTS = true) }
+    /** Quien se queda con lo que contesta, en vez de la conversación (lo que se le cuenta desde «Lo que sé de ti»). */
+    var aparte: ((String) -> Unit)? = null
 
     /** «novaCommand»: lo que se escribió o se dijo. */
     fun run(raw: String) {

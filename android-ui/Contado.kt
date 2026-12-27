@@ -116,11 +116,12 @@ class Contado(private val norma: (String) -> String, private val escribe: (almac
         private val DIA = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
         /** «3 de octubre». */
         fun diaMes(dia: Long, tz: TimeZone): String = Calendar.getInstance(tz).let { it.timeInMillis = dia; "${it.get(Calendar.DAY_OF_MONTH)} de ${MES[it.get(Calendar.MONTH)]}" }
-        /** Un día, dicho desde hoy: «hoy», «mañana», «el viernes», «el 3 de enero», «el 3 de enero de 2028». */
+        fun semana(dia: Long, tz: TimeZone): String = DIA[Calendar.getInstance(tz).let { it.timeInMillis = dia; it.get(Calendar.DAY_OF_WEEK) } - 1]
+        private const val CERCA = 270   // (nueve meses: hasta ahí no hay duda de qué enero es)
+        /** Un día, dicho desde hoy: «hoy», «mañana», «el viernes», «el 3 de enero» y, si cae lejos, «el 3 de enero de 2028». */
         fun fecha(dia: Long, ahora: Long, tz: TimeZone): String {
-            val c = Calendar.getInstance(tz); c.timeInMillis = dia; val y = c.get(Calendar.YEAR); val falta = Math.round((dia - Citas.medianoche(ahora, tz)) / 864e5).toInt()
-            val largo = "el " + diaMes(dia, tz); val dow = DIA[c.get(Calendar.DAY_OF_WEEK) - 1]; c.timeInMillis = ahora
-            return when (falta) { 0 -> "hoy"; 1 -> "mañana"; -1 -> "ayer"; in 2..6 -> "el $dow"; else -> largo + (if (c.get(Calendar.YEAR) != y) " de $y" else "") }
+            val c = Calendar.getInstance(tz); c.timeInMillis = dia; val falta = Math.round((dia - Citas.medianoche(ahora, tz)) / 864e5).toInt()
+            return when (falta) { 0 -> "hoy"; 1 -> "mañana"; -1 -> "ayer"; in 2..6 -> "el " + semana(dia, tz); else -> "el " + diaMes(dia, tz) + (if (falta in -CERCA..CERCA) "" else " de ${c.get(Calendar.YEAR)}") }
         }
     }
 }
