@@ -536,7 +536,7 @@ private fun ParaTiHoy(sk: Skin, alto: Float, limpia: Boolean, s: () -> Float, fu
 }
 
 /** El vinilo que asoma de una funda (sin su etiqueta): se pinta una vez y sirve para todas. */
-private object ViniloChico {
+internal object ViniloChico {
     private var px = 0; private var b: ImageBitmap? = null
     fun de(lado: Int, d: Float): ImageBitmap {
         b?.let { if (px == lado) return it }

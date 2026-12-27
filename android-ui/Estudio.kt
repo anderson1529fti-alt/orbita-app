@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -17,10 +16,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +65,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -83,15 +77,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /*
  * 9.0 beta 4 · El Estudio de DJ, por dentro nuevo. Arriba, la línea del remix; debajo, sus trozos en el orden en que suenan, unidos por un hilo que se
@@ -200,64 +189,6 @@ private fun Vacio(sk: Skin) = Column(Modifier.fillMaxSize()) {
 }
 
 // ================================================================ mover un trozo con el dedo
-/**
- * Un trozo que se lleva con el dedo: una copia suya va con él por encima de la lista, y en la lista queda su hueco, que se corre según por dónde
- * pasas. Cerca de un borde, la lista avanza sola (si lo coges ya junto a uno, no hasta que vas hacia él: si no, se movería ella y no el trozo).
- * Al soltarlo, la copia baja a su hueco y entonces cambia el remix.
- */
-private class Mudanza(val ls: LazyListState, private val cs: CoroutineScope, private val lv: Int, private val d: Float) {
-    /** El orden mientras se mueve (null: el del remix), y el trozo que llevas («»: ninguno). */
-    var orden by mutableStateOf<List<String>?>(null); private set
-    var lleva by mutableStateOf(""); private set
-    /** Dónde va la copia (su borde de arriba, en la lista) y cuánto se ha levantado (de 0 a 1). */
-    val y = mutableFloatStateOf(0f); val alza = Animatable(0f)
-    private var mira: Job? = null; private var posa: Job? = null; private val alto = 64 * d
-    /** Cuánto ha ido el dedo desde que lo cogió, y si ya ha pasado lejos de los bordes. */
-    private var ido = 0f; private var lejos = false
-    private val techo: Float get() = -ls.layoutInfo.viewportStartOffset.toFloat()
-    private fun sitioDe(q: String) = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "p:$q" }
-
-    /** Falso si no se puede (o si ya lo lleva otro gesto: solo lo suelta quien lo ha cogido). */
-    fun coge(q: String): Boolean {
-        if (lleva.isNotEmpty() || Cabina.busy || Cabina.montando || Cabina.ids.size < 2) return false
-        val h = sitioDe(q) ?: return false
-        y.floatValue = h.offset + techo; ido = 0f; lejos = false; orden = Cabina.ids.toList(); lleva = q; Cabina.sel = ""; Nativo.haptic(longArrayOf(0, 12))
-        cs.launch { if (lv == 0) alza.snapTo(1f) else alza.animateTo(1f, spring(.68f, 520f)) }
-        mira = cs.launch { var antes = 0L; while (true) { val t = androidx.compose.runtime.withFrameNanos { it }; if (antes != 0L) desliza(min(.05f, (t - antes) / 1e9f)); antes = t; revisa() } }
-        return true
-    }
-    fun mueve(dy: Float) { if (lleva.isNotEmpty() && posa == null) { ido += dy; y.floatValue = (y.floatValue + dy).coerceIn(-alto / 2, ls.layoutInfo.viewportSize.height - alto / 2) } }
-    /** Cerca de un borde, la lista avanza: más deprisa cuanto más cerca. */
-    private fun desliza(s: Float) {
-        val ve = ls.layoutInfo.viewportSize.height.toFloat(); val c = y.floatValue + alto / 2; val borde = min(88 * d, ve * .24f)
-        if (c >= borde && c <= ve - borde) { lejos = true; return }
-        val v = if (c < borde) -(1 - c / borde) else 1 - (ve - c) / borde
-        if (lejos || ido * v > 8 * d * abs(v)) ls.dispatchRawDelta(v.coerceIn(-1f, 1f) * 900 * d * s)
-    }
-    /** El hueco, donde está el dedo. Si se corre, dice a qué altura de la lista queda. */
-    private fun revisa(): Int? {
-        val o = orden ?: return null; val c = y.floatValue + alto / 2 - techo; val l = ls.layoutInfo.visibleItemsInfo.filter { (it.key as? String)?.startsWith("p:") == true }; if (l.isEmpty()) return null
-        val en = l.firstOrNull { c < it.offset + it.size } ?: l.last(); val q = (en.key as String).drop(2); val mio = sitioDe(lleva)
-        // (los que se están cerrando aún miden más: hasta que no miden lo mismo, no se cambian)
-        if (q == lleva || mio != null && abs(mio.size - en.size) > 2 * d) return null
-        val a = o.indexOf(lleva); val b = o.indexOf(q); if (a < 0 || b < 0) return null
-        // (la lista se queda donde está aunque el que se mueve sea el primero que se ve)
-        ls.requestScrollToItem(ls.firstVisibleItemIndex, ls.firstVisibleItemScrollOffset)
-        orden = o.toMutableList().also { it.add(b, it.removeAt(a)) }; Nativo.haptic(longArrayOf(0, 6))
-        return if (b > a) en.offset + en.size - (mio?.size ?: en.size) else en.offset
-    }
-    /** Lo deja donde esté el dedo (también si lo último que se ha movido aún no se ha dibujado). */
-    fun suelta() {
-        val q = lleva; if (q.isEmpty() || posa != null) return; mira?.cancel(); val va = revisa()
-        posa = cs.launch {
-            val h = va ?: sitioDe(q)?.offset
-            if (h != null && lv > 0) coroutineScope { launch { alza.animateTo(0f, tween(Mov.ms(lv, 220), easing = CURVA)) }; launch { Animatable(y.floatValue).animateTo(h + techo, tween(Mov.ms(lv, 220), easing = CURVA)) { y.floatValue = value } } }
-            alza.snapTo(0f); val o = orden; val a = Cabina.ids.indexOf(q); val b = o?.indexOf(q) ?: -1
-            lleva = ""; orden = null; posa = null; if (a >= 0 && b >= 0 && a != b) Cabina.lleva(a, b)
-        }
-    }
-}
-
 // ================================================================ el remix
 /** Lo que se ve: mientras se va la pantalla, lo último que había. */
 private class Visto(val plan: NovaRemix.Plan, val ids: List<String>)
@@ -268,7 +199,7 @@ private fun Montaje(sk: Skin, lv: Int, ancho: Float, alto: Float) {
     if (pl0 != null && Cabina.montado() && (queda[0].let { it == null || it.plan !== pl0 })) queda[0] = Visto(pl0, Cabina.ids.toList())
     val o = queda[0] ?: return; val pl = o.plan; val ids = o.ids
     val cans = remember(ids) { Piezas.canciones(ids) }; val ts = remember(cans) { cans.map { Lib.byId(it) } }; val tin = tintes(sk, ts); val color = { q: String -> tin.getOrElse(cans.indexOf(Piezas.de(q))) { p.accent } }
-    val ls = rememberLazyListState(); val cs = rememberCoroutineScope(); val d = LocalDensity.current.density; val mu = remember { Mudanza(ls, cs, lv, d) }
+    val ls = rememberLazyListState(); val cs = rememberCoroutineScope(); val d = LocalDensity.current.density; val mu = remember { Mudanza(ls, cs, lv, d, "p:", 64f, { Cabina.ids.toList() }, { !Cabina.busy && !Cabina.montando }, { Cabina.sel = "" }) { a, b -> Cabina.lleva(a, b) } }
     // (por dónde va lo que se está escuchando, en segundos)
     val va = remember { mutableDoubleStateOf(0.0) }; val pos = remember { { va.doubleValue } }; val suena = Cabina.pvState == "sonando"; LaunchedEffect(suena) { va.doubleValue = 0.0; while (suena) { va.doubleValue = Cabina.pvPos(); reposa(30) } }
     Sigue(ls, ids, lv, d)
@@ -399,7 +330,7 @@ private fun Trozo(sk: Skin, lv: Int, pl: NovaRemix.Plan, ids: List<String>, i: I
                     var mio = false; val deja = { if (mio) { mio = false; mu.suelta() } }
                     detectDragGesturesAfterLongPress(onDragStart = { mio = mu.coge(q) }, onDragEnd = deja, onDragCancel = deja) { c, v -> c.consume(); if (mio) mu.mueve(v.y) }
                 },
-                Modifier.spot("cab-asa-$i").pointerInput(q) { awaitEachGesture { val a = awaitFirstDown(); a.consume(); if (mu.coge(q)) { drag(a.id) { c -> mu.mueve(c.positionChange().y); c.consume() }; mu.suelta() } } })
+                Modifier.spot("cab-asa-$i").asaDe(mu, q))
             Abre(abierta) { PanelTrozo(sk, lv, pl, ids, i, color(q), pos) }
         }
         // (mientras se mueve uno, los pasos no se ven: serán otros)

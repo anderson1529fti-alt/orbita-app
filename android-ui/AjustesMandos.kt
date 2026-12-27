@@ -198,7 +198,7 @@ private fun DrawScope.hondo(p: Pal, r: Float, borde: Float, linea: Color) {
 private val BOTA = CubicBezierEasing(.3f, 1.5f, .5f, 1f)
 /** Encendido (1) o apagado (0), llegando poco a poco. */
 @Composable
-private fun enciende(on: Boolean, ms: Int = 220, bota: Boolean = false): Animado<Float> = animateFloatAsState(if (on) 1f else 0f, tween(Mov.ms(Mov.nivel(), ms), easing = if (bota) BOTA else CURVA), label = "on")
+internal fun enciende(on: Boolean, ms: Int = 220, bota: Boolean = false): Animado<Float> = animateFloatAsState(if (on) 1f else 0f, tween(Mov.ms(Mov.nivel(), ms), easing = if (bota) BOTA else CURVA), label = "on")
 
 // ================================================================ la tira: una opción, con la pastilla que se desliza
 private class MemTira {

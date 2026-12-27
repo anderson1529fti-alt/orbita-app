@@ -91,32 +91,12 @@ object Biblio {
         }
     }
 
-    // ---------------------------------------------------------------- lo que dice la pantalla
-    fun dropText(): String = "**Pulsa «Añadir canciones» y selecciona muchas a la vez**: en el selector del móvil, mantén pulsada una canción y ve tocando las demás (o usa «Seleccionar todo»). Se guardan tal cual, sin recomprimir, con su título, artista y portada."
-
-    /** «renderLibrary» + «renderDevice»: el resumen, el aviso de calidad, la caja de la música del móvil, la ayuda y las de prueba. */
-    fun boxes() {
-        val all = visible(); val own = Lib.tracks.filter { !it.demo }
-        val total = all.sumOf { it.duration }
-        UiState.meta = "${all.size} ${if (all.size == 1) "canción" else "canciones"} · " + (if (total >= 3600) String.format(java.util.Locale.US, "%.1f", total / 3600) + " h" else "${Math.round(total / 60)} min")
-        val granted = devState() == "granted"
-        UiState.drop = if (own.size > 6 || granted) "" else dropText()
-        val low = own.count { quality(it)?.tier == "baja" }
-        if (low > 0) {
-            UiState.warn = "$low ${if (low == 1) "canción tiene" else "canciones tienen"} poca calidad de origen."
-            UiState.warnText = "Están marcadas en rojo. Esa pérdida viene del propio archivo (suele pasar con conversores de YouTube) y la app no puede recuperarla. Para que suenen bien, consíguelas en MP3 a 256–320 kbps, M4A a 256 kbps o FLAC."
-        } else { UiState.warn = ""; UiState.warnText = "" }
-        val n = Lib.tracks.count { it.dev }
-        UiState.dev = if (granted) UiBox("Música del móvil",
-            if (scanning) "Buscando canciones…" else "$n ${if (n == 1) "canción" else "canciones"} conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.",
-            if (scanning) "Buscando…" else "Actualizar", "sync", false, !scanning)
-        else UiBox("Conecta la música de tu móvil",
-            if (devState() == "denied") "Has denegado el permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Órbita puede reproducir todas las canciones que ya tienes en el móvil, sin copiarlas ni ocupar espacio extra.",
-            "Conectar", "connect", true, true)
-        val hide = Prefs.bool("hideDemos", false)
-        UiState.demos = UiBox("", if (hide) "Las pistas demo están ocultas." else "Las pistas demo se generan en tu móvil para que puedas probar la app.", if (hide) "Mostrar demos" else "Ocultar demos", "demos", false, true)
-        UiState.showDev = true
-    }
+    // ---------------------------------------------------------------- cómo está
+    /** Cómo está la música: el permiso para leer la del móvil, si se está buscando, cuántas son de él, cuántas suenan mal y si se ven las de prueba. */
+    data class Estado(val permiso: String = "prompt", val buscando: Boolean = false, val delMovil: Int = 0, val malas: Int = 0, val prueba: Boolean = true)
+    /** Se vuelve a mirar (las pantallas solo cambian si algo es distinto). */
+    fun mira() { UiState.musica = Estado(devState(), scanning, Lib.tracks.count { it.dev }, Lib.tracks.count { mala(it) }, !Prefs.bool("hideDemos", false)) }
+    fun mala(t: Track): Boolean = !t.demo && quality(t)?.tier == "baja"
 
     // ---------------------------------------------------------------- la música del móvil (sin copiarla)
     @Volatile var scanning = false; private set
@@ -139,7 +119,7 @@ object Biblio {
             lastState = if (ok) "granted" else "denied"
             if (ok) syncDevice(true)
             else Nativo.toast(if (lastState == "denied") "Sin permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Necesito permiso para ver tu música.", 4800)
-            boxes()
+            mira()
         }
     }
 
@@ -162,8 +142,8 @@ object Biblio {
     fun syncDevice(manual: Boolean) {
         val a = Nativo.act ?: return
         if (scanning) return
-        if (devState() != "granted") { boxes(); return }
-        scanning = true; boxes()
+        if (devState() != "granted") { mira(); return }
+        scanning = true; mira()
         io.execute {
             var msg: String? = null; var msg2: String? = null
             try {

@@ -130,21 +130,24 @@ internal object Discoteca {
         val a = if ('ñ' in s || 'Ñ' in s) s.split('ñ', 'Ñ').joinToString("n~") { Hallar.llana(it) } else Hallar.llana(s)
         return if (a.any { it.isDigit() }) NUMEROS.replace(a) { it.value.trimStart('0').padStart(9, '0') } else a
     }
-    private val MES = arrayOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+    private val MES = arrayOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
     fun letra(s: String): String {
         val c = s.firstOrNull { it.isLetterOrDigit() } ?: return "#"
         return if (c.isDigit()) "#" else if (c == 'ñ' || c == 'Ñ') "Ñ" else Normalizer.normalize(c.toString(), Normalizer.Form.NFD).take(1).uppercase()
     }
-    /** Por dónde va la lista al correrla con el dedo: la letra, el mes en que llegó o las veces que ha sonado. */
-    fun tramo(t: Tema, orden: String): String = when (orden) {
+    /** Por dónde va la lista al correrla con el dedo: la letra, el mes en que llegó (con su año, si no es este) o las veces que ha sonado. */
+    fun tramo(t: Tema, orden: String, ahora: Long = System.currentTimeMillis()): String = when (orden) {
         "title" -> letra(t.titulo); "artist" -> letra(t.artista)
         "plays" -> if (t.veces <= 0) "Sin escuchar" else if (t.veces == 1) "1 vez" else "${t.veces} veces"
-        else -> if (t.alta <= 0L) "" else { val c = Calendar.getInstance(); c.timeInMillis = t.alta; MES[c.get(Calendar.MONTH)] + " " + c.get(Calendar.YEAR) }
+        else -> if (t.alta <= 0L) "" else { val c = Calendar.getInstance(); c.timeInMillis = ahora; val este = c.get(Calendar.YEAR); c.timeInMillis = t.alta; val y = c.get(Calendar.YEAR); MES[c.get(Calendar.MONTH)] + if (y == este) "" else " $y" }
     }
     fun canciones(n: Int): String = if (n == 1) "1 canción" else "$n canciones"
-    fun horas(seg: Double): String = if (seg < 3600) "${(seg / 60).roundToInt()} min" else { val d = (seg / 360).roundToInt(); if (d >= 1000 || d % 10 == 0) "${(d + 5) / 10} h" else "${d / 10},${d % 10} h" }
-    /** «214 canciones · 12,4 h» */
-    fun dice(n: Int, seg: Double): String = canciones(n) + if (seg < 30) "" else " · " + horas(seg)
+    /** Lo que has escuchado algo: «31 min», «6 horas». */
+    fun horas(seg: Double): String { val m = (seg / 60).roundToInt(); val h = (seg / 3600).roundToInt(); return if (m < 60) "$m\u00A0min" else if (h <= 1) "1\u00A0hora" else "$h\u00A0horas" }
+    /** Lo que dura: «12 h 24 min». */
+    fun dura(seg: Double): String { val m = (seg / 60).roundToInt(); return if (m < 60) "$m\u00A0min" else "${m / 60}\u00A0h" + if (m % 60 == 0) "" else "\u00A0${m % 60}\u00A0min" }
+    /** «214 canciones, 12 h 24 min» */
+    fun dice(n: Int, seg: Double): String = canciones(n) + if (seg < 30) "" else ", " + dura(seg)
 
     // ================================================================ el aviso
     /** Solo uno, el que más importa. [vistas]: cuántas canciones con poca calidad había la última vez que dijo que ya lo sabía. */

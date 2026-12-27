@@ -66,11 +66,15 @@ fun discos() {
 
 fun tramos() {
     fun k(y: Int, m: Int, d: Int) = Calendar.getInstance().apply { clear(); set(y, m, d, 12, 0) }.timeInMillis
-    fun va(t: Tema, o: String, x: String) = mira("ordenadas por «$o», «${t.titulo}» va en «$x»", Discoteca.tramo(t, o) == x, Discoteca.tramo(t, o))
+    val hoy = k(2026, 11, 27)
+    fun va(t: Tema, o: String, x: String) = mira("ordenadas por «$o», «${t.titulo}» va en «$x»", Discoteca.tramo(t, o, hoy) == x, Discoteca.tramo(t, o, hoy))
     va(t("1", "Ángeles", "x"), "title", "A"); va(t("1", "ñu", "x"), "title", "Ñ"); va(t("1", "24/7", "x"), "title", "#"); va(t("1", "¿Qué más?", "x"), "title", "Q"); va(t("1", "…", "x"), "title", "#"); va(t("1", "夜に", "x"), "title", "夜")
     va(t("1", "a", "Örvar"), "artist", "O"); va(t("1", "a", ""), "artist", "#"); va(t("1", "a", "x", veces = 1), "plays", "1 vez"); va(t("1", "a", "x", veces = 31), "plays", "31 veces"); va(t("1", "a", "x"), "plays", "Sin escuchar")
-    va(t("1", "a", "x", alta = k(2025, 6, 3)), "recent", "jul 2025"); va(t("1", "a", "x", alta = k(2024, 0, 31)), "recent", "ene 2024"); va(t("1", "a", "x"), "recent", "")
-    mira("lo que dice arriba", Discoteca.dice(1, 200.0) == "1 canción · 3 min" && Discoteca.dice(214, 44640.0) == "214 canciones · 12,4 h" && Discoteca.dice(0, 0.0) == "0 canciones" && Discoteca.dice(1200, 360000.0) == "1200 canciones · 100 h", listOf(Discoteca.dice(1, 200.0), Discoteca.dice(214, 44640.0), Discoteca.dice(1200, 360000.0)))
+    va(t("1", "a", "x", alta = k(2025, 6, 3)), "recent", "julio 2025"); va(t("1", "a", "x", alta = k(2024, 0, 31)), "recent", "enero 2024"); va(t("1", "a", "x", alta = k(2026, 2, 5)), "recent", "marzo"); va(t("1", "a", "x"), "recent", "")
+    fun dice(n: Int, s: Double, x: String) { val v = Discoteca.dice(n, s).replace('\u00A0', ' '); mira("lo que dice arriba: «$x»", v == x, v) }
+    dice(1, 200.0, "1 canción, 3 min"); dice(214, 44640.0, "214 canciones, 12 h 24 min"); dice(0, 0.0, "0 canciones"); dice(1200, 360000.0, "1200 canciones, 100 h"); dice(17, 3590.0, "17 canciones, 1 h"); dice(30, 7205.0, "30 canciones, 2 h"); dice(26, 3900.0, "26 canciones, 1 h 5 min")
+    fun horas(s: Double, x: String) { val v = Discoteca.horas(s).replace('\u00A0', ' '); mira("lo que has escuchado: «$x»", v == x, v) }
+    horas(1800.0, "30 min"); horas(3580.0, "1 hora"); horas(5000.0, "1 hora"); horas(21960.0, "6 horas"); horas(374400.0, "104 horas")
 }
 
 fun avisos() {

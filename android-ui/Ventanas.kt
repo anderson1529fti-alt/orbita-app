@@ -246,6 +246,7 @@ object Ventanas {
         if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
         if (top == "mezcladj" && MezclaDj.atras()) return true   // (9.0 · eligiendo canciones: a lo que proponía Nova)
         if (top == "remix" && RemixDuo.atras()) return true      // (9.0 beta 4 · lo mismo en el remix, y de «¿Cómo lo quieres?» a las cartas)
+        if (top == "monton" && Montones.atras()) return true    // (9.0 beta 5 · de un disco a su artista, o a dejar de cambiar la lista)
         if (top == "cabina" && Cabina.vuelve()) return true      // (9.0 beta 4 · en el Estudio, primero lo que esté abierto)
         close(top); return true
     }
@@ -378,6 +379,11 @@ private fun Ventana(id: String, sk: Skin) {
         "mas" -> MasHoja(sk)
         "parati" -> ParaTiHoja(sk)
         "mezcla" -> MezclaHoja(sk)
+        // 9.0 beta 5 · las de Música y Listas
+        "monton" -> MontonHoja(sk)
+        "sumar" -> SumarHoja(sk)
+        "nuevalista" -> NuevaListaHoja(sk)
+        "traer" -> TraerHoja(sk)
     }
 }
 

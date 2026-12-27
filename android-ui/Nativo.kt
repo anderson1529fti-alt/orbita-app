@@ -62,6 +62,7 @@ object Nativo {
         if (Alarma.active) return true
         if (Ventanas.back()) return true
         if (UiState.screen == "ajustes" && Aj.atras()) return true
+        if (UiState.screen == "biblioteca" && Musica.lupa.cierra()) return true
         if (UiState.screen == "chat") { val v = hist.removeLastOrNull() ?: "inicio"; show(v); return true }
         val v = hist.removeLastOrNull() ?: return false
         show(v)
@@ -126,7 +127,7 @@ object Nativo {
             Intro.whenCalm {
                 look()
                 pushLibrary()
-                Biblio.boxes()
+                Biblio.mira()
                 Player.init()
                 // (si el motor seguía sonando con la app cerrada, se sigue con eso; si no, lo último, en pausa)
                 if (!Player.adopt()) Player.resumeSession(false)
@@ -407,7 +408,7 @@ object Nativo {
         if (ready) { look(); bgSync(); Alarma.changed(); Ver.bump() }   // (9.0 · y los colores de la hora, si mientras tanto se ha hecho de noche)
     }
 
-    fun libraryChanged() { pushLibrary(); Biblio.boxes(); if (Player.has()) Player.barSync() }
+    fun libraryChanged() { pushLibrary(); Biblio.mira(); if (Player.has()) Player.barSync() }
     fun onTrack(t: Track) { UiState.nowId = t.id; Paginas.mark("tu") }
     fun onQueue() { Ventanas.refresh("np") }
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
@@ -430,7 +431,7 @@ object Nativo {
         UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
         UiState.chatMic = Oido.available()
     }
-    fun onLists() { Paginas.mark("listas") }
+    fun onLists() { Paginas.mark("listas"); Ver.bump() }
 
     /** Animaciones reducidas (las del móvil quitadas, salvo que en Ajustes se pida animar Órbita igualmente: [Escala]). */
     fun reduceMotion(): Boolean = Escala.quitadas()

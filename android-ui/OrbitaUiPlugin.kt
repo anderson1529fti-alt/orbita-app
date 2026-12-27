@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.ComposeView
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import org.json.JSONObject
-import java.text.Normalizer
 import kotlin.math.roundToInt
 
 /** 4.3 · Una canción de «Mi música», tal como la manda la app. */
@@ -24,14 +23,7 @@ class UiTrack(
     val id: String, val title: String, val artist: String, val album: String, val folder: String,
     val dur: Double, val added: Double, val plays: Int, val last: Double,
     val liked: Boolean, val demo: Boolean, val mine: Boolean, val dev: Boolean, val cover: Boolean, val hue: Float
-) {
-    /** Lo que se busca (igual que en la app: sin acentos, en minúsculas, solo letras y números). */
-    val key: String = UiState.norm("$title $artist $album $folder")
-    val sub: String = artist + (if (album.isNotEmpty()) " · $album" else "") + (if (dev && folder.isNotEmpty()) " · 📁 $folder" else "")
-}
-
-/** Un recuadro con texto y un botón (la música del móvil, las pistas de demostración). */
-class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
+)
 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String, val id: String)
@@ -44,15 +36,9 @@ object UiState {
     var tracks by mutableStateOf<List<UiTrack>>(emptyList())
     var filter by mutableStateOf("all")
     var sort by mutableStateOf("recent")
-    var search by mutableStateOf("")
     var nowId by mutableStateOf("")
-    var meta by mutableStateOf("")
-    var warn by mutableStateOf("")          // «N canciones tienen poca calidad…» (la parte en negrita)
-    var warnText by mutableStateOf("")
-    var dev by mutableStateOf<UiBox?>(null)
-    var drop by mutableStateOf("")
-    var demos by mutableStateOf<UiBox?>(null)
-    var showDev by mutableStateOf(false)     // el filtro «Del móvil»
+    /** 9.0 beta 5 · Cómo está la música (el permiso del móvil, si se está buscando, cuántas suenan mal…). */
+    internal var musica by mutableStateOf(Biblio.Estado())
     var toast by mutableStateOf("")
     var toastN by mutableStateOf(0)
     var toastMs = 2600L
@@ -115,34 +101,6 @@ object UiState {
         o.put("type", type)
         fill(o)
         emit(type, o)
-    }
-
-    private val MARKS = Regex("[\\u0300-\\u036f]")
-    private val OTHER = Regex("[^a-z0-9 ]")
-    private val SPACES = Regex("\\s+")
-    fun norm(s: String): String = SPACES.replace(OTHER.replace(MARKS.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), ""), " "), " ").trim()
-
-    /** La lista que se ve: el mismo filtro, la misma búsqueda y el mismo orden que la pantalla de siempre. */
-    fun filtered(all: List<UiTrack>, filter: String, sort: String, search: String): List<UiTrack> {
-        val q = norm(search)
-        val out = all.filter { t ->
-            (filter != "liked" || t.liked) && (filter != "mine" || t.mine) && (filter != "dev" || t.dev) && (q.isEmpty() || t.key.contains(q))
-        }
-        val coll = android.icu.text.Collator.getInstance(java.util.Locale.forLanguageTag("es"))
-        coll.strength = android.icu.text.Collator.PRIMARY
-        (coll as? android.icu.text.RuleBasedCollator)?.numericCollation = true
-        val cmp: Comparator<UiTrack> = when (sort) {
-            "title" -> Comparator { a, b -> coll.compare(a.title, b.title) }
-            "artist" -> Comparator { a, b ->
-                var c = coll.compare(a.artist, b.artist)
-                if (c == 0) c = coll.compare(a.album, b.album)
-                if (c == 0) c = coll.compare(a.title, b.title)
-                c
-            }
-            "plays" -> Comparator { a, b -> if (b.plays != a.plays) b.plays.compareTo(a.plays) else b.last.compareTo(a.last) }
-            else -> Comparator { a, b -> if (a.demo != b.demo) (if (a.demo) 1 else 0) - (if (b.demo) 1 else 0) else b.added.compareTo(a.added) }
-        }
-        return out.sortedWith(cmp)   // estable, como en la app
     }
 }
 
@@ -316,8 +274,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on); r.put("granoMs", Base.noiseMs)
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
-        r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
-        r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
+        r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("musica", try { Musica.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
         r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("bgBase", Base.bg.base.toLong() and 0xFFFFFFFFL)
