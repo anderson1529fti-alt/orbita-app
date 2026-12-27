@@ -214,12 +214,14 @@ private class Mudanza(val ls: LazyListState, private val cs: CoroutineScope, pri
     private val techo: Float get() = -ls.layoutInfo.viewportStartOffset.toFloat()
     private fun sitioDe(q: String) = ls.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "p:$q" }
 
-    fun coge(q: String) {
-        if (lleva.isNotEmpty() || Cabina.busy || Cabina.montando || Cabina.ids.size < 2) return
-        val h = sitioDe(q) ?: return
+    /** Falso si no se puede (o si ya lo lleva otro gesto: solo lo suelta quien lo ha cogido). */
+    fun coge(q: String): Boolean {
+        if (lleva.isNotEmpty() || Cabina.busy || Cabina.montando || Cabina.ids.size < 2) return false
+        val h = sitioDe(q) ?: return false
         y.floatValue = h.offset + techo; orden = Cabina.ids.toList(); lleva = q; Cabina.sel = ""; Nativo.haptic(longArrayOf(0, 12))
         cs.launch { if (lv == 0) alza.snapTo(1f) else alza.animateTo(1f, spring(.68f, 520f)) }
         mira = cs.launch { var antes = 0L; while (true) { val t = androidx.compose.runtime.withFrameNanos { it }; if (antes != 0L) desliza(min(.05f, (t - antes) / 1e9f)); antes = t; revisa() } }
+        return true
     }
     fun mueve(dy: Float) { if (lleva.isNotEmpty() && posa == null) y.floatValue = (y.floatValue + dy).coerceIn(-alto / 2, ls.layoutInfo.viewportSize.height - alto / 2) }
     /** Cerca de un borde, la lista avanza: más deprisa cuanto más cerca. */
@@ -385,8 +387,12 @@ private fun Trozo(sk: Skin, lv: Int, pl: NovaRemix.Plan, ids: List<String>, i: I
                     contentDescription = "Trozo ${i + 1} de $n: ${s.title}" + (if (vez.second > 1) ", la vez ${vez.first} de ${vez.second}" else "") + ". $dice"; stateDescription = if (abierta) "Abierto" else "Cerrado"
                     customActions = listOfNotNull(if (i > 0) CustomAccessibilityAction("Subir") { Cabina.move(i, -1); true } else null, if (i < n - 1) CustomAccessibilityAction("Bajar") { Cabina.move(i, 1); true } else null,
                         CustomAccessibilityAction("Que salga otra vez") { Cabina.otraVez(i); true }, if (n > Cabina.MIN) CustomAccessibilityAction("Quitar") { Cabina.remove(i); true } else null)
-                }.press(.985f, feel = true) { Cabina.select("s:$q") }.pointerInput(q) { detectDragGesturesAfterLongPress(onDragStart = { mu.coge(q) }, onDragEnd = { mu.suelta() }, onDragCancel = { mu.suelta() }) { c, v -> c.consume(); mu.mueve(v.y) } },
-                Modifier.spot("cab-asa-$i").pointerInput(q) { awaitEachGesture { val a = awaitFirstDown(); a.consume(); mu.coge(q); drag(a.id) { c -> mu.mueve(c.positionChange().y); c.consume() }; mu.suelta() } })
+                }.press(.985f, feel = true) { Cabina.select("s:$q") }.pointerInput(q) {
+                    // (con el dedo quieto en el asa, este también cree que empieza y, al moverse, que se cancela: sin [mio] lo soltaba)
+                    var mio = false; val deja = { if (mio) { mio = false; mu.suelta() } }
+                    detectDragGesturesAfterLongPress(onDragStart = { mio = mu.coge(q) }, onDragEnd = deja, onDragCancel = deja) { c, v -> c.consume(); if (mio) mu.mueve(v.y) }
+                },
+                Modifier.spot("cab-asa-$i").pointerInput(q) { awaitEachGesture { val a = awaitFirstDown(); a.consume(); if (mu.coge(q)) { drag(a.id) { c -> mu.mueve(c.positionChange().y); c.consume() }; mu.suelta() } } })
             Abre(abierta) { PanelTrozo(sk, lv, pl, ids, i, color(q), pos) }
         }
         // (mientras se mueve uno, los pasos no se ven: serán otros)

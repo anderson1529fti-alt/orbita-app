@@ -4081,7 +4081,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       sh('input swipe 540 1985 540 885 600'); await sleep(1800); shot('canta-cancionero'); const c1 = await C();
       const fi = {}; for (let k = 1; k < 4; k++) { if (seVe(await sitio9('canta-filtro-' + k)) && await toca('canta-filtro-' + k, 1500)) { await sleep(900); fi[k] = (await C()).filas; } }
       if (await toca('canta-filtro-0', 1500)) await sleep(900);
-      // otra canción del cancionero sube al cartel
+      // otra canción del cancionero sube al cartel (si el emulador se quedó a medio deslizar, la tercera aún no está ni puesta: se baja hasta verla)
+      for (let k = 0; k < 4 && !seVe(await sitio9('canta-fila-2')); k++) { sh('input swipe 540 1700 540 1250 500'); await sleep(1300); }
       const f1 = await toca('canta-fila-2', 3000); await sleep(2200); shot('canta-otra-en-el-cartel'); const c2 = await C();
       check('9.0: tocar una canción del cancionero la sube al cartel', f1 && c2.id !== c0.id && !!c2.id, JSON.stringify({ f1, antes: c0.id, ahora: c2.id, filtros: c0.filtros, filas: fi, baja: [c1.baja, c2.baja] }));
       // la fiesta: dos personas y a cantar por turnos
