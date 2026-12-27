@@ -82,7 +82,7 @@ object Buscar {
     private fun fondo(l: List<UiTrack>, firma: Int): De {
         val x = de; if (x != null && x.l === l && x.firma == firma) return x
         // (si justo ahora se está cambiando una lista, sin ellas: al acabar se vuelve a mirar)
-        val listas = if (x != null && x.firma == firma) x.listas else try { Montones.suyas() + Paginas.novaLists().map { Montones.de(it) } } catch (e: RuntimeException) { emptyList() }
+        val listas = if (x != null && x.firma == firma) x.listas else try { Montones.suyas() + Listados.deNova() } catch (e: RuntimeException) { emptyList() }
         return De(l, firma, listas).also { de = it }
     }
     /** (no en el hilo de la pantalla) */

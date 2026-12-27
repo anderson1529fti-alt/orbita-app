@@ -411,7 +411,7 @@ private fun LazyListScope.tuyas(v: Vista9, m: Buscar.Mio?, todo: Boolean) {
 @Composable
 private fun FilaMonton(m: Monton, sk: Skin, q: String, sitio: String, modifier: Modifier, usa: () -> Unit) {
     val p = sk.pal; val suena = UiState.nowId.isNotEmpty() && UiState.nowId in m.ids; val forma = if (m.tipo == "artista") CircleShape else sk.r(if (m.tipo == "disco") 5f else 10f); val n = Discoteca.canciones(m.ids.size)
-    Renglon9(sk, suena, sitio, modifier, m.tipo + m.clave, 50f, forma, { Caras(if (m.tipo == "artista" || m.tipo == "disco") m.caras.take(1) else m.caras, m.nombre, tonoDe(m), sk, Modifier.size(50.dp).clip(forma), 50f) },
+    Renglon9(sk, suena, sitio, modifier, m.tipo + m.clave, 50f, forma, { CaraDe(m, sk, Modifier.size(50.dp).clip(forma), 50f) },
         fin = { Redondo(Dib.PLAY, "Reproducir ${m.nombre}", p.accent, "$sitio-toca", 22f) { usa(); Montones.suena(m, false) } }, toca = { usa(); Montones.abre(m) }) {
         Resalta(m.nombre, q, 16f * sk.tk, if (suena) p.accent else p.fg, sk, weight = FontWeight.Bold)
         T(when (m.tipo) { "artista" -> "Artista, $n"; "disco" -> "Disco de ${m.sub}, $n"; "nova" -> "Lista de ${Nova.name()}, $n"; else -> "Lista tuya, $n" }, 14f * sk.tk, p.muted, lh = 1.35f, maxLines = 1)

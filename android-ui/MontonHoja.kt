@@ -85,26 +85,35 @@ internal object Montones {
     private fun caras(l: List<Track>): List<String> { val c = l.filter { Lib.coverFile(it) != null }; val d = c.distinctBy { if (it.album.isBlank()) it.id else Hallar.llana(it.album) + "|" + Hallar.llana(it.artist) }; return (if (d.size >= 4) d else c.distinctBy { it.id }).take(4).map { it.id } }
     private fun de(tipo: String, clave: String, nombre: String, sub: String, ids: List<String>): Monton { val l = ids.mapNotNull { Lib.byId(it) }; return Monton(tipo, clave, nombre, sub, l.map { it.id }, l.sumOf { it.duration }, l.sumOf { it.listenSec }, caras(l)) }
     fun de(p: Map<String, Any?>): Monton = de("lista", Json.s(p["id"]), Json.s(p["name"]).ifBlank { "Sin nombre" }, Json.s(p["description"]), idsDe(p))
-    fun de(l: Paginas.NovaList): Monton = de("nova", l.id, l.name, l.desc, l.ids)
+    fun de(l: Solas.Hecha): Monton = de("nova", l.clave, l.nombre, l.dice, l.ids)
+    /** Las canciones a las que les has dado al corazón, las últimas en llegar delante (null si no hay ninguna). */
+    fun favoritas(): Monton? { val l = Lib.tracks.filter { Biblio.liked(it) }; return if (l.isEmpty()) null else de("fav", "fav", "Tus favoritas", "", l.sortedByDescending { it.addedAt }.map { it.id }) }
     fun suyas(): List<Monton> = Lib.playlists.sortedByDescending { maxOf(Json.d(it["createdAt"]), Json.d(it["updatedAt"])) }.map { de(it) }
     /** El mismo montón, como está ahora (null si ya no existe). */
     fun fresco(m: Monton): Monton? = when (m.tipo) {
         "lista" -> lista(m.clave)?.let { de(it) }
         "artista" -> Musica.artistas().firstOrNull { it.clave == m.clave }
         "disco" -> Musica.discos().firstOrNull { it.clave == m.clave }
+        "fav" -> favoritas()
         else -> m.ids.filter { Lib.byId(it) != null }.let { l -> if (l.size == m.ids.size) m else if (l.isEmpty()) null else Monton(m.tipo, m.clave, m.nombre, m.sub, l, l.sumOf { Lib.byId(it)!!.duration }, m.seg, m.caras.filter { it in l }) }
     }
     /** Cuándo nació una lista: «Un viernes por la noche». */
     fun nacio(id: String): String = lista(id)?.let { Json.s(it["moment"]) }?.takeIf { it.isNotBlank() }?.let { "Guardada un $it" } ?: ""
 
-    fun suena(m: Monton, azar: Boolean, desde: Int = -1) {
-        if (m.ids.isEmpty()) return
+    fun suena(m: Monton, azar: Boolean, desde: Int = -1) { if (m.ids.isEmpty()) return; toca(m, azar, desde); cola = UiState.cola; puesta = m.tipo + ":" + m.clave }
+    private fun toca(m: Monton, azar: Boolean, desde: Int) {
         val p = if (m.tipo == "lista") lista(m.clave) else null
         // (una mezcla guardada: Nova la presenta con las frases que tenía)
         if (p != null && !azar && desde < 0) { if (Prefs.bool("shuffle", false)) { Prefs.set("shuffle", false); Player.barSync() }; val g = Json.s(p["greeting"]); Player.playQueue(m.ids, 0, "mix", if (g.isNotEmpty()) g to "saludo" else null, (Json.obj(p["intros"]) ?: emptyMap()).mapValues { Json.s(it.value) }); return }
         suenan(m.ids, azar, desde, when (m.tipo) { "lista" -> "mix"; "nova" -> "nova"; else -> "library" })
         if (m.tipo == "nova" && desde < 0) Player.current()?.let { Ordenes.say("${m.nombre}. Empezamos con ${it.title}.") }
     }
+    /** Lo último que se ha puesto desde aquí («lista:p3»), y en qué cola: con otra puesta después, ya no es lo que suena. */
+    var puesta by mutableStateOf(""); private set
+    private var cola = 0
+    fun esta(m: Monton): Boolean = puesta == m.tipo + ":" + m.clave && cola == UiState.cola && UiState.nowId.isNotEmpty()
+    /** Su triángulo: la pone o, si ya es la que suena, la para y la sigue. */
+    fun pon(m: Monton) { if (esta(m)) Player.toggle() else suena(m, false) }
     /** Una de ellas y, detrás, lo que más se le parece de tu música. */
     fun parecidas(m: Monton) { val id = m.ids.take(12).randomOrNull() ?: return; Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio", suya = true) }
 
@@ -201,7 +210,7 @@ private fun Cara(m: Monton, sk: Skin) {
             val d = LocalDensity.current.density; val vinilo = remember(d) { ViniloChico.de((lado * .94f * d).toInt(), d) }; val et = hsl(tono, .75f, .55f); val suena = UiState.nowId.isNotEmpty() && UiState.nowId in m.ids && Bar.playing; val g = pulso(suena)
             Box(Modifier.padding(start = (lado * .18f).dp, top = (lado * .03f).dp).size((lado * .94f).dp).graphicsLayer { rotationZ = if (suena) g() * 60f % 360f else 0f }.drawBehind { drawImage(vinilo); drawCircle(et, size.width * .135f) })
             Caras(m.caras.take(1), m.nombre, tono, sk, Modifier.size(lado.dp).glow(Color(0x66000000), 5.dp, 10.dp, 1.dp, 0.dp).clip(RoundedCornerShape((6f * sk.round).dp)), lado)
-        } else Caras(if (m.tipo == "artista") m.caras.take(1) else m.caras, m.nombre, tono, sk, Modifier.size(lado.dp).clip(if (m.tipo == "artista") CircleShape else sk.r(16f)), lado)
+        } else CaraDe(m, sk, Modifier.size(lado.dp).clip(if (m.tipo == "artista") CircleShape else sk.r(16f)), lado)
         Column(Modifier.weight(1f).heightIn(min = lado.dp), Arrangement.Center) {
             if (Montones.edita && m.tipo == "lista") NombreDe(sk) else T(m.nombre, 23f * sk.tk, p.fg, Modifier.spot("monton-titulo"), family = sk.display, weight = sk.displayBold, lh = 1.15f, ls = -.035f, maxLines = 3)
             // (el nombre de quien lo hace lleva a él)

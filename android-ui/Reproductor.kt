@@ -131,7 +131,7 @@ object Player {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }
         markManual(); MezclaDj.otraCosa(); if (suya) elige(q[i])
-        queue = q; qi = i; source = src; mixEndless = null
+        queue = q; qi = i; source = src; mixEndless = null; UiState.cola++
         this.intros = intros; pendingTalk = talk
         loadCurrent(true, if (playing) MANUAL_XF else 0.0, at)
     }

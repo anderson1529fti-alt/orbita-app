@@ -435,6 +435,15 @@ internal object Dib {
     val REMIX = Dibujo("M20.5 12A8.5 8.5 0 1 1 12 3.5M17 3v7.5" + o(12f, 12f, 2.5f), o(15.3f, 10.5f, 1.9f))
     val RELOJ = Dibujo("M12 8.5V13l3 2M5 4.5L3 6.5M19 4.5l2 2" + o(12f, 13f, 7.5f))
     /** Un reloj de aguja: lo de antes. */
+    /** Vuelta atrás: lo que hace tiempo que no suena. */
+    val VUELVE = Dibujo("M4.4 4.6v4.6H9M4.8 9.2A8.1 8.1 0 1 1 3.9 12.6M12 7.8v4.6l3 1.9")
+    // las listas de Nova
+    val SOL = Dibujo("M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" + o(12f, 12f, 4.1f))
+    val LUNA = Dibujo("M20 14.3A8.4 8.4 0 0 1 9.7 4a8.4 8.4 0 1 0 10.3 10.3z")
+    val RAYO = Dibujo("M13.2 3L5.4 13.4h5.4L10 21l8.4-10.6h-5.8z")
+    val OLA = Dibujo("M3 9.2c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0M3 15.4c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0")
+    val COCHE = Dibujo("M3.8 16v-3.1l1.9-4.8a2 2 0 0 1 1.9-1.3h8.8a2 2 0 0 1 1.9 1.3l1.9 4.8V16a1 1 0 0 1-1 1H4.8a1 1 0 0 1-1-1zM4.2 12.6h15.6M6.6 17.2v1.6M17.4 17.2v1.6M7.4 14.9h.2M16.4 14.9h.2")
+    val COPA = Dibujo("M4.4 5h15.2L12 13.2zM12 13.2v6.3M8.2 19.5h7.6M7.5 8.3h9")
     val ANTES = Dibujo("M12 7.5V12l3 2" + o(12f, 12f, 8.2f))
     // las pestañas
     val AHORA = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f))
