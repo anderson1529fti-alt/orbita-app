@@ -234,8 +234,11 @@ object NovaCore : NovaAudioEngine.Listener {
     // ---------------------------------------------------------------- 9.0 beta 3 · con qué se oye (el móvil, unos auriculares, el coche…)
     /** Con qué se oía la última vez que se miró, tal como lo dice Android ([Aparatos.cruda]); "" si no se sabe. */
     @Volatile var con = ""; private set
+    /** (en las pruebas: el aparato que se hace ver que hay, como lo diría Android) */
+    @Volatile var finge: String? = null
     /** Lo mira ahora: el aparato por el que sale nuestro sonido; si no suena, por donde saldría. */
     fun salida(): String {
+        finge?.let { con = it; return it }
         con = try {
             val am = audio(); var d: AudioDeviceInfo? = if (external) null else NovaAudioIO.AndroidOutput.aparato()
             if (d == null && Build.VERSION.SDK_INT >= 33) d = am.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()).firstOrNull()

@@ -143,10 +143,12 @@ object Cerebro {
 
     // ---------------------------------------------------------------- qué canciones se saltan (regresión logística)
     private val W0 = doubleArrayOf(-1.3, -0.9, -0.5, 2.4, -0.9, -0.9, 1.6, -1.6, 0.5, 0.25, 0.15)
-    class Ctx(val now: Long, val hour: Int, val prev: String?, val prevArtist: String, val vec: DoubleArray?, val aff: Map<String, Double>)
+    /** [dow] y [con]: qué día es (0, domingo) y con qué se está oyendo ([Con]; vacío, no se sabe). */
+    class Ctx(val now: Long, val hour: Int, val prev: String?, val prevArtist: String, val vec: DoubleArray?, val aff: Map<String, Double>, val dow: Int = 0, val con: String = "")
     fun ctx(prev: Track?): Ctx {
         val st = Memoria.stats(30); val amax = st.artists.firstOrNull()?.sec?.takeIf { it != 0.0 } ?: 1.0
-        return Ctx(System.currentTimeMillis(), hourNow(), prev?.id, if (prev != null) Biblio.artistKey(prev.artist) else "", vec(prev), st.artists.take(40).associate { it.key to it.sec / amax })
+        return Ctx(System.currentTimeMillis(), hourNow(), prev?.id, if (prev != null) Biblio.artistKey(prev.artist) else "", vec(prev), st.artists.take(40).associate { it.key to it.sec / amax },
+            Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1, Libreta.salida()?.clase ?: "")
     }
     fun feat(t: Track, c: Ctx, hour: Int = c.hour): DoubleArray {
         val v = vec(t); val cv = c.vec; val p = Biblio.plays(t).toDouble(); val sk = t.skips.toDouble()
@@ -188,6 +190,23 @@ object Cerebro {
     fun olvida() { w = null; n = 0; at = 0; for (k in listOf("brainW", "brainN", "brainAt")) Prefs.set(k, null) }
     fun maybeTrain() { if (abs(Memoria.cuantas - at) >= 8) Biblio.io.execute { try { train() } catch (ignored: Throwable) { } } }
 
+    // ---------------------------------------------------------------- lo que apetece, con lo que Nova recuerda
+    @Volatile private var apego: Apego? = null; @Volatile private var apegoDe = -1; private val pensando = java.util.concurrent.atomic.AtomicBoolean()
+    /** 9.0 beta 3 · Lo que ha aprendido de tus escuchas ([Apego]). Si hay algo nuevo se rehace aparte, y mientras vale lo de antes (null: aún no lo ha mirado, o no quieres que recuerde). */
+    private fun apego(): Apego? {
+        if (!Memoria.on()) return null
+        if (apegoDe != Memoria.gen && pensando.compareAndSet(false, true)) Libreta.aparte { try { piensa() } finally { pensando.set(false) } }
+        return apego
+    }
+    /** Lo mira todo otra vez (nunca en el hilo de la pantalla). */
+    fun piensa() {
+        val g = Memoria.gen; val hechas = HashMap<String, Int>(); for (o in Libreta.hechas()) if (o.que != "mezcla") for (id in o.ids) hechas[id] = (hechas[id] ?: 0) + 1   // (las de una sesión las elige ella)
+        apego = Apego(Memoria.vivas(), Memoria.stats(0).all, System.currentTimeMillis(), { Memoria.clave(it) }, { id -> trackGenres(Lib.byId(id)).toList() }, Libreta.favoritas().mapTo(HashSet()) { it.first }, hechas); apegoDe = g
+    }
+    private fun cual(t: Track) = Apego.Cual(t.id, Memoria.clave(t.artist), trackGenres(t).toList())
+    /** De −1 a 1, cuánto tira de ti: la eliges, la repites, la cantas… o la dejas a medias. */
+    fun tira(t: Track): Double = apego()?.tira(t.id) ?: 0.0
+
     // ---------------------------------------------------------------- elegir lo que sigue
     class Scored(val t: Track, val s: Double)
     private class Sabido(val ana: Mezcla.Ana?, val ver: Int, val p: Mezcla.Perfil)
@@ -200,20 +219,20 @@ object Cerebro {
     fun pieza(t: Track, gusto: Double = 0.0) = Armonia.Pieza(t.id, perfil(t), Biblio.artistKey(t.artist), gusto)
     /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más). */
     private val pega: Double get() = if (Mezcla.Aud.long) 1.8 else 1.3
-    /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora, lo que has pedido y la energía que toca ([target]). */
-    private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double): Double {
-        var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore
+    /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora y con lo que estás oyendo ([ap]), lo que has pedido y la energía que toca ([target]). */
+    private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double, ap: Apego?): Double {
+        var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore + (ap?.de(cual(t), c.con, c.hour, c.dow) ?: 0.0)
         if (target != null) { val e = perfil(t).energia; s -= if (e.isNaN()) 0.25 * strength else abs(e - target) * strength }
         return s
     }
     private fun valen(pool: List<Track>, prev: Track?, exclude: Set<String>) = pool.filter { !it.net && it.id !in ban && it.id !in exclude && (prev == null || it.id != prev.id) }
     fun rank(pool: List<Track>, prev: Track?, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<Scored> {
-        val c = ctx(prev); val p = prev?.let { perfil(it) }; val pg = pega
-        return valen(pool, prev, exclude).map { t -> Scored(t, apetece(t, c, target, explore, strength) + (if (p != null) (Mezcla.casan(p, perfil(t)) - 0.5) * pg else 0.0)) }.sortedByDescending { it.s }
+        val c = ctx(prev); val p = prev?.let { perfil(it) }; val pg = pega; val ap = apego()
+        return valen(pool, prev, exclude).map { t -> Scored(t, apetece(t, c, target, explore, strength, ap) + (if (p != null) (Mezcla.casan(p, perfil(t)) - 0.5) * pg else 0.0)) }.sortedByDescending { it.s }
     }
     /** 9.0 beta 2 · Las [n] que mejor vienen detrás de [prev], en fila: de las que más apetecen, y cada una casa con la de antes (no solo con la que suena ahora). */
     fun detras(pool: List<Track>, prev: Track?, n: Int, target: Double? = null, exclude: Set<String> = emptySet(), explore: Double = 0.35, strength: Double = 1.6): List<String> {
-        val c = ctx(prev); return Armonia.cadena(valen(pool, prev, exclude).map { pieza(it, apetece(it, c, target, explore, strength)) }, prev?.let { pieza(it) }, n, Random, pega).map { it.id }
+        val c = ctx(prev); val ap = apego(); return Armonia.cadena(valen(pool, prev, exclude).map { pieza(it, apetece(it, c, target, explore, strength, ap)) }, prev?.let { pieza(it) }, n, Random, pega).map { it.id }
     }
 
     /** Unas ya elegidas (las primeras, las que más pegan con lo que se busca), en el orden en que mejor siguen a [de]. */
@@ -455,8 +474,10 @@ object Cerebro {
         return Gusto(if (mx > 0) gw.mapValues { it.value / mx } else emptyMap(), if (sw >= 3) DoubleArray(4) { sv[it] / sw } else null, n + said.size * 2.0)
     }
 
-    /** (8.1: la mezcla del día ya elige por tu gusto; la de antes se rehace) */
-    private const val DAILY_V = 2
+    /** (9.0 beta 3: la mezcla del día elige con todo lo que Nova recuerda; la de antes se rehace) */
+    private const val DAILY_V = 3
+    /** Si la de hoy está por hacer. */
+    fun faltaLaDeHoy(): Boolean = Json.obj(Prefs.get("daily")).let { it == null || Json.l(it["v"]) < DAILY_V || Json.s(it["key"]) != Memoria.dayKey() }
 
     fun buildDaily(force: Boolean = false): Daily? {
         if (!Nativo.ready) return null
@@ -475,7 +496,7 @@ object Cerebro {
         val rec = st.all.associateBy { it.id }
         // 8.1 · por parecido a lo tuyo (estilo y sonido) y lo que le dijiste a Nova; con eso, el azar pesa menos
         val gu = gusto(pool); val gk = 1.8 * min(1.0, gu.n / 6); val luck = 1.1 - 0.5 * min(1.0, gu.n / 6)
-        val gs = HashMap<String, Double>()
+        val gs = HashMap<String, Double>(); val ap = apego()
         class Sc(val t: Track, val s: Double, val fresh: Boolean)
         val scored = pool.map { t ->
             val r = rec[t.id]; val p = (r?.plays ?: 0).toDouble(); val sk = (r?.skips ?: 0).toDouble()
@@ -488,6 +509,7 @@ object Cerebro {
             s -= pSkip(t, bc) * 1.4
             val g = gu.of(t); gs[t.id] = g
             s += g * gk + prefBoost(t) * 0.5
+            if (ap != null) s += ap.tira(t.id) * 0.9 + ap.rato(cual(t), h, bc.dow) * 0.6   // (con qué la oirás luego no se sabe todavía)
             s += seeded(seed + t.id) * luck
             Sc(t, s, Biblio.plays(t) <= 1)
         }.sortedByDescending { it.s }
