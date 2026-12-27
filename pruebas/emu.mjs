@@ -4006,7 +4006,11 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       if (fs.existsSync(REL)) { adb(`uninstall ${PKG}`); const i = adb(`install -r -g ${REL}`, { timeout: 240000 }); grants(); if (!/Success/.test(i)) { check('9.0 beta 3: la compilada como la que se publica se instala', false, i.trim().split('\n').pop()); return; } await abre(); await U('winClose', { id: 'onb' }); }
       else log('  (sin la compilada como la que se publica: con la de pruebas)');
       await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${mis.length};`, 90000); await U('winClose', { id: 'news' }); await U('mascota', { on: false }); await sleep(2500);
-      const ids = ((await S()).nueve || {}).ids || {}, art = Object.fromEntries(mis.map(s => [s[0], s[1]])); if (mis.some(s => !ids[s[0]])) { check('9.0 beta 3: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
+      const ids = ((await S()).nueve || {}).ids || {}, art = Object.fromEntries(mis.map(s => [s[0], s[1]]));
+      // (Android intenta adivinar cómo está escrito cada nombre y, si lleva solo un acento, a veces falla: «LÃ¡mpara de escritorio»)
+      const deAndroid = sh('content query --uri content://media/external/audio/media --projection title').split('\n').map(l => (l.match(/title=(.*?)\s*$/) || [])[1]).filter(Boolean), rotas = deAndroid.filter(t => /[ÂÃ]/.test(t)); log('  así las lee Android: ' + JSON.stringify(deAndroid));
+      if (rotas.length) check('9.0 beta 3: los nombres con acentos que Android lee mal, en Órbita salen bien', mis.every(s => ids[s[0]]) && !Object.keys(ids).some(t => /[ÂÃ]/.test(t)), JSON.stringify({ rotas, ids }));
+      if (mis.some(s => !ids[s[0]])) { check('9.0 beta 3: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
       const COCHE = ['Faros', 'Pulso'], VERANO = ['Luz de las siete', 'Marea lenta'], ANIO = ['Viernes 23:59', 'Domingo', 'Andén 3', 'Lámpara de escritorio'], de = l => l.map(t => ids[t]);
       await para(); const vacia = await abre(); const m0 = (await S()).memoria || {}; await para();
 

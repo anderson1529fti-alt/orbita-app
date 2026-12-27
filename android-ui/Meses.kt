@@ -26,7 +26,7 @@ class Escucha(val ts: Long, val id: String, val sec: Double, val pct: Double, va
         fun from(m: Map<String, Any?>): Escucha? {
             val ts = Json.l(m["ts"]); val id = Json.s(m["id"]); if (ts == 0L || id.isEmpty()) return null
             return Escucha(ts, id, Json.d(m["sec"]), Json.d(m["pct"]), Json.b(m["skip"]), Json.l(m["hour"]).toInt().coerceIn(0, 23), Json.l(m["dow"]).toInt().coerceIn(0, 6), Json.s(m["src"]),
-                Json.s(m["title"]), Json.s(m["artist"]), Json.b(m["net"]), Json.s(m["con"]), Json.b(m["el"]))
+                Acentos.lee(Json.s(m["title"])), Acentos.lee(Json.s(m["artist"])), Json.b(m["net"]), Json.s(m["con"]), Json.b(m["el"]))
         }
     }
 }

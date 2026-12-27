@@ -23,6 +23,7 @@ Acierta más
 
 Arreglado
 - En la ventana de novedades, los botones quedaban abajo del todo: ahora están siempre a la vista.
+- Algunos nombres con acentos salían rotos («LÃ¡mpara» en vez de «Lámpara»), porque Android los lee mal. Ahora salen bien.
 
 Órbita 9.0 beta 2: las mezclas. Va encima de la 9.0 beta 1.
 

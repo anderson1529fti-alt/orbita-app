@@ -31,7 +31,7 @@ object Reconoce {
         val por = HashMap<String, String>(); for (f in aqui) nombre(f, norma)?.let { por.getOrPut(it) { f.id } }
         val out = LinkedHashMap<String, String>(); for (s in sueltas) nombre(s, norma)?.let { por[it] }?.let { out[s.id] = it }; return out
     }
-    private fun nombre(f: Ficha, norma: (String) -> String): String? = norma(f.titulo).let { t -> if (t.isEmpty()) null else t + "|" + norma(f.artista) }
+    private fun nombre(f: Ficha, norma: (String) -> String): String? = norma(Acentos.lee(f.titulo)).let { t -> if (t.isEmpty()) null else t + "|" + norma(Acentos.lee(f.artista)) }
 
     /** Suma a lo que ya se sabía ([alias]: el número de antes y el de ahora) lo [nuevo]: lo que apuntaba a una que ha vuelto a cambiar, va a la de ahora. */
     fun suma(alias: Map<String, String>, nuevo: Map<String, String>): Map<String, String> {
