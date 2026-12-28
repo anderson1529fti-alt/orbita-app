@@ -7,6 +7,16 @@ package __PACKAGE__
 object Novedades {
     /** 9.0 beta 2 · Lo que trae cada beta de la 9.0, la de ahora la primera. Quien ya vio lo de la 9.0 ve solo las betas que le faltan ([faltan]); quien llega de una versión de antes, todo junto. */
     private val BETAS = linkedMapOf(
+        5 to listOf(
+            "**Buscar, todo de una vez:** escribe y salen juntas tus canciones, las de internet, las radios y los vídeos de YouTube. Te entiende aunque te equivoques al escribir, y encuentra una canción por un trozo de su letra.",
+            "**Las letras que faltan, solas:** Órbita las busca por la noche, con el móvil cargando y wifi. ¿Las quieres ya? Busca algo, toca «Letras» y luego «Traerlas ahora». Ahí mismo se puede quitar.",
+            "**Música, con tus canciones a la vista** nada más entrar. Con el «+» traes más y con la lupa buscas entre ellas. Los artistas y los discos se abren con todo lo suyo dentro.",
+            "**Listas, todas en cuadrícula:** las tuyas y las que te hace Nova. Crea una en tres toques, ordénala con el dedo y ponla desde su portada, sin abrirla.",
+            "**Tú, mes a mes:** cuánto has escuchado cada día, a quién y a qué hora. Toca un día y vuelve a poner lo que sonó. También te enseña qué escuchabas tal día como hoy, hace un mes, medio año o un año.",
+            "**El reproductor cabe entero,** sin deslizar, y sus botones llevan el nombre debajo. Lo que viene después asoma abajo: tócalo y sale la cola, que se ordena con el dedo y se puede guardar como lista.",
+            "**Los tres puntos de una canción, en orden:** primero ponerla o guardarla, después lo que puedes crear con ella y al final sus datos. Desde ahí llegas también a su artista y a su disco.",
+            "**Portadas y letra, mejor:** las portadas salen antes, no se aplastan y gastan menos memoria. Y con la letra puesta, el verso que se canta queda en el centro.",
+        ),
         4 to listOf(
             "**Remix, hecho de nuevo:** Nova mira toda tu música y te propone las parejas que mejor casan, con su porqué: mismo tono, ritmo parecido, la voz de una sobre la base de otra. Pídele otras, o elígelas tú.",
             "**Las partes, en el orden que quiera:** un remix puede abrir con el estribillo, volver a él y hacer que dos canciones se contesten. Nova distingue mejor la estrofa, la subida y el estribillo, también en el reguetón.",
