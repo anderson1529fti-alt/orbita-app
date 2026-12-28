@@ -264,8 +264,8 @@ object Biblio {
     /** «fetchArt»: la portada de una canción del móvil (la de dentro del archivo o la que tenga Android). */
     fun fetchArt(t: Track, after: (() -> Unit)? = null) {
         if (!t.dev || t.artChecked) return
+        val a = Store.app ?: return   // (9.0 beta 5 · no la pantalla: con la música sonando y la app cerrada, esa canción se quedaba sin portada para siempre)
         t.artChecked = true
-        val a = Nativo.act ?: return
         io.execute {
             var bytes: ByteArray? = null
             try {
@@ -284,7 +284,7 @@ object Biblio {
                     }
                     after?.invoke()
                 }
-            } catch (e: Throwable) { t.artChecked = false; main.post { after?.invoke() } }
+            } catch (e: Throwable) { main.post { after?.invoke() } }   // (la que revienta, por enorme o por estropeada, se deja para otro día: insistir con ella sin parar solo gastaría batería)
         }
     }
 
@@ -299,6 +299,8 @@ object Biblio {
     /** «crawlArtwork»: las portadas de las canciones del móvil, de una en una y sin prisa (la que suena, primero). */
     fun crawlArt() {
         if (crawling) return
+        // (9.0 beta 5 · una sola vez: las que se dieron por miradas sin mirarlas, por empezar a sonar con la app cerrada)
+        if (Prefs.num("artRepaso", 0.0) < 1) { Prefs.set("artRepaso", 1); for (t in Lib.tracks) if (t.dev && t.cover == null && !t.edited) t.artChecked = false }
         val cur = Player.current()
         val t = if (cur != null && cur.dev && !cur.artChecked) cur else Lib.tracks.firstOrNull { it.dev && !it.artChecked } ?: return
         crawling = true

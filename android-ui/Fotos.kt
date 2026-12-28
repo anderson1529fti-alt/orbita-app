@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -28,6 +29,8 @@ private val deFuera = Executors.newFixedThreadPool(3)
 
 /** Con qué nombre se guarda la de [u] para verla a [lado] dp: las grandes salen de otro archivo y van aparte. */
 private fun llavePortada(u: String, lado: Int) = if (lado > 76) "$u|L" else u
+/** De las que se estaban enseñando, cuántas veces ha cambiado cada una: así su sitio pide la nueva, también si la de antes aún venía de camino. */
+private val cambiadas = mutableStateMapOf<String, Int>()
 
 /**
  * La foto de [u] (una canción o una dirección de internet) para enseñarla a [lado] dp. Si falta, o la que hay es más pequeña, la pide; y mientras llega,
@@ -38,8 +41,8 @@ internal fun portadaDe(u: String, lado: Int, justa: Boolean = false): ImageBitma
     if (u.isEmpty()) return null
     val k = llavePortada(u, lado); val otra = if (k == u) "$u|L" else u; val d = LocalDensity.current.density
     // (así solo se repinta el sitio de la que llega, y no todos los que tienen portada)
-    val foto by remember(k) { derivedStateOf { UiState.covers[k] ?: if (justa) null else UiState.covers[otra] } }
-    DisposableEffect(k, lado, foto == null) {
+    val foto by remember(k) { derivedStateOf { UiState.covers[k] ?: if (justa) null else UiState.covers[otra] } }; val vez by remember(k) { derivedStateOf { cambiadas[k] ?: 0 } }
+    DisposableEffect(k, lado, foto == null, vez) {
         UiState.portadas.ve(k); needArt(u, lado, d, siSeVe = true)
         onDispose { UiState.portadas.deja(k) }
     }
@@ -91,7 +94,7 @@ private fun lee(f: File, lado: Int): Pair<Bitmap, Int>? {
 }
 
 /** Ha cambiado la portada de una canción: fuera la de antes (también la desenfocada del fondo). Lo que la esté enseñando pide la nueva. */
-internal fun olvidaPortada(id: String) { for (k in listOf(id, "$id|L")) { UiState.portadas.olvida(k); UiState.covers.remove(k) }; olvidaBorrosa(id) }
+internal fun olvidaPortada(id: String) { for (k in listOf(id, "$id|L")) { UiState.portadas.olvida(k); UiState.covers.remove(k); if (UiState.portadas.seVe(k)) cambiadas[k] = (cambiadas[k] ?: 0) + 1 }; olvidaBorrosa(id) }
 /** Android va justo de memoria, o la app ya no se ve: fuera todas las que no están en la pantalla. */
 internal fun sueltaPortadas() { for (k in UiState.portadas.suelta(fijas())) UiState.covers.remove(k) }
 /** De cero. */

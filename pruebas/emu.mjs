@@ -339,7 +339,18 @@ try {
     return true;
   };
   // (9.0 beta 5 · escribir con el teclado de verdad: en el emulador cada tecla puede tardar dos o tres segundos en llegar, así que se espera a que esté todo)
-  const escribe = async (texto, donde, ms = 60000) => { sh('input text ' + texto.replace(/ /g, '%s')); return until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms); };
+  //  (y el teclado del emulador, de lento que va, a veces se come la última letra cuando ya estaba puesta: se mira otra vez y se escribe lo que falte)
+  const escribe = async (texto, donde, ms = 60000) => {
+    const pone = t => sh('input text ' + t.replace(/ /g, '%s')), esta = () => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms);
+    pone(texto); let ok = await esta();
+    for (let k = 0; ok && k < 3; k++) {
+      await sleep(1500); const v = await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return String(s.${donde});`).catch(() => texto);
+      if (v === texto) return true;
+      log(`  (el teclado se ha comido el final de «${texto}»: había quedado «${v}»)`); if (!texto.startsWith(v)) return false;
+      pone(texto.slice(v.length)); ok = await esta();
+    }
+    return ok;
+  };
   // (un dedo que llega entero: con la app ocupada, «input swipe» espera a que atienda el primer toque, para entonces se le ha pasado el tiempo y lo levanta sin
   //  haberlo movido. Aquí cada movimiento va por su cuenta y espera a que la app lo haya atendido)
   const dedo = (x1, y1, x2, y2, n = 8) => { const va = (q, k) => `input motionevent ${q} ${Math.round(x1 + (x2 - x1) * k / n)} ${Math.round(y1 + (y2 - y1) * k / n)}`; sh([va('DOWN', 0), ...[...Array(n)].map((_, i) => va('MOVE', i + 1)), va('UP', n)].join('; ')); };
@@ -4292,11 +4303,15 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       let hay = false; for (let q = 0; q < 6 && !hay; q++) { hay = await espera(`!s.musica.buscando && s.musica.delMovil >= ${SEIS.length + N + 2}`, 15000); if (!hay) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3000); await U('dev', { act: 'sync' }); } }
       await U('pref', { filter: 'all', sort: 'title' }); await va('biblioteca'); await sleep(2500); shot('ap-muchas'); sh(`dumpsys gfxinfo ${PKG} reset`); const cuanto = [];
       for (let q = 0; q < 5; q++) { for (let j = 0; j < 3; j++) { sh('input swipe 540 1750 540 650 160'); await sleep(300); } const x = await S(); cuanto.push([x.covers, Math.round(x.coversMb * 10) / 10]); } log('  al deslizar por 57 canciones con portada: ' + gfx());
-      await sleep(5000); const fM = shot('ap-muchas-abajo'), sM = await S(), foto = pngLee(fM), filas = sM.musica.filas || [];
-      // (las que se ven, cada una con su color: el de su portada)
-      const RM = sM.rects || {}, todas = SEIS.concat(filas), pinta = Object.keys(RM).filter(x => /^mus-\d+$/.test(x) && seVe(RM[x]) && RM[x][1] > 420 && RM[x][1] + RM[x][3] <= barra).map(x => [x, foto.at(Math.round(RM[x][0] + 45 * dn), Math.round(RM[x][1] + RM[x][3] / 2))]), COLORES = [...Array(N)].map((_, i) => color(i));
-      const bien = pinta.filter(([, c]) => COLORES.some(z => z.every((v, i) => Math.abs(v - c[i]) < 26))), distintos = new Set(bien.map(([, c]) => c.map(v => v >> 3).join())).size;
-      check('9.0 beta 5: con cincuenta canciones más, al deslizar «Música» salen todas las portadas que se ven, sin pasar de la memoria que tienen', hay && pinta.length >= 4 && bien.length >= pinta.length - 1 && distintos >= bien.length - 1 && sM.coversMb > 0 && cuanto.every(([, mb]) => mb <= sM.coversTope + .1) && sM.coversMb <= sM.coversTope + .1, JSON.stringify({ hay, delMovil: sM.musica.delMovil, cuanto, covers: sM.covers, mb: sM.coversMb, tope: sM.coversTope, pinta, bien: bien.length, distintos, todas: todas.length }));
+      // (las que se ven, cada una con el color de SU portada, mirado cerca de una esquina: en medio va la letra de las que no la tienen, o las barras de la que suena,
+      //  que además lleva un velo por encima, por si un deslizamiento le ha llegado a la app como un toque. Tardan lo que tarden, pero al final tienen que estar todas)
+      let sM = {}, pinta = [], bien = [], miradas = 0; const primera = 'Prueba 00';
+      for (; miradas < 4 && (!pinta.length || bien.length < pinta.length); miradas++) {
+        await sleep(4500); sM = await S(); const foto = pngLee(shot('ap-muchas-abajo')), RM = sM.rects || {}, desde = (sM.musica.filas || []).indexOf(primera);
+        pinta = Object.keys(RM).filter(x => /^mus-\d+$/.test(x) && seVe(RM[x]) && RM[x][1] > 420 && RM[x][1] + RM[x][3] <= barra).map(x => [+x.slice(4) - desde, foto.at(Math.round(RM[x][0] + 28 * dn), Math.round(RM[x][1] + RM[x][3] / 2 - 17 * dn))]).filter(([k]) => desde >= 0 && k >= 0 && k < N);
+        bien = pinta.filter(([k, c]) => { const suya = color(k), velo = sM.barTitle === 'Prueba ' + dos(k) ? .48 : 1; return suya.every((v, i) => Math.abs(v * velo - c[i]) < 26); });
+      }
+      check('9.0 beta 5: con cincuenta canciones más, al deslizar «Música» salen todas las portadas que se ven, sin pasar de la memoria que tienen', hay && pinta.length >= 4 && bien.length === pinta.length && sM.coversMb > 0 && cuanto.every(([, mb]) => mb <= sM.coversTope + .1) && sM.coversMb <= sM.coversTope + .1, JSON.stringify({ hay, delMovil: sM.musica.delMovil, cuanto, covers: sM.covers, mb: sM.coversMb, tope: sM.coversTope, pinta, bien: bien.length, miradas, suena: sM.barTitle }));
       await sleep(300); const nueva = await toca((bien[0] || pinta[0] || ['mus-0'])[0]); await espera('s.playing', 6000); await U('np-open'); await espera('s.npP > .99'); await sleep(3500); const fP = shot('ap-portada-grande'), sP = await S(), rP = (sP.rects || {})['np-portada'], cP = rP ? pngLee(fP).at(...medio(rP)) : [0, 0, 0], quiere = (bien[0] || [0, [0, 0, 0]])[1]; await para(); await despeja();
       check('9.0 beta 5: la portada grande del reproductor sale entera y es la de la canción', nueva && !!rP && cP.every((v, i) => Math.abs(v - quiere[i]) < 30), JSON.stringify({ rP, cP, quiere, now: sP.barTitle }));
       // (las letras que faltan, de LRCLIB: la que existe llega con sus versos y luego se la encuentra por uno de ellos)
