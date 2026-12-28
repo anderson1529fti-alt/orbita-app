@@ -245,7 +245,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }
-        r.put("covers", UiState.covers.size); r.put("coversMb", UiState.portadas.bytes / 1048576.0); r.put("coversTope", UiState.portadas.tope / 1048576); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
+        r.put("covers", UiState.covers.size); r.put("coversMb", UiState.portadas.bytes / 1048576.0); r.put("coversTope", UiState.portadas.tope / 1048576); r.put("screen", UiState.screen); r.put("teclado", UiState.teclado); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
         r.put("hue", Muda.va().h.toDouble()); r.put("muda", Muda.info()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)

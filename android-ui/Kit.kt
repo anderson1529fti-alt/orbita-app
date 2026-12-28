@@ -391,7 +391,7 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
     // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
-    val quieto = Mov.nivel() == 0 || Tapa.on && !LocalEncima.current; val s = pulso(!quieto)
+    val encima = LocalEncima.current; val quieto = Mov.nivel() == 0 || Tapa.on && !encima; val s = pulso(!quieto)
     Canvas(modifier) {
         val f = if (quieto) null else s()
         val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
