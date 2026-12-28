@@ -282,7 +282,7 @@ object Cerebro {
     fun banTrack(t: Track) {
         if (t.net) return
         ban.add(t.id); Prefs.set("banned", ban.toList())
-        Nativo.toast("Vale: «${t.title}» no volverá a sonar en la radio ni en las mezclas. Puedes deshacerlo en «Tú».", 4200)
+        Nativo.toast("Vale, «${t.title}» ya no sonará en la radio ni en las mezclas. Si cambias de idea, está en sus tres puntos.", 4200)
         if (Player.current()?.id == t.id) { Player.dropAhead(t.id); Player.next(false) }
     }
     fun unban(id: String) { ban.remove(id); Prefs.set("banned", ban.toList()) }

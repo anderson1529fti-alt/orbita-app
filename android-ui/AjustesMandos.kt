@@ -192,7 +192,7 @@ internal fun ColumnScope.Pliega(ve: Boolean, modifier: Modifier = Modifier, cont
 }
 
 /** El fondo de los mandos: un hueco del color del fondo de la app. */
-private fun DrawScope.hondo(p: Pal, r: Float, borde: Float, linea: Color) {
+internal fun DrawScope.hondo(p: Pal, r: Float, borde: Float, linea: Color) {
     drawRoundRect(p.bg.copy(alpha = .58f), cornerRadius = CornerRadius(r)); if (linea.alpha > 0f) drawRoundRect(linea, Offset(borde / 2, borde / 2), Size(size.width - borde, size.height - borde), CornerRadius(max(0f, r - borde / 2)), Stroke(borde))
 }
 private val BOTA = CubicBezierEasing(.3f, 1.5f, .5f, 1f)
@@ -457,7 +457,7 @@ internal fun BotonAj(texto: String, sk: Skin, modifier: Modifier = Modifier, pri
         val r = CornerRadius(22 * ro() * density); val a = if (activo) 1f else .5f; if (principal) drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), cornerRadius = r, alpha = a) else drawRoundRect(ink(.09f), cornerRadius = r, alpha = a)
     }.graphicsLayer { alpha = if (activo) 1f else .55f }.padding(horizontal = if (justo) 10.dp else 18.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (dib != null) Dibuja(dib, 18f, c)
-        T(texto, 14.5f * min(sk.tk, 1.12f), c, weight = FontWeight.Bold, lh = 1.2f, maxLines = 1, align = TextAlign.Center)
+        T(texto, 14.5f * min(sk.tk, 1.12f), c, Modifier.cabe(), weight = FontWeight.Bold, lh = 1.2f, maxLines = 1, align = TextAlign.Center)
     }
 }
 /** Dos botones, a partes iguales (si lo que pone uno no cabe en su mitad, uno debajo de otro). */

@@ -69,7 +69,7 @@ internal object Uso {
 
     // ---------------------------------------------------------------- lo que se ve
     /** «time» (los tiempos de la barra), «qual» (la calidad), «src» (de dónde viene) y «next» (la siguiente canción). */
-    val INFO = listOf("time" to "El tiempo", "qual" to "La calidad", "src" to "De dónde viene", "next" to "La siguiente canción")
+    val INFO = listOf("time" to "El tiempo", "qual" to "La calidad", "src" to "De dónde viene", "next" to "La siguiente, en la barra")
     fun info(k: String): Boolean = s("info_$k", if (k == "next") "0" else "1") == "1"
     fun setInfo(k: String, on: Boolean) { if (INFO.none { it.first == k }) return; put("info_$k", if (on) "1" else "0") }
     /** La que va después de la que suena (la de la cola), si hay. */

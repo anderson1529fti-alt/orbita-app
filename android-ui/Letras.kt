@@ -1,5 +1,11 @@
 package __PACKAGE__
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.height
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -8,10 +14,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,15 +27,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -347,8 +347,8 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = Letras.ver
     LaunchedEffect(t?.id) { Letras.ensure(t) }
-    val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(hole(0.42f)).border(sk.b, p.line2, shape)) {
+    val shape = sk.r(22f)
+    Column(Modifier.fillMaxSize().clip(shape).background(hole(0.42f)).border(sk.b, p.line, shape)) {
         val r = Letras.rec
         val empty: @Composable (content: @Composable () -> Unit) -> Unit = { content ->
             Column(Modifier.fillMaxWidth().weight(1f).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { content() }
@@ -358,20 +358,19 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
             t.net -> empty { T(if (t.kind == "radio") "Las radios no traen la letra de lo que suena." else "Los avances de internet no traen letra.", 15f * sk.tk, p.fg, align = TextAlign.Center) }
             Letras.loading || r == null || Letras.forId != t.id -> empty { EqBars(sk); T("Buscando la letra…", 15f * sk.tk, p.fg, align = TextAlign.Center) }
             Json.b(r["none"]) -> empty {
-                T("No he encontrado la letra de «${t.title}».", 15f * sk.tk, p.fg, align = TextAlign.Center)
-                T("Puedes pegarla tú: si lleva tiempos como [00:12.30] irá sincronizada con la música.", 13.44f * sk.tk, p.muted, align = TextAlign.Center)
-                HBtn("Añadir letra", sk, kind = 1) { Ventanas.openLyEdit(t) }
-                LyLink("Buscar otra vez", sk) { Letras.retry(t) }
+                T("No he encontrado su letra", 18f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.25f, ls = -.02f, align = TextAlign.Center)
+                T("Puedes pegarla tú. Si cada verso lleva su tiempo, irá a la vez que la canción.", 14.5f * sk.tk, p.muted, lh = 1.4f, align = TextAlign.Center)
+                BotonAj("Añadir la letra", sk, Modifier.padding(top = 6.dp).spot("letra-pon"), principal = true, dib = Dib.LAPIZ) { Ventanas.openLyEdit(t) }
+                BotonAj("Buscar otra vez", sk, Modifier.spot("letra-busca")) { Letras.retry(t) }
             }
             else -> {
                 val synced = Json.s(r["synced"]).isNotEmpty()
                 Box(Modifier.fillMaxWidth().weight(1f)) { if (synced) LySynced(r, sk) else LyPlain(Json.s(r["plain"]), sk) }
                 // las herramientas de abajo
-                Row(Modifier.fillMaxWidth().background(hole(0.35f)).drawWithContent { drawContent(); drawRect(p.line, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, sk.b.toPx())) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Note(Letras.source(r), sk, Modifier.weight(1f))
-                    if (synced) { LyLink("−0,5 s", sk) { Letras.shift(t, -0.5) }; LyLink("+0,5 s", sk) { Letras.shift(t, 0.5) } }
-                    LyLink("Editar", sk) { Ventanas.openLyEdit(t) }
+                Row(Modifier.fillMaxWidth().background(hole(0.35f)).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    T(Letras.source(r), 13f * min(sk.tk, 1.15f), p.muted, Modifier.weight(1f), lh = 1.3f, maxLines = 2)
+                    if (synced) { LyLink("−0,5 s", "La letra, medio segundo antes", sk) { Letras.shift(t, -0.5) }; LyLink("+0,5 s", "La letra, medio segundo después", sk) { Letras.shift(t, 0.5) } }
+                    Redondo(Dib.LAPIZ, "Cambiar la letra", p.fg, "letra-edita", 19f) { Ventanas.openLyEdit(t) }
                 }
             }
         }
@@ -383,13 +382,11 @@ internal fun NpLyrics(sk: Skin, t: Track?) {
 private fun EqBars(sk: Skin) {
     EqBarras(sk)
 }
-/** «link» de la letra (pequeño, con borde; no se hunde). */
+/** Adelantar o atrasar la letra. */
 @Composable
-private fun LyLink(t: String, sk: Skin, onClick: () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(9f)
-    Box(Modifier.press(scale = 1f, onClick = onClick).clip(shape).border(sk.b, p.line2, shape).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
-        T(t, 12.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+private fun LyLink(t: String, dice: String, sk: Skin, onClick: () -> Unit) {
+    Box(Modifier.height(44.dp).semantics { contentDescription = dice; role = Role.Button }.press(.93f, feel = true, onClick = onClick), contentAlignment = Alignment.Center) {
+        T(t, 13f * min(sk.tk, 1.15f), sk.pal.fg, Modifier.background(ink(.1f), CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), weight = FontWeight.Bold, lh = 1.3f, maxLines = 1, num = true)
     }
 }
 
@@ -437,8 +434,8 @@ private fun LySynced(r: Map<String, Any?>, sk: Skin) {
     LaunchedEffect(idx, boxH) {
         if (idx < 0 || boxH <= 0f) return@LaunchedEffect
         if (SystemClock.uptimeMillis() - Letras.userScroll < 3500) return@LaunchedEffect
-        val top = tops[idx] ?: return@LaunchedEffect
-        val target = (top - boxH * 0.42f).roundToInt().coerceIn(0, scroll.maxValue)
+        // (9.0 beta 5 · su mitad, al 42 % de la altura: el hueco de arriba ya es ese 42 %. Antes se quitaba dos veces y el verso que sonaba salía casi abajo del todo)
+        val target = (tops[idx] ?: return@LaunchedEffect).roundToInt().coerceIn(0, scroll.maxValue)
         if (first[0] || Nativo.reduceMotion()) { first[0] = false; scroll.scrollTo(target); return@LaunchedEffect }
         val dist = abs(target - scroll.value) / dens
         scroll.animateScrollTo(target, tween((140f + sqrt(dist) * 16f).roundToInt().coerceIn(180, 650), easing = FastOutSlowInEasing))
@@ -458,13 +455,13 @@ private fun LySynced(r: Map<String, Any?>, sk: Skin) {
             try { do { val ev = awaitPointerEvent(PointerEventPass.Initial) } while (ev.changes.any { it.pressed }) } finally { UiState.npNoDrag = false }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxH = it.size.height.toFloat() }
+    BoxWithConstraints(Modifier.fillMaxSize().spot("letra").onGloballyPositioned { boxH = it.size.height.toFloat() }
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.18f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }) {
-        val w = maxWidth
-        Column(Modifier.fillMaxSize().then(hold).nestedScroll(conn).verticalScroll(scroll).padding(start = 20.dp, end = 20.dp, top = w * 0.42f, bottom = w * 0.46f)) {
+        val h = maxHeight
+        Column(Modifier.fillMaxSize().then(hold).nestedScroll(conn).verticalScroll(scroll).padding(start = 20.dp, end = 20.dp, top = h * 0.42f, bottom = h * 0.5f)) {
             lines.forEachIndexed { i, ln ->
-                Box(Modifier.padding(bottom = 14.dp).onGloballyPositioned { tops[i] = it.positionInParent2() }) {
+                Box(Modifier.padding(bottom = 14.dp).then(if (i == idx) Modifier.spot("letra-va") else Modifier).onGloballyPositioned { tops[i] = it.positionInParent2() + it.size.height / 2f }) {
                     LyVerse(ln, i, idx, if (i == idx) fillD else 0f, fillT0, sk) { Player.seek(max(0.0, ln.t - 0.05)); Letras.userScroll = 0L }
                 }
             }

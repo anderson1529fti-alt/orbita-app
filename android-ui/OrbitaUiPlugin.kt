@@ -403,6 +403,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         natWinHost?.visibility = if (show || Ventanas.puestas.isNotEmpty()) View.VISIBLE else View.GONE
         if (teclado) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
     }
+    /** 9.0 beta 5 · Con el vídeo por debajo de las ventanas, el reproductor le deja un hueco ([Tubo.capa]): para poder calarla, la capa se pinta aparte. */
+    internal fun calado(on: Boolean) { natWinHost?.setLayerType(if (on) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null) }
     private fun placeNatWin() {
         val v = natWinHost ?: return
         if (Ventanas.stack.isEmpty() && Ventanas.puestas.isNotEmpty()) return   // (la que se va no da un salto cuando baja el teclado)

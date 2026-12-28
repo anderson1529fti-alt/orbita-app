@@ -62,8 +62,8 @@ fun main() {
     // ---- las ventanas al irse
     es("puesta, entera", Pila.queda(0f), 1f); es("al acabar, nada", Pila.queda(1f), 0f); mira("y solo se apaga", pasos.zipWithNext().all { (a, b) -> Pila.queda(b) <= Pila.queda(a) })
     mira("a la mitad del tiempo ya se ve bien lo de debajo", Pila.queda(.5f) in .15f..(.55f), Pila.queda(.5f))
-    mira("las grandes tardan algo más que las pequeñas, y ninguna hace esperar", listOf("more", "sleep", "news").all { Pila.tarda(it) in 120..200 } && listOf("cabina", "karaoke", "recap", "viz").all { Pila.tarda(it) in 200..280 }, Pila.tarda("more"))
-    es("el reproductor y las hojas se van con lo suyo", listOf("np", "mezcladj", "mas", "parati", "mezcla", "saber", "remix").map { Pila.tarda(it) }, List(7) { 0 })
+    mira("las grandes tardan algo más que las pequeñas, y ninguna hace esperar", listOf("imp").all { Pila.tarda(it) in 120..200 } && listOf("cabina", "karaoke", "recap", "viz").all { Pila.tarda(it) in 200..280 }, Pila.tarda("imp"))
+    es("el reproductor y las hojas se van con lo suyo", listOf("np", "mezcladj", "mas", "parati", "mezcla", "saber", "remix", "cola", "more", "addlist", "speed", "sleep", "miniviz", "edit", "lyedit", "news", "monton", "sumar").map { Pila.tarda(it) }, List(18) { 0 })
     mira("fuera de tiempo, en su sitio", abs(Pila.apaga(-1f) - 1f) < 1e-4 && Pila.apaga(9f) == 0f && Pila.enciende(-1f) == 0f && Pila.enciende(9f) == 1f && Pila.queda(9f) == 0f)
 
     println("$van pruebas, $fallos mal"); if (fallos > 0) kotlin.system.exitProcess(1)

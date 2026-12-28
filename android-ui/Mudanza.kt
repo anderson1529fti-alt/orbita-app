@@ -77,8 +77,8 @@ internal class Mudanza(val ls: LazyListState, private val cs: CoroutineScope, pr
         posa = cs.launch {
             val h = va ?: sitioDe(q)?.offset
             if (h != null && lv > 0) coroutineScope { launch { alza.animateTo(0f, tween(Mov.ms(lv, 220), easing = CURVA)) }; launch { Animatable(y.floatValue).animateTo(h + techo, tween(Mov.ms(lv, 220), easing = CURVA)) { y.floatValue = value } } }
-            alza.snapTo(0f); val o = orden; val a = ahora().indexOf(q); val b = o?.indexOf(q) ?: -1
-            lleva = ""; orden = null; posa = null; if (a >= 0 && b >= 0 && a != b) cambia(a, b)
+            alza.snapTo(0f); val ab = orden?.let { Cola.destino(it, ahora(), q) }
+            lleva = ""; orden = null; posa = null; if (ab != null) cambia(ab.first, ab.second)
         }
     }
 }

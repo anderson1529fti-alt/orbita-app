@@ -530,9 +530,9 @@ private fun Pie(sk: Skin, lv: Int) {
 internal fun BotonPie(sk: Skin, texto: String, sitio: String, modifier: Modifier = Modifier, principal: Boolean = false, enabled: Boolean = true, van: () -> Float = { 1f }, toca: () -> Unit) {
     val p = sk.pal; val tam = 16f * min(sk.tk, 1.2f)
     Box(modifier.spot(sitio).semantics { contentDescription = texto; role = Role.Button; if (!enabled) disabled() }.press(.97f, enabled, feel = true, onClick = toca).height(54.dp).clip(CircleShape).background(ink(.08f)), contentAlignment = Alignment.Center) {
-        T(texto, tam, p.fg, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+        T(texto, tam, p.fg, Modifier.padding(horizontal = 20.dp).cabe(), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
         if (principal) Box(Modifier.matchParentSize().drawWithContent { val v = van(); if (v > 0f) clipRect(right = size.width * v) { this@drawWithContent.drawContent() } }.aColor(p), contentAlignment = Alignment.Center) {
-            T(texto, tam, p.onAccent, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+            T(texto, tam, p.onAccent, Modifier.padding(horizontal = 20.dp).cabe(), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
         }
     }
 }

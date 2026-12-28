@@ -100,7 +100,9 @@ internal object Montones {
     /** Cuándo nació una lista: «Un viernes por la noche». */
     fun nacio(id: String): String = lista(id)?.let { Json.s(it["moment"]) }?.takeIf { it.isNotBlank() }?.let { "Guardada un $it" } ?: ""
 
-    fun suena(m: Monton, azar: Boolean, desde: Int = -1) { if (m.ids.isEmpty()) return; toca(m, azar, desde); cola = UiState.cola; puesta = m.tipo + ":" + m.clave }
+    fun suena(m: Monton, azar: Boolean, desde: Int = -1) { if (m.ids.isEmpty()) return; toca(m, azar, desde); cola = UiState.cola; puesta = m.tipo + ":" + m.clave
+        dice = when (m.tipo) { "lista" -> "Lista, ${m.nombre}"; "nova" -> "${m.nombre}, de ${Nova.name()}"; "artista" -> "Todo lo de ${m.nombre}"; "disco" -> "Disco, ${m.nombre}"; "fav" -> "Tus favoritas"; "malas" -> "Las que suenan peor"; else -> m.nombre }
+    }
     private fun toca(m: Monton, azar: Boolean, desde: Int) {
         val p = if (m.tipo == "lista") lista(m.clave) else null
         // (una mezcla guardada: Nova la presenta con las frases que tenía)
@@ -110,7 +112,9 @@ internal object Montones {
     }
     /** Lo último que se ha puesto desde aquí («lista:p3»), y en qué cola: con otra puesta después, ya no es lo que suena. */
     var puesta by mutableStateOf(""); private set
-    private var cola = 0
+    private var cola = 0; private var dice = ""
+    /** De dónde ha salido lo que suena, si se ha puesto desde aquí («Disco, Kora»). */
+    fun deDonde(): String = if (puesta.isNotEmpty() && cola == UiState.cola) dice else ""
     fun esta(m: Monton): Boolean = puesta == m.tipo + ":" + m.clave && cola == UiState.cola && UiState.nowId.isNotEmpty()
     /** Su triángulo: la pone o, si ya es la que suena, la para y la sigue. */
     fun pon(m: Monton) { if (esta(m)) Player.toggle() else suena(m, false) }

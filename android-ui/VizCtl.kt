@@ -1,5 +1,11 @@
 package __PACKAGE__
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.size
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
@@ -13,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -179,14 +184,16 @@ object VizCtl {
 internal fun NpViz(sk: Skin) {
     val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = VizCtl.ver
-    val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(Color(0xFF06050B)).border(sk.b, p.line2, shape)
-        .pointerInput(Unit) { detectTapGestures { VizCtl.openFull() } }) {
+    // (un toque, a pantalla completa; dejando el dedo o con la cruz, vuelve la portada)
+    val shape = sk.r(22f)
+    Box(Modifier.fillMaxSize().clip(shape).background(Color(0xFF06050B)).border(sk.b, p.line, shape).semantics { contentDescription = "Visualizador. Tócalo para verlo a pantalla completa" }
+        .pointerInput(Unit) { detectTapGestures(onLongPress = { Nativo.haptic(longArrayOf(0, 12)); VizCtl.setNP(false) }) { VizCtl.openFull() } }) {
         VizBox("vizNP", Modifier.fillMaxSize())
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(44.dp).padding(5.dp).background(Color(0x73000000), CircleShape))
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { Redondo(Dib.QUITA, "Volver a la portada", Color.White, "viz-quita", 17f) { VizCtl.setNP(false) } }
         // (el estilo: tocarlo cambia al siguiente)
-        Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(Color.Black.copy(alpha = 0.5f)).border(sk.b, p.line2, RoundedCornerShape(999.dp))
-            .pointerInput(Unit) { detectTapGestures { VizCtl.nextScene() } }.padding(horizontal = 10.dp, vertical = 5.dp)) {
-            T(VizCtl.sceneName().uppercase(), 10.88f * sk.tk, p.fg, family = Mono, ls = 0.08f, maxLines = 1)
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp).height(48.dp).spot("viz-estilo").semantics { contentDescription = "Cambiar de estilo: ${VizCtl.sceneName()}"; role = Role.Button }.press(.94f, feel = true) { VizCtl.nextScene() }, contentAlignment = Alignment.Center) {
+            T(VizCtl.sceneName(), 13.5f * min(sk.tk, 1.15f), Color.White, Modifier.background(Color(0x80000000), CircleShape).padding(horizontal = 13.dp, vertical = 6.dp), weight = FontWeight.SemiBold, lh = 1.3f, maxLines = 1)
         }
     }
 }
