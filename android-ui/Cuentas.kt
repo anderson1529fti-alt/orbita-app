@@ -263,7 +263,8 @@ internal object Pedido {
         val d = N[decena] ?: 0; return if (d in 30..90 && n in 1..9) d + n else n
     }
 
-    fun cuanto(texto: String): Cuanto {
+    /** [tope]: los minutos de los que no pasa. */
+    fun cuanto(texto: String, tope: Int = 300): Cuanto {
         val q = " " + Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim() + " "
         // (cada vez, la primera que de verdad lleva un número delante: «una canción» no es una mezcla de una)
         val canciones = CANCIONES.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }?.takeIf { it > 1 }
@@ -276,7 +277,7 @@ internal object Pedido {
         if (" hora y cuarto " in q && min == null) min = 75
         if (" cuartos de hora " in q) min = 45 else if (" cuarto de hora " in q) min = 15
         if (min == null) min = MINUTOS.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }
-        return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(300, it) })
+        return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(tope, it) })
     }
 }
 

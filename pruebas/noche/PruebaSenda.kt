@@ -111,5 +111,6 @@ fun main() {
         listOf(noche, puesta, dia).map { Integer.toHexString(it.arriba) + "/" + Integer.toHexString(it.abajo) + " " + it.estrellas })
     mira("y cambia poco a poco, también al pasar la medianoche", (0 until 24 * 60 step 5).all { k -> val a = Cielo.de(k / 60.0, sd, pd); val b = Cielo.de((k + 5) / 60.0 % 24, sd, pd); listOf(16, 8, 0).all { q -> abs(((a.arriba shr q) and 255) - ((b.arriba shr q) and 255)) < 14 && abs(((a.abajo shr q) and 255) - ((b.abajo shr q) and 255)) < 22 } && abs(a.estrellas - b.estrellas) < .12f })
     mira("la hora del día de un momento", abs(Cielo.hora(ms("2026-12-28 21:30"), tz) - 21.5) < .001 && abs(Cielo.hora(ms("2026-12-28 00:15"), tz) - .25) < .001)
+    marcha(); frases()
     println(if (mal == 0) "\nTODO BIEN: $van de $van" else "\nMAL: $mal de $van"); System.exit(if (mal == 0) 0 else 1)
 }

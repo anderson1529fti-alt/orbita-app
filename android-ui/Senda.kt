@@ -141,6 +141,77 @@ internal object Senda {
         return puestas(va.toMutableList().also { it[i] = otra }, todas, nivel, curva, dura)
     }
 
+    // ---------------------------------------------------------------- mientras suena
+    /**
+     * Lo que lleva sonando la noche: las que ya han pasado y la de ahora (la última), con los segundos en que han sonado de verdad. Da igual que te
+     * saltes una, la repitas, la adelantes o la pauses: la noche solo corre mientras suena algo.
+     */
+    class Marcha(antes: List<Puesta> = emptyList(), van: Double = 0.0) {
+        var hechas: List<Puesta> = antes; private set
+        /** Los segundos que lleva. */
+        var van = van; private set
+        private var en = -1.0   // (por dónde iba la canción la última vez que se miró)
+        private fun acaba(u: Puesta, b: Double) = hechas.dropLast(1) + Puesta(u.id, u.a, b, u.quiere, u.tiene)
+        /** Empieza a sonar [p]. (Si es la de ahora otra vez, sigue siendo ella.) */
+        fun pasa(p: Puesta) { val u = hechas.lastOrNull(); val z = van + p.b - p.a; en = 0.0; hechas = if (u != null && u.id == p.id) acaba(u, z) else (if (u == null) hechas else acaba(u, van)) + Puesta(p.id, van, z, p.quiere, p.tiene) }
+        /** Han pasado [dt] segundos, y la de ahora va por el [pos] de sus [dur]. */
+        fun suena(dt: Double, pos: Double, dur: Double) {
+            // (lo que ha avanzado, si cuadra con el reloj; si no, es que la has movido tú)
+            val u = hechas.lastOrNull() ?: return; val x = pos - en; van += if (en >= 0 && x >= 0 && x <= dt + 1.5) x else min(dt, 2.0); en = pos; hechas = acaba(u, van + max(0.0, dur - pos))
+        }
+    }
+    /** La noche como queda: lo que ha sonado y, detrás, las que [faltan], cada una en su rato de ahora. */
+    fun siguen(todas: List<Cancion>, hechas: List<Puesta>, faltan: List<Cancion>, curva: FloatArray, seg: Double): List<Puesta> {
+        val nivel = niveles(todas); val sitio = HashMap<String, Int>(); todas.forEachIndexed { i, x -> sitio[x.id] = i }; var t = hechas.lastOrNull()?.b ?: 0.0
+        return hechas + faltan.map { x -> val a = t; t += x.dur; Puesta(x.id, a, t, media(curva, a / seg, t / seg), sitio[x.id]?.let { nivel[it] } ?: .5) }
+    }
+    /** Se ha quedado corta (y hay música para alargarla: [quedan] segundos) o larga: hay que rellenar otra vez lo que falta. */
+    fun cojea(l: List<Puesta>, seg: Double, quedan: Double): Boolean { val z = l.lastOrNull()?.b ?: return false; return z < seg - 300 && quedan > 100 || z > seg + 260 }
+
+    /** Las que se ven en la curva, hasta [n], repartidas y sin montarse. [hay]: tiene portada. */
+    fun lucen(l: List<Puesta>, n: Int, hay: (String) -> Boolean): List<Int> {
+        val fin = l.lastOrNull()?.b ?: return emptyList(); val van = ArrayList<Int>(); fun centro(i: Int) = (l[i].a + l[i].b) / 2 / fin
+        for (k in 0 until n) { val c = (k + .5) / n; l.indices.filter { abs(centro(it) - c) <= .5 / n && hay(l[it].id) && (van.isEmpty() || centro(it) - centro(van.last()) > .7 / n) }.minByOrNull { abs(centro(it) - c) }?.let { van.add(it) } }
+        return van
+    }
+
+    // ---------------------------------------------------------------- lo que dice Nova
+    /**
+     * En qué canciones se dice por dónde va la noche: que empieza a subir («sube»), que ya está en lo más alto («cima»), que toca bajar («baja») y
+     * que es la última («fin»). Solo las subidas y bajadas de verdad, y sin ponerse pesada.
+     */
+    fun dichos(l: List<Puesta>): List<Pair<Int, String>> {
+        if (l.size < 2) return emptyList(); val fin = l.size - 1; if (l.size < 6) return listOf(fin to "fin")
+        val h = l.map { it.quiere }; val picos = ArrayList<Int>(); var lo = 0; var hi = 0; var va = 0
+        for (i in h.indices) {
+            if (va >= 0 && h[i] > h[hi]) hi = i; if (va <= 0 && h[i] < h[lo]) lo = i
+            if (va >= 0 && h[i] < h[hi] - DESNIVEL) { picos.add(hi); va = -1; lo = i } else if (va <= 0 && h[i] > h[lo] + DESNIVEL) { picos.add(lo); va = 1; hi = i }
+        }
+        if (va != 0) picos.add(if (va > 0) hi else lo)
+        val todo = ArrayList<Pair<Int, String>>(); val alto = h.max()
+        for (k in 1 until picos.size) { val a = picos[k - 1]; val b = picos[k]; val sube = h[b] > h[a]; (a + 1..b).firstOrNull { if (sube) h[it] >= h[a] + .12 else h[it] <= h[a] - .12 }?.let { todo.add(it to if (sube) "sube" else "baja") } }
+        picos.firstOrNull { h[it] >= alto - .04 }?.takeIf { alto >= .7 }?.let { p -> todo.add((0..p).first { h[it] >= h[p] - .05 } to "cima") }
+        val van = ArrayList<Pair<Int, String>>()
+        for (x in todo.sortedBy { it.first }) {
+            if (l[x.first].a < 600 || l[fin].a - l[x.first].a < 600) continue
+            val y = van.lastOrNull(); if (y != null && l[x.first].a - l[y.first].a < 900) { if (x.second != "cima") continue; van.removeAt(van.size - 1) }; van.add(x)
+        }
+        return van + (fin to "fin")
+    }
+    private const val DESNIVEL = .3
+
+    // ---------------------------------------------------------------- cuánto dura, y por dónde se empieza
+    /** Lo que puede durar, si hay música para [cabe] segundos: de una a seis horas, o hasta donde dé. */
+    fun duraciones(cabe: Double): List<Double> {
+        if (cabe <= 0) return emptyList(); val l = listOf(1, 2, 3, 4, 6).map { it * 3600.0 }.filter { it <= cabe }
+        return if (l.isEmpty()) listOf(cabe) else if (l.size == 5 || cabe < l.last() * 1.08) l else l + cabe
+    }
+    /** La que viene puesta a la hora [h]: su forma y lo que dura. */
+    fun deSerie(h: Int): Pair<String, Double> = when (h) { in 6..12 -> "sube" to 7200.0; in 13..16 -> "ola" to 7200.0; in 17..19 -> "sube" to 7200.0; in 20..23 -> "monte" to 10800.0; else -> "baja" to 3600.0 }
+    /** Para guardarla, y de vuelta (null si eso no es una curva). */
+    fun escribe(c: FloatArray): String = c.joinToString(",") { (it * 100).roundToInt().toString() }
+    fun lee(s: String): FloatArray? { val l = s.split(',').map { it.trim().toIntOrNull() ?: return null }; return if (l.size == PUNTOS) FloatArray(PUNTOS) { l[it].coerceIn(0, 100) / 100f } else null }
+
     // ---------------------------------------------------------------- a qué hora
     /** Una hora en la curva: por dónde cae, de 0 a 1, y lo que pone. */
     class Hora(val x: Float, val dice: String)
