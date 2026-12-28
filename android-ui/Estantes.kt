@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -120,13 +121,25 @@ internal class Lupa {
     fun cierra(): Boolean { if (!on) return false; on = false; q = ""; return true }
 }
 
+/**
+ * 9.0 beta 5 · Lo que tapa por arriba lo que se desliza: aparece al subirlo ([s], de 0 a 1), liso hasta [lleno] y fundiéndose hasta [fin], en dp. Empieza
+ * por detrás de la hora ([UiState.techo]): si empezase donde la pantalla, se vería el corte.
+ */
+internal fun Modifier.tapaArriba(c: Color, lleno: Float, fin: Float, s: () -> Float): Modifier = drawBehind {
+    val v = s().coerceIn(0f, 1f); if (v <= 0f) return@drawBehind
+    val t = UiState.techo * density; val h = fin * density
+    drawRect(Brush.verticalGradient(0f to c, (t + lleno * density) / (t + h) to c, 1f to c.copy(alpha = 0f), startY = -t, endY = h), Offset(0f, -t), Size(size.width, t + h), alpha = v)
+}
+/** Con lo de encima (la franja de la hora) dentro: al apagarse o moverse entera ([pasoDePantalla]), lo que [tapaArriba] pinta ahí va con ella. */
+internal fun Modifier.masAlta(cambia: Modifier): Modifier = layout { m, c ->
+    val t = (UiState.techo * density).roundToInt(); val q = m.measure(c.copy(minHeight = c.minHeight + t, maxHeight = c.maxHeight + t)); layout(q.width, q.height - t) { q.place(0, -t) }
+} then cambia then Modifier.layout { m, c -> val t = (UiState.techo * density).roundToInt(); val q = m.measure(c.copy(minHeight = max(0, c.minHeight - t), maxHeight = max(0, c.maxHeight - t))); layout(q.width, q.height + t) { q.place(0, t) } }
+
 /** El título de una pestaña y, a la derecha, sus botones; el fondo aparece al subir lo de debajo ([s], de 0 a 1). Con [lupa], se escribe ahí mismo; con [atras], una flecha para volver. */
 @Composable
 internal fun Dintel(sk: Skin, titulo: String, s: () -> Float, lupa: Lupa? = null, pista: String = "", sitio: String = "", atras: (() -> Unit)? = null, derecha: @Composable RowScope.() -> Unit = {}) {
     val p = sk.pal; val abierta = lupa?.on == true; val x = animateFloatAsState(if (abierta) 1f else 0f, tween(Mov.ms(Mov.nivel(), 250), easing = CURVA), label = "lupa")
-    Box(Modifier.fillMaxWidth().height(DINTEL.dp).drawBehind {
-        val v = s().coerceIn(0f, 1f); if (v > 0f) { val al = size.height + 12 * density; drawRect(Brush.verticalGradient(0f to p.bg, .7f to p.bg, 1f to p.bg.copy(alpha = 0f), endY = al), size = Size(size.width, al), alpha = v) }
-    }) {
+    Box(Modifier.fillMaxWidth().height(DINTEL.dp).tapaArriba(p.bg, 50f, DINTEL + 12f, s)) {
         Row(Modifier.fillMaxSize().padding(start = if (atras == null) 20.dp else 6.dp, end = if (lupa == null) 9.dp else 53.dp), verticalAlignment = Alignment.CenterVertically) {
             if (atras != null) Redondo(Dib.ATRAS, "Volver", p.fg, "dintel-atras", 24f, atras)
             T(titulo, 27f * min(sk.tk, 1.15f), p.fg, Modifier.weight(1f).graphicsLayer { alpha = 1f - x.value }.semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.15f, ls = -.045f, maxLines = 1,

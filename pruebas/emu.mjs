@@ -336,6 +336,11 @@ try {
     for (let k = 0; k < 6; k++) { const r = await sitio9(id); if (!r) return false; const d = Math.round(r[1] - top); if (d < 120) return true; sh(`input swipe 540 1900 540 ${1900 - Math.min(1100, d)} 900`); await sleep(1100); }
     return true;
   };
+  // (9.0 beta 5 · escribir con el teclado de verdad: en el emulador cada tecla puede tardar dos o tres segundos en llegar, así que se espera a que esté todo)
+  const escribe = async (texto, donde, ms = 60000) => { sh('input text ' + texto.replace(/ /g, '%s')); return until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms); };
+  // (un dedo que llega entero: con la app ocupada, «input swipe» espera a que atienda el primer toque, para entonces se le ha pasado el tiempo y lo levanta sin
+  //  haberlo movido. Aquí cada movimiento va por su cuenta y espera a que la app lo haya atendido)
+  const dedo = (x1, y1, x2, y2, n = 8) => { const va = (q, k) => `input motionevent ${q} ${Math.round(x1 + (x2 - x1) * k / n)} ${Math.round(y1 + (y2 - y1) * k / n)}`; sh([va('DOWN', 0), ...[...Array(n)].map((_, i) => va('MOVE', i + 1)), va('UP', n)].join('; ')); };
   // (9.0 beta 5 · una opción del menú «⋮» de una canción: la hoja se desliza si no cabe entera)
   const delMenu = async id => {
     for (let k = 0; k < 6; k++) {
@@ -2628,16 +2633,16 @@ try {
     // bajar el reproductor: con «Nada», se queda; con «Lo cierra», se cierra
     await U('np-open'); await sleep(1800);
     await U('usoGesto', { k: 'gAbajo', v: 'nada' }); await sleep(600);
-    sh('input swipe 540 1250 540 2250 650'); await sleep(1800); g.abajoNada = await npOpen();
+    dedo(540, 1250, 540, 2250); await sleep(1800); g.abajoNada = await npOpen();
     await U('usoGesto', { k: 'gAbajo', v: 'cerrar' }); await sleep(600);
     shot('uso-bajar-antes');
     // (se cierra con su animación: si el emulador va cargado tarda más, así que se espera hasta 5 s a que se vaya)
     const cerrado = async () => { for (let k = 0; k < 10; k++) { if (!(await npOpen())) return true; await sleep(500); } return false; };
-    sh('input swipe 540 1250 540 2250 650'); await sleep(800); g.abajoCierra = await cerrado();
-    // (como el de los lados: en el emulador el dedo simulado a veces no llega; se repite una vez, más arriba, antes de darlo por malo)
+    dedo(540, 1250, 540, 2250); await sleep(800); g.abajoCierra = await cerrado();
+    // (por si acaso, otra vez y desde la portada, antes de darlo por malo)
     if (!g.abajoCierra) {
       const sb = await js(NI).catch(() => null); g.trasBajar = sb && { wins: sb.wins, npP: sb.npP };
-      await sleep(800); sh('input swipe 540 900 540 2200 500'); await sleep(800); g.abajoCierra = await cerrado(); g.abajoRepetido = true;
+      await sleep(800); dedo(540, 900, 540, 2200); await sleep(800); g.abajoCierra = await cerrado(); g.abajoRepetido = true;
       if (!g.abajoCierra) { const sc = await js(NI).catch(() => null); g.trasRepetir = sc && { wins: sc.wins, npP: sc.npP }; shot('uso-bajar-no-cierra'); }
     }
     await U('np-close'); await sleep(800);
@@ -3649,9 +3654,12 @@ try {
       await dos('inicio');
       await U('tab', { view: 'biblioteca' }); await sleep(3000); await dos('biblioteca');
       await U('tab', { view: 'inicio' }); await sleep(2500);
-      await U('playAny'); await sleep(4000); await dos('inicio-musica');
+      // (9.0 beta 5 · sonando siempre la misma, con su portada y desde el principio: las de muestra duran 30 s y se acababan a media medida)
+      await U('dev', { act: 'sync' }); await sleep(6000); const conP = ((((await js(NI).catch(() => null)) || {}).nueve || {}).ids || {})['Marea lenta'];
+      const suenaM = async () => { if (conP) await U('playIds', { ids: [conP] }); else await U('playAny'); await sleep(2500); };
+      log('  (suena ' + (conP ? '«Marea lenta», con su portada' : 'una de muestra') + ')'); await dos('inicio-musica', 10, suenaM);
       const fRef = shot('fluidez-inicio'); const vRef = variaFranja(fRef, Y0, Y1);
-      await U('np-open'); await sleep(3000); await dos('reproductor');
+      await U('np-open'); await sleep(3000); await dos('reproductor', 10, suenaM);
       const tNp = await T();
       // al empezar a bajarlo con el dedo, lo de debajo ya se ve (no un hueco negro)
       sh('input motionevent DOWN 540 900'); await sleep(250);
@@ -3964,7 +3972,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0: las hojas «Para ti hoy» y «Más» se abren, y «atrás» las baja sin dejar nada puesto', Object.values(hojas).every(h => h.t && h.ab && h.ce && (h.quedan || []).length === 0), JSON.stringify(hojas));
       // lo que hay debajo de Nova: los cinco, elegidos dejando el dedo en el disco
       const pl = {}; const esc = (await S()).rects ? (await sitio9('escena')) : null;
-      if (esc) { const x = Math.round(esc[0] + esc[2] / 2), y = Math.round(esc[1] + esc[3] * .72); sh(`input swipe ${x} ${y} ${x} ${y} 900`); await sleep(1500); shot('nueve-disco-elegir'); pl.sale = seVe(await sitio9('plato-galaxia')); }
+      if (esc) { const x = Math.round(esc[0] + esc[2] / 2), y = Math.round(esc[1] + esc[3] * .72); sh(`input motionevent DOWN ${x} ${y}; sleep 1.2; input motionevent UP ${x} ${y}`); for (let q = 0; q < 6 && !pl.sale; q++) { pl.sale = seVe(await sitio9('plato-galaxia')); if (!pl.sale) await sleep(400); } shot('nueve-disco-elegir'); }
       for (const v of ['portada', 'galaxia', 'orbita', 'particulas', 'vinilo']) { await U('platoPon', { v }); await sleep(2800); shot('nueve-disco-' + v); pl[v] = ((await S()).nueve || {}).plato; }
       check('9.0: dejando el dedo en el disco sale qué poner debajo de Nova, y los cinco se ponen', pl.sale === true && ['portada', 'galaxia', 'orbita', 'particulas', 'vinilo'].every(v => pl[v] === v), JSON.stringify(pl));
       // aleatorio y repetir, en el reproductor
@@ -4206,9 +4214,10 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
         JSON.stringify({ toques: [a0, a1, a2, a3], mA, mD, atras: mB.abierto, cola: nombres(sA.queue) }));
       await para(); await despeja(); await toca('mus-all'); await espera(`s.musica.ver === 'all'`); await sleep(1300);
       const rO = await sitio9('mus-orden'), o1 = await toca('mus-orden'); await sleep(1200); shot('ap-orden'); if (rO) tap(rO[0] + rO[2] - 70 * dn, rO[1] + 126 * dn);
-      const o2 = await espera(`s.musica.orden === 'title'`, 5000); await sleep(1200); shot('ap-orden-titulo'); const porTitulo = ((await S()).musica.filas || []).filter(t => SEIS.includes(t));
+      const o2 = await espera(`s.musica.orden === 'title'`, 5000); await sleep(1200); shot('ap-orden-titulo'); const porTitulo = [...new Set(((await S()).musica.filas || []).filter(t => SEIS.includes(t)))];   // (dos de las de muestra se llaman igual)
+     
       check('9.0 beta 5: el orden se elige en su lista desplegable («Título»)', o1 && o2 && porTitulo.join() === [...SEIS].sort((a, b) => a.localeCompare(b, 'es')).join(), JSON.stringify({ rO, o1, o2, porTitulo })); await U('pref', { sort: 'recent' }); await sleep(900);
-      const u1 = await toca('mus-lupa'); await espera('s.musica.lupa === true', 5000); await sleep(1500); sh('input text fraos'); const u2 = await espera(`s.musica.q === 'fraos' && s.musica.filas.join() === 'Faros'`, 8000); await sleep(900); shot('ap-lupa'); const uM = (await S()).musica;
+      const u1 = await toca('mus-lupa'); await espera('s.musica.lupa === true', 5000); await sleep(1500); await escribe('fraos', 'musica.q'); const u2 = await espera(`s.musica.q === 'fraos' && s.musica.filas.join() === 'Faros'`, 8000); await sleep(900); shot('ap-lupa'); const uM = (await S()).musica;
       await sinTeclado('en la lupa de Música'); await atras(); const uF = (await S()); check('9.0 beta 5: la lupa de «Música» encuentra aunque se escriba mal («fraos»), y «atrás» la cierra', u1 && u2 && uF.musica.lupa === false && uF.screen === 'biblioteca', JSON.stringify({ u1, u2, q: uM.q, filas: uM.filas, lupa: uF.musica.lupa, pantalla: uF.screen }));
 
       // ---- Listas: una nueva con sus canciones; cambiarla (mover, quitar y el nombre), ponerla desde su portada y borrarla
@@ -4235,17 +4244,17 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 5: la cola se guarda como lista tuya, y se vacía tocándolo dos veces', c4 && (sC.musica.abierto || []).length === 1 && /^lista:/.test(sC.musica.abierto[0]) && sC.musica.dentro.join() === nombres(q2).join() && c5 && c6 && c7 && aunQ === 5 && (sV.queue || []).length === 1 && sV.now === q0[0], JSON.stringify({ toques: [c4, c5, c6, c7], abierta: sC.musica.abierto, dentro: sC.musica.dentro, aunQ, queda: nombres(sV.queue) })); await despeja();
       // (la línea que se canta, un poco por encima de la mitad de su sitio)
       await U('playIds', { ids: de(['Faros', 'Pulso']) }); await espera('s.playing'); await U('lyTest'); await espera('s.ly.open && s.ly.synced'); await para(); await U('seek', { pos: 6.5 }); await espera('s.ly.idx === 3', 8000); await sleep(2500); shot('ap-letra'); const sY = await S(), cL = (sY.rects || {}).letra, vL = (sY.rects || {})['letra-va'], alto = cL && vL ? (vL[1] + vL[3] / 2 - cL[1]) / cL[3] : -1;
-      check('9.0 beta 5: la línea que se canta queda en medio de la letra, no abajo', sY.ly.idx === 3 && alto > .3 && alto < .56 && seVe(vL), JSON.stringify({ ly: sY.ly, cL, vL, alto: Math.round(alto * 100) / 100 })); await U('lyOff'); await sleep(900);
+      check('9.0 beta 5: la línea que se canta queda en medio de la letra, no abajo', sY.ly.idx === 3 && alto > .3 && alto < .56 && seVe(vL), JSON.stringify({ ly: sY.ly, cL, vL, alto: Math.round(alto * 100) / 100 }));
       const v1 = await toca('np-more'); await espera(`s.wins.includes('more')`); await sleep(1300); shot('ap-menu'); const v2 = await delMenu('menu-speed'); await sleep(1200); shot('ap-menu-velocidad'); const v3 = await delMenu('speed-1.25'); await espera('s.speed === 1.25', 5000); const sp1 = (await S()).speed; await U('winClose', { id: 'more' }); await espera(`!s.wins.includes('more')`, 5000); await sleep(1300); shot('ap-reproductor-velocidad');
       const v4 = await toca('np-velocidad'); await espera(`s.wins.includes('speed')`, 5000); await sleep(1300); shot('ap-velocidad'); const v5 = await toca('speed-1.0'); await espera('s.speed === 1', 5000); const sp2 = (await S()).speed;
       check('9.0 beta 5: la velocidad se cambia en los tres puntos y, mientras no es la normal, se ve en el reproductor y se toca ahí', v1 && v2 && v3 && sp1 === 1.25 && v4 && v5 && sp2 === 1, JSON.stringify({ toques: [v1, v2, v3, v4, v5], sp1, sp2 })); await despeja();
 
       // ---- Buscar: lo tuyo al momento, por su nombre, por quién la canta y por un trozo de su letra; los géneros de radio
-      await va('buscar'); shot('ap-buscar'); const f1 = await toca('busca-campo'); await sleep(1800); shot('ap-buscar-escribe'); sh('input text luz'); const f2 = await espera(`s.buscar.q === 'luz' && s.buscar.filas.includes('Luz de las siete')`, 8000); await sleep(1800); shot('ap-buscar-luz'); const bL = (await S()).buscar;
+      await va('buscar'); shot('ap-buscar'); const f1 = await toca('busca-campo'); await sleep(1800); shot('ap-buscar-escribe'); await escribe('luz', 'buscar.q'); const f2 = await espera(`s.buscar.q === 'luz' && s.buscar.filas.includes('Luz de las siete')`, 8000); await sleep(1800); shot('ap-buscar-luz'); const bL = (await S()).buscar;
       await U('buscarEscribe', { q: 'tercera' }); await espera('s.buscar.versos.length > 0', 10000); await sinTeclado('buscando'); await sleep(900); shot('ap-buscar-verso'); const bV = (await S()).buscar, f3 = await toca('busca-v-0'); await espera('s.playing', 6000); const sU = await S();
-      check('9.0 beta 5: «Buscar» encuentra lo tuyo mientras se escribe, también por un trozo de su letra, y la pone desde ese verso', f1 && f2 && (bV.versos || [])[0] === 'Tercera' && f3 && sU.playing === true && sU.now === ids.Faros && sU.barPos > 2.2 && sU.barPos < 20, JSON.stringify({ toques: [f1, f2, f3], luz: bL.filas, versos: bV.versos, now: nombres([sU.now]), pos: sU.barPos })); await para();
+      check('9.0 beta 5: «Buscar» encuentra lo tuyo mientras se escribe, también por un trozo de su letra, y la pone desde ese verso', f1 && f2 && (bV.versos || [])[0] === 'Tercera' && f3 && sU.playing === true && sU.now === ids.Faros && sU.barPos > 2.2 && sU.barPos < 20, JSON.stringify({ toques: [f1, f2, f3], luz: bL.filas, versos: bV.versos, now: nombres([sU.now]), pos: sU.barPos })); await U('playIds', { ids: de(['Faros']) }); await espera(`s.now === '${ids.Faros}'`, 6000); await U('lyOff'); await para();
       await despeja(); await U('tab', { view: 'buscar' }); await U('buscarEscribe', { q: 'kora' }); await espera(`s.buscar.montones[0] === 'artista:Kora'`, 8000); await sleep(1500); shot('ap-buscar-kora'); const f4 = await toca('busca-m-0'); await espera(`s.musica.abierto.join() === 'artista:Kora'`, 6000); const sK = await S(); await despeja();
-      const f5 = await toca('busca-borra'); await sleep(1200); await sinTeclado('al borrar'); await atras(); const sX = await S(); shot('ap-buscar-fuera'); const f6 = await toca('busca-g-rock'); await espera(`s.wins.includes('genero')`, 6000); await sleep(4000); shot('ap-buscar-genero'); const sR = await S(); await despeja();
+      const f5 = await toca('busca-borra'); await sleep(1200); await sinTeclado('al borrar'); if ((await S()).buscar.activa) await atras(); const sX = await S(); shot('ap-buscar-fuera'); const f6 = await toca('busca-g-rock'); await espera(`s.wins.includes('genero')`, 6000); await sleep(4000); shot('ap-buscar-genero'); const sR = await S(); await despeja();
       check('9.0 beta 5: en «Buscar», quien canta va delante y abre todo lo suyo; borrar y «atrás» vuelven a las radios, y un género abre las suyas', f4 && (sK.musica.abierto || []).join() === 'artista:Kora' && f5 && sX.buscar.q === '' && sX.buscar.activa === false && sX.screen === 'buscar' && f6 && (sR.wins || []).includes('genero') && sR.buscar.rTag === 'rock', JSON.stringify({ toques: [f4, f5, f6], abierto: sK.musica.abierto, fuera: { q: sX.buscar.q, activa: sX.buscar.activa, pantalla: sX.screen }, genero: { wins: sR.wins, tag: sR.buscar.rTag, radios: sR.buscar.radios, err: sR.buscar.rErr } }));
 
       // ---- un vídeo de YouTube con una hoja encima: la hoja lo tapa, y al cerrarla vuelve (sin internet no hay vídeo que mirar)
@@ -4257,10 +4266,21 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       // ---- una discoteca de verdad: cincuenta más, cada una de un color y con una portada de 1400 puntos (casi 8 MB cada una si se guardaran enteras), y una canción que sí existe, para traer su letra
       const N = 50, color = i => { const h = i * 137.5 % 360 / 60, x = 1 - Math.abs(h % 2 - 1), [r, g, b] = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h)]; return [r, g, b].map(v => Math.round(40 + 190 * v)); }, dos = i => String(i).padStart(2, '0');
       fs.rmSync('musica/muchas', { recursive: true, force: true }); fs.mkdirSync('musica/muchas', { recursive: true });
-      for (let i = 0; i < N; i++) execSync(`ffmpeg -loglevel error -y -i musica/c1.mp3 -f lavfi -i "color=c=0x${color(i).map(v => v.toString(16).padStart(2, '0')).join('')}:s=1400x1400" -map 0:a -map 1:v -frames:v 1 -c:a copy -c:v mjpeg -id3v2_version 3 -metadata title="Prueba ${dos(i)}" -metadata artist="Los Cincuenta" -metadata album="Color ${dos(i)}" -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic musica/muchas/m${dos(i)}.mp3`);
+      const conPortada = (c, titulo, artista, album, sale) => {
+        execSync(`ffmpeg -loglevel error -y -f lavfi -i "color=c=0x${c.map(v => v.toString(16).padStart(2, '0')).join('')}:s=1400x1400" -frames:v 1 -q:v 3 musica/portada.jpg`);
+        execSync(`ffmpeg -loglevel error -y -i musica/c2.mp3 -i musica/portada.jpg -map 0:a -map 1:v -c copy -id3v2_version 3 -metadata title="${titulo}" -metadata artist="${artista}" -metadata album="${album}" -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic ${sale}`);
+      };
+      for (let i = 0; i < N; i++) conPortada(color(i), 'Prueba ' + dos(i), 'Los Cincuenta', 'Color ' + dos(i), `musica/muchas/m${dos(i)}.mp3`);
+      // (y una que Órbita ve cuando aún se está copiando: sin nombre, sin duración y sin portada. Al acabar de copiarse tiene que ser la de verdad)
+      const VERDE = [40, 196, 106], escanea = async () => { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3000); await U('dev', { act: 'sync' }); await espera('!s.musica.buscando', 15000); await sleep(900); };
+      conPortada(VERDE, 'Llega a medias', 'La Que Llega', 'Copiando', 'musica/llega.mp3'); fs.writeFileSync('musica/llega-medias.mp3', fs.readFileSync('musica/llega.mp3').subarray(0, 5000));
+      await U('pref', { filter: 'all', sort: 'recent' }); await va('biblioteca'); adb('push musica/llega-medias.mp3 /sdcard/Music/llega.mp3'); await escanea(); const p1 = await S(), hayA = (p1.musica.filas || []).includes('llega');
+      adb('push musica/llega.mp3 /sdcard/Music/llega.mp3'); let p2 = {}; for (let q = 0; q < 4; q++) { await escanea(); p2 = await S(); if ((p2.musica.filas || []).includes('Llega a medias')) break; }
+      const iL = (p2.musica.filas || []).indexOf('Llega a medias'); let cL2 = [0, 0, 0]; for (let q = 0; q < 5 && iL >= 0; q++) { await sleep(1800); const rL = ((await S()).rects || {})['mus-' + iL]; if (!seVe(rL)) continue; cL2 = pngLee(shot('ap-llega-a-medias')).at(Math.round(rL[0] + 45 * dn), Math.round(rL[1] + rL[3] / 2)); if (VERDE.every((v, i) => Math.abs(v - cL2[i]) < 30)) break; }
+      check('9.0 beta 5: una canción que Órbita ve a medio copiar tiene su nombre, su duración y su portada en cuanto acaba de copiarse', hayA && iL >= 0 && !(p2.musica.filas || []).includes('llega') && p2.musica.n === p1.musica.n && p2.musica.seg - p1.musica.seg > 30 && VERDE.every((v, i) => Math.abs(v - cL2[i]) < 30), JSON.stringify({ hayA, antes: [p1.musica.n, p1.musica.seg, (p1.musica.filas || []).slice(0, 3)], luego: [p2.musica.n, p2.musica.seg, (p2.musica.filas || []).slice(0, 3)], iL, color: cL2 }));
       execSync(`ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=330:duration=213" -ac 1 -ar 22050 -b:a 32k -metadata title="Never Gonna Give You Up" -metadata artist="Rick Astley" -metadata album="Whenever You Need Somebody" musica/muchas/mr.mp3`);
       adb('push musica/muchas/. /sdcard/Music/', { timeout: 240000 }); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(4000); await U('dev', { act: 'sync' });
-      let hay = false; for (let q = 0; q < 6 && !hay; q++) { hay = await espera(`!s.musica.buscando && s.musica.delMovil >= ${SEIS.length + N + 1}`, 15000); if (!hay) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3000); await U('dev', { act: 'sync' }); } }
+      let hay = false; for (let q = 0; q < 6 && !hay; q++) { hay = await espera(`!s.musica.buscando && s.musica.delMovil >= ${SEIS.length + N + 2}`, 15000); if (!hay) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3000); await U('dev', { act: 'sync' }); } }
       await U('pref', { filter: 'all', sort: 'title' }); await va('biblioteca'); await sleep(2500); shot('ap-muchas'); sh(`dumpsys gfxinfo ${PKG} reset`); const cuanto = [];
       for (let q = 0; q < 5; q++) { for (let j = 0; j < 3; j++) { sh('input swipe 540 1750 540 650 160'); await sleep(300); } const x = await S(); cuanto.push([x.covers, Math.round(x.coversMb * 10) / 10]); } log('  al deslizar por 57 canciones con portada: ' + gfx());
       await sleep(5000); const fM = shot('ap-muchas-abajo'), sM = await S(), foto = pngLee(fM), filas = sM.musica.filas || [];

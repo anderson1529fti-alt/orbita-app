@@ -405,7 +405,7 @@ fun OrbitaScreens() {
     val foco = LocalFocusManager.current; DisposableEffect(scr) { if (q.son.size > 1) foco.clearFocus(true); onDispose { } }
     for (h in q.son) key(h.n) {
         remember { if (!Intro.up) Cascada.enter(); 0 }
-        Box(Modifier.fillMaxSize().pasoDePantalla({ t.value }, lv, r, h.va, sola).then(if (h.va) Modifier.yaNo() else Modifier)) { OrbitaScreen(h.id) }
+        Box(Modifier.fillMaxSize().masAlta(Modifier.pasoDePantalla({ t.value }, lv, r, h.va, sola)).then(if (h.va) Modifier.yaNo() else Modifier)) { OrbitaScreen(h.id) }
     }
 }
 

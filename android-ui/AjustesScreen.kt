@@ -46,7 +46,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -192,10 +191,8 @@ fun AjustesScreen() {
 /** El título, con «atrás» a la izquierda y lo que toque a la derecha; el fondo aparece al subir lo de debajo. */
 @Composable
 private fun CabezaAj(titulo: String, sk: Skin, sc: ScrollState, dice: String, sitio: String, atras: () -> Unit, modifier: Modifier = Modifier, letras: () -> Float = { 1f }, derecha: @Composable BoxScope.() -> Unit = {}) {
-    val p = sk.pal
-    BoxWithConstraints(modifier.fillMaxWidth().height(62.dp).drawBehind {
-        val x = min(1f, sc.value / (40 * density)); if (x > 0f) { val al = size.height + 14 * density; drawRect(Brush.verticalGradient(0f to p.bg, .68f to p.bg, 1f to p.bg.copy(alpha = 0f), endY = al), size = Size(size.width, al), alpha = x) }
-    }) {
+    val p = sk.pal; val dn = LocalDensity.current.density
+    BoxWithConstraints(modifier.fillMaxWidth().height(62.dp).tapaArriba(p.bg, 52f, 76f) { sc.value / (40 * dn) }) {
         val lado = 6f; val hueco = maxWidth.value - 2 * lado - 44f - 50f - 4f; val t = remember(titulo) { titulo.uppercase() }
         // (el título cabe siempre en un renglón: si es largo, algo más pequeño)
         val tm = rememberTextMeasurer(4); val base = style(29f, p.fg, sk.display, sk.displayWeight, 1.1f, -.045f); val an = remember(t, sk.titles) { tm.measure(t, base, softWrap = false, maxLines = 1).size.width }; val d = LocalDensity.current.density

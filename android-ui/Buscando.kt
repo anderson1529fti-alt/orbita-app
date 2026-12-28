@@ -152,9 +152,7 @@ private fun sube(l: LazyListState, d: Float): Float = if (l.firstVisibleItemInde
 @Composable
 private fun Arriba(sk: Skin, modo: String, x: () -> Float, sube: () -> Float, s: () -> Float, foco: FocusRequester) {
     val p = sk.pal; val fichas = modo == "sale"
-    Box(Modifier.fillMaxWidth().height(ALTO.dp).drawBehind {
-        val v = s().coerceIn(0f, 1f); if (v > 0f) { val lleno = (if (fichas) 112 else 60) * density; val al = lleno + 16 * density; drawRect(Brush.verticalGradient(0f to p.bg, lleno / al to p.bg, 1f to p.bg.copy(alpha = 0f), endY = al), size = Size(size.width, al), alpha = v) }
-    }) {
+    Box(Modifier.fillMaxWidth().height(ALTO.dp).tapaArriba(p.bg, if (fichas) 112f else 60f, if (fichas) 128f else 76f, s)) {
         Box(Modifier.height(60.dp).padding(start = 20.dp).graphicsLayer { val v = max(x(), sube()); alpha = max(0f, 1f - 1.7f * v); translationY = -SUBE * .6f * v * density }, contentAlignment = Alignment.CenterStart) {
             T("Buscar", 27f * min(sk.tk, 1.15f), p.fg, Modifier.semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.15f, ls = -.045f, maxLines = 1, brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .05f to p.fg, .5f to p.accent, 1f to p.accent2) })
         }

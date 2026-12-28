@@ -187,7 +187,8 @@ object Biblio {
                                 if (genre != null && t.genre != genre) { t.genre = genre; changed = true }
                             }
                             if (t.pista != f.pista) { t.pista = f.pista; changed = true }
-                            if (t.uri != f.uri || t.size != f.size) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; changed = true }
+                            // (el archivo es otro, o antes se estaba copiando y aún no se sabía cuánto dura: eso y su portada, otra vez)
+                            if (t.uri != f.uri || t.size != f.size || t.duration <= 0 && f.dur > 0) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; if (!t.edited) t.artChecked = false; changed = true }
                             if (changed) dirty.add(t)
                         } else {
                             val nt = Track(id)

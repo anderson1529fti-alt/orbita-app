@@ -33,19 +33,19 @@ object Cosecha {
         if (va != null) return
         val mio = ++turno; va = Va(0, 0, 0)
         uno.execute {
-            val l = faltan(); var h = 0; var n = 0; val mal = trae(l, { mio == turno }) { si -> n++; if (si) h++; val x = Va(n, l.size, h); main.post { if (mio == turno) va = x } }
+            val l = faltan(); var h = 0; var n = 0; val mal = trae(l, { mio == turno }) { t, si -> n++; if (si) { h++; Buscar.letraNueva(t.id) }; val x = Va(n, l.size, h); main.post { if (mio == turno) va = x } }
             main.post { if (mio == turno) { va = null; Nativo.toast(if (mal) "No puedo conectar con LRCLIB para traer más letras. Prueba en un rato." else if (h == 0) "No he encontrado letras nuevas" else if (h == 1) "He traído una letra" else "He traído $h letras") } }
         }
     }
     fun para() { turno++; va = null }
     /** De noche: unas cuantas cada vez, y solo con una red que no se paga. */
-    internal fun noche(ctx: Context, sigue: () -> Boolean) { if (deNoche() && sinCoste(ctx)) trae(faltan().take(80), sigue) { } }
+    internal fun noche(ctx: Context, sigue: () -> Boolean) { if (deNoche() && sinCoste(ctx)) trae(faltan().take(80), sigue) { _, _ -> } }
     /** true si se ha dejado porque no hay manera de preguntar. */
-    private fun trae(l: List<Track>, sigue: () -> Boolean, cada: (Boolean) -> Unit): Boolean {
+    private fun trae(l: List<Track>, sigue: () -> Boolean, cada: (Track, Boolean) -> Unit): Boolean {
         var mal = 0
         for (t in l) {
             if (!sigue()) return false
-            val r = Letras.trae(t); if (r < 0) { if (++mal >= 3) return true } else { mal = 0; cada(r > 0) }
+            val r = Letras.trae(t); if (r < 0) { if (++mal >= 3) return true } else { mal = 0; cada(t, r > 0) }
             Thread.sleep(900)
         }
         return false

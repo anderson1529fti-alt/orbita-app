@@ -109,6 +109,13 @@ object Buscar {
         }
     }
     fun sueltaLetras() { main.removeCallbacks(suelta); main.postDelayed(suelta, 90_000) }
+    /** Acaba de llegar la de una canción ([Cosecha]): desde ya se la encuentra por ella, sin volver a leerlas todas. */
+    fun letraNueva(id: String) = lector.execute {
+        if (leidasDe < 0) return@execute   // (aún no se han leído: irá con las demás)
+        val v = Store.letras; val x = Store.rec("lyrics", id) ?: return@execute
+        leidas[id] = Leida(x.hashCode(), letra(id, x)); if (leidasDe == v - 1) leidasDe = v
+        letras = leidas.values.mapNotNull { it.l }; main.post { letrasVa++ }
+    }
     private fun letra(id: String, x: String): Hallar.Letra? {
         val t = Lib.byId(id)?.takeIf { !it.net } ?: return null; val r = Json.obj(Json.parseOr(x, null)) ?: return null; val d = Json.d(r["shift"])
         val syn = Json.s(r["synced"]).let { if (it.isEmpty()) emptyList() else Letras.parseLRC(it) }.map { maxOf(0.0, it.t + d) to it.text }

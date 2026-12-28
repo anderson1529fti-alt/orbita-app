@@ -81,6 +81,8 @@ object UiState {
     var teclado by mutableStateOf(false)
     /** 9.0 · El alto de la pantalla sin contar el teclado, en dp. */
     var hostLleno by mutableFloatStateOf(0f)
+    /** 9.0 beta 5 · Lo que queda por encima de la pantalla de ahora (la franja de la hora), en dp: ella empieza debajo ([tapaArriba]). */
+    var techo by mutableFloatStateOf(0f)
 
     /** Por dónde va la lista (fuera de la pantalla, para que la app pueda subirla al entrar en «Mi música»). */
     val list = LazyListState()
@@ -322,7 +324,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val nh = altoHost(UiState.screen, top, inset / dens, dens)
         val nx = if (Dos.on) Dos.padL else 0f
         val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        val ny = if (entera(UiState.screen)) 0f else top
+        val ny = if (entera(UiState.screen)) 0f else top; if (UiState.techo != ny) UiState.techo = ny
         if (y == ny && h == nh && w == nw && x == nx) return
         x = nx; y = ny; w = nw; h = nh
         place(); Nativo.barras()
@@ -454,7 +456,6 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val start = { if (warm) Intro.whenCalm { go() } else go() }
         val lp = { ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }; val sitio = stage.parent as ViewGroup
         // (lo que va por delante de todo, encima de la pantalla nativa, el fondo, la barra y las ventanas; y encima, la capa que tapa)
-        sitio.clipChildren = false   // (Nova salta por encima de la hora, y tu Inicio llega hasta la barra, que aún está subiendo)
         val t = Telon(activity); t.translationZ = 290f; sitio.addView(t, lp()); telon = t
         val v = IntroView(activity, start); v.translationZ = 300f; sitio.addView(v, lp()); introView = v
         Estreno.pon(v, t); Estreno.anda()
@@ -473,7 +474,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         // (8.2 · cómo ha ido, en el registro de Android: así se puede medir también sin la página de las pruebas)
         try { android.util.Log.i("Orbita", "entrada " + Intro.times() + " " + Estreno.info()) } catch (ignored: Throwable) { }
         val v = introView; introView = null; val t = telon; telon = null
-        try { (stage.parent as? ViewGroup)?.clipChildren = true; v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
+        try { v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
         Intro.down(); Estreno.acaba()
     }
 
@@ -660,7 +661,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val v = ComposeView(activity)
         v.setContent { OrbitaScreens() }
         v.visibility = View.GONE
-        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(1, 1))
+        val sitio = stage.parent as ViewGroup; sitio.addView(v, ViewGroup.LayoutParams(1, 1))
+        // (se puede pintar fuera de su hueco: al abrir Órbita, Nova salta por encima de la hora y tu Inicio llega hasta la barra, que aún está subiendo;
+        //  y siempre, lo oscuro de detrás del título sigue por detrás de la hora)
+        sitio.clipChildren = false
         host = v
     }
 

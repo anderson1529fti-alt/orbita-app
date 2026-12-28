@@ -249,7 +249,7 @@ private fun Modifier.pliega(alto: () -> Float): Modifier = layout { m, c -> val 
 @Composable
 private fun Cabecera(sk: Skin, top: JSONObject, limpia: Boolean, s: () -> Float) {
     val p = sk.pal; val alto = if (limpia) 60 else 52; val fondo = p.bg
-    Box(Modifier.fillMaxWidth().height((alto + 14).dp).drawBehind { val x = s(); if (x > 0f && !limpia) drawRect(Brush.verticalGradient(0f to fondo, .62f to fondo, 1f to fondo.copy(alpha = 0f)), alpha = x) }) {
+    Box(Modifier.fillMaxWidth().height((alto + 14).dp).tapaArriba(fondo, 41f, alto + 14f) { if (limpia) 0f else s() }) {
         // el día, pequeño, cuando el grande ya ha pasado
         val dia = Cerebro.cap(top.str("day"))
         if (!limpia) Box(Modifier.fillMaxWidth().height(alto.dp).graphicsLayer { val x = ((s() - .5f) / .5f).coerceIn(0f, 1f); alpha = x; translationY = (1f - x) * 12 * density }, contentAlignment = Alignment.Center) {
