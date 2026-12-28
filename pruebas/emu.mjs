@@ -4322,6 +4322,87 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 5: sin cierres por error en los apartados nuevos', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('9.0 beta 5: la prueba de los apartados nuevos termina sin errores', false, e && e.stack || e); }
   };
+  // ================= 9.0 beta 6 · «Dibuja tu noche» =================
+  // (cuarenta y cuatro canciones de un minuto y cuarenta, con lo movida que es cada una ya apuntada, para saber si de verdad siguen la curva. Se dibuja con un
+  //  dedo que baja, se mueve y se levanta, y con el reloj del móvil a las diez de la noche)
+  const dibuja = async () => {
+    log('\n== 9.0 beta 6 · «Dibuja tu noche»');
+    const S = async () => (await js(NI).catch(() => null)) || {}, V = async () => ((await S()).nueve || {}).velada || {}, espera = (c, ms = 10000) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), v = (s.nueve || {}).velada || {}; return !!(${c});`, ms);
+    const abre = async () => { startW(); await sleep(2500); await cdpConnect(); const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`, 120000); await sleep(1500); await despeja(); return ok; }, cierra = async () => { sh(`am force-stop ${PKG}`); await sleep(1500); };
+    const N = 44, DUR = 100, dos = i => String(i).padStart(2, '0'), brio = i => .06 + .88 * (i * 17 % N) / (N - 1), zona = sh('getprop persist.sys.timezone').trim() || 'GMT', ponZona = z => { sh(`su 0 setprop persist.sys.timezone ${z}`); sh('su 0 am broadcast -a android.intent.action.TIMEZONE_CHANGED'); };
+    const color = i => { const h = i * 137.5 % 360 / 60, x = 1 - Math.abs(h % 2 - 1), c = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h)]; return c.map(v => Math.round(40 + 190 * v).toString(16).padStart(2, '0')).join(''); };
+    // un trazo de verdad, por esos puntos del cielo (de 0 a 1, y de abajo arriba). «foto»: una a mitad de camino, con el dedo puesto
+    const traza = async (pts, foto) => {
+      const s = await S(), r = (s.rects || {})['noche-cielo'], d = s.dens || 2.625; if (!seVe(r)) return false;
+      const en = ([x, y]) => `${Math.round(r[0] + r[2] * x)} ${Math.round(r[1] + 36 * d + (r[3] - 66 * d) * (1 - y))}`, va = (q, p) => `input motionevent ${q} ${en(p)}`, m = Math.ceil(pts.length * .6);
+      sh([va('DOWN', pts[0]), ...pts.slice(1, m).map(p => va('MOVE', p))].join('; ')); if (foto) { await sleep(700); shot(foto); }
+      sh([...pts.slice(m).map(p => va('MOVE', p)), va('UP', pts[pts.length - 1])].join('; ')); await sleep(600); return espera('v.pensando === false', 15000);
+    };
+    const linea = (f, a = .02, b = .98, n = 24) => [...Array(n)].map((_, i) => { const x = a + (b - a) * i / (n - 1); return [x, f(x)]; });
+    try {
+      await despeja(); if ((await S()).playing) await U('toggle');
+      // ---- las canciones, cada una con su color, y lo que Nova sabría de ellas si las hubiera escuchado (menos de cuatro)
+      fs.rmSync('musica/noche', { recursive: true, force: true }); fs.mkdirSync('musica/noche', { recursive: true });
+      execSync(`ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=220:duration=${DUR}" -af "volume=0.3" -ac 1 -ar 22050 -b:a 40k musica/noche-base.mp3`);
+      for (let i = 0; i < N; i++) { execSync(`ffmpeg -loglevel error -y -f lavfi -i "color=c=0x${color(i)}:s=300x300" -frames:v 1 -q:v 3 musica/portada.jpg`);
+        execSync(`ffmpeg -loglevel error -y -i musica/noche-base.mp3 -i musica/portada.jpg -map 0:a -map 1:v -c copy -id3v2_version 3 -metadata title="Noche ${dos(i)}" -metadata artist="Grupo ${i % 11}" -metadata album="Color ${dos(i)}" -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic musica/noche/n${dos(i)}.mp3`); }
+      const repasa = async () => { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3500); await U('dev', { act: 'sync' }); }, titulos = [...Array(N)].map((_, i) => 'Noche ' + dos(i));
+      adb('push musica/noche/. /sdcard/Music/', { timeout: 240000 }); let hay = false; for (let q = 0; q < 7 && !hay; q++) { await repasa(); hay = await espera(`${JSON.stringify(titulos)}.every(t => ((s.nueve || {}).ids || {})[t])`, 15000); }
+      const ids = ((await S()).nueve || {}).ids || {}, cual = Object.fromEntries(titulos.map((t, i) => [ids[t], i])); if (!hay) { check('9.0 beta 6: están las canciones de la prueba', false, JSON.stringify({ hay: titulos.filter(t => ids[t]).length, de: N })); return; }
+      const ut = new Date().getUTCHours(), mas = (22 - ut + 36) % 24 - 12; await cierra(); ponZona(`Etc/GMT${mas > 0 ? '-' + mas : '+' + -mas}`);
+      const puesto = bd.pon({ kv: { velada: null, veladaMia: null }, rec: titulos.slice(4).map((t, k) => ['analysis', ids[t], { v: 5, id: ids[t], size: 0, e90: 1, dur: DUR, energy: +brio(k + 4).toFixed(2), bright: .5, rate: +brio(k + 4).toFixed(2), bpm: 90 + (k * 7) % 40, conf: 3, key: k % 12, keyConf: .8, rms: -14, introStart: 0, introLoud: 0, fadeStart: DUR, outroEnd: DUR }]) }); log('  ' + puesto.slice(0, 160));
+      await abre(); await U('mascota', { on: false }); await U('tab', { view: 'inicio' }); await espera(`s.rects && s.rects['inicio-fundas']`, 20000); await sleep(2500);
+
+      // ---- su funda, en «Para ti hoy» (de noche, la segunda), y la hoja
+      const dn = (await S()).dens || 2.625; let rF = null; for (let q = 0; q < 6; q++) { const R = (await S()).rects || {}; rF = R['funda-noche']; if (seVe(rF) && rF[0] + rF[2] < 1090) break; const L = R['inicio-fundas']; if (L) dedo(900, L[1] + L[3] / 2, 520, L[1] + L[3] / 2, 8); await sleep(1500); }
+      await sleep(1500); shot('noche-inicio'); const t0 = await toca('funda-noche'), ab = await espera(`(s.wins || []).includes('noche') && v.pensando === false && v.n > 0`, 30000); await sleep(3500); shot('noche-abierta'); const v0 = await V();
+      check('9.0 beta 6: de noche, «Dibuja tu noche» está en «Para ti hoy», y al tocarla sale el cielo con una curva y sus canciones ya puestas', !!rF && t0 && ab && v0.hay === N && v0.sinOir === 4 && v0.n >= 30 && v0.duraciones.join() === '3600,4400', JSON.stringify({ rF, t0, ab, v0 }));
+
+      // ---- dibujarla con el dedo: sube hasta la mitad y baja. La curva es la del dedo, y las canciones, de verdad, la siguen
+      const d0 = await toca('noche-dura-3600'); await espera('v.seg === 3600 && v.pensando === false'); const monte = x => .12 + .8 * Math.sin(Math.PI * x), sig = l => { const n = l.length, m = i => l.reduce((a, x) => a + x[i], 0) / n, [a, b] = [m(0), m(1)], c = l.reduce((s, x) => s + (x[0] - a) * (x[1] - b), 0); return c / Math.sqrt(l.reduce((s, x) => s + (x[0] - a) ** 2, 0) * l.reduce((s, x) => s + (x[1] - b) ** 2, 0)); };
+      const pt = await traza(linea(monte), 'noche-trazo'); await sleep(1800); const fH = shot('noche-dibujada'), v1 = await V(), c1 = (v1.curva || '').split(',').map(v => v / 100), err = c1.map((y, i) => Math.abs(y - monte(i / (c1.length - 1)))), pares = (v1.ids || []).map((x, k) => [v1.quiere[k] / 100, brio(cual[x])]).filter((_, k) => cual[v1.ids[k]] >= 4), casan = sig(pares);
+      log('  la curva del dedo: ' + JSON.stringify({ peor: Math.max(...err).toFixed(3), media: (err.reduce((a, b) => a + b, 0) / err.length).toFixed(3), casan: casan.toFixed(3), n: v1.n, largo: v1.largo }));
+      check('9.0 beta 6: se dibuja con el dedo: la curva es la que ha trazado, y lo movidas que son las canciones de verdad la sigue', d0 && pt && v1.forma === 'mia' && c1.length === 48 && Math.max(...err) < .16 && err.reduce((a, b) => a + b, 0) / err.length < .05 && casan > .85 && new Set(v1.ids).size === v1.n && Math.abs(v1.a[v1.a.length - 1] + DUR - 3600) < 200, JSON.stringify({ d0, pt, forma: v1.forma, curva: v1.curva, casan, n: v1.n, largo: v1.largo }));
+      // (en la foto, donde toca: la curva pasa por ahí arriba en medio, y no a los lados)
+      const rC = (await S()).rects['noche-cielo'], P = pngLee(fH), luz = (x, y) => { let m = 0; for (let k = -6; k <= 6; k++) { const c = P.at(Math.round(rC[0] + rC[2] * x), Math.round(rC[1] + 36 * dn + (rC[3] - 66 * dn) * (1 - y)) + k * 3); m = Math.max(m, Math.max(...c)); } return m; };
+      check('9.0 beta 6: y se ve: la línea pasa por donde ha pasado el dedo', [.06, .28, .72, .94].filter(x => luz(x, monte(x)) > 150).length >= 3, JSON.stringify([.06, .28, .5, .72, .94].map(x => [luz(x, monte(x)), luz(x, 1 - monte(x))])));
+
+      // ---- un toque dice qué canción cae ahí; tocar una de la lista la cambia por otra que vaya bien en ese sitio, y nada más que ella
+      tap(Math.round(rC[0] + rC[2] * .5), Math.round(rC[1] + rC[3] * .5)); await sleep(900); shot('noche-nombre'); const v2 = await V(); await sleep(2500);
+      const t1 = await toca('noche-1'); await sleep(2200); const v3 = await V(), cambian = v2.ids.map((x, k) => x === v3.ids[k] ? -1 : k).filter(k => k >= 0);
+      check('9.0 beta 6: un toque en el cielo no dibuja nada, y tocar una canción la cambia a ella sola', v2.curva === v1.curva && v2.ids.join() === v1.ids.join() && t1 && cambian.join() === '1' && v3.curva === v1.curva, JSON.stringify({ t1, cambian, antes: v2.ids.slice(0, 4), ahora: v3.ids.slice(0, 4) }));
+
+      // ---- escucharla: es la cola entera, y la que suena va por su sitio de la curva
+      const t2 = await toca('noche-escuchar'); await espera(`s.playing && s.source === 'noche' && v.viva`, 15000); const q0 = await S(); for (let k = 2; k <= 4; k++) { await U('next'); await espera(`v.sonadas === ${k}`, 12000); } await espera('s.pos && s.pos.pos > 12', 30000); await sleep(1500);
+      const s1 = await S(), v4 = s1.nueve.velada, rV = (s1.rects || {})['noche-va'], rC1 = (s1.rects || {})['noche-cielo'], por = rV && rC1 ? (rV[0] + rV[2] / 2 - rC1[0]) / rC1[2] : -1; shot('noche-suena');
+      check('9.0 beta 6: «Escuchar» la pone entera y en su orden, y la portada de la que suena va por la curva', t2 && q0.source === 'noche' && q0.queue.join() === v3.ids.join() && v4.sonadas === 4 && v4.ids[3] === s1.now && v4.van > 8 && Math.abs(por - v4.van / v4.largo) < .02, JSON.stringify({ t2, src: q0.source, cola: q0.queue.slice(0, 5), ids: v3.ids.slice(0, 5), sonadas: v4.sonadas, van: v4.van, largo: v4.largo, por, now: s1.now }));
+      // ---- volver a dibujar lo que queda, mientras suena
+      const pt2 = await traza(linea(() => .93, .12, .99, 20)); await sleep(1500); shot('noche-otra-curva'); const s2 = await S(), v5 = s2.nueve.velada, quedan = v5.ids.slice(v5.sonadas);
+      check('9.0 beta 6: mientras suena se puede volver a dibujar lo que queda: lo que ha sonado no cambia, no se corta, y lo nuevo está en la cola', pt2 && s2.playing && s2.now === s1.now && v5.ids.slice(0, 4).join() === v4.ids.slice(0, 4).join() && v5.quiere.slice(8).every(x => x >= 85) && s2.queue.slice(s2.qi + 1).join() === quedan.join() && quedan.filter(x => cual[x] >= 4).slice(0, 12).reduce((a, x) => a + brio(cual[x]), 0) / 12 > .55,
+        JSON.stringify({ pt2, suena: [s1.now, s2.now, s2.playing], antes: v4.ids.slice(0, 6), ahora: v5.ids.slice(0, 6), quiere: v5.quiere, cola: s2.queue.slice(s2.qi + 1, s2.qi + 6), quedan: quedan.slice(0, 5) }));
+      const t3 = await toca('noche-guardar'); await sleep(1500); const l1 = ((await S()).listas || {}).tuyas || [], guardada = l1.find(n => /^Noche del /.test(n)); await despeja(); await U('np-open'); await espera('s.npP > .99'); await sleep(2000); shot('noche-reproductor'); await despeja();
+      check('9.0 beta 6: «Guardar» la deja en tus listas, con su nombre', t3 && !!guardada, JSON.stringify({ t3, l1 }));
+
+      // ---- se cierra Órbita del todo y al abrirla sigue ahí, por donde iba
+      await sleep(2000); const a1 = await S(); await cierra(); await abre(); await espera('v.viva', 20000); const a2 = await S(), va = a1.nueve.velada, vb = (a2.nueve || {}).velada || {};
+      check('9.0 beta 6: al cerrar Órbita y volver a abrirla, tu noche sigue por donde iba', vb.viva === true && a2.source === 'noche' && vb.curva === va.curva && vb.sonadas === va.sonadas && vb.ids.join() === va.ids.join() && a2.queue.slice(a2.qi).join() === a1.queue.slice(a1.qi).join() && Math.abs(vb.van - va.van) < 45, JSON.stringify({ src: a2.source, antes: [va.sonadas, va.van, va.n, va.curva.slice(0, 40)], ahora: [vb.viva, vb.sonadas, vb.van, vb.n, (vb.curva || '').slice(0, 40)], cola: [a1.queue.slice(a1.qi, a1.qi + 3), (a2.queue || []).slice(a2.qi, a2.qi + 3)] }));
+
+      // ---- con palabras: una hora de menos a más, y «más tranquilo» baja lo que queda
+      const dile = async (text, c, ms = 40000) => { await U('chatSend', { text }); const ok = await espera(c, ms); await sleep(800); const s = await S(); return { ok, s, v: s.nueve.velada, dice: ((s.chat || []).slice(-1)[0] || {}).text || '' }; };
+      const o1 = await dile('ponme una hora de menos a más', `v.viva && v.sonadas === 1 && s.playing && /hasta la/.test(((s.chat || []).slice(-1)[0] || {}).text || '')`), qs = o1.v.quiere || [];
+      check('9.0 beta 6: «ponme una hora de menos a más» la hace y la pone', o1.ok && o1.v.seg === 3600 && o1.v.n >= 32 && qs[0] < 30 && qs[qs.length - 1] > 75 && o1.s.queue.join() === o1.v.ids.join() && /Hecho: \d+ canciones, hasta las? \d+:\d\d\./.test(o1.dice), JSON.stringify({ ok: o1.ok, dice: o1.dice, seg: o1.v.seg, n: o1.v.n, quiere: qs }));
+      const media = c => (c || '').split(',').reduce((a, x) => a + +x, 0) / 48, m1 = media(o1.v.curva), o2 = await dile('más tranquilo', `/Bajo lo que queda/.test(((s.chat || []).slice(-1)[0] || {}).text || '') && v.pensando === false`); await U('hojaAbre', { id: 'noche' }); await sleep(3500); shot('noche-tranquila');
+      check('9.0 beta 6: «más tranquilo» baja lo que queda de la curva, sin cortar la que suena', o2.ok && media(o2.v.curva) < m1 - 8 && o2.s.now === o1.s.now && o2.s.playing, JSON.stringify({ ok: o2.ok, dice: o2.dice, antes: m1, ahora: media(o2.v.curva), now: [o1.s.now, o2.s.now] }));
+
+      // ---- poner otra cosa la acaba; y desde «Nueva lista» también se llega
+      await despeja(); await U('playIds', { ids: [ids['Noche 05'], ids['Noche 06']] }); await espera(`s.playing && s.source !== 'noche'`); await sleep(900); const fin = await S(); await U('toggle');
+      await U('tab', { view: 'listas' }); await sleep(1800); const t4 = await toca('lis-mas'); await sleep(1800); shot('noche-nueva-lista'); const t5 = await toca('nueva-noche'), ab2 = await espera(`(s.wins || []).includes('noche')`); await sleep(2500); shot('noche-desde-listas'); const v6 = await V(); await despeja();
+      check('9.0 beta 6: al poner otra cosa, tu noche se acaba; y desde «Nueva lista» se dibuja otra', fin.nueve.velada.viva === false && fin.queue.length === 2 && t4 && t5 && ab2 && v6.viva === false && v6.n > 0, JSON.stringify({ viva: fin.nueve.velada.viva, cola: fin.queue.length, t4, t5, ab2, n: v6.n }));
+      check('9.0 beta 6: sin cierres por error al dibujar la noche', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('9.0 beta 6: la prueba de «Dibuja tu noche» termina sin errores', false, e && e.stack || e); }
+    // (el móvil, como estaba)
+    ponZona(zona); sh('rm -f /sdcard/Music/n[0-4][0-9].mp3'); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(2500); await U('dev', { act: 'sync' }); await U('tab', { view: 'inicio' }); await sleep(900);
+  };
   // 9.0 beta 3 · la memoria sin límite: tres años de escuchas puestos en su base con la app cerrada, como si la hubiera usado todo ese
   //  tiempo. Mil doscientas canciones que ya no están en el móvil, con gustos que van cambiando, y las ocho que sí, cada una con su
   //  historia: dos del coche, dos de julio y agosto, y cuatro que no paraba de poner hace un año y ha dejado.
@@ -4586,7 +4667,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, dibuja };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
@@ -4625,6 +4706,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await aperturas();
   await vozHD();
   await apartados();
+  await dibuja();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memoria();
   await memReal();
