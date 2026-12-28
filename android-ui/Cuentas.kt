@@ -249,8 +249,8 @@ internal object Pedido {
     class Cuanto(val canciones: Int?, val minutos: Int?)
 
     private val N: Map<String, Int> = HashMap<String, Int>().apply {
-        ("un una:1 dos:2 tres:3 cuatro:4 cinco:5 seis:6 siete:7 ocho:8 nueve:9 diez:10 once:11 doce:12 trece:13 catorce:14 quince:15 dieciseis:16 diecisiete:17 dieciocho:18 diecinueve:19 " +
-            "veinte:20 veintiuna veintiun:21 veintidos:22 veintitres:23 veinticuatro:24 veinticinco:25 veintiseis:26 veintisiete:27 veintiocho:28 veintinueve:29 treinta:30 cuarenta:40 cincuenta:50 " +
+        ("un una uno:1 dos:2 tres:3 cuatro:4 cinco:5 seis:6 siete:7 ocho:8 nueve:9 diez:10 once:11 doce:12 trece:13 catorce:14 quince:15 dieciseis:16 diecisiete:17 dieciocho:18 diecinueve:19 " +
+            "veinte:20 veintiuna veintiun veintiuno:21 veintidos:22 veintitres:23 veinticuatro:24 veinticinco:25 veintiseis:26 veintisiete:27 veintiocho:28 veintinueve:29 treinta:30 cuarenta:40 cincuenta:50 " +
             "sesenta:60 setenta:70 ochenta:80 noventa:90 cien:100").split(' ').fold(ArrayList<String>()) { l, p -> val k = p.substringBefore(':'); l.add(k); if (':' in p) { l.forEach { put(it, p.substringAfter(':').toInt()) }; l.clear() }; l }
     }
     private const val ANTES = " (?:([a-z]+) y )?(\\d{1,4}|un par de|[a-z]+) "
@@ -263,11 +263,24 @@ internal object Pedido {
         val d = N[decena] ?: 0; return if (d in 30..90 && n in 1..9) d + n else n
     }
 
+    /** El número que empieza en la palabra [i] de [p] («30», «treinta y cinco», «un»), y cuántas palabras ocupa. */
+    fun numero(p: List<String>, i: Int): Pair<Int, Int>? {
+        val x = p.getOrNull(i) ?: return null; val n = x.toIntOrNull() ?: N[x] ?: return null
+        val u = if (n in 30..90 && n % 10 == 0 && p.getOrNull(i + 1) == "y") p.getOrNull(i + 2)?.let { it.toIntOrNull() ?: N[it] } ?: 0 else 0
+        return if (u in 1..9) n + u to 3 else n to 1
+    }
+    /** [x], entero, si es un número. */
+    fun numero(x: String): Int? { val p = x.split(' '); return numero(p, 0)?.takeIf { it.second == p.size }?.first }
+
     fun cuanto(texto: String): Cuanto {
-        val q = " " + Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim() + " "
+        val q = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
         // (cada vez, la primera que de verdad lleva un número delante: «una canción» no es una mezcla de una)
-        val canciones = CANCIONES.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }?.takeIf { it > 1 }
-        var min: Int? = null
+        val canciones = CANCIONES.findAll(" $q ").firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }?.takeIf { it > 1 }
+        return Cuanto(canciones?.let { min(60, it) }, minutos(q)?.let { min(300, it) })
+    }
+    /** El rato que se dice («media hora», «hora y media», «dos horas y veinte minutos», «tres cuartos de hora»), en minutos. [frase], como en [hora]. */
+    fun minutos(frase: String): Int? {
+        val q = " $frase "; var min: Int? = null
         for (h in HORAS.findAll(q)) {
             val y = when { h.groupValues[3].isEmpty() -> 0; h.groupValues[3] == "media" -> 30; h.groupValues[3] == "cuarto" -> 15; else -> h.groupValues[4].toIntOrNull() ?: N[h.groupValues[4]] ?: 0 }
             min = if (h.groupValues[2] == "media") 30 else (num(h.groupValues[1], h.groupValues[2]) ?: if (y > 0) 1 else continue) * 60 + y; break
@@ -276,7 +289,7 @@ internal object Pedido {
         if (" hora y cuarto " in q && min == null) min = 75
         if (" cuartos de hora " in q) min = 45 else if (" cuarto de hora " in q) min = 15
         if (min == null) min = MINUTOS.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }
-        return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(300, it) })
+        return min?.takeIf { it > 0 }
     }
 
     private val CERCA = setOf("a", "para", "sobre", "hacia")
@@ -291,7 +304,7 @@ internal object Pedido {
         val a = p.indices.firstOrNull { (p[it] == "las" || p[it] == "la") && n(it + 1) != null && (p(it - 1) in CERCA || p[it] == "las" && p(it + 1)[0].isDigit()) } ?: return null
         var h = n(a + 1)!!; var m = 0; var i = a + 2
         // (los minutos y cuántas palabras ocupan: «treinta y cinco», tres)
-        fun minutos(j: Int): Pair<Int, Int>? { if (p(j) == "un" || p(j) == "una") return null; val x = n(j) ?: return null; val y = if (x in 30..50 && x % 10 == 0 && p(j + 1) == "y") n(j + 2) ?: 0 else 0; return if (y in 1..9) x + y to 3 else x to 1 }
+        fun minutos(j: Int): Pair<Int, Int>? = if (p(j) == "un" || p(j) == "una") null else numero(p, j)
         if (p(i) == "menos") { if (p(i + 1) == "cuarto") { m = -15; i += 2 } else minutos(i + 1)?.let { m = -it.first; i += 1 + it.second } }
         else if (p(i) == "y" && p(i + 1) == "media") { m = 30; i += 2 } else if (p(i) == "y" && p(i + 1) == "cuarto") { m = 15; i += 2 }
         else { val y = if (p(i) == "y") 1 else 0; minutos(i + y)?.let { m = it.first; i += y + it.second } }

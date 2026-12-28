@@ -6,7 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Una canción tuya, lo justo para encontrarla. [peso]: lo que la escuchas (entre dos que casan igual, delante la que más). */
-internal class Buscada(val id: String, titulo: String, artista: String, album: String = "", val peso: Float = 0f) {
+internal class Buscada(val id: String, val titulo: String, val artista: String, album: String = "", val peso: Float = 0f) {
     internal val campos = arrayOf(Hallar.llana(titulo), Hallar.llana(artista), Hallar.llana(album))
     /** Las palabras de cada campo, como suenan (para las que se escriben mal). Solo se hacen si hacen falta. */
     internal val suenan by lazy(LazyThreadSafetyMode.NONE) { Array(3) { i -> campos[i].split(' ').filter { it.isNotEmpty() }.map { Hallar.suena(it) } } }
@@ -86,7 +86,7 @@ internal object Hallar {
         return s / ws.size + (if (t == q) 1.0 else if (t.startsWith(q)) .5 else if (t.contains(" $q")) .25 else if (b.campos[1] == q) .2 else 0.0)
     }
     /** Cuántas letras hay que cambiar, quitar, poner o cruzar para ir de [a] a [b] (más de [tope], da igual cuántas). */
-    private fun lejos(a: String, b: String, tope: Int): Int {
+    fun lejos(a: String, b: String, tope: Int): Int {
         if (abs(a.length - b.length) > tope) return tope + 1
         var p2 = IntArray(b.length + 1); var p1 = IntArray(b.length + 1) { it }; var va = IntArray(b.length + 1)
         for (i in 1..a.length) {
