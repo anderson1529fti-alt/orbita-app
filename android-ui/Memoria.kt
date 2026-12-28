@@ -145,6 +145,8 @@ object Memoria {
     fun mes(c: String): Mes? = h.mes(c)
     fun meses(): List<String> = h.meses()
     fun segs(): Map<String, Double> = h.segs()
+    fun delMes(c: String): Cuenta? = h.delMes(c)
+    fun segDia(dia: Long): Double = h.segDia(dia)
     fun streakDays(): Int = h.racha()
     /** La primera canción tuya que sonó. */
     fun estreno(): Escucha? = h.estreno()

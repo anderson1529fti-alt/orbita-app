@@ -173,6 +173,10 @@ fun pruebaHistorial() {
     // (la tira de «Tú»: lo de cada mes, sin leer sus resúmenes; y abrir un mes suelto lee solo el suyo)
     val segs = h.segs(); mira("lo que tiene cada mes, uno por uno", segs.keys.toList() == h.meses() && segs.all { (c, s) -> val (a, b) = Meses.limites(c, MADRID); abs(s - ev.filter { it.ts >= a && it.ts < b }.sumOf { it.sec }) < .5 }, segs.size)
     val leidos = db.todosLeidos; h.mes("2024-07"); h.mes("2019-01"); mira("un mes suelto se lee solo, sin leerlos todos", db.todosLeidos == leidos, db.todosLeidos - leidos)
+    val cu = Calendar.getInstance(MADRID)
+    fun esDia(t: Long) = Meses.dia(t, cu)
+    mira("lo de un día cualquiera, de hace años o de ayer", listOf(ms(2024, 7, 3), ms(2025, 2, 11), ms(2026, 12, 20), hoy - DIA, ms(2019, 5, 5)).all { t -> val d = esDia(t); abs(h.segDia(d) - ev.filter { esDia(it.ts) == d }.sumOf { it.sec }) < .5 })
+    mira("las cuentas de un mes suelto, las de sus escuchas", listOf("2024-07", "2026-12", "2027-01").all { c -> val (a, b) = Meses.limites(c, MADRID); val e = ev.filter { it.ts in a until b }; val x = h.delMes(c)!!; x.n == e.size && abs(x.sec - e.sumOf { it.sec }) < .5 && x.tracks.sumOf { it.plays } == e.count { it.vale && !it.net } } && h.delMes("2019-01") == null)
     mira("los meses que hay", h.meses().let { it.first() == "2023-11" && it.last() == "2027-01" && it.size == 39 }, h.meses().size)
 
     h.olvidaTodo(); mira("«borrar mi historial» lo borra todo", db.filas.isEmpty() && db.res.isEmpty() && h.cuantas == 0 && h.cuenta(0).n == 0 && h.completo && h.racha() == 0 && h.tras("dev:4").isEmpty() && h.anio(2026).plays == 0)

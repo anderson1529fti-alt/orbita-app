@@ -26,6 +26,27 @@ internal object Diario {
     /** «agosto» o, si no es de este año, «agosto de 2025». */
     fun nombre(clave: String, hoy: String): String = MESES[mes(clave) - 1] + (if (anio(clave) == anio(hoy)) "" else " de ${anio(clave)}")
     fun corto(clave: String): String = MESES[mes(clave) - 1].take(3)
+    /** Con cuál se entra: el de ahora o, si aún no tiene nada, el último que lo tenga ("": con ninguno, todo junto). */
+    fun deEntrada(segs: Map<String, Double>, hoy: String): String = segs.filter { it.value >= 60 && it.key <= hoy }.keys.maxOrNull() ?: ""
+
+    // ---------------------------------------------------------------- lo de arriba
+    private fun miles(n: Long): String { if (n < 10000) return "$n"; val s = "$n"; return s.indices.joinToString("") { (if (it > 0 && (s.length - it) % 3 == 0) "." else "") + s[it] } }
+    private fun decimas(sec: Double): Long = Math.round(sec / 360)
+    /** La cifra grande: [sec] escrito como se escribe [de], que es donde acaba (mientras cuenta no pasa de minutos a horas). */
+    fun cifra(sec: Double, de: Double): String {
+        if (de < 3600) return "${if (sec <= 0) 0 else max(1L, Math.round(sec / 60))}"
+        val x = decimas(sec); return if (decimas(de) >= 100) miles(Math.round(sec / 3600)) else if (x % 10 == 0L) "${x / 10}" else "${x / 10},${x % 10}"
+    }
+    fun unidad(de: Double): String = if (de < 3600) (if (Math.round(de / 60) <= 1) "minuto" else "minutos") else if (decimas(de) == 10L) "hora" else "horas"
+    /** Lo de un mes (o lo de siempre) en una frase; entre asteriscos, lo que va en negrita. [red]: los segundos de radio y de YouTube, que cuentan en [sec]. */
+    fun frase(canciones: Int, artistas: Int, nuevas: Int, dias: Int, racha: Int, red: Double, sec: Double): String {
+        fun de(n: Int, uno: String, son: String) = "*${miles(n.toLong())}* " + (if (n == 1) uno else son)
+        val en = "en " + de(dias, "día", "días") + "."; val sigue = if (racha > 1) " Llevas *$racha* días seguidos." else ""
+        if (canciones == 0) return (if (red > 0) "Todo de radio y YouTube, $en" else "Música $en") + sigue
+        val o = StringBuilder(de(canciones, "canción", "canciones")); if (artistas > 0) o.append(" de ").append(de(artistas, "artista", "artistas"))
+        if (nuevas in 1 until canciones) o.append(", *${miles(nuevas.toLong())}* por primera vez"); o.append(", ").append(en).append(sigue)
+        if (red >= 600 && red >= sec * .1) o.append(" *${rato(red)}* fueron de radio y YouTube."); return o.toString()
+    }
 
     /** Lo lleno que va un día (o un mes) al lado de los demás, de 0 a 4. */
     private fun nivel(sec: Double, tope: Double): Int = if (sec < 60) 0 else (sec / max(60.0, tope) * 4 + .5).toInt().coerceIn(1, 4)
@@ -51,6 +72,8 @@ internal object Diario {
         for (i in 0 until son) { val d = d0 + i; val s = dias[d] ?: 0.0; l.add(Casilla(i + 1, d, s, nivel(s, t), d == hoy, d > hoy)) }
         while (l.size % 7 != 0) l.add(null); return l
     }
+    /** De cuándo a cuándo va el día [n] de un mes. */
+    fun limitesDia(clave: String, n: Int, tz: TimeZone): Pair<Long, Long> { val c = cal(Meses.limites(clave, tz).first, tz); c.add(Calendar.DAY_OF_MONTH, n - 1); val a = c.timeInMillis; c.add(Calendar.DAY_OF_MONTH, 1); return a to c.timeInMillis }
     /** Lo que llevaba el mes [clave] al acabar su día [n]. */
     fun hasta(dias: Map<Long, Double>, clave: String, n: Int, tz: TimeZone): Double { val c = cal(Meses.limites(clave, tz).first, tz); val d0 = Meses.dia(c.timeInMillis, c); return dias.filterKeys { it >= d0 && it < d0 + n }.values.sum() }
 

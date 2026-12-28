@@ -223,6 +223,10 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
     @Synchronized fun estreno(): Escucha? = (cerrados.anios.values + abiertos.values).mapNotNull { it.estreno }.minByOrNull { it.ts }
     /** Un mes suelto, «2026-07» (null: no hay nada de ese mes). */
     fun mes(c: String): Mes? { synchronized(this) { abiertos[c]?.let { return it } }; return db.resumenDe(c)?.let { Mes.lee(Json.obj(Json.parseOr(it, null)) ?: emptyMap(), tz) }?.takeIf { it.n > 0 } }
+    /** Las cuentas de un mes suelto (null: no hay nada de ese mes). */
+    fun delMes(c: String): Cuenta? { val m = mes(c) ?: return null; return synchronized(this) { Meses.cuenta(listOf(m), clave) } }
+    /** Los segundos de música de un día, por su número ([Meses.dia]). */
+    @Synchronized fun segDia(k: Long): Double = abiertos.values.sumOf { it.dias[k]?.sec ?: 0.0 } + cerrados.anios.values.sumOf { it.dias[k]?.sec ?: 0.0 }
     /** Los meses con escuchas, del primero al último. */
     @Synchronized fun meses(): List<String> = (cerrados.segs.keys + abiertos.keys).toList()
     /** Los segundos de música de cada uno. */

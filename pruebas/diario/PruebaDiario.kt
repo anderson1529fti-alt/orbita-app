@@ -84,7 +84,32 @@ fun siempre() {
     mira("los de después de hoy, faltan", Diario.anios(mapOf("2026-02" to 9.0), "2026-06").first().meses.map { it.falta } == List(12) { it > 5 })
 }
 
+fun arriba() {
+    // con qué mes se entra
+    mira("se entra por el mes de ahora", Diario.deEntrada(mapOf("2026-10" to 900.0, "2026-12" to 80.0), "2026-12") == "2026-12")
+    mira("el día 1, sin nada todavía, por el último que tenga", Diario.deEntrada(mapOf("2026-10" to 900.0, "2026-12" to 12.0), "2026-12") == "2026-10", Diario.deEntrada(mapOf("2026-10" to 900.0, "2026-12" to 12.0), "2026-12"))
+    mira("sin nada, por todo", Diario.deEntrada(emptyMap(), "2026-12") == "" && Diario.deEntrada(mapOf("2026-12" to 5.0), "2026-12") == "")
+    // la cifra grande, en la unidad de donde acaba (mientras cuenta no salta de minutos a horas)
+    fun c(s: Double, de: Double = s) = Diario.cifra(s, de)
+    fun h(x: Double) = x * 3600
+    mira("muchas horas, enteras", c(h(42.2)) == "42" && c(h(21.1), h(42.2)) == "21" && Diario.unidad(h(42.2)) == "horas" && c(h(12345.0)) == "12.345", c(h(42.2)) + " " + c(h(12345.0)))
+    mira("pocas, con su decimal", c(h(3.5)) == "3,5" && c(h(3.0)) == "3" && c(h(1.52), h(3.5)) == "1,5" && Diario.unidad(h(3.5)) == "horas", c(h(3.5)))
+    mira("una hora, en singular", c(3600.0) == "1" && Diario.unidad(3600.0) == "hora"); mira("menos de una hora, en minutos", c(1800.0) == "30" && Diario.unidad(1800.0) == "minutos" && Diario.unidad(60.0) == "minuto" && c(0.0, 1800.0) == "0")
+    mira("nueve horas y 59 minutos y medio son 10", c(35970.0) == "10", c(35970.0))
+    // la frase de debajo
+    fun f(canciones: Int, artistas: Int, nuevas: Int, dias: Int, racha: Int = 0, red: Double = 0.0, sec: Double = h(42.0)) = Diario.frase(canciones, artistas, nuevas, dias, racha, red, sec)
+    mira("lo de un mes, en una frase", f(118, 41, 12, 23, 5) == "*118* canciones de *41* artistas, *12* por primera vez, en *23* días. Llevas *5* días seguidos.", f(118, 41, 12, 23, 5))
+    mira("en singular", f(1, 1, 0, 1) == "*1* canción de *1* artista, en *1* día.", f(1, 1, 0, 1)); mira("un día no es una racha", !f(9, 2, 0, 3, 1).contains("seguidos"))
+    mira("el primer mes son todas nuevas: no hace falta decirlo", !f(20, 5, 20, 6).contains("primera"), f(20, 5, 20, 6)); mira("miles, con su punto", f(12345, 300, 0, 900).startsWith("*12.345* canciones"), f(12345, 300, 0, 900))
+    mira("sin saber de quién son", f(3, 0, 0, 2) == "*3* canciones, en *2* días.", f(3, 0, 0, 2))
+    mira("si un buen rato fue de radio, se dice", f(118, 41, 0, 23, 0, h(6.0)) == "*118* canciones de *41* artistas, en *23* días. *6 h* fueron de radio y YouTube.", f(118, 41, 0, 23, 0, h(6.0)))
+    mira("si fue un momento, no", !f(118, 41, 0, 23, 0, h(1.0)).contains("radio")); mira("si solo fue radio, solo eso", f(0, 0, 0, 3, 0, h(2.0), h(2.0)) == "Todo de radio y YouTube, en *3* días.", f(0, 0, 0, 3, 0, h(2.0), h(2.0)))
+    // de qué hora a qué hora va un día, también los de 23 y 25 horas
+    val x = Diario.limitesDia("2026-12", 4, TZ); mira("un día va de medianoche a medianoche", x.first == ts(2026, 12, 4, 0) && x.second == ts(2026, 12, 5, 0), x)
+    val v = Diario.limitesDia("2026-10", 25, TZ); mira("el del cambio de hora tiene 25", v.second - v.first == 25 * 3_600_000L, (v.second - v.first) / 3_600_000); mira("el último del mes acaba en el siguiente", Diario.limitesDia("2026-12", 31, TZ).second == ts(2027, 1, 1, 0))
+}
+
 fun main() {
-    tira(); nombres(); calendario(); cambios(); horas(); vueltas(); siempre()
+    tira(); nombres(); arriba(); calendario(); cambios(); horas(); vueltas(); siempre()
     println(if (fallos == 0) "TODO BIEN · $van de $van" else "$fallos MAL de $van"); exitProcess(if (fallos == 0) 0 else 1)
 }
