@@ -30,6 +30,7 @@ El reproductor
 
 Portadas
 - Salen antes, no se aplastan si no son cuadradas y gastan menos memoria.
+- Una canción que empezaba a sonar con Órbita cerrada podía quedarse sin su portada. Arreglado: la primera vez que abras esta versión, vuelve a mirar las que no la tienen.
 
 Karaoke
 - Arreglado un fallo que a veces cerraba Órbita al saltar por la canción o al practicar un verso.
