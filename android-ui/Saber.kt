@@ -22,7 +22,7 @@ object Saber {
     private val main = Handler(Looper.getMainLooper())
 
     var ver by mutableIntStateOf(0); private set
-    private fun changed() { main.post { ver++ }; Ver.bump(); try { Paginas.mark("tu") } catch (ignored: Throwable) { } }
+    private fun changed() { main.post { ver++ }; Ver.bump() }
     private fun say(s: String) = Ordenes.say(s)
 
     // ---------------------------------------------------------------- lo que guarda

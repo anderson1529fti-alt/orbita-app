@@ -120,14 +120,15 @@ internal class Lupa {
     fun cierra(): Boolean { if (!on) return false; on = false; q = ""; return true }
 }
 
-/** El título de una pestaña y, a la derecha, sus botones; el fondo aparece al subir lo de debajo ([s], de 0 a 1). Con [lupa], se escribe ahí mismo. */
+/** El título de una pestaña y, a la derecha, sus botones; el fondo aparece al subir lo de debajo ([s], de 0 a 1). Con [lupa], se escribe ahí mismo; con [atras], una flecha para volver. */
 @Composable
-internal fun Dintel(sk: Skin, titulo: String, s: () -> Float, lupa: Lupa? = null, pista: String = "", sitio: String = "", derecha: @Composable RowScope.() -> Unit = {}) {
+internal fun Dintel(sk: Skin, titulo: String, s: () -> Float, lupa: Lupa? = null, pista: String = "", sitio: String = "", atras: (() -> Unit)? = null, derecha: @Composable RowScope.() -> Unit = {}) {
     val p = sk.pal; val abierta = lupa?.on == true; val x = animateFloatAsState(if (abierta) 1f else 0f, tween(Mov.ms(Mov.nivel(), 250), easing = CURVA), label = "lupa")
     Box(Modifier.fillMaxWidth().height(DINTEL.dp).drawBehind {
         val v = s().coerceIn(0f, 1f); if (v > 0f) { val al = size.height + 12 * density; drawRect(Brush.verticalGradient(0f to p.bg, .7f to p.bg, 1f to p.bg.copy(alpha = 0f), endY = al), size = Size(size.width, al), alpha = v) }
     }) {
-        Row(Modifier.fillMaxSize().padding(start = 20.dp, end = if (lupa == null) 9.dp else 53.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(start = if (atras == null) 20.dp else 6.dp, end = if (lupa == null) 9.dp else 53.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (atras != null) Redondo(Dib.ATRAS, "Volver", p.fg, "dintel-atras", 24f, atras)
             T(titulo, 27f * min(sk.tk, 1.15f), p.fg, Modifier.weight(1f).graphicsLayer { alpha = 1f - x.value }.semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.15f, ls = -.045f, maxLines = 1,
                 brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .05f to p.fg, .5f to p.accent, 1f to p.accent2) })
             if (!abierta) Row(Modifier.graphicsLayer { alpha = 1f - x.value }, verticalAlignment = Alignment.CenterVertically, content = derecha)
@@ -301,7 +302,7 @@ internal fun tonoDe(m: Monton): Float = (m.caras.firstOrNull() ?: m.ids.firstOrN
 
 /** Un artista: su portada en redondo, con una órbita alrededor que llega hasta donde le has escuchado ([peso], de 0 a 1). */
 @Composable
-internal fun Artista9(m: Monton, peso: Float, sk: Skin, lado: Float, sitio: String, modifier: Modifier = Modifier, suena: Boolean = false, toca: () -> Unit) {
+internal fun Artista9(m: Monton, peso: Float, sk: Skin, lado: Float, sitio: String, modifier: Modifier = Modifier, suena: Boolean = false, debajo: String = Discoteca.canciones(m.ids.size), toca: () -> Unit) {
     val p = sk.pal; val v = remember(m.clave) { Animatable(if (Mov.nivel() == 0) peso else 0f) }; LaunchedEffect(peso) { v.animateTo(peso, tween(Mov.ms(Mov.nivel(), 700), easing = CURVA)) }
     Column(modifier.width(lado.dp).spot(sitio).semantics(mergeDescendants = true) { role = Role.Button }.press(.96f, feel = true, onClick = toca), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(lado.dp).drawBehind {
@@ -316,7 +317,7 @@ internal fun Artista9(m: Monton, peso: Float, sk: Skin, lado: Float, sitio: Stri
             if (suena) Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0x85000000)), contentAlignment = Alignment.Center) { Sonando(Color.White, Bar.playing, Modifier.size(24.dp, 20.dp)) }
         }
         T(m.nombre, 14.5f * sk.tk, if (suena) p.accent else p.fg, Modifier.padding(top = 7.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1, align = TextAlign.Center)
-        T(Discoteca.canciones(m.ids.size), 13f * sk.tk, p.muted, lh = 1.35f, maxLines = 1, align = TextAlign.Center)
+        T(debajo, 13f * sk.tk, p.muted, lh = 1.35f, maxLines = 1, align = TextAlign.Center)
     }
 }
 

@@ -12,9 +12,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,33 +23,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlinx.coroutines.launch
 
 /**
  * Fase 4, parte 2 · «Tu voz» hecho por Android: tus frases de DJ por huecos (saludo, entre canciones, antes de una
@@ -63,13 +71,14 @@ import kotlin.math.roundToInt
 object TuVoz {
     private val main = Handler(Looper.getMainLooper())
 
-    class Slot(val id: String, val name: String, val ex: String)
+    /** Un sitio donde suenan tus frases: cuándo ([cuando]) y qué se puede decir ([ex]). */
+    class Slot(val id: String, val name: String, val cuando: String, val ex: String)
     val SLOTS = listOf(
-        Slot("saludo", "Saludo", "Suena al empezar una mezcla o la radio. Por ejemplo: «¡Bienvenidos a mi radio!» o «Esto es Órbita FM y aquí mando yo»."),
-        Slot("siguiente", "Entre canciones", "Frases cortas para pasar de una canción a otra: «Seguimos», «Escucha esta», «Vamos con la siguiente»."),
-        Slot("favorita", "Antes de una favorita", "Suena antes de las canciones con corazón: «Esta es de mis favoritas»."),
-        Slot("ruleta", "Ruleta", "Suena cuando gira la ruleta: «¡La ruleta ha hablado!»."),
-        Slot("libre", "Cuñas libres", "Lo que quieras: un grito, una risa, tu frase de siempre. Se mezclan con las de «Entre canciones».")
+        Slot("saludo", "Saludo", "Al empezar una mezcla o la radio", "«Esto es Órbita FM, y aquí mando yo»"),
+        Slot("siguiente", "Entre canciones", "Para pasar de una canción a otra", "«Seguimos», «Escucha esta» o «Vamos con la siguiente»"),
+        Slot("favorita", "Antes de una favorita", "Antes de las que tienen corazón", "«Esta es de mis favoritas»"),
+        Slot("ruleta", "Ruleta", "Cuando gira la ruleta", "«¡La ruleta ha hablado!»"),
+        Slot("libre", "Cuñas libres", "Entre canciones, de vez en cuando", "un grito, una risa o tu frase de siempre")
     )
 
     class Take(val id: String, val slot: String, val label: String, val start: Double, val end: Double, val duration: Double, val peaks: List<Double>, val addedAt: Double)
@@ -88,7 +97,13 @@ object TuVoz {
     fun del(id: String) { Store.dropBlobs("voice", id); Store.delRec("voice", id); Ver.bump() }
 
     // ---------------------------------------------------------------- grabar
-    class Rec(val target: String, val file: File, val t0: Long, val max: Int, val r: MediaRecorder) { var lvl = 0f; var secs = 0.0 }
+    class Rec(val target: String, val file: File, val t0: Long, val max: Int, val r: MediaRecorder) {
+        var lvl = 0f; var secs = 0.0
+        /** Lo último que se ha oído (cada 120 ms, en redondo), cuántas veces se ha mirado y cuándo la última: la onda en vivo. */
+        val olas = FloatArray(OLAS); var k = 0; var ts = 0L
+    }
+    /** Cuántas barras tiene la onda en vivo. */
+    const val OLAS = 44
     var rec by mutableStateOf<Rec?>(null); private set
     /** (cada 120 ms mientras graba: el tiempo y el nivel del botón) */
     var tick by mutableIntStateOf(0); private set
@@ -134,6 +149,7 @@ object TuVoz {
             R.secs = (SystemClock.uptimeMillis() - R.t0) / 1000.0
             val m = try { R.r.maxAmplitude } catch (t: Throwable) { 0 }
             R.lvl = R.lvl * 0.6f + (m / 32767f) * 0.4f
+            R.olas[R.k++ % OLAS] = R.lvl; R.ts = SystemClock.uptimeMillis()
             tick++
             if (R.secs >= R.max) stopRec() else poll(R)
         }, 120)
@@ -240,130 +256,82 @@ object TuVoz {
 }
 
 // ================================================================ la pantalla
-private const val V_EDIT = "M4 20h4L19 9l-4-4L4 16z"
-private const val V_TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
-
+/** «Tu voz» (9.0 beta 5): tus frases de DJ, cada una en su sitio, con un micrófono que enseña cómo te oye; y las canciones que cantas tú. */
 @Composable
 fun VozScreen() {
-    val sk = rememberSkin()
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val v = Ver.n
-    val takes = TuVoz.takes().sortedWith(compareBy({ it.addedAt }, { it.id }))
+    val sk = rememberSkin(); val p = sk.pal; Ver.mira(); val sc = UiState.pageScroll("voz"); val d = LocalDensity.current.density; val takes = TuVoz.takes().sortedWith(compareBy({ it.addedAt }, { it.id }))
+    // (sin nada grabado, el primero ya está abierto)
+    var abierto by rememberSaveable { mutableStateOf(if (takes.isEmpty()) TuVoz.SLOTS[0].id else "") }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(UiState.pageScroll("voz")).padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom()), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-            PageHead("Tu voz", if (takes.isNotEmpty()) "${takes.size} ${if (takes.size == 1) "grabación" else "grabaciones"}" else "", sk)
-            T("Graba frases cortas y sé tu propio DJ: sonarán entre canciones en lugar de la voz de Nova, con la música bajando justo cuando empiezas a hablar. Recorto el silencio del principio y del final de cada grabación para que entre a tiempo.", 16f * sk.tk, p.muted)
-            InfoBox("Lo que esta app no puede hacer:", " clonar tu voz para que diga frases nuevas o cante canciones. Para eso hace falta un modelo de clonación de voz, y la app no puede conectarse a ninguno. Usa tus grabaciones tal cual las haces.", sk)
-            RowWrap {
-                Lbl("¿Quién habla entre canciones?", sk)
-                Seg(listOf("nova" to "Nova", "mine" to "Mi voz", "mix" to "Las dos"), Nova.who(), sk) { TuVoz.setWho(it) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (s in TuVoz.SLOTS) SlotCard(s, takes.filter { it.slot == s.id }, sk) }
-            Panel(sk, glow = true) {
-                H2("Tus canciones cantadas", sk)
-                Note("¿Te has grabado cantando? Sube la grabación y se añade a tu biblioteca con la etiqueta «Mi voz». La DJ la pinchará como cualquier otra canción.", sk)
-                val mine = Lib.tracks.count { it.mine }
-                RowWrap {
-                    RecBtn("mine", "Grabarme cantando", primary = true, small = false, sk = sk)
-                    HBtn("Subir grabación", sk) { Biblio.pick(true) }
-                    if (mine > 0) Note("$mine ${if (mine == 1) "canción tuya" else "canciones tuyas"} en la biblioteca", sk)
+        Column(Modifier.fillMaxSize().verticalScroll(sc).padding(start = 20.dp, end = 20.dp, top = DINTEL.dp, bottom = Tubo.viewBottom() + 20.dp), Arrangement.spacedBy(14.dp)) {
+            T("Graba frases cortas y suenan entre canciones: la música baja justo cuando hablas.", 15.5f * sk.tk, p.muted, Modifier.cascade(0).padding(bottom = 4.dp), lh = 1.45f)
+            Recuadro("tuvoz.quien", "Quién presenta", sk, Modifier.cascade(1)) { Tira(AjustesMapa.QUIEN, Nova.who(), sk, "Quién presenta") { TuVoz.setWho(it) } }
+            Recuadro("tuvoz.frases", "Tus frases", sk, Modifier.cascade(2)) {
+                TuVoz.SLOTS.forEachIndexed { i, s ->
+                    val van = takes.filter { it.slot == s.id }; val ab = abierto == s.id
+                    RenglonAbre(null, s.name, s.cuando, sk, ab, { abierto = if (ab) "" else s.id }, Modifier.spot("voz-${s.id}"), primero = i == 0, derecha = { if (van.isNotEmpty()) Pastillita("${van.size}", sk) }) {
+                        T("Por ejemplo: ${s.ex}.", 14.5f * sk.tk, p.muted, Modifier.padding(bottom = 10.dp), lh = 1.4f)
+                        for (c in van) key(c.id) { Toma9(c, sk) }
+                        Graba9(s.id, if (van.isEmpty()) "Grabar" else "Grabar otra", "Subir archivo", sk, Modifier.padding(top = 4.dp, bottom = 12.dp)) { TuVoz.pickFor(s.id) }
+                    }
                 }
-                Note("Consejo: usa auriculares si cantas encima de una canción, para que el micrófono no recoja la música. La grabación se para sola a los 10 minutos.", sk)
             }
+            Recuadro("tuvoz.canta", "Cantadas por ti", sk, Modifier.cascade(3)) {
+                val mine = Lib.tracks.count { it.mine }
+                Parrafo("Grábate cantando y la canción entra en tu música, como una más." + (if (mine == 0) "" else if (mine == 1) " Ya tienes una." else " Ya tienes $mine."), sk, Modifier.padding(bottom = 14.dp))
+                Graba9("mine", "Grabarme", "Subir grabación", sk) { Biblio.pick(true) }
+                Parrafo("Con auriculares, el micrófono no recoge la música. Se para sola a los 10 minutos.", sk, Modifier.padding(top = 12.dp))
+            }
+            Parrafo("Órbita no imita tu voz para decir frases nuevas: suenan tus grabaciones, tal cual.", sk, Modifier.padding(horizontal = 6.dp), centro = true)
         }
+        Dintel(sk, "Tu voz", { sc.value / (18f * d) }, atras = { Nativo.goBack() })
         ToastHost(sk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
+/** Una toma: oírla, su forma, lo que dura, recortarla o quitarla. */
 @Composable
-private fun SlotCard(s: TuVoz.Slot, takes: List<TuVoz.Take>, sk: Skin) {
-    val p = sk.pal
-    Panel(sk, gap = 12.dp) {
-        HeadWith({ T(s.name, 16.8f * sk.tk, p.fg, family = sk.display, weight = sk.displayWeight, ls = -0.02f) }) {
-            // «pill» (verde si ya hay tomas)
-            val c = if (takes.isNotEmpty()) p.good else p.muted
-            Box(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(999.dp)).border(sk.b, if (takes.isNotEmpty()) p.good else p.line2, RoundedCornerShape(999.dp)).padding(horizontal = 7.dp + sk.b, vertical = 2.dp + sk.b)) {
-                T("${takes.size} ${if (takes.size == 1) "toma" else "tomas"}".uppercase(), 9.92f * sk.tk, c, family = Mono, weight = FontWeight.SemiBold, ls = 0.1f, maxLines = 1)
+private fun Toma9(c: TuVoz.Take, sk: Skin) {
+    val p = sk.pal; val pk = c.peaks.ifEmpty { listOf(.4, .7, .5, .9, .6, .3) }; val s = max(0.0, (if (c.end > 0) c.end else c.duration) - c.start); var seVe by remember { mutableStateOf(false) }; val crece = crecida(remember(c.id) { FloatArray(pk.size) { pk[it].toFloat() } }, seVe)
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).alVerse { seVe = true }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).semantics { contentDescription = "Oír ${c.label}"; role = Role.Button }.press(.88f, feel = true) { TuVoz.play(c) }.background(p.wash, CircleShape), contentAlignment = Alignment.Center) { Dibuja(Dib.PLAY, 20f, p.accent) }
+        Column(Modifier.weight(1f)) {
+            Box(Modifier.fillMaxWidth().widthIn(max = 150.dp).height(22.dp).drawBehind {
+                val n = pk.size; val paso = size.width / n; val w = min(paso * .56f, 4 * density)
+                for (i in 0 until n) { val h = max(w, crece.alto(i) * size.height); drawRoundRect(p.accent, Offset(i * paso, (size.height - h) / 2), Size(w, h), CornerRadius(w / 2), alpha = .9f) }
+            })
+            T(c.label + ", " + String.format(java.util.Locale.US, "%.1f", s).replace('.', ',') + " s", 14f * sk.tk, p.muted, Modifier.padding(top = 2.dp), lh = 1.35f, maxLines = 1)
+        }
+        Redondo(Dib.LAPIZ, "Recortar ${c.label}", p.muted, "voz-lapiz", 19f) { Ventanas.openClipEdit(c.id) }
+        Quitar(c.label, sk, "voz-quita") { TuVoz.del(c.id) }
+    }
+}
+
+/** Grabar y, a su lado, traer un archivo. Grabando: el botón, en rojo, para; y encima se ve cómo te oye el micrófono. */
+@Composable
+private fun Graba9(sitio: String, texto: String, sube: String, sk: Skin, modifier: Modifier = Modifier, trae: () -> Unit) {
+    val p = sk.pal; val r = TuVoz.rec; val on = r != null && r.target == sitio; val luz = enciende(on, 240)
+    Column(modifier.fillMaxWidth()) {
+        Abre(on) { if (r != null) Ola9(r, sk) }
+        ParDeBotones { m ->
+            val seg = if (on) { TuVoz.tick; Cerebro.fmt(r!!.secs) } else ""
+            Row(m.spot("voz-graba-$sitio").semantics { contentDescription = if (on) "Parar" else texto; role = Role.Button }.press(.95f, feel = true) { TuVoz.toggle(sitio) }.height(48.dp).drawBehind {
+                val e = CornerRadius(24 * density); drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), cornerRadius = e); val k = luz.value; if (k > 0f) drawRoundRect(p.bad, cornerRadius = e, alpha = k)
+            }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                if (on) Box(Modifier.size(13.dp).background(Color.White, RoundedCornerShape(3.dp))) else Dibuja(Dib.MIC, 19f, p.onAccent)
+                T(if (on) "Parar, $seg" else texto, 15f * sk.tk, if (on) Color.White else p.onAccent, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1, num = on)
             }
-        }
-        T(s.ex, 14.08f * sk.tk, p.muted)
-        if (takes.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (c in takes) TakeRow(c, sk) }
-        HFlow(8.dp, 8.dp) {
-            RecBtn(s.id, if (takes.isEmpty()) "Grabar" else "Grabar otra toma", primary = takes.isEmpty(), small = true, sk = sk)
-            HBtn("Subir archivo", sk, kind = 1) { TuVoz.pickFor(s.id) }
+            Row(m.spot("voz-sube-$sitio").semantics { role = Role.Button }.press(.95f, !on, feel = true, onClick = trae).height(48.dp).background(ink(.09f), CircleShape).padding(horizontal = 14.dp), Arrangement.Center, Alignment.CenterVertically) { T(sube, 15f * sk.tk, p.fg, weight = FontWeight.Bold, lh = 1.25f, maxLines = 1) }
         }
     }
 }
-
+/** Lo que oye el micrófono, en vivo: las barras entran por la derecha y se van por la izquierda, sin saltos. */
 @Composable
-private fun TakeRow(c: TuVoz.Take, sk: Skin) {
-    val p = sk.pal
-    val shape = sk.r(11f)
-    Row(Modifier.fillMaxWidth().clip(shape).background(hole(0.3f)).border(sk.b, p.line, shape).padding(horizontal = 8.dp + sk.b, vertical = 6.dp + sk.b),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        VIcon(H_PLAY, sk, fill = true) { TuVoz.play(c) }
-        // la forma de la grabación («wave»)
-        val pk = c.peaks.ifEmpty { listOf(.4, .7, .5, .9, .6, .3) }
-        Canvas(Modifier.size((pk.size * 5 - 2).dp, 22.dp)) {
-            val w = 3.dp.toPx()
-            pk.forEachIndexed { i, v ->
-                val h = max(3, (v * 22).roundToInt()).dp.toPx()
-                drawRoundRect(p.good.copy(alpha = 0.85f), Offset(i * 5.dp.toPx(), (size.height - h) / 2), Size(w, h), CornerRadius(2.dp.toPx() * sk.round))
-            }
-        }
-        T(c.label, 14.08f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.Bold, maxLines = 1)
-        T(String.format(java.util.Locale.US, "%.1f s", max(0.0, (if (c.end > 0) c.end else c.duration) - c.start)), 12f * sk.tk, p.muted, family = Mono, maxLines = 1)
-        VIcon(V_EDIT, sk) { Ventanas.openClipEdit(c.id) }
-        ArmDel(sk) { TuVoz.del(c.id) }
-    }
+private fun Ola9(r: TuVoz.Rec, sk: Skin) {
+    val p = sk.pal; val g = pulso(true, 2)
+    Box(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(58.dp).clipToBounds().drawBehind {
+        g(); val n = TuVoz.OLAS; val paso = size.width / (n - 2); val w = paso * .52f; val f = ((SystemClock.uptimeMillis() - r.ts) / 120f).coerceIn(0f, 1f); val k = r.k
+        for (i in 0 until n) { val j = k - n + i; val v = if (j < 0) 0f else sqrt(min(1f, r.olas[j % n] * 2.4f)); val h = max(w, v * size.height); val x = (i - f) * paso
+            drawRoundRect(lerp(p.accent, p.bad, i / (n - 1f)), Offset(x, (size.height - h) / 2), Size(w, h), CornerRadius(w / 2), alpha = min(1f, (i + 1) / 9f)) }
+    })
 }
-
-/** «icon-btn» (34 × 34, el icono de 16). */
-@Composable
-private fun VIcon(path: String, sk: Skin, fill: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp).clip(sk.r(10f)).press(onClick = onClick), contentAlignment = Alignment.Center) { Ico(path, 16f, sk.pal.muted, fill = fill, sw = 2f) }
-}
-
-/** La papelera que pregunta antes («¿Borrar?» durante 3 segundos; el segundo toque borra). */
-@Composable
-private fun ArmDel(sk: Skin, run: () -> Unit) {
-    val p = sk.pal
-    var armed by remember { mutableStateOf(false) }
-    if (armed) LaunchedEffect(Unit) { delay(3000); armed = false }
-    if (!armed) VIcon(V_TRASH, sk) { armed = true }
-    else Box(Modifier.height(34.dp).clip(sk.r(10f)).border(sk.b, p.bad, sk.r(10f)).press { armed = false; run() }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        T("¿Borrar?", 12.8f * sk.tk, p.bad, weight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-
-/** El botón de grabar («btn rec»): su punto; grabando, rojo, con el tiempo y un aro que crece con tu voz. */
-@Composable
-private fun RecBtn(target: String, idle: String, primary: Boolean, small: Boolean, sk: Skin) {
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val tk = TuVoz.tick
-    val R = TuVoz.rec
-    val on = R != null && R.target == target
-    val rad = if (small) 11f else 14f
-    val shape = sk.r(rad)
-    val fs = (if (small) 13.6f else 15f) * sk.tk
-    val bad = p.bad
-    val lvl = if (on) min(1f, R!!.lvl * 2.5f) else 0f
-    val fg = if (on) Color.White else if (primary) p.onAccent else p.fg
-    var m: Modifier = Modifier
-    if (on) m = m.drawBehind {
-        val s = lvl * 12.dp.toPx()
-        if (s > 0.5f) drawRoundRect(hsl(350f, 1f, 0.7f, 0.3f), Offset(-s, -s), Size(size.width + 2 * s, size.height + 2 * s), CornerRadius((rad * sk.round).dp.toPx() + s))
-    } else if (primary) m = m.glow(p.glow, (rad * sk.round).dp, 30.dp, 10.dp, (-10).dp)
-    m = m.press { TuVoz.toggle(target) }.clip(shape)
-    m = if (on) m.background(bad).border(sk.b, bad, shape) else if (primary) m.background(p.grad).padding(sk.b) else m.background(ink(0.04f)).border(sk.b, p.line2, shape)
-    Row(m.padding(horizontal = (if (small) 13.dp else 18.dp) + (if (on || !primary) sk.b else 0.dp), vertical = (if (small) 8.dp else 12.dp) + (if (on || !primary) sk.b else 0.dp)),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // el punto (grabando, parpadea)
-        // (8.3 · lo que parpadea se lee en su capa: no se rehace el botón entero en cada fotograma)
-        val luce = remember { mutableStateOf(true) }
-        if (on && !Nativo.reduceMotion()) LaunchedEffect(Unit) { try { while (true) { reposa(400); luce.value = !luce.value } } finally { luce.value = true } }
-        Box(Modifier.size(10.dp).graphicsLayer { alpha = if (luce.value) 1f else 0f }.clip(CircleShape).background(fg))
-        T(if (on) "Detener · ${Cerebro.fmt(R!!.secs)}" else idle, fs, fg, weight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-

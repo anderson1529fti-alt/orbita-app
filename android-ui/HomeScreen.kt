@@ -398,12 +398,6 @@ internal fun Toggle(text: String, on: Boolean, sk: Skin, icon: String? = null, o
     }
 }
 
-/** Varias opciones pegadas, una marcada (las duraciones de la mezcla). 8.1 · Como las demás: [SegPill]. */
-@Composable
-internal fun SegRow(items: List<JSONObject>, sk: Skin) {
-    SegPill(items.size, items.indexOfFirst { it.on("on") }, sk, label = { items[it].str("t") }) { tap(items[it]) }
-}
-
 // ---------------------------------------------------------------- la pantalla
 /** «Ahora» (9.0 · la nueva, en InicioNueva.kt, con sus dos diseños: «Con todo» y «Más limpia»). */
 @Composable

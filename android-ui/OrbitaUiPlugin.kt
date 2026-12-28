@@ -67,11 +67,8 @@ object UiState {
     var hOut by mutableStateOf<JSONObject?>(null)
     /** Lo que se le está escribiendo a Nova en «Ahora» (se conserva al cambiar de pantalla). */
     var homeDraft by mutableStateOf("")
-    // ---- 4.6 · las pantallas que siguen («Mis listas»…): cada parte de cada una, con la clave «pantalla.parte»
-    val PAGES = setOf("listas", "tu")
     /** 9.0 beta 5 · Cuántas colas se han puesto (cambia al poner otra). */
     var cola by mutableStateOf(0)
-    val pages = mutableStateMapOf<String, JSONObject>()
     private val pageScrolls = HashMap<String, ScrollState>()
     fun pageScroll(name: String): ScrollState = pageScrolls.getOrPut(name) { ScrollState(0) }
     /** Cada vez que la pantalla nativa se aparta (para que no se quede a la vista nada suyo: una lista desplegada). */
@@ -181,19 +178,6 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         }
     }
 
-    /** Para las pruebas: «Mis listas» o «Tú» tal como los prepara Android (las mismas piezas que mandaba la web). */
-    fun natPage(call: Llamada) {
-        val name = call.getString("name", "") ?: ""
-        activity.runOnUiThread {
-            try {
-                Paginas.sync(name, true)
-                val r = JSObject()
-                for ((k, v) in UiState.pages) if (k.startsWith("$name.")) r.put(k.substring(name.length + 1), v)
-                call.resolve(r)
-            } catch (t: Throwable) { call.reject(t.message ?: "error") }
-        }
-    }
-
     /** Para las pruebas: mueve una pantalla nativa hasta «y» (en puntos), para sacar sus capturas. */
     fun natScroll(call: Llamada) {
         val name = call.getString("name", "") ?: ""
@@ -227,7 +211,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("intro", introState); r.put("introT", Intro.times()); r.put("estreno", Estreno.info()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
-            r.put("buscar", Buscar.natInfo()); r.put("listas", Listados.natInfo())
+            r.put("buscar", Buscar.natInfo()); r.put("listas", Listados.natInfo()); r.put("tu", Vivido.natInfo())
             val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
             val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)
             if (last != null) { val l = JSObject(); l.put("start", last.start); l.put("end", last.end); l.put("duration", last.duration); l.put("peaks", last.peaks.size); l.put("label", last.label); vz.put("last", l) }

@@ -83,7 +83,7 @@ internal object Montones {
     private fun idsDe(p: Map<String, Any?>): List<String> = (Json.list(p["trackIds"]) ?: emptyList()).map { Json.s(it) }
     /** Las portadas de una lista: las de sus primeras canciones, sin repetir disco. */
     private fun caras(l: List<Track>): List<String> { val c = l.filter { Lib.coverFile(it) != null }; val d = c.distinctBy { if (it.album.isBlank()) it.id else Hallar.llana(it.album) + "|" + Hallar.llana(it.artist) }; return (if (d.size >= 4) d else c.distinctBy { it.id }).take(4).map { it.id } }
-    private fun de(tipo: String, clave: String, nombre: String, sub: String, ids: List<String>): Monton { val l = ids.mapNotNull { Lib.byId(it) }; return Monton(tipo, clave, nombre, sub, l.map { it.id }, l.sumOf { it.duration }, l.sumOf { it.listenSec }, caras(l)) }
+    fun de(tipo: String, clave: String, nombre: String, sub: String, ids: List<String>): Monton { val l = ids.mapNotNull { Lib.byId(it) }; return Monton(tipo, clave, nombre, sub, l.map { it.id }, l.sumOf { it.duration }, l.sumOf { it.listenSec }, caras(l)) }
     fun de(p: Map<String, Any?>): Monton = de("lista", Json.s(p["id"]), Json.s(p["name"]).ifBlank { "Sin nombre" }, Json.s(p["description"]), idsDe(p))
     fun de(l: Solas.Hecha): Monton = de("nova", l.clave, l.nombre, l.dice, l.ids)
     /** Las canciones a las que les has dado al corazón, las últimas en llegar delante (null si no hay ninguna). */
@@ -168,7 +168,7 @@ private fun Dentro(m: Monton, sk: Skin, lv: Int) {
                 if (m.tipo == "artista" && !edita) Box(Modifier.size(50.dp).spot("monton-radio").semantics { contentDescription = "Suena ${m.nombre} y lo que se le parece"; role = Role.Button }.press(.9f, feel = true) { Montones.parecidas(m) }.background(ink(.09f), CircleShape), contentAlignment = Alignment.Center) { Dibuja(Dib.RADIO, 22f, p.fg) }
             } }
             if (suya) item("#mandos") { Mandos(m, sk) }
-            if (m.tipo == "nova") item("#mandos") { Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp)) { BotonAj("Guardar en tus listas", sk, Modifier.spot("monton-guarda"), dib = Dib.SUMA) { Montones.guardaComoTuya(m) } } }
+            if (m.tipo == "nova" || m.tipo == "mes" || m.tipo == "dia") item("#mandos") { Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp)) { BotonAj("Guardar en tus listas", sk, Modifier.spot("monton-guarda"), dib = Dib.SUMA) { Montones.guardaComoTuya(m) } } }
             item("#aire") { Spacer(Modifier.height(10.dp)) }
             if (m.ids.isEmpty()) item("#nada") { Vacio9("Aún no tiene canciones", "", sk, dib = Dib.MUSICA) { BotonAj("Añadir canciones", sk, Modifier.padding(top = 14.dp).spot("monton-suma"), principal = true, dib = Dib.SUMA) { Sumar.abre(m.clave) } } }
             items(ve.size, { "q:" + ve[it] }, { "fila" }) { k ->

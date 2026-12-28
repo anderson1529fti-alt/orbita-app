@@ -25,6 +25,8 @@ internal object Diario {
     }
     /** «agosto» o, si no es de este año, «agosto de 2025». */
     fun nombre(clave: String, hoy: String): String = MESES[mes(clave) - 1] + (if (anio(clave) == anio(hoy)) "" else " de ${anio(clave)}")
+    /** «diciembre de 2026», siempre con su año. */
+    fun entero(clave: String): String = MESES[mes(clave) - 1] + " de ${anio(clave)}"
     fun corto(clave: String): String = MESES[mes(clave) - 1].take(3)
     /** Con cuál se entra: el de ahora o, si aún no tiene nada, el último que lo tenga ("": con ninguno, todo junto). */
     fun deEntrada(segs: Map<String, Double>, hoy: String): String = segs.filter { it.value >= 60 && it.key <= hoy }.keys.maxOrNull() ?: ""

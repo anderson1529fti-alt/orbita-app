@@ -291,7 +291,7 @@ object Nativo {
                 if (o.optString("key") in listOf("lkTicker", "lkForYou", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
             }
             // ---- «Ahora»
-            "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
+            "hTap" -> Inicio.onTap(o)
             "hAsk" -> Ordenes.run(o.optString("text"))
             // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
             "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
@@ -391,7 +391,6 @@ object Nativo {
         if (v != "karaoke" && Canta.enTab && "karaoke" in Ventanas.stack) Ventanas.close("karaoke")
         if (v == "inicio") Inicio.sync(true)
         if (v == "chat") chatSync()
-        if (v in Paginas.NAMES) { UiState.screen = v; Paginas.sync(v, true) }
         Prefs.set("lastView", v)
         Ver.bump()
         ui?.nativoShow(v)
@@ -412,11 +411,11 @@ object Nativo {
     }
 
     fun libraryChanged() { pushLibrary(); Biblio.mira(); if (Player.has()) Player.barSync() }
-    fun onTrack(t: Track) { UiState.nowId = t.id; Paginas.mark("tu") }
+    fun onTrack(t: Track) { UiState.nowId = t.id }
     fun onQueue() { Ventanas.refresh("np") }
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
-    fun onMemory() { Paginas.mark("tu"); Inicio.mark() }
+    fun onMemory() { Vivido.mark(); Inicio.mark() }
     fun onHome() { Inicio.mark() }
     /** Algo nuevo en la conversación: si se está viendo, se enseña. */
     fun onChat() { if (on) main.post { if (UiState.screen == "chat") chatSync() } }
@@ -434,7 +433,7 @@ object Nativo {
         UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
         UiState.chatMic = Oido.available()
     }
-    fun onLists() { Paginas.mark("listas"); Ver.bump() }
+    fun onLists() { Ver.bump() }
 
     /** Animaciones reducidas (las del móvil quitadas, salvo que en Ajustes se pida animar Órbita igualmente: [Escala]). */
     fun reduceMotion(): Boolean = Escala.quitadas()

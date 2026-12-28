@@ -450,7 +450,7 @@ private class Traslado {
 }
 @Composable
 private fun OrbitaScreen(scr: String) {
-    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr == "karaoke" -> CantaScreen(); scr == "listas" && Nativo.on -> ListasScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> MusicaScreen() }
+    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr == "karaoke" -> CantaScreen(); scr == "listas" && Nativo.on -> ListasScreen(); scr == "tu" && Nativo.on -> TuScreen(); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> MusicaScreen() }
 }
 
 /** Borde de rayas (los recuadros «vacíos» de la app). */

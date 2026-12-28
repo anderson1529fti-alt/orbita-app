@@ -24,6 +24,7 @@ fun tira() {
 fun nombres() {
     mira("el mes de este año, a secas", Diario.nombre("2026-08", "2026-12") == "agosto", Diario.nombre("2026-08", "2026-12"))
     mira("el de otro año, con su año", Diario.nombre("2025-12", "2026-12") == "diciembre de 2025", Diario.nombre("2025-12", "2026-12"))
+    mira("entero, siempre con su año", Diario.entero("2026-12") == "diciembre de 2026")
     mira("en corto", Diario.corto("2026-01") == "ene" && Diario.corto("2026-09") == "sep")
 }
 

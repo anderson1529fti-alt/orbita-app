@@ -196,7 +196,7 @@ object RcWin {
         paused = on; val now = SystemClock.uptimeMillis()
         if (on) pausedAt = now else { t0 += now - (if (pausedAt > 0) pausedAt else now); pausedAt = 0 }
     }
-    fun close() { if ("recap" !in Ventanas.stack) return; gen++; Voz.stop(); Ventanas.gone("recap"); Paginas.mark("tu") }
+    fun close() { if ("recap" !in Ventanas.stack) return; gen++; Voz.stop(); Ventanas.gone("recap") }
     fun tap(x: Float) { pause(false); val ni = i + (if (x < 0.3f) -1 else 1); if (ni < slides.size) show(ni) }
 
     // lo que se toca dentro
