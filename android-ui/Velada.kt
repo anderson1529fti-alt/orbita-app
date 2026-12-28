@@ -81,8 +81,8 @@ internal object Velada {
     private fun hora(c: Calendar): String { val h = c.get(Calendar.HOUR_OF_DAY); return (if (h == 1) "la " else "las ") + "$h:${Momento.pad(c.get(Calendar.MINUTE))}" }
     /** De dónde viene lo que suena, en el reproductor. */
     fun deDonde(): String = if (puestas.size < 2) "Tu ${rato()}" else "Tu ${rato()}, hasta ${hasta()}"
-    /** Por dónde va, de 0 a 1. */
-    fun va(): Double = if (viva && largo > 0) (marcha.van / largo).coerceIn(0.0, 1.0) else 0.0
+    /** Por dónde va, de 0 a 1. (Con [van], que avisa a la pantalla cuando cambia.) */
+    fun va(): Double = if (viva && largo > 0) (van / largo).coerceIn(0.0, 1.0) else 0.0
 
     // ---------------------------------------------------------------- prepararla
     /** Con qué se hace: las tuyas que sirven, con lo que Nova sabe de cada una (tarda: aparte). */

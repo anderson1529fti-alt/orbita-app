@@ -113,7 +113,7 @@ private fun Formas9(sk: Skin) {
         Row(Modifier.fillMaxWidth()) { for (f in fs) key(f.first) {
             val on = va == f.first; val x = animateFloatAsState(if (on) 1f else 0f, tween(if (lv == 0) 0 else 220), label = f.first)
             Column(Modifier.weight(1f).spot("noche-forma-${f.first}").semantics { contentDescription = f.second; role = Role.RadioButton; selected = on }.press(.93f, feel = true) { v.elige(f.first) }.clip(RoundedCornerShape((16 * sk.round).dp)).background(ink(.09f * x.value)).padding(vertical = 9.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-                Garabato(f.third, Modifier.size(44.dp, 25.dp).graphicsLayer { alpha = .62f + .38f * x.value })
+                Garabato(f.third, Modifier.size(44.dp, 25.dp).graphicsLayer { val a = if (p.light) .85f else .62f; alpha = a + (1 - a) * x.value }, p.light)
                 T(f.second, tam, if (on) p.fg else p.muted, weight = if (on) FontWeight.Bold else FontWeight.Medium, lh = 1.3f, maxLines = 1)
             }
         } }

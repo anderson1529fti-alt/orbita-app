@@ -116,9 +116,9 @@ internal fun DrawScope.titilan(c: CieloDe, t: Float, alfa: Float = 1f, cuantas: 
 private fun conAlfa(rgb: Int, a: Float): Int = ((a.coerceIn(0f, 1f) * 255).roundToInt() shl 24) or (rgb and 0xFFFFFF)
 /**
  * La curva [c] (puntos de 0 a 1) en la malla: la cortina de luz que cuelga, que ondea con [t]; su brillo; y la línea, de [ancho] píxeles. Hasta [hasta]
- * (de 0 a 1), y con lo de antes de [ya], que ya ha sonado, apagado.
+ * (de 0 a 1), y con lo de antes de [ya], que ya ha sonado, apagado. Sobre un fondo [claro], la línea va con sus colores enteros.
  */
-internal fun Malla.dibujada(c: FloatArray, w: Float, arriba: Float, suelo: Float, ancho: Float, t: Float, hasta: Float = 1f, ya: Float = 0f, cortina: Float = .5f, brillo: Boolean = true) {
+internal fun Malla.dibujada(c: FloatArray, w: Float, arriba: Float, suelo: Float, ancho: Float, t: Float, hasta: Float = 1f, ya: Float = 0f, cortina: Float = .5f, brillo: Boolean = true, claro: Boolean = false) {
     val n = c.size; if (hasta <= 0f) return
     fun x(i: Int) = i / (n - 1f)
     fun alto(u: Float): Float { val q = u.coerceIn(0f, 1f) * (n - 1); val i = min(q.toInt(), n - 2); return c[i] + (c[i + 1] - c[i]) * (q - i) }
@@ -127,7 +127,7 @@ internal fun Malla.dibujada(c: FloatArray, w: Float, arriba: Float, suelo: Float
     val xs = ArrayList<Float>(n + 3); for (i in 0 until n) { val u = x(i); if (u < hasta) { if (ya > 0f && u >= ya && (xs.isEmpty() || xs.last() < ya)) { xs.add(ya - 1e-4f); xs.add(ya) }; xs.add(u) } }; xs.add(hasta)
     if (cortina > 0f) { empieza(); for (u in xs) { val y = alto(u); val r = .7f + .3f * sin(u * 12f + t * .5f) * sin(u * 29f - t * .8f); sigue(u * w, suelo - y * (suelo - arriba), 1f, conAlfa(Senda.tinta(y), cortina * r * luz(u))) }; cortina(suelo) }
     if (brillo) for ((a, f) in BRILLOS) { empieza(); for (u in xs) { val y = alto(u); sigue(u * w, suelo - y * (suelo - arriba), a * ancho, conAlfa(Senda.tinta(y), f * luz(u))) }; acaba() }
-    empieza(); for (u in xs) { val y = alto(u); sigue(u * w, suelo - y * (suelo - arriba), ancho, conAlfa(Malla.entre(-0x1000000 or Senda.tinta(y), -1, .22f), if (u < ya) .42f else 1f)) }; acaba()
+    empieza(); for (u in xs) { val y = alto(u); sigue(u * w, suelo - y * (suelo - arriba), ancho, conAlfa(if (claro) Senda.tinta(y) else Malla.entre(-0x1000000 or Senda.tinta(y), -1, .22f), if (u < ya) .42f else 1f)) }; acaba()
 }
 private val BRILLOS = listOf(7f to .10f, 3.6f to .20f)
 
@@ -329,10 +329,10 @@ internal fun NocheCara(modifier: Modifier) {
         if (viva) { val x = por.coerceIn(.04f, .96f); val y = suelo - c[(x * (c.size - 1)).roundToInt()] * (suelo - arriba); drawCircle(Color.White, 9 * d, Offset(x * w, y), alpha = .22f); drawCircle(Color.White, 4.5f * d, Offset(x * w, y)) }
     }
 }
-/** Una forma, en pequeño: solo su línea, con sus colores. */
+/** Una forma, en pequeño: solo su línea, con sus colores (sobre un fondo [claro] o uno oscuro). */
 @Composable
-internal fun Garabato(curva: FloatArray, modifier: Modifier, ancho: Float = 3f) {
+internal fun Garabato(curva: FloatArray, modifier: Modifier, claro: Boolean, ancho: Float = 3f) {
     val lv = Mov.nivel(); val era = remember { arrayOf(curva) }; val k = remember { Animatable(1f) }; val m = remember { Malla(512) }
     LaunchedEffect(curva) { if (era[0] !== curva && lv > 0) { k.snapTo(0f); k.animateTo(1f, tween(Mov.ms(lv, 420), easing = CURVA)) }; era[0] = curva }
-    Canvas(modifier) { val q = k.value; val o = era[0]; val c = if (q >= 1f) curva else FloatArray(curva.size) { o[it] + (curva[it] - o[it]) * q }; val a = ancho * density; m.vacia(); m.dibujada(Senda.fina(c, 40), size.width - a, a, size.height - a, a, 0f, cortina = 0f, brillo = false); drawIntoCanvas { x -> x.nativeCanvas.save(); x.nativeCanvas.translate(a / 2, 0f); x.nativeCanvas.malla(m); x.nativeCanvas.restore() } }
+    Canvas(modifier) { val q = k.value; val o = era[0]; val c = if (q >= 1f) curva else FloatArray(curva.size) { o[it] + (curva[it] - o[it]) * q }; val a = ancho * density; m.vacia(); m.dibujada(Senda.fina(c, 40), size.width - a, a, size.height - a, a, 0f, cortina = 0f, brillo = false, claro = claro); drawIntoCanvas { x -> x.nativeCanvas.save(); x.nativeCanvas.translate(a / 2, 0f); x.nativeCanvas.malla(m); x.nativeCanvas.restore() } }
 }
