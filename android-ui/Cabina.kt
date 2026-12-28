@@ -157,7 +157,7 @@ internal object Cabina {
         stopPv()
         val ok = Piezas.caben(list, Remix.MAX) { Lib.byId(it) != null }
         // (8.2 beta 5 · con cualquier canción: basta una; las demás se añaden dentro)
-        if (ok.size < MIN) { Nativo.toast("Elige una canción de tu biblioteca"); return }
+        if (ok.size < MIN) { Nativo.toast("Elige una canción de tu música"); return }
         ids.clear(); ids.addAll(ok); limpia(); sel = ""; err = ""; plan = null; linea = emptyList(); total = 0.0; projId = ""; name = ""; anadir = false; suyo = null; oido.clear()
         atras.olvida(); puede = false; abierto.clear(); evita = Remix.entradasRecientes()
         if (project != null) { projId = Json.s(project["id"]); name = Json.s(project["name"]); pon(project) }
@@ -918,7 +918,6 @@ internal object Cabina {
     /** Si casan (0), a medias (1) o no (2). (9.0 beta 4 · una canción, siempre consigo misma.) */
     fun marca(a: NovaRemix.Song, b: NovaRemix.Song): Int = if (a.id == b.id) 0 else NovaRemix.match(a, b)
     fun bpmOf(s: NovaRemix.Song): Int = (songs[s.id]?.bpm ?: (s.bpm / s.m)).roundToInt()
-    fun keyText(s: NovaRemix.Song): String = NovaRemix.keyCode(s.key) + if (s.shift != 0) " → " + NovaRemix.keyCode(s.keyOut) + (if (s.shift > 0) " (+½)" else " (−½)") else ""
     /** Por qué casan (o no) a y b, para la Cabina. */
     fun why(a: NovaRemix.Song, b: NovaRemix.Song): String {
         if (a.id == b.id) return "Es la misma canción: sigue a su ritmo y en su tono, desde otra parte."

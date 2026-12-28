@@ -3,7 +3,6 @@ package __PACKAGE__
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -44,7 +43,7 @@ object Cerebro {
         for (ch in s) { h = h xor ch.code; h *= 16777619 }
         return (h.toLong() and 0xFFFFFFFFL) / 4294967296.0
     }
-    fun cap(s: String): String = if (s.isEmpty()) s else s.substring(0, 1).uppercase() + s.substring(1)
+    fun cap(s: String): String = if (s.isEmpty()) s else if (s == "r&b") "R&B" else s.substring(0, 1).uppercase() + s.substring(1)
     fun argmax(a: DoubleArray): Int { var b = 0; for (i in a.indices) if (a[i] > a[b]) b = i; return b }
     fun listES(a: List<String>): String = if (a.size < 2) (a.firstOrNull() ?: "") else a.dropLast(1).joinToString(", ") + " y " + a.last()
     fun fmtLong(s0: Double): String {
@@ -288,7 +287,7 @@ object Cerebro {
     fun unban(id: String) { ban.remove(id); Prefs.set("banned", ban.toList()) }
 
     fun moreLikeThis() {
-        val t = Player.current(); if (t == null || t.net) { Nativo.toast("Pon una canción de tu biblioteca primero"); return }
+        val t = Player.current(); if (t == null || t.net) { Nativo.toast("Pon primero una canción de tu música"); return }
         val sims = similarTo(t, 15).map { it.id }; if (sims.isEmpty()) { Nativo.toast("Aún no conozco bien tu música: escucha unas cuantas canciones más"); return }
         Player.replaceAhead(sims); Player.setSource("mix"); Player.intros = emptyMap(); Player.mixEndless = mapOf("like" to t.id)
         if (Radio.on) Radio.set(false, true)
@@ -387,7 +386,7 @@ object Cerebro {
         val name = if (artistName.isNotEmpty()) "Solo $artistName" else if (rq.genres.isNotEmpty() && gNote.isEmpty()) "Solo ${rq.genres[0]}" else if (rq.liked) "Tus favoritas"
             else if (rq.fresh) "Por descubrir" else if (rq.forgotten) "Las que tenías olvidadas" else rq.name.ifEmpty { "Tu petición de ${m.day}" }
         val first = ids.firstOrNull()?.let { Lib.byId(it) }
-        val mix = Mix("local", name, "Elegida por ${Nova.name()} con lo que ha aprendido de ti: «$text».",
+        val mix = Mix("local", name, "Elegida por ${Nova.name()} con lo que ha aprendido de ti.",
             if (first != null) "${pick(listOf("Marchando", "Hecho", "Vamos allá", "Aquí lo tienes"))}: ${name.lowercase()}. Empezamos con ${nameOf(first)}." else "",
             ids, emptyMap(), emptyMap(), emptyList(), m.label, "auto", null)
         if (note.isNotEmpty()) mix.note = note
@@ -770,7 +769,7 @@ object Todo {
     fun startAll(fresh: Boolean = false) {
         if (fresh) { o = null; nextRound = null; loaded = true }
         val pl = pool()
-        if (pl.size < 2) { Nova.say("Todavía tienes muy pocas canciones para esto. Añade música a la biblioteca y te las pongo todas."); return }
+        if (pl.size < 2) { Nova.say("Todavía tienes muy pocas canciones para esto. Trae más música y te las pongo todas."); return }
         val x = st(); if (x == null || falta(x)) { nueva(pl) { startAll() }; return }
         if (vieja(x)) { repasa(x) { x["cuenta"] = CUENTA; startAll() }; return }
         mete(x); val ord = order(x); val n = ord.count { alive(it) }; val p = pos(x); val begun = p >= 0

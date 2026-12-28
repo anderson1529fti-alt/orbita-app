@@ -393,7 +393,9 @@ object Nativo {
     fun onBack() {
         awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
         val now = System.currentTimeMillis()
-        if (ready && Biblio.devState() == "granted" && now - lastBack > 60000) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, 800) }
+        // (9.0 · si vuelve de dar el permiso en los ajustes del móvil, se busca ya, aunque acabe de volver de otra cosa)
+        val ya = Biblio.devState() == "granted"; val estrena = ya != (UiState.musica.permiso == "granted")
+        if (ready && ya && (estrena || now - lastBack > 60000)) { lastBack = now; main.postDelayed({ Biblio.syncDevice(false) }, if (estrena) 0 else 800) } else if (ready && estrena) Biblio.mira()
         if (ready) { look(); bgSync(); Alarma.changed(); Ver.bump() }   // (9.0 · y los colores de la hora, si mientras tanto se ha hecho de noche)
     }
 
@@ -414,7 +416,7 @@ object Nativo {
     fun chatSync() {
         UiState.chatName = Nova.name()
         val t = Player.oye()
-        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena: " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) " · " + t.artist else "")
+        UiState.chatNow = if (t == null) "Ahora no suena nada" else (if (Player.oyendo()) "Suena " else "En pausa: ") + t.title + (if (t.artist.isNotEmpty()) ", de " + t.artist else "")
         val l = Ordenes.log().filter { Json.s(it["text"]).isNotEmpty() }; val ids = Cuentas.sinRepetir(l.map { Json.s(it["ts"]) })
         UiState.chatMsgs = l.mapIndexed { i, x -> UiMsg(Json.s(x["who"]) == "me", Json.s(x["text"]), ids[i]) }
         UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
@@ -444,7 +446,6 @@ object Nativo {
         try { act?.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (t: Throwable) { toast("No he podido abrirlo.") }
     }
 
-    /** «Sube el volumen» / «baja el volumen»: el del móvil, de 15 en 15 %. */
     /** «pon el volumen al 50». */
     fun volumeSet(pct: Int) {
         try {
@@ -473,7 +474,6 @@ object Nativo {
      */
     fun topInset(): Float = try { val u = ui; val a = act; if (u == null || a == null) 0f else u.topCut() / a.resources.displayMetrics.density } catch (t: Throwable) { 0f }
 
-    /** El fondo (con la portada de la que suena, si va con portada). */
-    /** 9.0 · (mientras se prepara un cambio de colores, espera a hacerse a la vez que lo demás; si solo cambia él, se funde: [Muda]) */
+    /** El fondo, con la portada de la que suena si va con portada. (9.0 · mientras se prepara un cambio de colores, espera a hacerse a la vez que lo demás; si solo cambia él, se funde: [Muda].) */
     fun bgSync() { if (!ready) return; val b = bgNow(); if (!Muda.fondo(b)) ui?.nativoBase(b) }
 }

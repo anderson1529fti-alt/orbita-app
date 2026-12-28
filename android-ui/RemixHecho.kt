@@ -72,7 +72,7 @@ internal fun RemixHaciendo(sk: Skin, lv: Int) {
     // (por dónde va lo que ya suena)
     @Suppress("UNUSED_VARIABLE") val v = Previa.ver; val seg = remember { mutableDoubleStateOf(-1.0) }; val activa = Previa.activa()
     LaunchedEffect(activa) { if (!activa) seg.doubleValue = -1.0; while (Previa.activa()) { seg.doubleValue = Previa.segundos(); reposa(250) } }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp).spot("remix-busy")) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp).spot("remix-busy")) {
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) { Titular(o.titulo, sk) }
         LineaViva(sk, if (activa) "Ya suena, y sigo con lo que falta." else o.dice, lv)
         Girando(sk, ts, o.ids, "remix-trabajando") { it in Remix.oido }
@@ -130,7 +130,7 @@ internal fun RemixHecho(sk: Skin, lv: Int) {
     val l = remember(h.linea) { Trozos.lee(h.linea) }; val ids = remember(h) { h.ids.filter { Lib.byId(it) != null } }; val ts = remember(ids) { ids.map { Lib.byId(it) } }; val cols = tintes(sk, ts); val de = remember(l, ids) { colores(l, ids, ts).toIntArray() }
     // (lo último que has cambiado: si salió, «¡Retocado!»; si no, por qué)
     val ok = h.proy != null && h.retocado.isNotEmpty() && h.proy.retoques.lastOrNull()?.dicho == h.retocado; val suya = Bar.track?.id == h.id
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp).spot("remix-listo")) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp).spot("remix-listo")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TitularCabe(if (h.mash != null) "¡Mashup listo!" else if (h.mez != null) "Tu mezcla de DJ" else if (ok) "¡Retocado!" else if (h.conv.isNotEmpty()) "¡Convertida!" else "¡Remix listo!", sk, Modifier.weight(1f))
             Box(Modifier.spot("remix-otro")) { BotonAj(if (h.mez != null) "Hacer otra" else "Hacer otro", sk, dib = Dib.SUMA) { Remix.again() } }

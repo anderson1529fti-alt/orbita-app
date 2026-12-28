@@ -4,19 +4,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,51 +20,35 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.launch
 
-/**
- * Fase 4, parte 2 · Las piezas de las pantallas que antes eran de la web y ahora hace Android a mano («Ajustes», «Buscar»,
- * «Tu voz» y las ventanas grandes), con las medidas de su CSS en el móvil: recuadros, títulos, notas, interruptores,
- * botones de opciones, deslizadores, campos de texto…
- */
+/** Las piezas que usan todas las pantallas: lo que hace que se vuelvan a leer los ajustes ([Ver]), las notas, las opciones y los dibujos ([Dib]). */
 
 /** Lo que cambia en estas pantallas (cada vez que se toca algo, se vuelven a leer los ajustes). */
 object Ver {
@@ -82,68 +61,7 @@ object Ver {
 /** (que lo que está debajo no se toque) */
 internal fun Modifier.pointerBlock(): Modifier = this.clickable(MutableInteractionSource(), null) { }
 
-/** Un recuadro («panel»), con brillo («glow») o normal, con sus cosas una debajo de otra a 14. */
-@Composable
-internal fun Panel(sk: Skin, glow: Boolean = false, modifier: Modifier = Modifier, gap: Dp = 14.dp, content: @Composable () -> Unit) {
-    // (7.0 · al entrar en la pantalla o abrir la ventana, los recuadros llegan en cascada)
-    Column((if (glow) modifier.cascadeNext().fillMaxWidth().glowPanel(sk) else modifier.cascadeNext().fillMaxWidth().panel(sk)).padding(18.dp + sk.b), verticalArrangement = Arrangement.spacedBy(gap)) { content() }
-}
-
-/**
- * 7.0 · La escala de letra (en «px» de la web, multiplicada por el tamaño de texto elegido): los mismos tamaños y pesos
- * en todas partes. Título 20 (con la letra de los títulos), subtítulo 15 en negrita (el nombre de una canción en una
- * fila), botón 14,08 muy negro, texto 13,44, dato 12,8 (el artista, una duración) y detalle 11,2 (las etiquetas, en
- * mayúsculas y letra de máquina). Son los de las pantallas de siempre; las ventanas nuevas usan los mismos.
- */
-internal object Tipo {
-    const val TITULO = 20f
-    const val SUB = 15f
-    const val BOTON = 14.08f
-    const val TEXTO = 13.44f
-    const val DATO = 12.8f
-    const val DETALLE = 11.2f
-}
-
-@Composable internal fun H2(t: String, sk: Skin, modifier: Modifier = Modifier) = T(t, 20f * sk.tk, sk.pal.fg, modifier, family = sk.display, weight = sk.displayWeight, ls = -0.02f)
 @Composable internal fun Note(t: String, sk: Skin, modifier: Modifier = Modifier, color: Color? = null) = T(t, 13.44f * sk.tk, color ?: sk.pal.muted, modifier)
-@Composable internal fun Lbl(t: String, sk: Skin, modifier: Modifier = Modifier) = T(t, 13.6f * sk.tk, sk.pal.muted, modifier, weight = FontWeight.SemiBold)
-
-/** Un renglón que pasa al siguiente si no cabe («row-wrap»: a 12). */
-@Composable internal fun RowWrap(modifier: Modifier = Modifier, gap: Dp = 12.dp, content: @Composable () -> Unit) = HFlow(gap, gap, modifier.fillMaxWidth(), content = content)
-
-/** Un título y, a su derecha, lo que vaya («row-wrap» con «spacer»): si no cabe, debajo. */
-@Composable
-internal fun HeadWith(title: @Composable () -> Unit, right: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { title(); right() }) { ms, c ->
-        val g = 12.dp.roundToPx()
-        val a = ms[0].measure(androidx.compose.ui.unit.Constraints(0, c.maxWidth, 0, androidx.compose.ui.unit.Constraints.Infinity))
-        val b = ms[1].measure(androidx.compose.ui.unit.Constraints(0, c.maxWidth, 0, androidx.compose.ui.unit.Constraints.Infinity))
-        if (a.width + 2 * g + b.width <= c.maxWidth) {
-            val h = max(a.height, b.height)
-            layout(c.maxWidth, h) { a.place(0, (h - a.height) / 2); b.place(c.maxWidth - b.width, (h - b.height) / 2) }
-        } else layout(c.maxWidth, a.height + g + b.height) { a.place(0, 0); b.place(0, a.height + g) }
-    }
-}
-
-/** Una opción redonda («chip»): marcada, con el degradado de la app. */
-@Composable
-internal fun Chip(t: String, on: Boolean, sk: Skin, modifier: Modifier = Modifier, center: Boolean = false, padV: Dp = 9.dp, padH: Dp = 15.dp, onClick: () -> Unit) {
-    val p = sk.pal; val lv = Mov.nivel()
-    val shape = RoundedCornerShape(999.dp)
-    // (9.0 · al marcarla se enciende, y la que se deja se apaga: [k], de 0 a 1)
-    val k by animateFloatAsState(if (on) 1f else 0f, if (lv == 0) snap() else tween(Mov.ms(lv, 220), easing = CURVA), label = "op")
-    val m = modifier.drawBehind { brilla(p.glow.copy(alpha = p.glow.alpha * k), 999.dp, 22.dp, 6.dp, (-8).dp) }.press(onClick = onClick).clip(shape).drawBehind {
-        if (k < 1f) {
-            val w = sk.b.toPx(); drawRect(hole(0.3f))
-            drawRoundRect(p.line2.copy(alpha = p.line2.alpha * (1f - k)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((size.height - w) / 2), style = Stroke(w))
-        }
-        if (k > 0f) drawRect(p.grad, alpha = k)
-    }
-    Box(m.padding(sk.b).padding(horizontal = padH, vertical = padV), contentAlignment = if (center) Alignment.Center else Alignment.CenterStart) {
-        T(t, 14.08f * sk.tk, androidx.compose.ui.graphics.lerp(p.muted, p.onAccent, k), weight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-@Composable internal fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) = HFlow(9.dp, 9.dp, modifier.fillMaxWidth(), content = content)
 
 /** Varias opciones pegadas, una marcada («seg»). Con «stretch», a todo lo ancho y repartidas. [fondo]: el del recuadro (en lo que va siempre a oscuras, el suyo). */
 @Composable
@@ -206,139 +124,6 @@ internal fun SegPill(n: Int, sel: Int, sk: Skin, modifier: Modifier = Modifier, 
         val pos = ArrayList<Pair<Int, Int>>()
         for (pl in ps) { if (x > 0 && x + pl.width > c.maxWidth) { x = 0; y += rowH; rowH = 0 }; pos.add(x to y); x += pl.width; w = max(w, x); rowH = max(rowH, pl.height) }
         layout(w, y + rowH) { ps.forEachIndexed { i, pl -> pl.place(pos[i].first, pos[i].second) } }
-    }
-}
-
-/** El deslizador de la app: la barra de 6 con su parte llena del degradado y la bola blanca con su halo. */
-@Composable
-internal fun Range(value: Float, min0: Float, max0: Float, step: Float, sk: Skin, modifier: Modifier = Modifier, hue: Boolean = false, onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}) {
-    val p = sk.pal
-    val cur by rememberUpdatedState(value); val lv = Mov.nivel()
-    val change by rememberUpdatedState(onChange); val done by rememberUpdatedState(onDone)
-    // (9.0 · al cogerla, la bola crece; al tocar en otro sitio o al cambiar el valor desde fuera, va hasta allí)
-    fun parte(v: Float) = ((v - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
-    var coge by remember { mutableStateOf(false) }; val crece by animateFloatAsState(if (coge) 1f else 0f, if (lv < 2) tween(if (lv == 0) 0 else 140) else spring(0.6f, 600f), label = "bola")
-    val va = remember { Animatable(parte(value)) }
-    LaunchedEffect(value, coge, min0, max0) { if (coge || lv == 0) va.snapTo(parte(value)) else va.animateTo(parte(value), tween(Mov.ms(lv, 240), easing = CURVA)) }
-    fun at(x: Float, w: Float, r: Float): Float {
-        val k = ((x - r) / max(1f, w - 2 * r)).coerceIn(0f, 1f)
-        var v = min0 + k * (max0 - min0)
-        if (step > 0) v = Math.round((v - min0) / step) * step + min0
-        return v.coerceIn(min0, max0)
-    }
-    Canvas(modifier.fillMaxWidth().height(20.dp).pointerInput(min0, max0, step) {
-        detectTapGestures { o -> val v = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(v); done(v) }
-    }.pointerInput(min0, max0, step) {
-        var last = cur
-        detectHorizontalDragGestures(onDragStart = { o -> coge = true; last = at(o.x, size.width.toFloat(), 8.dp.toPx()); change(last) }, onDragEnd = { coge = false; done(last) }, onDragCancel = { coge = false; done(last) }) { ch, _ ->
-            ch.consume(); last = at(ch.position.x, size.width.toFloat(), 8.dp.toPx()); change(last)
-        }
-    }) {
-        val th = 6.dp.toPx(); val r = 8.dp.toPx()
-        val k = if (coge) parte(cur) else va.value; val bola = r + 2.dp.toPx() * crece
-        val cx = r + k * (size.width - 2 * r); val cy = size.height / 2
-        val top = cy - th / 2
-        if (hue) drawRoundRect(Brush.horizontalGradient(listOf(hsl(0f, .9f, .6f), hsl(60f, .9f, .55f), hsl(120f, .8f, .5f), hsl(180f, .85f, .5f), hsl(240f, .85f, .62f), hsl(300f, .85f, .6f), hsl(359f, .9f, .6f))), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
-        else {
-            drawRoundRect(ink(0.13f), Offset(0f, top), Size(size.width, th), CornerRadius(th / 2))
-            if (cx > 0) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, max(1f, cx)), Offset(0f, top), Size(cx, th), CornerRadius(th / 2))
-        }
-        drawIntoCanvas { cv ->
-            val pt = Paint(); pt.color = p.accent
-            pt.asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(7.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-            cv.drawCircle(Offset(cx, cy), bola, pt)
-        }
-        drawCircle(p.wash, bola + (4.dp.toPx() + 3.dp.toPx() * crece), Offset(cx, cy))
-        drawCircle(Color.White, bola, Offset(cx, cy))
-    }
-}
-
-/** Un deslizador con su nombre y su valor encima («slider»). */
-@Composable
-internal fun Slider(label: String, valText: String, value: Float, min0: Float, max0: Float, step: Float, sk: Skin, modifier: Modifier = Modifier, hue: Boolean = false, onChange: (Float) -> Unit, onDone: (Float) -> Unit = {}) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (valText.isEmpty()) T(label, 13.44f * sk.tk, sk.pal.muted, weight = FontWeight.Bold)
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            T(label, 13.44f * sk.tk, sk.pal.muted, Modifier.weight(1f), weight = FontWeight.Bold)
-            T(valText, 13.44f * sk.tk, sk.pal.muted, family = Mono, weight = FontWeight.Bold, maxLines = 1)
-        }
-        Range(value, min0, max0, step, sk, hue = hue, onChange = onChange, onDone = onDone)
-    }
-}
-
-/** Un campo de texto de la app (oscuro, con su borde; letra de máquina si es una clave). */
-@Composable
-internal fun Field(value: String, onValue: (String) -> Unit, sk: Skin, modifier: Modifier = Modifier, placeholder: String = "", password: Boolean = false, mono: Boolean = true,
-                   size: Float = 13.6f, padH: Dp = 12.dp, padV: Dp = 10.dp, radius: Float = 11f, bg: Color = hole(0.4f), single: Boolean = true, minLines: Int = 1,
-                   kb: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null) {
-    val p = sk.pal; var foco by remember { mutableStateOf(false) }
-    val st = style(size * sk.tk, p.fg, if (mono) Mono else Body)
-    BasicTextField(value, onValue, modifier.onFocusChanged { foco = it.isFocused }.caja(foco, sk, radius, bg), textStyle = st, singleLine = single, minLines = minLines,
-        cursorBrush = SolidColor(p.accent), visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else kb, imeAction = if (single) ImeAction.Done else ImeAction.Default),
-        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-        decorationBox = { inner ->
-            Box(Modifier.padding(horizontal = padH + sk.b, vertical = padV + sk.b)) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) T(placeholder, size * sk.tk, p.faint, family = if (mono) Mono else Body, maxLines = 1)
-                inner()
-            }
-        })
-}
-
-/** «keyrow»: el campo (que se estira) y sus botones; si no caben, debajo. */
-@Composable
-internal fun KeyRow(modifier: Modifier = Modifier, gap: Dp = 8.dp, field: @Composable (Modifier) -> Unit, buttons: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content = { field(Modifier); buttons() }, modifier = modifier.fillMaxWidth()) { ms, c ->
-        val g = gap.roundToPx()
-        val loose = androidx.compose.ui.unit.Constraints(0, c.maxWidth, 0, androidx.compose.ui.unit.Constraints.Infinity)
-        val bs = ms.drop(1).map { it.measure(loose) }
-        val bw = bs.sumOf { it.width } + g * bs.size
-        val basis = 220.dp.roundToPx()
-        val oneRow = c.maxWidth - bw >= basis
-        val fw = if (oneRow) c.maxWidth - bw else c.maxWidth
-        val f = ms[0].measure(androidx.compose.ui.unit.Constraints(fw, fw, 0, androidx.compose.ui.unit.Constraints.Infinity))
-        if (oneRow) {
-            val h = max(f.height, bs.maxOfOrNull { it.height } ?: 0)
-            layout(c.maxWidth, h) { f.place(0, (h - f.height) / 2); var x = fw + g; for (b in bs) { b.place(x, (h - b.height) / 2); x += b.width + g } }
-        } else {
-            // (los botones, en su propio renglón, uno tras otro)
-            val bh = bs.maxOfOrNull { it.height } ?: 0
-            layout(c.maxWidth, f.height + (if (bs.isNotEmpty()) g + bh else 0)) { f.place(0, 0); var x = 0; for (b in bs) { b.place(x, f.height + g); x += b.width + g } }
-        }
-    }
-}
-
-/** «infobox»: el recuadro de aviso, con su parte en negrita. */
-@Composable
-internal fun InfoBox(bold: String, rest: String, sk: Skin) {
-    val p = sk.pal
-    val txt = androidx.compose.ui.text.buildAnnotatedString {
-        pushStyle(androidx.compose.ui.text.SpanStyle(color = p.fg, fontWeight = FontWeight.Bold)); append(bold); pop()
-        append(rest)
-    }
-    Box(Modifier.fillMaxWidth().clip(sk.r(14f)).background(hole(0.3f)).border(sk.b, p.line2, sk.r(14f)).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
-        androidx.compose.foundation.text.BasicText(txt, Modifier.lines(14.4f * sk.tk * 1.45f), style = style(14.4f * sk.tk, p.muted))
-    }
-}
-
-/** Una pastilla pequeña («Natural», «En uso»). */
-@Composable
-internal fun Pill(t: String, sk: Skin, accent: Boolean = false) {
-    val p = sk.pal
-    Box(Modifier.clip(RoundedCornerShape(999.dp)).border(sk.b, if (accent) p.accent else p.line2, RoundedCornerShape(999.dp)).padding(horizontal = 7.dp + sk.b, vertical = 2.dp + sk.b)) {
-        T(t.uppercase(), 9.92f * sk.tk, if (accent) p.accent else p.muted, family = Mono, weight = FontWeight.SemiBold, ls = 0.1f, maxLines = 1)
-    }
-}
-
-/** «d-text»: un título en negrita y su explicación debajo. */
-@Composable
-internal fun DText(b: String, s: String, sk: Skin, modifier: Modifier = Modifier, bSize: Float = 15f, display: Boolean = false, extra: @Composable () -> Unit = {}) {
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(b, bSize * sk.tk, sk.pal.fg, family = if (display) sk.display else Body, weight = if (display) FontWeight.ExtraBold else FontWeight.ExtraBold, ls = if (display) -0.01f else 0f)
-            extra()
-        }
-        if (s.isNotEmpty()) T(s, 13.12f * sk.tk, sk.pal.muted)
     }
 }
 
@@ -434,7 +219,6 @@ internal object Dib {
     val MEZCLA = Dibujo("M6 4v6M6 15v5M12 4v2M12 11v9M18 4v9M18 18v2M3.5 12.5h5M9.5 8.5h5M15.5 15.5h5")
     val REMIX = Dibujo("M20.5 12A8.5 8.5 0 1 1 12 3.5M17 3v7.5" + o(12f, 12f, 2.5f), o(15.3f, 10.5f, 1.9f))
     val RELOJ = Dibujo("M12 8.5V13l3 2M5 4.5L3 6.5M19 4.5l2 2" + o(12f, 13f, 7.5f))
-    /** Un reloj de aguja: lo de antes. */
     /** Vuelta atrás: lo que hace tiempo que no suena. */
     val VUELVE = Dibujo("M4.4 4.6v4.6H9M4.8 9.2A8.1 8.1 0 1 1 3.9 12.6M12 7.8v4.6l3 1.9")
     // las listas de Nova

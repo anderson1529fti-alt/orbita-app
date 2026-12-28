@@ -256,8 +256,6 @@ internal object Remix {
         }
         return FichaUi(gen, forma, pts, por, o.optString("entrada"))
     }
-    /** El género de la línea que se está dibujando («» si no hay). */
-    fun fichaLinea(): String = try { org.json.JSONObject(linea).optString("genero") } catch (e: Throwable) { "" }
     /** (pruebas) la línea en corto: su forma, su género y sus secciones. */
     private fun lineaInfo(): org.json.JSONObject {
         val o = try { org.json.JSONObject(linea) } catch (e: Throwable) { return org.json.JSONObject() }
@@ -646,7 +644,7 @@ internal object Remix {
                     if (stop) throw InterruptedException()
                     rv = try { r.revision() } catch (e: Throwable) { "" }
                 }
-                set("Guardándola en tu biblioteca", 0.97f)
+                set("Guardándola con tu música", 0.97f)
                 val title = ("Mezcla de ${Nova.djName()} · " + plan.order.joinToString(" × ") { s -> s.title.trim().let { x -> if (x.length > 22) x.take(21).trimEnd() + "…" else x } }).take(if (seed != 0L) 104 else 120) + (if (seed != 0L) " (otra versión)" else "")
                 val id = addTrack(act, out, title, plan, r.total / NovaRemix.SR.toDouble())
                 tmp = null
@@ -664,7 +662,7 @@ internal object Remix {
                     Nativo.libraryChanged()
                     if (hoja) MezclaDj.acaba(id, en, sonaba, mandaba)
                     else {
-                        if (!aLaVista()) Nativo.toast("Tu mezcla está lista: ya está en tu biblioteca", 4200)
+                        if (!aLaVista()) Nativo.toast("Tu mezcla está lista: la tienes en Música", 4200)
                         try { Nova.bubble("¡Mezcla lista! ${plan.order.size} canciones, cada paso con su truco. Dale al play.") } catch (ignored: Throwable) { }
                     }
                     Ver.bump()
@@ -709,7 +707,7 @@ internal object Remix {
             var tmp: File? = null
             var crudoTmp: File? = null
             try {
-                val ts = ids.map { Lib.byId(it) ?: throw IllegalStateException("Esa canción ya no está en tu biblioteca") }
+                val ts = ids.map { Lib.byId(it) ?: throw IllegalStateException("Esa canción ya no está en tu música") }
                 val srcs = ts.map { Lib.fuente(it) ?: throw IllegalStateException("No encuentro el archivo de «${it.title}»") }
                 // 1 · separar la voz y la música de cada una
                 val sep = ArrayList<Karaoke.Separada>()
@@ -731,7 +729,7 @@ internal object Remix {
                 val songs = ArrayList<NovaRemix.Song>()
                 for (i in 0..1) {
                     if (stop) throw InterruptedException()
-                    val an = hear(ids[i]) { title -> set("Escuchando «$title»", 0.62f + 0.04f * i) } ?: throw IllegalStateException("Esa canción ya no está en tu biblioteca")
+                    val an = hear(ids[i]) { title -> set("Escuchando «$title»", 0.62f + 0.04f * i) } ?: throw IllegalStateException("Esa canción ya no está en tu música")
                     try { Karaoke.vozMapa(ts[i], srcs[i])?.let { an.vt = it } } catch (e: Throwable) { }
                     songs.add(an)
                     entendio(ids[i], an)
@@ -780,7 +778,7 @@ internal object Remix {
                     }
                 }
                 if (stop) throw InterruptedException()
-                set("Guardándolo en tu biblioteca", 0.97f)
+                set("Guardándolo con tu música", 0.97f)
                 fun corto(x: String) = x.trim().let { if (it.length > 26) it.take(25).trimEnd() + "…" else it }
                 val title = "Mashup · ${corto(ts[0].title)} × ${corto(ts[1].title)}"
                 val id = addTrack(act, out, title, ids, frames / NovaRemix.SR.toDouble(), "mashup")
@@ -795,7 +793,7 @@ internal object Remix {
                     busy = false; result = id; warn = emptyList(); step = ""; prog = 1f; lastIds = ids; lastSeed = 0L; lastPlan = null; lastMash = plan; segunda = null
                     rprog = 1f
                     Nativo.libraryChanged()
-                    if (!aLaVista()) Nativo.toast("Tu mashup está listo: ya está en tu biblioteca", 4200)
+                    if (!aLaVista()) Nativo.toast("Tu mashup está listo: lo tienes en Música", 4200)
                     try { Nova.bubble("¡Mashup listo! La voz de «${corto(ts[0].title)}» sobre «${corto(ts[1].title)}». Dale al play.") } catch (ignored: Throwable) { }
                     Ver.bump()
                 }
@@ -958,7 +956,7 @@ internal object Remix {
                 if (usar == null) for ((i, id) in ids.withIndex()) {
                     if (stop) throw InterruptedException()
                     val an = hear(id) { title -> set("Escuchando «$title» (${i + 1} de ${ids.size})", 0.02f + 0.33f * i / ids.size) }
-                    if (an == null) { if (cab) throw IllegalStateException("Una canción del Estudio ya no está en tu biblioteca"); if (rt != null) throw IllegalStateException("Una canción de este remix ya no está en tu biblioteca"); continue }
+                    if (an == null) { if (cab) throw IllegalStateException("Una canción del Estudio ya no está en tu música"); if (rt != null) throw IllegalStateException("Una canción de este remix ya no está en tu música"); continue }
                     songs.add(an)
                     // (8.2 beta 4 · lo que entiende de cada una, para enseñarlo mientras trabaja)
                     entendio(id, an)
@@ -1113,7 +1111,7 @@ internal object Remix {
                 val rts = (rt?.retoques ?: emptyList()) + listOfNotNull(nuevo?.let { Retoque(it.j0, it.j1, it.que, dichoNuevo) })
                 if (rt != null && qj.trim().endsWith("}")) qj = qj.trim().dropLast(1) + ",\"retoques\":" + org.json.JSONArray(rts.map { it.dicho }).toString() + "}"
                 // 5 · a la biblioteca, con su portada
-                set("Guardándolo en tu biblioteca", 0.97f)
+                set("Guardándolo con tu música", 0.97f)
                 // (8.2 beta 2 · una canción convertida: «Let's Go Fishin' (Deep House · DJ Nova Remix)»)
                 val gen = NovaRemix.PTITULO.getOrNull(plan.perso) ?: ""
                 val title = if (rt != null) rt.titulo.replace(Regex(" \\(retocado( \\d+)?\\)$"), "").take(112) + (if (rts.size <= 1) " (retocado)" else " (retocado ${rts.size})")
@@ -1141,7 +1139,7 @@ internal object Remix {
                     proyecto = pj; linea = qj; rprog = 1f; if (rt != null) { retocado = dichoNuevo; antesId = antes?.getOrNull(0) ?: "" }
                     conv = if (plan.convierte) gen else ""
                     Nativo.libraryChanged()
-                    if (!aLaVista()) Nativo.toast("Tu remix está listo: ya está en tu biblioteca", 4200)
+                    if (!aLaVista()) Nativo.toast("Tu remix está listo: lo tienes en Música", 4200)
                     try { Nova.bubble(if (rt != null) "¡Retocado! $dichoNuevo. Lo demás, igual que estaba." else if (plan.convierte && gen.isNotEmpty()) "¡Listo! «${spokenTitle(plan.order[0].title)}» ya suena a $gen, con mi banda. Dale al play." else plan.order.distinctBy { it.id }.size.let { k -> if (k <= 1) "¡Remix listo! Dale al play y que empiece la fiesta." else "¡Remix listo! $k canciones al mismo ritmo. Dale al play y que empiece la fiesta." }) } catch (ignored: Throwable) { }
                     Ver.bump()
                 }
@@ -1751,8 +1749,5 @@ internal object Remix {
 }
 
 // ---------------------------------------------------------------- sus dibujos en los menús (la hoja: RemixHoja.kt)
-internal const val I_REMIX = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M16 4.5l3.5-2"
 /** 8.2 beta 4 · «Que lo haga Nova» (el productor): unos destellos. */
 internal const val I_PRODUCTOR = "M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8zM18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"
-/** 8.2 beta 4 · «Retocar por secciones»: la línea del remix. */
-internal const val I_LINEA = "M3 18h3v-6H3zM8.5 18h3V8h-3zM14 18h3V5h-3zM19.5 18H21v-8h-1.5zM3 21h18"

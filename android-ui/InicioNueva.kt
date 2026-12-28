@@ -7,11 +7,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,9 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -69,7 +62,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -102,7 +94,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -120,18 +111,26 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val I_X = "M6 6l12 12M18 6L6 18"
-/** Un aviso de arriba. Los que pueden esperar (el resumen del año, una versión nueva), en una sola línea, para que Inicio se quede como estaba: su botón y una equis, que lo recoge. */
+/** Un aviso de arriba: el de dar acceso a la música, entero; los que pueden esperar (el resumen del año, una versión nueva), en una sola línea, para que Inicio se quede como estaba. El segundo botón lo recoge. */
 @Composable
 private fun AvisoDeArriba(o: JSONObject, sk: Skin, arriba: Dp) {
-    if (!o.on("fino")) { Box(Modifier.padding(top = arriba, bottom = 14.dp)) { Banner(o, sk) }; return }
-    val p = sk.pal; val forma = sk.r(16f); val btns = o.arr("btns"); val cs = rememberCoroutineScope(); var va by remember { mutableStateOf(true) }
+    val p = sk.pal; val btns = o.arr("btns"); val si = btns.getOrNull(0); val no = btns.getOrNull(1); val cs = rememberCoroutineScope(); var va by remember { mutableStateOf(true) }
+    val recoge: () -> Unit = { if (va && no != null) { va = false; cs.launch { delay(Mov.ms(Mov.nivel(), 280).toLong()); tap(no) } } }
     Abre(va) {
-        Row(Modifier.padding(top = arriba, bottom = 12.dp).fillMaxWidth().clip(forma).background(Brush.horizontalGradient(listOf(p.wash, hole(.35f)))).border(sk.b, p.line2, forma).padding(start = 15.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(o.str("b"), 14.5f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.ExtraBold, lh = 1.25f, maxLines = 2)
-            btns.getOrNull(0)?.let { JBtn(it, sk, 1) }
-            btns.getOrNull(1)?.let { b -> Box(Modifier.size(38.dp).press { if (va) { va = false; cs.launch { delay(Mov.ms(Mov.nivel(), 280).toLong()); tap(b) } } }.semantics { contentDescription = b.str("t"); role = Role.Button }, contentAlignment = Alignment.Center) { Ico(I_X, 16f, p.muted, sw = 2.4f) } }
+        if (o.on("fino")) Row(Modifier.padding(top = arriba, bottom = 12.dp).fillMaxWidth().recuadro(sk, radio = 20f).padding(start = 17.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(o.str("b"), 15f * sk.tk, p.fg, Modifier.weight(1f).padding(end = 8.dp), weight = FontWeight.Bold, lh = 1.3f, maxLines = 2)
+            if (si != null) Box(Modifier.spot("aviso-si").semantics { role = Role.Button }.press(.95f, feel = true) { tap(si) }.height(38.dp).clip(CircleShape).aColor(p).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(si.str("t"), 14.5f * min(sk.tk, 1.15f), p.onAccent, weight = FontWeight.Bold, maxLines = 1) }
+            if (no != null) Redondo(Dib.QUITA, no.str("t"), p.muted, "aviso-luego", 17f, recoge)
+        } else Column(Modifier.padding(top = arriba, bottom = 14.dp).fillMaxWidth().recuadro(sk, true).padding(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).aColor(p), contentAlignment = Alignment.Center) { Dibuja(Dib.MUSICA, 24f, p.onAccent) }
+                T(o.str("b"), 18f * sk.tk, p.fg, Modifier.weight(1f), weight = FontWeight.Bold, lh = 1.25f)
+            }
+            T(o.str("t"), 15f * sk.tk, p.muted, Modifier.padding(top = 12.dp), lh = 1.45f)
+            Row(Modifier.padding(top = 16.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                if (si != null) BotonPie(sk, si.str("t"), "aviso-si", Modifier.weight(1.55f), true) { tap(si) }
+                if (no != null) BotonPie(sk, no.str("t"), "aviso-luego", Modifier.weight(1f), toca = recoge)
+            }
         }
     }
 }
@@ -162,8 +161,6 @@ internal fun InicioNueva(sk: Skin) {
         if (pide && rollo.value > 0) launch { rollo.animateScrollTo(0, tween(Mov.ms(lv, 320), easing = CURVA)) }
         if (lv == 0) recoge.snapTo(a) else recoge.animateTo(a, tween(Mov.ms(lv, 320), easing = CURVA))
     }
-    val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }
-    LaunchedEffect(teclado) { if (teclado) hubo = true else if (hubo) { hubo = false; foco.clearFocus() } }   // (se ha ido con «atrás»: ya no se está pidiendo)
     // elegir lo que hay debajo de Nova (se va solo a los 6 segundos sin tocarlo)
     var elige by remember { mutableStateOf(false) }; var eligeN by remember { mutableIntStateOf(0) }
     if (elige) LaunchedEffect(eligeN) { delay(6000); elige = false }
@@ -431,41 +428,17 @@ internal fun MuestraPlato(id: String, p: Pal, lado: Float = 30f) {
 }
 
 // ================================================================ pedirle algo
-private val IDEAS = listOf("Una hora de fiesta", "20 canciones tranquilas", "Algo para el gimnasio", "Para cantar a gritos", "Como si fuera viernes")
-
 @Composable
 private fun Pedir(sk: Skin, limpia: Boolean, pid: () -> Float, foco: (Boolean) -> Unit) {
     val p = sk.pal; val fm = LocalFocusManager.current; var dentro by remember { mutableStateOf(false) }; val dj = UiState.hDj
-    val hay = UiState.homeDraft.isNotBlank(); val para = dj.on("busy") && !hay; val mic = dj.on("mic")
-    fun manda(t: String) { val v = t.trim(); if (v.isEmpty()) return; fm.clearFocus(); UiState.homeDraft = ""; UiState.send("hAsk") { it.put("text", v) } }
-    val luz = animateFloatAsState(if (dentro) 1f else 0f, tween(220), label = "foco"); val k = animateFloatAsState(if (hay || para) 1f else 0f, spring(dampingRatio = .7f, stiffness = 600f), label = "manda")
+    fun manda(v: String) { fm.clearFocus(); UiState.homeDraft = ""; UiState.send("hAsk") { it.put("text", v) } }
     Box(Modifier.pieza().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).fillMaxWidth().height(54.dp).spot("inicio-pide").clip(RoundedCornerShape(27.dp)).background(ink(.085f))
-                .drawBehind { val x = luz.value; if (x > 0f) { val w = 1.5f * density; drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), alpha = x, style = Stroke(w)) } }, contentAlignment = Alignment.CenterStart) {
-                BasicTextField(UiState.homeDraft, { UiState.homeDraft = it.take(200); Mascota.tecla() },
-                    Modifier.fillMaxWidth().fillMaxHeight().spot("inicio-texto").semantics { contentDescription = "Pídele algo a ${Nova.name()}" }.onFocusChanged { val si = it.isFocused; if (si != dentro) { dentro = si; foco(si); Mascota.leyendo = si; if (si) UiState.send("hFocus") } },
-                    singleLine = true, textStyle = style(16f * sk.tk, p.fg, weight = FontWeight.Medium), cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { manda(UiState.homeDraft) }),
-                    decorationBox = { campo ->
-                        Box(Modifier.fillMaxSize().padding(start = if (limpia) 58.dp else 22.dp, end = 60.dp), contentAlignment = Alignment.CenterStart) {
-                            if (UiState.homeDraft.isEmpty()) T("Pídele algo a ${Nova.name()}", 16f * sk.tk, p.muted, weight = FontWeight.Medium, maxLines = 1)
-                            campo()
-                        }
-                    })
-                if (limpia) Box(Modifier.padding(start = 5.dp).size(44.dp).spot("inicio-mas").semantics { contentDescription = "Más cosas que hace ${Nova.name()}"; role = Role.Button }.press(.86f, feel = true) { fm.clearFocus(); Ventanas.open("mas") }, contentAlignment = Alignment.Center) { Dibuja(Dib.SUMA, 23f, p.fg) }
-                val que = if (hay) "Pedir" else if (para) "Parar" else if (mic) "Háblale a ${Nova.name()}" else "Escribe lo que quieres oír"
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 5.dp).size(44.dp).spot("inicio-mic").semantics { contentDescription = que; role = Role.Button }
-                    .press(.86f, feel = true) { if (hay) manda(UiState.homeDraft) else if (para) Mezclas.cancel() else if (mic) { fm.clearFocus(); tap("#djMic") } }.clip(CircleShape).aColor(p) { k.value.coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
-                    Dibuja(if (mic) Dib.MIC else Dib.MANDA, 21f, p.fg, Modifier.graphicsLayer { val x = k.value; alpha = (1f - 1.6f * x).coerceIn(0f, 1f); val e = 1f - .4f * x; scaleX = e; scaleY = e })
-                    Dibuja(if (para) Dib.PARA else Dib.MANDA, 21f, p.onAccent, Modifier.graphicsLayer { val x = k.value; alpha = (1.6f * x - .6f).coerceIn(0f, 1f); scaleX = .6f + .4f * x; scaleY = scaleX; translationY = (1f - x) * 9 * density })
-                }
-            }
+            BarraPide(sk, UiState.homeDraft, "Pídele algo a ${Nova.name()}", "inicio", Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), mic = if (dj.on("mic")) ({ fm.clearFocus(); tap("#djMic") }) else null, para = if (dj.on("busy")) ({ Mezclas.cancel() }) else null,
+                izquierda = if (limpia) ({ Box(Modifier.size(44.dp).spot("inicio-mas").semantics { contentDescription = "Más cosas que hace ${Nova.name()}"; role = Role.Button }.press(.86f, feel = true) { fm.clearFocus(); Ventanas.open("mas") }, contentAlignment = Alignment.Center) { Dibuja(Dib.SUMA, 23f, p.fg) } }) else null,
+                foco = { dentro = it; foco(it) }, cambia = { UiState.homeDraft = it }, manda = ::manda)
             // mientras se escribe, unas ideas (tocarlas las pide)
-            Row(Modifier.pliega { 52f * pid() }.graphicsLayer { alpha = pid() }.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val ideas = remember(dentro, Libreta.ver) { Libreta.ideas(6, IDEAS) }
-                for ((i, x) in ideas.withIndex()) Box(Modifier.spot("idea-$i").press(feel = true, enabled = dentro) { manda(x) }.height(42.dp).background(ink(.06f), CircleShape).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T(x, 14.5f * sk.tk, p.fg, weight = FontWeight.SemiBold, maxLines = 1) }
-            }
+            Sugiere(remember(dentro, Libreta.ver) { Libreta.ideas(6, PARA_PEDIR) }, sk, "idea", Modifier.pliega { 52f * pid() }.graphicsLayer { alpha = pid() }.padding(top = 10.dp), dentro, ::manda)
         }
     }
 }

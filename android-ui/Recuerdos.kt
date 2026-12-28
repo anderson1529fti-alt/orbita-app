@@ -139,7 +139,7 @@ object Recuerdos {
                 val rs = routines().filter { !sameWhen(Json.obj(it["when"]), wh) }.toMutableList()
                 rs.add(linkedMapOf("id" to "r" + System.currentTimeMillis(), "when" to wh, "request" to act, "said" to raw, "last" to ""))
                 saveRoutines(rs)
-                say("Hecho: ${whenText(wh)}, cuando abras Órbita, te pondré $act. Puedes borrarlo en «Tú»."); return true
+                say("Hecho: ${whenText(wh)}, cuando abras Órbita, te pondré $act. Puedes borrarlo en «Lo que sé de ti»."); return true
             }
         }
         // evitar / más / energía, con hora o sin ella
@@ -253,7 +253,7 @@ object Recuerdos {
         Ordenes.chatAdd("nova", "Rutina: $wt, $req.")
         if (Regex("^(la |el )?(modo )?radio$").containsMatchIn(Biblio.norm(req))) { if (!Radio.on) Nova.radioButton() }
         else Mezclas.create(request = req, autoplay = true)
-        Nativo.toast("Rutina $wt: $req. Puedes borrarla en «Tú».", 4200)
+        Nativo.toast("Rutina $wt: $req. Puedes borrarla en «Lo que sé de ti».", 4200)
         return true
     }
 

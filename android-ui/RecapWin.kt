@@ -17,56 +17,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -210,13 +171,13 @@ object RcWin {
     fun listen() {
         val st = s ?: return
         val ids = st.tracks.map { it.id }.filter { Lib.byId(it) != null }.take(50)
-        if (ids.isEmpty()) { Nativo.toast("Esas canciones ya no están en tu biblioteca"); return }
+        if (ids.isEmpty()) { Nativo.toast("Esas canciones ya no están en tu música"); return }
         val name = "Tu ${st.y}"
         val old = Lib.playlists.firstOrNull { Json.s(it["name"]) == name && Json.s(it["source"]) == "recap" }
         val p = LinkedHashMap(old ?: mapOf("id" to Listas.uid("p"), "name" to name, "createdAt" to System.currentTimeMillis(), "source" to "recap"))
         p["description"] = "Las ${ids.size} canciones que más escuchaste en ${st.y}."; p["trackIds"] = ids
         Listas.put(p)
-        close(); Player.playQueue(ids, 0, "library"); Nativo.toast("Suena «$name» · guardada en Mis listas", 3600)
+        close(); Player.playQueue(ids, 0, "library"); Nativo.toast("Suena «$name» y la tienes en tus listas", 3600)
     }
     fun share(save: Boolean) {
         val st = s ?: return
@@ -252,13 +213,13 @@ object RcWin {
     }
     private fun font(id: Int): Typeface = Nativo.act?.let { androidx.core.content.res.ResourcesCompat.getFont(it, id) } ?: Typeface.DEFAULT
     private fun hslI(h: Double, s: Double, l: Double): Int { val c = hsl(h.toFloat(), s.toFloat(), l.toFloat()); return android.graphics.Color.argb(255, (c.red * 255).roundToInt(), (c.green * 255).roundToInt(), (c.blue * 255).roundToInt()) }
-    /** «recapImage»: la tarjeta, como la dibuja la web (mismas medidas, letras y colores). */
+    /** La imagen para compartir, del tamaño de una historia. 9.0 · Con las órbitas detrás, el disco de tu canción asomando y sin rótulos en mayúsculas. */
     fun image(s: Recap.Stats): Bitmap {
         val W = 1080; val H = 1920
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp)
         val hue = UiState.look.h.toDouble(); val sat = max(0.2, UiState.look.s.toDouble())
         val a1 = hslI(hue, 0.96 * sat, 0.64); val a2 = hslI(hue - 45, 0.92 * sat, 0.66); val a3 = hslI(hue + 150, 0.85 * sat, 0.58)
-        val unb9 = font(R.font.unbounded_900); val unb7 = font(R.font.unbounded_700); val fig8 = font(R.font.figtree_800); val fig7 = font(R.font.figtree_700); val fig6 = font(R.font.figtree_600); val mono6 = font(R.font.plexmono_600)
+        val unb9 = font(R.font.unbounded_900); val unb7 = font(R.font.unbounded_700); val fig8 = font(R.font.figtree_800); val fig7 = font(R.font.figtree_700); val fig6 = font(R.font.figtree_600)
         c.drawColor(android.graphics.Color.rgb(6, 5, 11))
         fun glow(x: Float, y: Float, r: Float, col: Int, alpha: Float) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG); p.shader = RadialGradient(x, y, r, intArrayOf(col, android.graphics.Color.argb(0, 6, 5, 11)), null, Shader.TileMode.CLAMP); p.alpha = (alpha * 255).roundToInt()
@@ -292,22 +253,32 @@ object RcWin {
         }
         val fg = android.graphics.Color.rgb(247, 242, 255)
         fun fga(a: Float) = android.graphics.Color.argb((a * 255).roundToInt(), 247, 242, 255)
-        c.drawText("ÓRBITA · TU MÚSICA, TU DJ", M, 150f, paint(mono6, 28f, fga(0.72f), 6f))
-        paint(unb9, 168f, fg).also { grad(it, M, M + 800); c.drawText("Mi ${s.y}", M - 6, 330f, it) }
-        c.drawText("en Órbita", M, 408f, paint(fig7, 56f, fg))
+        // las órbitas, alrededor de la esquina, con dos lunas (donde no hay letra)
+        c.save(); c.rotate(-14f, 1000f, 300f)
+        for (k in 0..3) {
+            val rx = floatArrayOf(150f, 300f, 460f, 640f)[k]; val ry = rx * .36f; val po = Paint(Paint.ANTI_ALIAS_FLAG); po.style = Paint.Style.STROKE; po.strokeWidth = 3f; po.color = fga(.17f - .03f * k)
+            c.drawOval(RectF(1000f - rx, 300f - ry, 1000f + rx, 300f + ry), po)
+            if (k < 2) { val an = if (k == 0) 1.5 else -1.3; val pl = Paint(Paint.ANTI_ALIAS_FLAG); pl.color = if (k == 0) a1 else a2; c.drawCircle(1000f + rx * Math.cos(an).toFloat(), 300f + ry * Math.sin(an).toFloat(), 14f - 3f * k, pl) }
+        }
+        c.restore()
+        c.drawText("Órbita", M, 150f, paint(unb7, 42f, fg))
+        paint(fig7, 38f, fga(.8f)).also { it.textAlign = Paint.Align.RIGHT; c.drawText(fit(it, "Mi DJ, ${Nova.name()}", 520f), W - M, 150f, it) }
+        val pMi = paint(unb9, 172f, fg); grad(pMi, M, M + 820); c.drawText("Mi ${s.y}", M - 6, 352f, pMi)
         // el tiempo
         val (hn, hu) = Recap.hours(s.sec)
-        val pBig = paint(unb9, 200f, fg); c.drawText(hn, M - 8, 650f, pBig)
-        val hw = pBig.measureText(hn); val pU = paint(fig8, 50f, a1)
-        val unitX = M + hw + 26
-        if (unitX + pU.measureText(hu) < W - M) { c.drawText(hu, unitX, 586f, pU); pU.color = fga(0.8f); c.drawText("de música", unitX, 646f, pU) }
-        else c.drawText("$hu de música", M, 720f, pU)
-        c.drawText("${Recap.nES(s.plays.toDouble())} canciones · ${Recap.nES(s.nArtists.toDouble())} ${if (s.nArtists == 1) "artista" else "artistas"} · ${Recap.nES(s.nDays.toDouble())} días con música", M, 770f, paint(fig6, 38f, fga(0.66f)))
+        val pBig = paint(unb9, 216f, fg); val hw = pBig.measureText(hn); c.drawText(hn, M - 8, 626f, pBig)
+        val pU = paint(fig8, 56f, a1); val unitX = M + hw + 30
+        if (unitX + pU.measureText("de música") < W - M) { c.drawText(hu, unitX, 556f, pU); pU.color = fg; c.drawText("de música", unitX, 622f, pU) }
+        else c.drawText("$hu de música", M, 700f, pU)
+        val pC = paint(fig6, 39f, fga(.8f)); c.drawText(fit(pC, "${Recap.nES(s.plays.toDouble())} canciones, ${Recap.nES(s.nArtists.toDouble())} ${if (s.nArtists == 1) "artista" else "artistas"} y ${Recap.nES(s.nDays.toDouble())} ${if (s.nDays == 1) "día" else "días"} con música", W - 2 * M), M, 768f, pC)
         // la canción del año
         s.tracks.getOrNull(0)?.let { t1 ->
-            val y0 = 830f; val h0 = 300f
+            val y0 = 822f; val h0 = 316f
             rrect(M, y0, W - 2 * M, h0, 36f, android.graphics.Color.argb(18, 255, 255, 255), android.graphics.Color.argb(31, 255, 255, 255))
-            val cs = 236f; val cx = M + 32; val cy = y0 + 32; val t = Lib.byId(t1.id)
+            val cs = 252f; val cx = M + 32; val cy = y0 + 32; val t = Lib.byId(t1.id)
+            // (el disco, asomando por detrás)
+            val rd = cs * .47f; val dx = cx + cs * .73f; val dy = cy + cs / 2; val pd0 = Paint(Paint.ANTI_ALIAS_FLAG); pd0.color = android.graphics.Color.rgb(14, 11, 22); c.drawCircle(dx, dy, rd, pd0)
+            pd0.style = Paint.Style.STROKE; pd0.strokeWidth = 1.5f; for (k in 0 until 14) { pd0.color = fga(if (k % 4 == 0) .2f else .09f); c.drawCircle(dx, dy, rd * (1f - .045f * k), pd0) }
             c.save(); val clip = android.graphics.Path(); clip.addRoundRect(RectF(cx, cy, cx + cs, cy + cs), 26f, 26f, android.graphics.Path.Direction.CW); c.clipPath(clip)
             var drew = false
             val f = t?.let { Lib.bigCoverFile(it) ?: Lib.coverFile(it) }
@@ -323,34 +294,32 @@ object RcWin {
                 c.drawText(((t1.title.trim().take(1)).ifEmpty { "♪" }).uppercase(), cx + cs / 2, cy + cs / 2 + 44, pt)
             }
             c.restore()
-            val tx = cx + cs + 36; val tw = W - M - 32 - tx
-            c.drawText("CANCIÓN DEL AÑO", tx, cy + 34, paint(mono6, 26f, a1, 4f))
-            val pT = paint(unb7, 50f, fg); val tl = wrap(pT, t1.title, tw, 2); tl.forEachIndexed { ix, l -> c.drawText(l, tx, cy + 104 + ix * 62, pT) }
-            var yy = cy + 104 + tl.size * 62
-            if (artistOk(t1.artist)) { val pa = paint(fig6, 36f, fga(0.72f)); c.drawText(fit(pa, t1.artist, tw), tx, yy, pa); yy += 52 }
-            c.drawText(veces(t1.plays), tx, min(yy, cy + cs - 4), paint(fig8, 34f, a2))
+            val tx = cx + cs * 1.2f + 34; val tw = W - M - 32 - tx
+            c.drawText("Mi canción del año", tx, cy + 32, paint(fig7, 34f, a1))
+            val pT = paint(unb7, 46f, fg); val tl = wrap(pT, t1.title, tw, 2); tl.forEachIndexed { ix, l -> c.drawText(l, tx, cy + 98 + ix * 58, pT) }
+            val yy = cy + 96 + tl.size * 58
+            val pa = paint(fig6, 36f, fga(.8f)); c.drawText(fit(pa, if (artistOk(t1.artist)) "${t1.artist}, ${veces(t1.plays)}" else Cerebro.cap(veces(t1.plays)), tw), tx, yy, pa)
         }
         // el top 5 y los artistas
-        val colW = (W - 2 * M - 40) / 2; val y1 = 1210f
+        val colW = (W - 2 * M - 40) / 2; val y1 = 1216f
         fun col(x: Float, head: String, rows: List<String>) {
-            c.drawText(head, x, y1, paint(mono6, 26f, fga(0.6f), 4f))
+            c.drawText(head, x, y1, paint(fig7, 36f, a1))
             rows.forEachIndexed { ix, r ->
-                val yy = y1 + 74 + ix * 66
+                val yy = y1 + 72 + ix * 66
                 c.drawText("${ix + 1}", x, yy, paint(unb9, 34f, if (ix > 0) fga(0.5f) else a1))
                 val pr = paint(fig7, 36f, fg); c.drawText(fit(pr, r, colW - 56), x + 52, yy, pr)
             }
         }
-        col(M, "MIS CANCIONES", s.tracks.take(5).map { it.title })
-        col(M + colW + 40, "MIS ARTISTAS", s.artists.filter { artistOk(it.name) }.take(5).map { it.name })
+        col(M, "Mis canciones", s.tracks.take(5).map { it.title })
+        col(M + colW + 40, "Mis artistas", s.artists.filter { artistOk(it.name) }.take(5).map { it.name })
         // qué tipo de oyente
         val (tl) = type(s); val y2 = 1600f
         rrect(M, y2, W - 2 * M, 170f, 36f, android.graphics.Color.argb(18, 255, 255, 255))
-        c.drawText("ESTE AÑO HE SIDO", M + 36, y2 + 56, paint(mono6, 26f, fga(0.6f), 4f))
-        paint(unb9, 62f, fg).also { grad(it, M + 36, M + 700); c.drawText(fit(it, tl, W - 2 * M - 72), M + 32, y2 + 130, it) }
+        c.drawText("Este año he sido", M + 36, y2 + 60, paint(fig7, 34f, fga(.8f)))
+        paint(unb9, 62f, fg).also { grad(it, M + 36, M + 700); c.drawText(fit(it, tl, W - 2 * M - 72), M + 33, y2 + 136, it) }
         val pd = argmax(s.dows); val ph = argmax(s.hours); val day = Momento.DAYS[pd]
-        val pf = paint(fig6, 32f, fga(0.7f))
-        c.drawText(fit(pf, listOf(Cerebro.cap(franja(ph).phrase), "los " + day + (if (day.endsWith("s")) "" else "s"), if (s.streak.n >= 2) "racha de ${s.streak.n} días" else "").filter { it.isNotEmpty() }.joinToString(" · "), W - 2 * M), M, 1830f, pf)
-        c.drawText("DJ: ${Nova.name().uppercase()}", M, 1880f, paint(mono6, 24f, fga(0.45f), 3f))
+        val pf = paint(fig6, 37f, fga(.8f)); val cola = Cerebro.cap(franja(ph).phrase) + " y los " + day + (if (day.endsWith("s")) "" else "s") + "." + if (s.streak.n >= 2) " Racha de ${s.streak.n} días." else ""
+        c.drawText(fit(pf, cola, W - 2 * M), M, 1846f, pf)
         return bmp
     }
 }
@@ -386,212 +355,5 @@ object Compartir {
             else { val dir = a.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: a.filesDir; dir.mkdirs(); val f = File(dir, name); f.writeBytes(bytes); f.absolutePath }
             Nativo.toast("Imagen guardada en $where", 4200)
         } catch (e: Throwable) { Nativo.toast("No he podido guardar la imagen", 3800) }
-    }
-}
-
-// ================================================================ la ventana
-private val RC_EASE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-
-@Composable
-internal fun RecapWindow(sk: Skin) {
-    val p = sk.pal
-    @Suppress("UNUSED_VARIABLE") val v = RcWin.ver
-    val st = RcWin.s ?: return
-    val sl = RcWin.slides.getOrNull(RcWin.i)
-    Box(Modifier.fillMaxSize().background(Color(0xFF06050B))) {
-        key(sl?.h ?: 0) { FloatBg(sk, (sl?.h ?: 0).toFloat()) }
-        // (tocar: a la izquierda vuelve, a la derecha sigue; mantener pulsado, se para)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitEachGesture {
-                val d = awaitFirstDown(requireUnconsumed = false)
-                val t0 = SystemClock.uptimeMillis(); var held = false
-                var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
-                while (true) {
-                    val ev = awaitPointerEvent()
-                    if (!held && SystemClock.uptimeMillis() - t0 > 280) { held = true; RcWin.pause(true) }
-                    val ch = ev.changes.firstOrNull { it.id == d.id } ?: break
-                    if (!ch.pressed) { up = ch; break }
-                }
-                if (held) RcWin.pause(false) else if (up != null) RcWin.tap(up.position.x / size.width)
-            }
-        })
-        // la tarjeta de ahora
-        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 100.dp, bottom = max(30f, Bar.inset.toFloat()).dp), contentAlignment = Alignment.Center) {
-            val vw = maxWidth.value + 44f; val vh = maxHeight.value + 130f + max(30f, Bar.inset.toFloat())
-            if (sl != null) key(RcWin.i, sl.k) { RcSlide(sl, st, sk, vw, vh) }
-        }
-        // arriba: las barras de cada tarjeta, la voz y cerrar
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = max(12f, Nativo.topInset()).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (RcWin.paused) 0.5f else 1f }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RcWin.slides.forEachIndexed { k, _ ->
-                    val f = if (k < RcWin.i) 1f else if (k == RcWin.i) RcWin.prog else 0f
-                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.22f))) { Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(Color.White)) }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                val vOn = RcWin.voiceOn(); val en = Nova.voiceOn()
-                RcIc(sk, if (vOn) "M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14" else "M11 5L6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6", en) { RcWin.toggleVoice() }
-                RcIc(sk, "M6 6l12 12M18 6L6 18", true, 18f, 2.4f) { RcWin.close() }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RcIc(sk: Skin, path: String, enabled: Boolean, size: Float = 20f, sw: Float = 2f, onClick: () -> Unit) {
-    val p = sk.pal
-    Box(Modifier.size(42.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.clip(CircleShape).background(Color.Black.copy(alpha = 0.28f)).border(sk.b, p.line2, CircleShape).press(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Ico(path, size, p.fg, sw = sw)
-    }
-}
-
-/** Una tarjeta: entra subiendo y apareciendo («rcIn»). */
-@Composable
-private fun RcSlide(sl: RcWin.Slide, s: Recap.Stats, sk: Skin, vw: Float, vh: Float) {
-    val p = sk.pal
-    val a = remember { Animatable(if (Nativo.reduceMotion()) 1f else 0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(550, easing = RC_EASE)) }
-    val hSize = min(max(32f, vw * 0.09f), 52.8f) * sk.tk
-    val bigSize = min(max(64f, vw * 0.23f), 118.4f) * sk.tk
-    @Composable fun H(t: String, title: Boolean = false, grad: Boolean = false) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val w = constraints.maxWidth.toFloat()
-            T(t, hSize, p.fg, family = sk.display, weight = FontWeight.Black, lh = 1.04f, ls = -0.035f, maxLines = if (title) 3 else Int.MAX_VALUE,
-                brush = if (grad) Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, w) else null)
-        }
-    }
-    @Composable fun P(t: String) = T(t, 17.6f * sk.tk, Color(0xDBF7F2FF))
-    @Composable fun Big(n: String, small: String) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            T(n, bigSize, p.fg, family = sk.display, weight = FontWeight.Black, lh = 0.92f, ls = -0.05f)
-            T(small, 20f * sk.tk, p.accent, weight = FontWeight.ExtraBold, lh = 1.2f)
-        }
-    }
-    @Composable fun Facts(items: List<Triple<String, String, String>>) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((k, b, sm) in items) Column(Modifier.fillMaxWidth().clip(sk.r(20f)).background(Color.White.copy(alpha = 0.07f)).border(sk.b, p.line, sk.r(20f)).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                T(k.uppercase(), 11.2f * sk.tk, p.muted, family = Mono, ls = 0.14f)
-                T(b, 23.2f * sk.tk, p.fg, family = sk.display, weight = FontWeight.Black, ls = -0.02f)
-                if (sm.isNotEmpty()) T(sm, 15.2f * sk.tk, p.muted)
-            }
-        }
-    }
-    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 24.dp.toPx() }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        when (sl.k) {
-            "hola" -> { Eyebrow("Tu ${s.y}", sk); H("Tu año en Órbita"); P("${Nova.name()} ha estado tomando nota. ¿Vemos lo que ha sonado?") }
-            "tiempo" -> {
-                Eyebrow("Has escuchado", sk); val (hn, hu) = Recap.hours(s.sec); Big(hn, "$hu de música")
-                P(RcWin.slides.firstOrNull { it.k == "tiempo" }?.say?.substringAfter("de música. ") ?: "")
-                HFlow(8.dp, 8.dp) {
-                    for ((n, w) in listOf(s.plays to "canciones", s.nSongs to "distintas", s.nArtists to (if (s.nArtists == 1) "artista" else "artistas"))) {
-                        val txt = buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(Recap.nES(n.toDouble())) }; append(" $w") }
-                        Box(Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.08f)).border(sk.b, p.line, RoundedCornerShape(999.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            androidx.compose.foundation.text.BasicText(txt, style = style(15.2f * sk.tk, p.fg))
-                        }
-                    }
-                }
-            }
-            "cancion" -> {
-                val t1 = s.tracks[0]
-                val side = min(min(vw * 0.6f, 270f), vh * 0.34f)
-                RcCover(t1, sk, side, 22f, big = true)
-                Eyebrow("Tu canción del año", sk); H(t1.title, title = true)
-                if (RcWin.artistOk(t1.artist)) T(t1.artist, 19.2f * sk.tk, p.muted, weight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(RcWin.veces(t1.plays), 17.6f * sk.tk, Color(0xDBF7F2FF), weight = FontWeight.Bold)
-                    if (Lib.byId(t1.id) != null) { T(" · ", 17.6f * sk.tk, Color(0xDBF7F2FF)); Box(Modifier.padding(start = 4.dp)) { HBtn("Ponla", sk, kind = 1) { RcWin.playTop() } } }
-                }
-            }
-            "top5" -> {
-                val top = s.tracks.take(5)
-                Eyebrow("Tu top ${top.size}", sk)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    top.forEachIndexed { k, r ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            RcCover(r, sk, 50f, 12f)
-                            T("${k + 1}", 20f * sk.tk, p.accent, Modifier.width((20f * 1.3f * sk.tk).dp), family = sk.display, weight = FontWeight.Black, align = androidx.compose.ui.text.style.TextAlign.Center)
-                            Column(Modifier.weight(1f)) { T(r.title, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1); T(if (RcWin.artistOk(r.artist)) r.artist else "", 14.4f * sk.tk, p.muted, maxLines = 1) }
-                            T(Recap.nES(r.plays.toDouble()), 13.6f * sk.tk, p.muted, family = Mono)
-                        }
-                    }
-                }
-            }
-            "artista" -> {
-                val a1 = s.artists.first { RcWin.artistOk(it.name) }
-                val rest = s.artists.filter { it !== a1 && RcWin.artistOk(it.name) }.take(4); val mx = if (a1.sec > 0) a1.sec else 1.0
-                Eyebrow("Tu artista del año", sk); H(a1.name, title = true)
-                P("${Recap.hoursTxt(a1.sec)} con su música · ${Recap.nES(a1.songs.size.toDouble())} ${if (a1.songs.size == 1) "canción" else "canciones"}")
-                if (rest.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rest.forEachIndexed { k, ar ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                            T("${k + 2}.", 15f * sk.tk, p.accent, Modifier.width(22.5.dp), weight = FontWeight.ExtraBold)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                T(ar.name, 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1)
-                                Box(Modifier.fillMaxWidth(max(0.06f, (ar.sec / mx).toFloat())).height(6.dp).clip(RoundedCornerShape(6.dp)).background(p.grad))
-                            }
-                        }
-                    }
-                }
-            }
-            "cuando" -> {
-                val pm = s.months.indices.maxByOrNull { s.months[it] }!!.let { b -> s.months.indices.firstOrNull { s.months[it] == s.months[b] } ?: b }
-                val ph = s.hours.indices.firstOrNull { s.hours[it] == (s.hours.maxOrNull() ?: 0.0) } ?: 0
-                val pd = s.dows.indices.firstOrNull { s.dows[it] == (s.dows.maxOrNull() ?: 0.0) } ?: 0
-                Eyebrow("Cuándo suena tu música", sk)
-                Facts(listOf(Triple("Tu mes", Cerebro.cap(Recap.MESES[pm]), ""), Triple("Tu momento", Cerebro.cap(RcWin.franja(ph).phrase), "sobre las $ph:00"), Triple("Tu día", Cerebro.cap(Momento.DAYS[pd]), "")))
-                val mmax = (s.months.maxOrNull() ?: 0.0).let { if (it > 0) it else 1.0 }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 22.dp).height(84.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                    for (k in 0 until 12) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
-                        val f = max(0.04f, (s.months[k] / mmax).toFloat())
-                        Box(Modifier.fillMaxWidth().fillMaxHeight(f).heightIn(min = 4.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 2.dp, bottomEnd = 2.dp)).background(if (k == pm) p.grad else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.18f)))))
-                        Box(Modifier.offset(y = 20.dp)) { T(Recap.MESES[k].take(1).uppercase(), 10.56f * sk.tk, p.faint, family = Mono, maxLines = 1) }
-                    }
-                }
-            }
-            "records" -> {
-                val items = ArrayList<Triple<String, String, String>>()
-                if (s.streak.n >= 2) items.add(Triple("Tu mejor racha", "${Recap.nES(s.streak.n.toDouble())} días seguidos", "del ${Recap.fmtDia(s.streak.from)} al ${Recap.fmtDia(s.streak.to)}"))
-                val bd = s.bigDay; if (bd != null && bd.sec >= 1800) items.add(Triple("Tu gran día", Cerebro.cap(Recap.fmtDia(bd.ts)), "${fmtLongPub(bd.sec)} de música"))
-                val ob = s.obs; if (ob != null) s.tracks.firstOrNull { it.id == ob.id }?.let { r -> items.add(Triple("En bucle", "«${r.title}»", "${Recap.nES(ob.tope.toDouble())} veces el ${Recap.fmtDia(ob.topeTs)}")) }
-                Eyebrow("Tus récords", sk); Facts(items)
-            }
-            "nova" -> {
-                val pct = Math.round(s.novaSec / s.sec * 100)
-                Eyebrow("Tu DJ", sk); Big("$pct", "% lo eligió ${Nova.name()}")
-                P("${Recap.hoursTxt(s.novaSec)} de mezclas, radio y tu mezcla del día.${if (s.radioSec >= 600) " Y ${Recap.hoursTxt(s.radioSec)} de emisoras." else ""}")
-            }
-            "tipo" -> { val (tl, td) = RcWin.type(s); Eyebrow("Este año has sido", sk); H(tl, grad = true); P(td) }
-            "fin" -> {
-                val cw = min(min(vw * 0.64f, 290f), (vh - 330f) * 0.5625f).coerceAtLeast(120f)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Box(Modifier.width(cw.dp).aspectRatio(9f / 16f).clip(sk.r(18f)).border(sk.b, p.line2, sk.r(18f)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
-                        val im = RcWin.img
-                        if (im != null) Image(remember(im) { im.asImageBitmap() }, "Tu ${s.y} en Órbita: tu tiempo, tu canción, tu top 5 y tus artistas", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Note(if (RcWin.imgErr) "No he podido dibujar la imagen." else "Preparando tu imagen…", sk, Modifier.padding(12.dp))
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                    HBtn("Compartir", sk, Modifier.weight(1f, fill = false).widthIn(max = 220.dp), primary = true) { RcWin.share(false) }
-                    HBtn("Guardar imagen", sk, Modifier.weight(1f, fill = false).widthIn(max = 220.dp)) { RcWin.share(true) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                    HBtn("Escuchar tu ${s.y}", sk, kind = 1) { RcWin.listen() }
-                    HBtn("Cerrar", sk, kind = 1) { RcWin.close() }
-                }
-            }
-        }
-    }
-}
-private fun fmtLongPub(s0: Double): String { val s = Math.round(s0); if (s < 60) return "$s s"; val h = s / 3600; val m = Math.round((s % 3600) / 60.0); return if (h > 0) "$h h${if (m > 0) " $m min" else ""}" else "$m min" }
-
-/** Una portada del resumen («rc-cover»): la de la canción, o su inicial sobre su color. */
-@Composable
-private fun RcCover(r: DeCancion, sk: Skin, side: Float, rad: Float, big: Boolean = false) {
-    val t = Lib.byId(r.id)
-    val bigBmp = portadaDe(if (big && t != null && Player.uiTrack(t).cover) t.id else "", side.roundToInt())
-    if (bigBmp != null) Image(bigBmp, null, Modifier.size(side.dp).clip(sk.r(rad)), contentScale = ContentScale.Crop)
-    else if (t != null) Cover(Player.uiTrack(t), sk, side, rad)
-    else Box(Modifier.size(side.dp).clip(sk.r(rad)).background(Color(0xFF1A1426)), contentAlignment = Alignment.Center) {
-        T(((r.title.trim().take(1)).ifEmpty { "♪" }).uppercase(), (if (big) 64f else 16.8f) * sk.tk, Color.White, family = sk.display, weight = FontWeight.Black, lh = 1f)
     }
 }

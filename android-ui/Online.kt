@@ -30,10 +30,10 @@ object Online {
         } catch (t: Throwable) { true }
     }
 
-    /** Una petición GET que devuelve JSON (o null). */
     /** Una respuesta que no es «bien» (con lo que dijo el servidor). */
     class HttpError(val status: Int, val body: String) : Exception("http $status")
 
+    /** Una petición GET que devuelve JSON (o null). */
     fun getJson(url: String, headers: Map<String, String> = emptyMap(), timeout: Int = 9000, throwStatus: Boolean = false): Any? {
         val c = URL(url).openConnection() as HttpURLConnection
         try {

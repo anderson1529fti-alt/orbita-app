@@ -168,7 +168,7 @@ private fun ColumnScope.Aviso(on: Boolean, sk: Skin, texto: String, sitio: Strin
         }
     }
 }
-private fun abreAjustesDelMovil() { val a = Nativo.act ?: return; try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", a.packageName, null))) } catch (ignored: Throwable) { } }
+internal fun abreAjustesDelMovil() { val a = Nativo.act ?: return; try { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", a.packageName, null))) } catch (ignored: Throwable) { } }
 
 /**
  * Por dónde vas: una línea fina con los colores de la canción. Parado (o con el dedo encima) engorda y saca su bolita y sus

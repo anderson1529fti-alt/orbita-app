@@ -7,12 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -114,16 +111,10 @@ internal class Pal(val h: Float, val s: Float, glowK: Float, black0: Boolean, va
     val panelBg = if (light) (if (glass) Color.White.copy(alpha = 0.5f) else hsl(lh, 0.6f * lsn, 0.995f, 0.84f))
         else if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.35f * ns else 0.35f), 0.16f, if (black) 0.5f else 0.36f)
         else if (tint) (if (black) hsl(nh, 0.29f * ns, 0.055f, 0.92f) else hsl(nh, 0.41f * ns, 0.1f, 0.8f)) else if (black) Color(0xEB0C0A12) else Color(0xCC140F24)
-    /** El fondo de los recuadros «con luz» (con cristal, transparente también). */
-    val panelLit = if (light) (if (glass) Color.White.copy(alpha = 0.62f) else panelSolid)
-        else if (glass) hsl(if (tint) nh else 255f, (if (tint) 0.4f * ns else 0.4f), 0.15f, if (black) 0.62f else 0.48f) else panelSolid
     /** La barra de abajo: la canción y las pestañas. */
     val barBg = if (light) hsl(lh, 0.55f * lsn, 0.985f, if (glass) 0.8f else 0.95f)
         else if (black) Color.Black.copy(alpha = 0.96f) else if (glass) hsl(if (tint) nh else 254f, if (tint) 0.48f * ns else 0.48f, 0.06f, 0.8f)
         else if (tint) hsl(nh, 0.48f * ns, 0.053f, 0.94f) else Color(0xF00A0714)
-    val navBg = if (light) hsl(lh, 0.5f * lsn, 0.975f, if (glass) 0.86f else 0.97f)
-        else if (black) Color.Black else if (glass) hsl(if (tint) nh else 252f, if (tint) 0.45f * ns else 0.45f, 0.05f, 0.86f)
-        else if (tint) hsl(nh, 0.45f * ns, 0.043f, 0.97f) else Color(0xF7080610)
     val onAccent = if (light) Color.White else if (tint) hsl(nh, 0.56f * ns, 0.07f) else Color(0xFF14081C)
     val bad = if (light) Color(0xFFD7263D) else Color(0xFFFF6B81)
     val good = if (light) Color(0xFF0E9A63) else Color(0xFF5EE6A8)
@@ -229,13 +220,6 @@ internal fun Ico(path: String, size: Float, color: Color, modifier: Modifier = M
     }
 }
 
-private const val I_HEART = "M12 20s-7.5-4.6-9.2-9.3C1.7 7.5 3.8 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.2 0 5.3 3 4.2 6.2C19.5 15.4 12 20 12 20z"
-private const val I_EDIT = "M4 20h4L19 9l-4-4L4 16z"
-private const val I_TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"
-private const val I_PLUS = "M12 5v14M5 12h14"
-private const val I_SEARCH = "M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4-4"
-private const val I_DOWN = "M6 9l6 6 6-6"
-
 /** El brillo de color de debajo de los botones principales (la sombra de CSS: desplazada, difuminada y encogida). */
 internal fun Modifier.glow(color: Color, radius: Dp, blur: Dp, dy: Dp, spread: Dp): Modifier = drawBehind { brilla(color, radius, blur, dy, spread) }
 /** (lo mismo, al dibujar: para el brillo de lo que se enciende poco a poco) */
@@ -333,21 +317,6 @@ internal fun Modifier.press(scale: Float = 0.94f, enabled: Boolean = true, feel:
         }
     }
     return this.graphicsLayer { val v = if (enabled) k.value else 1f; scaleX = v; scaleY = v }.clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-}
-
-@Composable
-internal fun Btn(text: String, sk: Skin, modifier: Modifier = Modifier, primary: Boolean = false, small: Boolean = false, enabled: Boolean = true, icon: String? = null, onClick: () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(if (small) 11f else 14f)
-    var m = modifier
-    if (primary) m = m.glow(p.glow, ((if (small) 11f else 14f) * sk.round).dp, 30.dp, 10.dp, (-10).dp)
-    m = m.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else m.background(ink(0.04f)).border(sk.b, p.line2, shape)
-    Row(m.graphicsLayer { alpha = if (enabled) 1f else 0.5f }.padding(horizontal = (if (small) 13.dp else 18.dp) + sk.b, vertical = (if (small) 8.dp else 12.dp) + sk.b),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        if (icon != null) Ico(icon, 18f, if (primary) p.onAccent else p.fg, sw = 2.4f)
-        T(text, (if (small) 13.6f else 15f) * sk.tk, if (primary) p.onAccent else p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-    }
 }
 
 // ---------------------------------------------------------------- portadas

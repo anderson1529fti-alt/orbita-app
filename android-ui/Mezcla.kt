@@ -494,7 +494,6 @@ object Mezcla {
         if (id == "custom") return eqMigrate(Prefs.get("eqCustom"))
         return (eqPreset(id) ?: EQ_PRESETS[0]).g ?: IntArray(10)
     }
-    fun eqName(): String = (eqPreset(Prefs.str("eq", "plano")) ?: EQ_PRESETS[0]).name
     fun eqActive(): Boolean = !Aud.direct && eqGains().any { it != 0 }
 
     val MIX_ORDER = listOf("auto", "dj", "golpes", "rodillo", "freno", "rebobina", "subida", "filtro", "suave", "eco", "corte")

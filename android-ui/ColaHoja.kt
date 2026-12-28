@@ -71,7 +71,7 @@ internal fun ColaHoja(sk: Skin) {
             Titular("La cola", sk, Modifier.weight(1f)); if (vienen.isNotEmpty()) T(Discoteca.dice(vienen.size, dura), 14.5f * sk.tk, p.muted, Modifier.padding(bottom = 3.dp), lh = 1.35f, maxLines = 1)
         }
         Box(Modifier.weight(1f, false)) {
-            LazyColumn(Modifier.fillMaxWidth(), ls, PaddingValues(top = 10.dp, bottom = if (vienen.isEmpty()) (Bar.inset.toFloat() + 20f).dp else 8.dp)) {
+            LazyColumn(Modifier.fillMaxWidth(), ls, PaddingValues(top = 10.dp, bottom = if (vienen.isEmpty()) (Bar.inset.toFloat() + 20f).dp else 16.dp)) {
                 if (cur != null) item("#suena") {
                     // (al empezar otra, la de antes sube y se va, y llega la nueva)
                     val t = remember(ahora, tuyas, vn) { Player.uiTrack(cur) }; val ms = Mov.ms(lv, 320)

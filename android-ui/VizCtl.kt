@@ -1,18 +1,18 @@
 package __PACKAGE__
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.size
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,35 +22,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Fase 4, parte 2 · Lo que la web le decía al visualizador de Android (qué lienzo se ve, el estilo y sus ajustes, los
@@ -77,6 +81,8 @@ object VizCtl {
         val all = LinkedHashMap(Json.obj(Prefs.get("vizOpts")) ?: emptyMap()); all.remove(scene()); Prefs.set("vizOpts", all)
         gen++; camGen++; ver++; sync(true)
     }
+    /** Este estilo tiene algo cambiado. */
+    fun tocado(): Boolean = !Json.obj(Json.obj(Prefs.get("vizOpts"))?.get(scene())).isNullOrEmpty()
     fun setScene(sc: String) { Prefs.set("vizScene", sc); ver++; sync(true) }
     fun nextScene() {
         val i = SCENES.indexOfFirst { it.first == scene() }; val nx = SCENES[(i + 1) % SCENES.size]
@@ -199,80 +205,65 @@ internal fun NpViz(sk: Skin) {
 }
 
 // ================================================================ a pantalla completa
+/**
+ * 9.0 · Lo que se ve es él: arriba, salir y sus ajustes; abajo, qué suena y los siete estilos. Un toque lo esconde todo (y entonces no queda
+ * ningún botón debajo del dedo); otro lo vuelve a sacar.
+ */
 @Composable
 internal fun VizFullWindow(sk: Skin) {
-    val p = sk.pal
+    val p = sk.pal; val lv = Mov.nivel()
     @Suppress("UNUSED_VARIABLE") val v = VizCtl.ver
-    val t = Player.current()
+    @Suppress("UNUSED_VARIABLE") val cual = UiState.nowId
     Box(Modifier.fillMaxSize().background(Color(0xFF06050B)).pointerInput(Unit) {
         detectTapGestures { if (VizCtl.panel) VizCtl.panel = false else VizCtl.chrome = !VizCtl.chrome }
     }) {
         VizBox("vizFS", Modifier.fillMaxSize(), gestures = true)
-        // el título y los botones (un toque los esconde o los enseña)
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().graphicsLayer { alpha = if (VizCtl.chrome) 0f else 1f }
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))))
-            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = max(22f, Bar.inset.toFloat()).dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                T(t?.title ?: "Órbita", 22.4f * sk.tk, p.fg, family = sk.display, weight = FontWeight.Black, ls = -0.03f, maxLines = 1)
-                if (t != null) T(t.artist, 15f * sk.tk, p.muted, maxLines = 1)
-            }
-            HBtn(VizCtl.sceneName(), sk, kind = 1) { VizCtl.nextScene() }
-            HBtn("Ajustes", sk, kind = 1) { VizCtl.panel = !VizCtl.panel }
-            HBtn("Cerrar", sk, kind = 1) { Ventanas.close("viz") }
-        }
-        if (VizCtl.panel) VizPanel(sk, Modifier.align(Alignment.BottomEnd))
-    }
-}
-
-@Composable
-private fun VizPanel(sk: Skin, modifier: Modifier) {
-    val p = sk.pal
-    val o = VizCtl.opts()
-    val shape = RoundedCornerShape(20.dp)
-    BoxWithConstraints(modifier.padding(end = 12.dp, bottom = (90f + Bar.inset.toFloat()).dp)) {
-        Column(Modifier.width(min(360f, maxWidth.value - 24f).dp).heightIn(max = maxHeight * 0.7f).clip(shape).background(Color(0xEB0E0B18)).border(sk.b, p.line2, shape)
-            .pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            @Composable fun H(t: String) = T(t.uppercase(), 10.88f * sk.tk, p.muted, Modifier.padding(top = 6.dp), family = Mono, ls = 0.12f)
-            H("Visualizador")
-            HFlow(6.dp, 6.dp) {
-                for ((id, name) in VizCtl.SCENES) {
-                    val on = VizCtl.scene() == id
-                    Box(Modifier.clip(RoundedCornerShape(999.dp)).background(if (on) p.fg else Color.Transparent).border(sk.b, if (on) p.fg else p.line2, RoundedCornerShape(999.dp))
-                        .press { VizCtl.setScene(id) }.padding(horizontal = 12.dp, vertical = 8.dp)) { T(name, 13.6f * sk.tk, if (on) p.bg else p.fg, maxLines = 1) }
+        AnimatedVisibility(!VizCtl.chrome, Modifier.fillMaxSize(), fadeIn(tween(Mov.ms(lv, 260))), fadeOut(tween(Mov.ms(lv, 200)))) {
+            Box(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x8C000000), Color.Transparent))).padding(start = 12.dp, end = 12.dp, top = (max(8f, Nativo.topInset()) + 4f).dp, bottom = 30.dp), Arrangement.SpaceBetween) {
+                    EnCristal { Redondo(Dib.BAJA, "Cerrar el visualizador", Color.White, "vizg-cierra") { Ventanas.close("viz") } }
+                    EnCristal { Redondo(Dib.AJUSTES, "Ajustes del visualizador", Color.White, "vizg-ajustes") { VizCtl.panel = !VizCtl.panel } }
                 }
-            }
-            H("Detalle")
-            Seg(listOf("bajo" to "Bajo", "medio" to "Medio", "alto" to "Alto"), Json.s(o["detail"]), sk) { VizCtl.setOpt("detail", it) }
-            H("Velocidad")
-            PlainRange(Json.d(o["speed"], 1.0).toFloat(), 0.3f, 2f, 0.1f, sk) { VizCtl.setOpt("speed", Math.round(it * 10) / 10.0) }
-            H("Sensibilidad")
-            PlainRange(Json.d(o["sens"], 1.0).toFloat(), 0.5f, 2f, 0.1f, sk) { VizCtl.setOpt("sens", Math.round(it * 10) / 10.0) }
-            H("Color")
-            Seg(listOf("portada" to "De la portada", "orbita" to "De Órbita", "libre" to "Elegir"), Json.s(o["color"]), sk) { VizCtl.setOpt("color", it) }
-            if (Json.s(o["color"]) == "libre") { H("Tono"); PlainRange(Json.d(o["hue"], 300.0).toFloat(), 0f, 359f, 1f, sk) { VizCtl.setOpt("hue", it.roundToInt()) } }
-            val gl = !Nativo.lite()
-            val note = if (!gl) "Con las animaciones «Ligeras» (o si el móvil no puede) se ven los visualizadores clásicos." else if (VizCtl.scene() in listOf("galaxia", "orbita", "particulas")) "Arrastra para girarlo · pellizca para acercarlo." else ""
-            if (note.isNotEmpty()) Note(note, sk)
-            Box(Modifier.press(scale = 1f) { VizCtl.reset() }.clip(sk.r(9f)).border(sk.b, p.line2, sk.r(9f)).padding(horizontal = 11.dp + sk.b, vertical = 6.dp + sk.b)) {
-                T("Restablecer este visualizador", 12.8f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
+                // (con sus ajustes abiertos, lo de abajo se aparta: se transparentaba)
+                AnimatedVisibility(!VizCtl.panel, Modifier.align(Alignment.BottomStart), fadeIn(tween(Mov.ms(lv, 260))), fadeOut(tween(Mov.ms(lv, 160)))) { Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .55f to Color(0x80000000), 1f to Color(0xB8000000))).padding(top = 64.dp, bottom = (max(14f, Bar.inset.toFloat() + 10f)).dp)) {
+                    val t = Player.current()
+                    AnimatedContent(t?.id ?: "", Modifier.fillMaxWidth(), transitionSpec = { fadeIn(tween(Mov.ms(lv, 380), Mov.ms(lv, 90))) togetherWith fadeOut(tween(Mov.ms(lv, 180))) }, label = "suena") { id ->
+                        val x = Lib.byId(id) ?: t
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+                            T(x?.title ?: "Órbita", 25f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.03f, maxLines = 1)
+                            if (x != null) T(x.artist, 16f * sk.tk, blanco(.78f), Modifier.padding(top = 2.dp), lh = 1.35f, maxLines = 1)
+                        }
+                    }
+                    Fichitas(VizCtl.SCENES, VizCtl.scene(), sk, "vizg", Modifier.padding(top = 16.dp)) { VizCtl.setScene(it) }
+                } }
             }
         }
+        AnimatedVisibility(VizCtl.panel, Modifier.align(Alignment.BottomEnd), slideInVertically(tween(Mov.ms(lv, 380), easing = CURVA)) { it / 3 } + fadeIn(tween(Mov.ms(lv, 240))), slideOutVertically(tween(Mov.ms(lv, 260), easing = CURVA)) { it / 3 } + fadeOut(tween(Mov.ms(lv, 200)))) { VizPanel(sk) }
     }
 }
-
-/** Un deslizador como los del móvil (sin el estilo de la app: así son los del panel del visualizador en la web). */
+/** Un botón que se lee encima de cualquier cosa. */
 @Composable
-private fun PlainRange(value: Float, min0: Float, max0: Float, step: Float, sk: Skin, onChange: (Float) -> Unit) {
-    val p = sk.pal
-    val cur by rememberUpdatedState(value)
-    val change by rememberUpdatedState(onChange)
-    fun at(x: Float, w: Float): Float { var v = min0 + ((x / max(1f, w)).coerceIn(0f, 1f)) * (max0 - min0); if (step > 0) v = Math.round((v - min0) / step) * step + min0; return v.coerceIn(min0, max0) }
-    Canvas(Modifier.fillMaxWidth().height(24.dp).pointerInput(min0, max0) { detectTapGestures { o -> change(at(o.x, size.width.toFloat())) } }
-        .pointerInput(min0, max0) { detectHorizontalDragGestures { ch, _ -> ch.consume(); change(at(ch.position.x, size.width.toFloat())) } }) {
-        val k = ((cur - min0) / max(0.0001f, max0 - min0)).coerceIn(0f, 1f)
-        val cy = size.height / 2; val r = 8.dp.toPx(); val x = r + k * (size.width - 2 * r); val th = 4.dp.toPx()
-        drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, cy - th / 2), androidx.compose.ui.geometry.Size(size.width, th), androidx.compose.ui.geometry.CornerRadius(th / 2))
-        drawRoundRect(p.accent, Offset(0f, cy - th / 2), androidx.compose.ui.geometry.Size(x, th), androidx.compose.ui.geometry.CornerRadius(th / 2))
-        drawCircle(p.accent, r, Offset(x, cy))
+internal fun EnCristal(boton: @Composable () -> Unit) = Box(Modifier.size(44.dp).background(Color(0x66000000), CircleShape).border(1.dp, blanco(.14f), CircleShape)) { boton() }
+
+/** Los ajustes del estilo que se está viendo (cada uno guarda los suyos). */
+@Composable
+private fun VizPanel(sk: Skin) {
+    val p = sk.pal; val o = VizCtl.opts(); val libre = Json.s(o["color"]) == "libre"; val forma = RoundedCornerShape(28.dp)
+    BoxWithConstraints(Modifier.padding(start = 10.dp, end = 10.dp, top = (Nativo.topInset() + 56f).dp, bottom = (Bar.inset + 10f).dp), Alignment.BottomEnd) {
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().spot("vizg-panel").glow(Color(0x8C000000), 28.dp, 30.dp, 10.dp, 0.dp).clip(forma).background(Color(0xF5120E1F)).border(1.dp, blanco(.1f), forma).pointerInput(Unit) { detectTapGestures { } }
+            .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                T(VizCtl.sceneName(), 23f * sk.tk, p.fg, Modifier.weight(1f).semantics { heading() }, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.03f, maxLines = 1)
+                Box(Modifier.offset(x = 10.dp)) { Redondo(Dib.QUITA, "Cerrar los ajustes", blanco(.7f), "vizg-panel-cierra", 19f) { VizCtl.panel = false } }
+            }
+            Rotulo("Detalle", sk); Tira(listOf("bajo" to "Bajo", "medio" to "Medio", "alto" to "Alto"), Json.s(o["detail"]), sk, "Detalle") { VizCtl.setOpt("detail", it) }
+            val vel = Json.d(o["speed"], 1.0).toFloat(); Barra("Velocidad", Cola.veces(vel), vel, .3f, 2f, .1f, sk, Modifier.padding(top = 4.dp)) { VizCtl.setOpt("speed", Math.round(it * 10) / 10.0) }
+            val sens = Json.d(o["sens"], 1.0).toFloat(); Barra("Cuánto se mueve con la música", Cola.veces(sens), sens, .5f, 2f, .1f, sk) { VizCtl.setOpt("sens", Math.round(it * 10) / 10.0) }
+            Rotulo("Color", sk); Tira(listOf("portada" to "De la portada", "orbita" to "De Órbita", "libre" to "Elegir"), Json.s(o["color"]), sk, "Color") { VizCtl.setOpt("color", it) }
+            Pliega(libre) { Barra("Tono", "", Json.d(o["hue"], 300.0).toFloat(), 0f, 359f, 1f, sk, arco = true) { VizCtl.setOpt("hue", it.roundToInt()) } }
+            val nota = if (Nativo.lite()) "Con las animaciones «Ligeras» (o si el móvil no puede) se ven los visualizadores clásicos." else if (VizCtl.scene() in listOf("galaxia", "orbita", "particulas")) "Arrástralo para girarlo y pellízcalo para acercarlo." else ""
+            if (nota.isNotEmpty()) Parrafo(nota, sk, Modifier.padding(top = 16.dp))
+            Pliega(VizCtl.tocado()) { BotonAj("Dejarlo como venía", sk, Modifier.padding(top = 14.dp), ancla = "vizg-vuelve", dib = Dib.DESHACE) { VizCtl.reset() } }
+        }
     }
 }

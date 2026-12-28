@@ -59,7 +59,6 @@ internal object Base {
     var on by mutableStateOf(false)
     var bg by mutableStateOf(Bg())
     // (para las pruebas y el diagnóstico)
-    @Volatile var syncs = 0
     @Volatile var frames = 0
     @Volatile var drawn = ""
     @Volatile var noiseMs = -1L

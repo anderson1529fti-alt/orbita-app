@@ -2,7 +2,6 @@ package __PACKAGE__
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.BlurMaskFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,12 +10,19 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,41 +32,36 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * 5.1 · Fase 3, paso 4: la voz de Nova, de Android.
  *
  * «Háblale» ya no abre la ventana de Google: Órbita escucha ella misma, con el reconocimiento de voz del móvil. Mientras
- * hablas, abajo sale un recuadro con el aro de Nova, que se mueve con tu voz, y lo que va entendiendo; al callarte, lo que
+ * hablas, abajo sale una hoja con Nova, unas ondas que se mueven con tu voz y lo que va entendiendo; al callarte, lo que
  * has dicho le llega a Nova como siempre. «Listo» termina antes; «Cancelar» (o tocar fuera, o «atrás») no le manda nada.
  * Sin permiso del micrófono, o sin reconocimiento en el móvil, la app usa la ventana de Google de siempre.
  */
@@ -87,6 +88,8 @@ internal object Ear {
     var onEnd: ((String, List<String>, String) -> Unit)? = null
     /** La capa donde se dibuja el recuadro (se esconde del todo cuando no escucha). */
     var host: View? = null
+    /** 9.0 · El recuadro se va («atrás» vuelve a ser de quien era). */
+    var seFue: (() -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())
     private var sr: SpeechRecognizer? = null
@@ -154,6 +157,7 @@ internal object Ear {
 
     private fun show(v: Boolean) {
         on = v
+        if (!v) seFue?.invoke()
         val h = host ?: return
         if (v) { h.visibility = View.VISIBLE; return }
         val g = gen
@@ -225,8 +229,8 @@ internal object Ear {
             }
         }
         try { onEnd?.invoke(text, alts, code) } catch (ignored: Throwable) { }
-        // (lo dicho se ve un momento; un aviso, algo más; lo cancelado se va ya)
-        val ms = when (code) { "ok" -> 550L; "cancel", "denied", "norec" -> 0L; else -> 2400L }
+        // (lo dicho se ve un momento; un aviso, lo que se tarda en leerlo y darle a «Otra vez»; lo cancelado se va ya)
+        val ms = when (code) { "ok" -> 550L; "cancel", "denied", "norec" -> 0L; else -> 7000L }
         if (ms == 0L) show(false) else main.postDelayed({ if (g == gen) show(false) }, ms)
     }
 
@@ -285,120 +289,53 @@ internal object Ear {
     }
 }
 
-/** La capa del recuadro que escucha (por encima de todo lo demás). */
+/** 9.0 · La hoja que sale cuando Nova escucha (por encima de todo lo demás): tocar fuera es cancelar. */
 @Composable
 internal fun EarLayer() {
-    val sk = rememberSkin()
-    AnimatedVisibility(Ear.on, enter = fadeIn(tween(180)), exit = fadeOut(tween(200))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)).pointerInput(Unit) { detectTapGestures { Ear.cancel() } }) {
-            AnimatedVisibility(Ear.on, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(tween(260)) { it / 3 }, exit = fadeOut(tween(160))) {
-                EarCard(sk)
-            }
+    val sk = rememberSkin(); val lv = Mov.nivel(); val ms = Mov.ms(lv, 380)
+    AnimatedVisibility(Ear.on, enter = fadeIn(tween(Mov.ms(lv, 200))), exit = fadeOut(tween(Mov.ms(lv, 260)))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { Ear.cancel() } }, contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.animateEnterExit(if (lv == 0) EnterTransition.None else slideInVertically(tween(ms, easing = CURVA)) { it }, if (lv == 0) ExitTransition.None else slideOutVertically(tween(ms * 2 / 3)) { it })) { EarCard(sk, lv) }
         }
     }
 }
 
+/** Nova, asomada a su hoja: te oye (las ondas de detrás crecen con tu voz) y va escribiendo lo que entiende. */
 @Composable
-private fun EarCard(sk: Skin) {
-    val p = sk.pal
-    val step = Ear.step
-    val words = Ear.words
-    val who = Ear.who.uppercase()
-    val label = when (step) {
-        "perm" -> "PERMISO DEL MICRÓFONO"
-        "fail" -> "NO HA PODIDO SER"
-        else -> "$who TE ESCUCHA"
-    }
-    val text = when {
-        step == "perm" -> "Para escucharte sin salir de Órbita, Android te va a pedir permiso para usar el micrófono."
-        step == "fail" -> Ear.fail
-        words.isNotBlank() -> "«$words»"
-        step == "think" -> "…"
-        else -> "Habla cuando quieras…"
-    }
-    val dim = words.isBlank() && step != "fail" && step != "perm"
-    Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 14.dp)
-            .glowPanel(sk, 22f).pointerInput(Unit) { detectTapGestures { } }
-            .semantics { contentDescription = "$label. $text" }
-            .padding(18.dp + sk.b),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            EarOrb(sk, step)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                T(label, 11f * sk.tk, if (step == "fail") p.bad else p.accent, family = Mono, weight = FontWeight.Medium, ls = 0.16f, maxLines = 1)
-                T(text, 18f * sk.tk, if (dim) p.muted else p.fg, weight = FontWeight.Bold, lh = 1.3f, maxLines = 4)
+private fun EarCard(sk: Skin, lv: Int) {
+    val p = sk.pal; val step = Ear.step; val words = Ear.words; val hay = words.isNotBlank() && step != "fail" && step != "perm"; val ms = Mov.ms(lv, 240)
+    val titulo = when (step) { "perm" -> "Necesito tu micrófono"; "fail" -> "No ha podido ser"; "think" -> "Un momento…"; else -> "Te escucho" }
+    val sub = when (step) { "perm" -> "Android te va a preguntar. Sin tu permiso no puedo oírte."; "fail" -> Ear.fail; else -> "Habla cuando quieras" }
+    val forma = RoundedCornerShape(topStart = (28f * sk.round).dp, topEnd = (28f * sk.round).dp)
+    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }.semantics { paneTitle = titulo }, contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.padding(top = 62.dp).fillMaxWidth().clip(forma).background(p.panelSolid).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 84.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AnimatedContent(if (hay) "" else titulo, Modifier.fillMaxWidth(), { (fadeIn(tween(ms, ms / 3)) togetherWith fadeOut(tween(ms / 2))).using(SizeTransform(false) { _, _ -> tween(ms, easing = CURVA) }) }, Alignment.TopCenter, label = "oido") { t ->
+                Column(Modifier.fillMaxWidth().heightIn(min = (58 * sk.tk).dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.Center, Alignment.CenterHorizontally) {
+                    // (lo que va entendiendo, en grande; mientras no hay nada, qué hacer)
+                    if (t.isEmpty()) T("«${Ear.words}»", 21f * sk.tk, p.fg, Modifier.animateContentSize(tween(ms)), weight = FontWeight.Bold, lh = 1.32f, maxLines = 5, align = TextAlign.Center)
+                    else { T(t, 23f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.035f, align = TextAlign.Center); T(sub, 15.5f * sk.tk, p.muted, Modifier.padding(top = 6.dp), lh = 1.42f, align = TextAlign.Center) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.spacedBy(10.dp)) {
+                if (step == "fail") BotonPie(sk, "Otra vez", "oido-otra", Modifier.weight(1.55f), principal = true) { Oido.otra() }
+                else if (step != "perm") BotonPie(sk, "Listo", "oido-listo", Modifier.weight(1.55f), principal = step == "ready" || step == "speech", enabled = step == "ready" || step == "speech") { Ear.finish() }
+                BotonPie(sk, if (step == "fail") "Cerrar" else "Cancelar", "oido-cancela", Modifier.weight(1f)) { Ear.cancel() }
             }
         }
-        if (step != "done" && step != "fail") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-            Btn("Cancelar", sk, small = true) { Ear.cancel() }
-            if (step != "perm") Btn("Listo", sk, primary = true, small = true, enabled = step != "think") { Ear.finish() }
-        }
+        Box(Modifier.size(300.dp, 146.dp), contentAlignment = Alignment.Center) { Ondas10(sk, step, Modifier.matchParentSize()); BigAvatar(sk, 84f) }
     }
 }
 
-/** El aro de Nova, que se mueve con tu voz: gira, su halo crece con lo fuerte que hablas y las barras suben y bajan. */
+/** Las ondas que le llegan: respiran mientras espera y crecen con lo fuerte que hablas. */
 @Composable
-private fun EarOrb(sk: Skin, step: String) {
-    val p = sk.pal
-    val lite = Ear.lite
-    val lv by animateFloatAsState(if (step == "speech" || step == "ready") Ear.level else 0f, tween(if (lite) 0 else 110), label = "lv")
-    val s = pulso(!lite, 2)
-    val lime = Color(0xFFA3E635); val teal = Color(0xFF21D4A8)
-    val halo = remember { Paint().also { it.asFrameworkPaint().isAntiAlias = true } }
-    // (8.3 · en capas que giran: el aro —120 tramos— se pinta una vez y el móvil solo lo gira; el halo se vuelve a pintar
-    //  solo cuando cambia tu voz; encima, el centro y las barras)
-    val giro: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { rotationZ = s() / 4.2f % 1f * 360f - 50f }
-    Box(Modifier.size(66.dp)) {
-        // el halo: una luz de cada color del aro, a su lado, difuminadas una a una (un degradado circular difuminado
-        // deja una raya fina donde empieza y acaba), girando y creciendo con tu voz
-        Canvas(Modifier.matchParentSize().graphicsLayer(giro)) {
-            val ctr = Offset(size.width / 2, size.height / 2)
-            val rr = (size.width / 2 + 8.dp.toPx()) * (1f + 0.3f * lv)
-            val al = if (step == "fail") 0.35f else 0.45f + 0.55f * lv
-            drawIntoCanvas { cv ->
-                if (halo.asFrameworkPaint().maskFilter == null) halo.asFrameworkPaint().maskFilter = BlurMaskFilter(17.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-                val cols = listOf(lime, p.accent, p.accent2, teal)
-                for (k in cols.indices) {
-                    val ang = k * PI / 2.0
-                    halo.color = cols[k].copy(alpha = (al * 0.85f).coerceIn(0f, 1f))
-                    cv.drawCircle(Offset(ctr.x + (cos(ang) * rr * 0.3).toFloat(), ctr.y + (sin(ang) * rr * 0.3).toFloat()), rr * 0.8f, halo)
-                }
-            }
-        }
-        // el aro, en tramos de color que se solapan un poco (un degradado circular deja una rayita donde empieza y acaba)
-        Canvas(Modifier.matchParentSize().graphicsLayer(giro)) {
-            val ctr = Offset(size.width / 2, size.height / 2)
-            val ringCols = listOf(lime, p.accent, p.accent2, teal, lime)
-            val segs = 120
-            val sw = 6.dp.toPx(); val rm = size.width / 2 - sw / 2
-            for (i in 0 until segs) {
-                val pos = i * 4f / segs
-                val k = pos.toInt().coerceAtMost(3)
-                drawArc(lerp(ringCols[k], ringCols[k + 1], pos - k), i * 360f / segs - 0.5f, 360f / segs + 1f, false,
-                    Offset(ctr.x - rm, ctr.y - rm), Size(rm * 2, rm * 2), style = Stroke(sw))
-            }
-        }
-        Canvas(Modifier.matchParentSize().graphicsLayer { }) {
-            val wave = s() / .9f % 1f
-            val ctr = Offset(size.width / 2, size.height / 2)
-            drawCircle(Brush.radialGradient(0f to Color(0xFF2A1F45), 0.7f to Color(0xFF0B0814), 1f to Color(0xFF0B0814),
-                center = Offset(4.dp.toPx() + 58.dp.toPx() * 0.35f, 4.dp.toPx() + 58.dp.toPx() * 0.30f), radius = 58.dp.toPx() * 0.72f), 29.dp.toPx(), ctr)
-            // las barras: con tu voz (al pensar, una ola tranquila)
-            val hs = floatArrayOf(8f, 16f, 22f, 14f, 8f)
-            val w = 4.dp.toPx(); val g = 3.dp.toPx()
-            var x = ctr.x - (5 * w + 4 * g) / 2
-            for (i in 0 until 5) {
-                val hh = when (step) {
-                    "think" -> 6f + 10f * (0.5f + 0.5f * sin((wave + i * 0.18f) * 2f * PI.toFloat()))
-                    "speech", "ready" -> 5f + (hs[i] - 3f) * (0.25f + 0.75f * lv) * (0.85f + 0.15f * cos((wave + i * 0.23f) * 2f * PI.toFloat()))
-                    else -> hs[i] * 0.6f
-                }
-                val hp = hh.dp.toPx()
-                drawRoundRect(if (step == "speech" && lv > 0.08f) p.accent else p.fg, Offset(x, ctr.y - hp / 2), Size(w, hp), CornerRadius(2.dp.toPx() * sk.round))
-                x += w + g
-            }
+private fun Ondas10(sk: Skin, step: String, modifier: Modifier) {
+    val p = sk.pal; val oye = step == "ready" || step == "speech"; val lite = Ear.lite
+    val voz = animateFloatAsState(if (oye) Ear.level else 0f, tween(if (lite) 0 else 120), label = "voz"); val sale = animateFloatAsState(if (oye) 1f else 0f, tween(260), label = "sale"); val s = pulso(oye && !lite, 1)
+    Canvas(modifier) {
+        val v = voz.value; val x = sale.value; if (x <= 0f) return@Canvas
+        for (i in 0..2) {
+            val aire = .5f + .5f * sin(s() * 2.1f - i * .9f); val r = (58 + 17 * i + 5 * aire + v * (16 + 13 * i)) * density
+            drawCircle(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), r, alpha = x * (.17f - .045f * i) * (.55f + .3f * aire + .9f * v).coerceAtMost(1.6f))
         }
     }
 }

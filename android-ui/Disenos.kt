@@ -39,13 +39,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.PI
@@ -105,10 +102,6 @@ internal object Diseno {
 }
 
 internal val DS_EASE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
-internal const val D_PREV = "M6 5h2v14H6zM20 5v14L9 12z"
-internal const val D_NEXT = "M16 5h2v14h-2zM4 5v14l11-7z"
-internal const val D_PLAY = "M7 4.5v15l13-7.5z"
-internal const val D_PAUSE = "M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"
 
 /**
  * Cómo entra lo de la canción nueva, según «Al cambiar de canción». [k] va de ±1 (recién cambiada, con el lado por el
@@ -247,16 +240,6 @@ private fun lerpF(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 /** «Portada a sangre»: lo de abajo de la portada se funde con el fondo. */
 internal fun Modifier.fadeBottom(from: Float = 0.62f): Modifier = this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent { drawContent(); drawRect(Brush.verticalGradient(0f to Color.Black, from to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn) }
-
-/** (para que el de «Portada a sangre» llegue de lado a lado y hasta arriba, por encima de los márgenes) */
-internal fun Modifier.bleed(sideDp: Float, upPx: () -> Int, aspect: Float, under: Float = 0f): Modifier = this.layout { m, c ->
-    val ex = sideDp.dp.roundToPx(); val up = upPx()
-    val w = c.maxWidth + 2 * ex
-    val h = (w * aspect).roundToInt()
-    val pl = m.measure(Constraints.fixed(w, h))
-    // ([under]: lo de abajo que se deja para que lo siguiente se ponga encima)
-    layout(c.maxWidth, max(0, h - up - (h * under).roundToInt())) { pl.place(-ex, -up) }
-}
 
 // (8.3 · antes en MirrorScreen.kt, la copia de las pantallas de la web, que ya no se usa)
 /**

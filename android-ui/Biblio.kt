@@ -118,7 +118,7 @@ object Biblio {
         Actos.launch(a, ActivityResultContracts.RequestPermission(), perm()) { ok ->
             lastState = if (ok) "granted" else "denied"
             if (ok) syncDevice(true)
-            else Nativo.toast(if (lastState == "denied") "Sin permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Necesito permiso para ver tu música.", 4800)
+            else if ("onb" !in Ventanas.stack) Nativo.toast(if (lastState == "denied") "Sin permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Necesito permiso para ver tu música.", 4800)
             mira()
         }
     }
@@ -386,7 +386,7 @@ object Biblio {
             val seen = HashSet<String>()
             val todo = audio.filter { val k = "${it.name}|${it.size}"; if (k in have || k in seen) false else { seen.add(k); true } }
             val skipped = audio.size - todo.size
-            if (todo.isEmpty()) { Nativo.toast(if (skipped == 1) "Esa canción ya estaba en tu biblioteca" else "Esas canciones ya estaban en tu biblioteca"); return }
+            if (todo.isEmpty()) { Nativo.toast(if (skipped == 1) "Esa canción ya la tenías" else "Esas canciones ya las tenías"); return }
             val j = Job(todo.size, skipped); job = j
             main.post { Nativo.onImport() }
             for (e in todo) {

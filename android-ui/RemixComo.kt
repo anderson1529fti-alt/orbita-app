@@ -61,7 +61,7 @@ import kotlin.math.sin
 internal fun RemixComo(sk: Skin, lv: Int) {
     val p = sk.pal; val ids = Remix.picked.toList(); val n = ids.size; val va = Remix.tarjeta(); val una = Remix.convierte(n)
     LaunchedEffect(ids) { Remix.recomienda() }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().sangra(12.dp).padding(end = 12.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             Redondo(Dib.ATRAS, "Volver a las canciones", p.fg, "remix-atras") { Remix.irPaso(1) }
             TitularCabe("¿Cómo lo quieres?", sk, Modifier.weight(1f).padding(start = 4.dp, end = 10.dp)); Lomos(sk, ids)

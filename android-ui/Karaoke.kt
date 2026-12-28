@@ -590,7 +590,7 @@ internal object Karaoke {
         val a = Nativo.act as? androidx.activity.ComponentActivity
         if (!micPrueba && a != null && a.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Actos.launch(a, androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), android.Manifest.permission.RECORD_AUDIO) { ok ->
-                if (ok) luego() else { micErr = "Sin permiso de micrófono no te puedo escuchar. Actívalo en Ajustes › Apps › Órbita › Permisos."; ver++ }
+                if (ok) luego() else { micErr = "Sin permiso de micrófono no te puedo escuchar. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos."; ver++ }
             }
             return false
         }
@@ -1264,4 +1264,3 @@ internal object Karaoke {
                 .put("nota", notaVuelta).put("mejor", mejorVuelta).put("desde", tramo().first).put("hasta", tramo().second)))
 }
 
-internal const val I_KARAOKE = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM19 11a7 7 0 0 1-14 0M12 18v3M8 21h8"

@@ -271,17 +271,17 @@ internal fun Renglon9(sk: Skin, suena: Boolean, sitio: String, modifier: Modifie
 }
 
 /**
- * Una canción: su portada (o su número, en un disco), cómo se llama, de quién es y [detras] (lo que dura, las veces que ha sonado…).
- * Tocarla la pone; los tres puntos, todo lo demás.
+ * Una canción: su portada (o su número, en un disco), cómo se llama, de quién es y [detras] (lo que dura, las veces que ha sonado…). Debajo, si hay
+ * algo que contar de ella, [nota]. Tocarla la pone; los tres puntos, todo lo demás.
  */
 @Composable
-internal fun FilaMusica(sk: Skin, t: UiTrack, suena: Boolean, sitio: String, modifier: Modifier = Modifier, detras: String = reloj(t.dur), numero: String = "", q: String = "", quien: String = t.artist.ifBlank { "Sin artista" }, corazon: Boolean = true, fin: (@Composable () -> Unit)? = null, toca: () -> Unit) {
+internal fun FilaMusica(sk: Skin, t: UiTrack, suena: Boolean, sitio: String, modifier: Modifier = Modifier, detras: String = reloj(t.dur), numero: String = "", q: String = "", quien: String = t.artist.ifBlank { "Sin artista" }, corazon: Boolean = true, nota: String = "", fin: (@Composable () -> Unit)? = null, toca: () -> Unit) {
     val p = sk.pal; val mala = remember(t.id, t.demo) { !t.demo && Lib.byId(t.id)?.let { Biblio.quality(it)?.tier } == "baja" }
     Renglon9(sk, suena, sitio, modifier, t.id, if (numero.isEmpty()) 50f else 34f, if (numero.isEmpty()) sk.r(10f) else null,
         { luz -> if (numero.isEmpty()) Cover(t, sk, 50f, 10f) else T(numero, 15.5f * min(sk.tk, 1.15f), p.muted, Modifier.graphicsLayer { alpha = 1f - luz() }, weight = FontWeight.SemiBold, lh = 1.2f, maxLines = 1, num = true) },
         if (t.liked && corazon && fin == null) ({ Box(Modifier.semantics { contentDescription = "Favorita" }) { HeartIco(Dib.CORAZON, true, t.id, 16f, p.accent, p.muted, 22f) } }) else null,
         fin ?: { Redondo(Dib.MAS, "Más opciones de ${t.title}", p.muted, "$sitio-mas", 20f) { MenuCancion.open(t.id) } }, toca) {
-        Resalta(t.title, q, 16f * sk.tk, if (suena) p.accent else p.fg, sk, weight = FontWeight.Bold)
+        Resalta(t.title, q, 16f * sk.tk, if (suena) p.accent else p.fg, sk, if (nota.isEmpty()) Modifier else Modifier.padding(top = 8.dp), weight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (mala) Spacer(Modifier.padding(end = 6.dp).size(7.dp).semantics { contentDescription = "Poca calidad" }.background(p.bad, CircleShape))
             if (t.demo || t.mine) T(if (t.mine) "Tu voz" else "Prueba", 12f * min(sk.tk, 1.15f), if (t.mine) p.good else p.muted, Modifier.padding(end = 7.dp).background(if (t.mine) p.good.copy(alpha = .14f) else ink(.09f), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp), weight = FontWeight.Bold, lh = 1.3f, maxLines = 1)
@@ -289,6 +289,7 @@ internal fun FilaMusica(sk: Skin, t: UiTrack, suena: Boolean, sitio: String, mod
             if (de.isNotEmpty()) Resalta(de, q, 14f * sk.tk, p.muted, sk, Modifier.weight(1f, false), lh = 1.35f)
             if (detras.isNotEmpty()) T(if (de.isEmpty()) detras else " · $detras", 14f * sk.tk, p.muted, lh = 1.35f, maxLines = 1)
         }
+        if (nota.isNotEmpty()) T(nota, 13.5f * sk.tk, p.faint, Modifier.padding(top = 1.dp, bottom = 8.dp), lh = 1.36f, maxLines = 3)
     }
 }
 

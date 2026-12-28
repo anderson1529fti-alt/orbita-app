@@ -182,10 +182,10 @@ object Store {
     }
 
     // ---------------------------------------------------------------- todo
-    /** Borra todo (antes de un traspaso desde cero). Los archivos de la web que no son de aquí no se tocan. */
     /** «Borrar mi historial»: todas las escuchas guardadas. */
     @Synchronized fun clearEvents() { db.delete("ev", null, null) }
 
+    /** Borra todo (antes de un traspaso desde cero). Los archivos de la web que no son de aquí no se tocan. */
     fun clearAll() {
         tx { db.delete("kv", null, null); db.delete("rec", null, null); db.delete("ev", null, null); ajustes.clear() }
         File(root, "blob").deleteRecursively()

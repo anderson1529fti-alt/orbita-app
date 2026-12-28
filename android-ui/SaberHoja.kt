@@ -92,7 +92,7 @@ internal fun SaberHoja(sk: Skin) {
     LaunchedEffect(Libreta.ver, Saber.ver) { LoQueSe.cuenta() }
     val sc = rememberScrollState()
     BoxWithConstraints {
-        CompositionLocalProvider(LocalPildora provides true, LocalEstrecho provides (maxWidth < 375.dp)) {
+        CompositionLocalProvider(LocalEstrecho provides (maxWidth < 375.dp)) {
             Hoja("saber", sk, "Lo que sé de ti", sc = sc) {
                 Titular("Lo que sé de ti", sk, Modifier.spot("saber"))
                 NovaCuenta(sk, sc)

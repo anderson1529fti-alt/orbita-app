@@ -139,7 +139,7 @@ private fun LasCartas(sk: Skin, lv: Int) {
     val p = sk.pal; val m = RemixDuo; val mash = Remix.mashup; val z = m.mazo; val c = z.cartas.getOrNull(m.va); val sc = rememberScrollState(); val foco = Remix.novaFoco && !mash
     @Suppress("UNUSED_VARIABLE") val medidas = Remix.medidas
     LaunchedEffect(foco, z.cartas.isEmpty()) { if (foco && z.cartas.isNotEmpty()) sc.animateScrollTo(sc.maxValue, tween(Mov.ms(lv, 500), easing = CURVA)) }
-    Column(Modifier.fillMaxWidth().verticalScroll(sc).padding(bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(sc).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Modos(sk, lv, Modifier.weight(1f))
             if (z.cartas.isNotEmpty()) { if (sk.tk > 1.15f) Redondo(Dib.OTRAS, "Que ${Nova.name()} proponga otras", p.fg, "remix-otras") { m.otras() } else Pildora(sk, "Otras", "Que ${Nova.name()} proponga otras", Dib.OTRAS, "remix-otras") { m.otras() } }

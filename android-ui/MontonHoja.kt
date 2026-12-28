@@ -264,7 +264,7 @@ internal fun SumarHoja(sk: Skin) {
     val ve = remember(l, q, ya) { Musica.calculaSuelto(l, q).filter { it.id !in ya } }; LaunchedEffect(q) { ls.scrollToItem(0) }
     Hoja("sumar", sk, "Añadir canciones", if (Sumar.son.isEmpty()) null else ({ BotonPie(sk, if (Sumar.son.size == 1) "Añadir 1 canción" else "Añadir ${Sumar.son.size} canciones", "sumar-listo", Modifier.fillMaxWidth(), principal = true) { Sumar.listo() } }), sc = null) {
         Column(Modifier.padding(horizontal = 20.dp)) { Titular("Añadir canciones", sk, Modifier.padding(bottom = 12.dp)); Buscador(sk, foco, Sumar.q, { Sumar.q = it }, "Título, artista o disco", "Buscar en tu música", "sumar-busca", ink(.08f)) }
-        LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp), ls, PaddingValues(bottom = if (Sumar.son.isEmpty()) (Bar.inset.toFloat() + 20f).dp else 6.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp), ls, PaddingValues(bottom = if (Sumar.son.isEmpty()) (Bar.inset.toFloat() + 20f).dp else 16.dp)) {
             if (ve.isEmpty()) item("#nada") { Vacio9(if (q.isEmpty()) "Ya están todas" else "No la encuentro en tu música", "", sk) }
             items(ve.size, { ve[it].id }, { "fila" }) { i -> val t = ve[i]; val on = t.id in Sumar.son
                 FilaMusica(sk, t, false, "sumar-$i", q = q, fin = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Marca9(on, sk) } }) { Sumar.toca(t.id) }
@@ -290,7 +290,7 @@ internal fun NuevaListaHoja(sk: Skin) {
         CampoAj("", "Cómo se llama", sk, Modifier.spot("nueva-nombre"), max = 60, vacioVale = false, escribe = true) { crea(it) }
         val ideas = remember { val ya = Lib.playlists.mapTo(HashSet()) { Hallar.llana(Json.s(it["name"])) }; listOf("Para el coche", "Fiesta", "Para entrenar", "En la ducha", "Dormir").filter { Hallar.llana(it) !in ya } }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).sangra(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for ((i, n) in ideas.withIndex()) BotonAj(n, sk, Modifier.spot("nueva-idea-$i")) { crea(n) } }
-        RenglonAj(Dib.CHISPA, "Que la haga ${Nova.name()}", "Dile cómo la quieres y elige las canciones por ti", sk, Modifier.padding(top = 16.dp).spot("nueva-nova").semantics(mergeDescendants = true) { role = Role.Button }.press(.98f, feel = true) { Ventanas.gone("nuevalista"); Ventanas.open("mezcla") }) { Dibuja(Dib.SIGUE, 20f, sk.pal.muted) }
+        RenglonAj(Dib.CHISPA, "Que la haga ${Nova.name()}", "Dile cómo la quieres y elige las canciones por ti", sk, Modifier.padding(top = 16.dp).spot("nueva-nova").semantics(mergeDescendants = true) { role = Role.Button }.press(.98f, feel = true) { Ventanas.gone("nuevalista"); Mezclas.abre(true) }) { Dibuja(Dib.SIGUE, 20f, sk.pal.muted) }
     }
 }
 

@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -124,8 +126,9 @@ private fun HojaBase(seVa: Boolean, fuera: () -> Unit, ida: () -> Unit, sk: Skin
                 detectVerticalDragGestures(onDragStart = { t = 0L; v = 0f }, onDragEnd = { dedo.suelta(v) }, onDragCancel = { dedo.suelta(0f) }) { c, dy -> val dt = c.uptimeMillis - t; if (t != 0L && dt > 0) v = v * .3f + dy / dt * 1000 * .7f; t = c.uptimeMillis; c.consume(); dedo.mueve(dy) }
             }.pointerInput(Unit) { detectTapGestures { cierra() } }.padding(top = 10.dp, bottom = 18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 5.dp).background(asa, CircleShape)) }
             val abajo = if (UiState.teclado) 12f else Bar.inset.toFloat() + 20f
-            Column(Modifier.weight(1f, fill = false).then(if (sc == null) Modifier else Modifier.verticalScroll(sc).padding(start = 20.dp, end = 20.dp, bottom = (if (pie == null) abajo else 8f).dp)), content = contenido)
-            if (pie != null) Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = abajo.dp)) { pie() }
+            Column(Modifier.weight(1f, fill = false).then(if (sc == null) Modifier else Modifier.verticalScroll(sc).padding(start = 20.dp, end = 20.dp, bottom = (if (pie == null) abajo else 16f).dp)), content = contenido)
+            // (lo que se desliza se va por detrás del pie poco a poco, sin que se vea el corte)
+            if (pie != null) Box(Modifier.drawBehind { val h = 16 * density; drawRect(Brush.verticalGradient(0f to p.panelSolid.copy(alpha = 0f), 1f to p.panelSolid, startY = -h, endY = 0f), Offset(0f, -h), Size(size.width, h)) }.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = abajo.dp)) { pie() }
         }
     }
 }
@@ -174,19 +177,4 @@ private fun Accion(i: Int, sk: Skin, id: String, dib: Dibujo, titulo: String, li
             T(linea, 14f * sk.tk, p.muted, Modifier.padding(top = 2.dp), lh = 1.35f)
         }
     }
-}
-
-// ================================================================ «Para ti hoy» entero, y la mezcla que ha hecho Nova
-@Composable
-internal fun ParaTiHoja(sk: Skin) = Hoja("parati", sk, "Para ti hoy") {
-    val fy = UiState.hFy
-    Titular("Para ti hoy", sk)
-    T("Lo que ${Nova.name()} ha preparado este ${fy.str("date").lowercase()}", 15f * sk.tk, sk.pal.muted, Modifier.padding(top = 4.dp, bottom = 16.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { fy.arr("cards").forEachIndexed { i, c -> Box(Modifier.cascade(i)) { FyCard(c, sk) } } }
-}
-
-@Composable
-internal fun MezclaHoja(sk: Skin) = Hoja("mezcla", sk, "Tu mezcla") {
-    val o = UiState.hOut
-    if (o != null && o.str("e") == "mix") MixPanel(o, sk) else T(o.str("t"), 15f * sk.tk, sk.pal.muted)
 }

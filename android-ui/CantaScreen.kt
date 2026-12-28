@@ -8,7 +8,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -325,7 +324,7 @@ private fun Cantar(sk: Skin, prepara: Boolean, modifier: Modifier, toca: () -> U
 private fun Vacio(sk: Skin, arriba: androidx.compose.ui.unit.Dp) = Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = arriba), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
     T("Trae tu música y a cantar", 21f * sk.tk, sk.pal.fg, family = sk.display, weight = sk.displayBold, lh = 1.2f, ls = -.04f, align = TextAlign.Center)
     T("${Nova.name()} le quita la voz a cualquier canción de tu móvil y tú pones la tuya.", 15.5f * sk.tk, sk.pal.muted, align = TextAlign.Center)
-    HBtn("Ir a Música", sk, primary = true) { Nativo.go("biblioteca") }
+    BotonDib("Ir a Música", Dib.MUSICA, sk, "canta-musica", Modifier.padding(top = 6.dp).widthIn(min = 210.dp), true) { Nativo.go("biblioteca") }
 }
 
 // ================================================================ la portada que vuela al escenario

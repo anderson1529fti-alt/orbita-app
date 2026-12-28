@@ -3,6 +3,13 @@ package __PACKAGE__
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,28 +17,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,7 +61,6 @@ import kotlin.math.roundToInt
 object Alarma {
     private val main = Handler(Looper.getMainLooper())
     val DAYS = listOf(Triple(1, "L", "lunes"), Triple(2, "M", "martes"), Triple(3, "X", "miércoles"), Triple(4, "J", "jueves"), Triple(5, "V", "viernes"), Triple(6, "S", "sábado"), Triple(0, "D", "domingo"))
-    val MUSIC = listOf("suave" to "Suave para despertar", "daily" to "Tu mezcla del día", "favs" to "Tus favoritas", "radio" to "Modo radio")
 
     class Cfg(var on: Boolean, var h: Int, var m: Int, var days: MutableList<Int>, var vol: Int, var snooze: Int, var music: String, var talk: Boolean) {
         fun toMap(): Map<String, Any?> = linkedMapOf("on" to on, "h" to h, "m" to m, "days" to days.toList(), "vol" to vol, "snooze" to snooze, "music" to music, "talk" to talk)
@@ -372,40 +384,74 @@ internal fun FloatBg(sk: Skin, hueShift: Float) {
     }
 }
 
+/** Amanece: una luz que sube despacio desde abajo mientras suena. (Se pinta una vez; lo que sube es su capa.) */
+@Composable
+private fun Amanece(sk: Skin) {
+    val p = sk.pal; val lite = Nativo.lite(); val sube = remember { Animatable(if (lite) 1f else 0f) }; LaunchedEffect(Unit) { sube.animateTo(1f, tween(26000, easing = LinearOutSlowInEasing)) }; val s = pulso(!lite, 0)
+    Spacer(Modifier.fillMaxSize().graphicsLayer { val x = sube.value; alpha = .45f + .55f * x; translationY = (1f - x) * size.height * .24f; val e = 1f + .035f * kotlin.math.sin(s() * .7f); scaleX = e; scaleY = e; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.drawBehind {
+        val c = Offset(size.width / 2, size.height * 1.1f); val r = max(size.width * 1.05f, size.height * .74f)
+        drawRect(Brush.radialGradient(0f to Color(0xFFFFE2B4).copy(alpha = .85f), .2f to p.accent.copy(alpha = .7f), .5f to p.accent2.copy(alpha = .42f), .78f to Color(0xFF5B2A9E).copy(alpha = .2f), 1f to Color.Transparent, center = c, radius = r), Offset(0f, -size.height * .3f), androidx.compose.ui.geometry.Size(size.width, size.height * 1.3f))   // (empieza más arriba que la pantalla: al ir subiendo no se le ve el borde)
+    })
+}
+
+/**
+ * La pantalla del despertador. 9.0 · Arriba, la hora; Nova se despierta contigo mientras sube la luz, y abajo los tres botones, grandes: a esa
+ * hora hay que acertar sin mirar. Tumbado, la hora a un lado y los botones al otro.
+ */
 @Composable
 internal fun AlarmWindow(sk: Skin) {
-    val p = sk.pal
     @Suppress("UNUSED_VARIABLE") val v = Alarma.ver
-    var now by androidx.compose.runtime.remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { reposa(5000); now = System.currentTimeMillis() } }
-    val c = Calendar.getInstance().apply { timeInMillis = now }
     Box(Modifier.fillMaxSize().background(Color(0xFF06050B)).pointerBlock()) {
-        FloatBg(sk, 30f)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val vw = maxWidth.value
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 28.dp + Bar.inset.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                Box(Modifier.padding(bottom = 8.dp)) { BigAvatar(sk, 96f) }
-                Eyebrow("${Cerebro.cap(Momento.DAYS[c.get(Calendar.DAY_OF_WEEK) - 1])}, ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]}", sk)
-                // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Ahora encoge lo justo, con las cifras de ancho fijo: las mismas con las que se mide, y así no cambia de tamaño a cada minuto)
-                val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val fs = min(min(max(80f * sk.tk, vw * 0.28f), 144f * sk.tk), (vw - 52f) / ancho9(hm, sk.display, sk.displayWeight, -0.02f))
-                T(hm, fs, p.fg, family = sk.display, weight = sk.displayWeight, lh = 0.9f, ls = -0.02f, maxLines = 1, align = TextAlign.Center, num = true)
-                val w = Online.weatherNow()
-                Box(Modifier.heightIn(min = (15f * sk.tk * 1.4f).dp)) { T(if (w != null) "${Json.s(w["city"])} · ${Json.s(w["temp"])} °C · ${Online.wxDesc(Json.l(w["code"]).toInt()).first}" else "", 15f * sk.tk, p.muted, weight = FontWeight.Bold, align = TextAlign.Center) }
-                val t = Player.current()
-                Row(Modifier.heightIn(min = 58.dp).widthIn(max = vw.dp).clip(sk.r(20f)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (t != null && Alarma.acked) {
-                        HCover(Inicio.cover(t), sk, Modifier.size(46.dp).clip(sk.r(10f)), 16.8f)
-                        Column { T(t.title, 15f * sk.tk, p.fg, weight = FontWeight.ExtraBold, maxLines = 1); T(t.artist, 14.4f * sk.tk, p.muted, maxLines = 1) }
-                    } else T(if (Alarma.noMusic) "No he podido poner tu música: suena la alarma del móvil." else if (Alarma.acked) "" else "Poniendo tu música…", 13.44f * sk.tk, p.muted)
-                }
-                Column(Modifier.padding(top = 16.dp).widthIn(max = 360.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HBtn("Posponer ${Alarma.cfg().snooze} min", sk, Modifier.fillMaxWidth(), kind = 3) { Alarma.end("snooze") }
-                    HBtn("Ya me levanto", sk, Modifier.fillMaxWidth(), primary = true, kind = 2) { Alarma.end("up") }
-                    HBtn("Apagar la música", sk, Modifier.fillMaxWidth(), kind = 1, ghost = true) { Alarma.end("off") }
-                }
+        Amanece(sk)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = (max(Nativo.topInset(), 12f) + 18f).dp, bottom = (Bar.inset + 20f).dp)) {
+            val w = maxWidth.value; val h = maxHeight.value
+            if (w > h && w >= 540f) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(34.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { LaHora(sk, (w - 34f) / 2); Box(Modifier.padding(top = 20.dp)) { LoQueDespierta(sk) } }
+                Column(Modifier.weight(1f)) { LosTres(sk) }
+            } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LaHora(sk, w)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { val lado = min(200f, maxHeight.value * .58f); if (lado > 56f) BigAvatar(sk, lado) }
+                LoQueDespierta(sk); Spacer(Modifier.height(20.dp)); Column(Modifier.widthIn(max = 460.dp)) { LosTres(sk) }
             }
         }
     }
+}
+
+/** El día, la hora (tan grande como quepa) y el tiempo que hace. */
+@Composable
+private fun LaHora(sk: Skin, ancho: Float) = Column(Modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+    val p = sk.pal; var now by remember { mutableStateOf(System.currentTimeMillis()) }; LaunchedEffect(Unit) { while (true) { reposa(5000); now = System.currentTimeMillis() } }
+    val c = Calendar.getInstance().apply { timeInMillis = now }; val clima = Online.weatherNow()
+    T("${Cerebro.cap(Momento.DAYS[c.get(Calendar.DAY_OF_WEEK) - 1])}, ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]}", 17f * sk.tk, blanco(.82f), weight = FontWeight.SemiBold, lh = 1.35f, align = TextAlign.Center)
+    // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Encoge lo justo, con las cifras de ancho fijo: las mismas con las que se mide, y así no cambia de tamaño a cada minuto)
+    val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val tam = min(min(ancho * .36f, 160f), (ancho - 4f) / ancho9(hm, sk.display, sk.displayWeight, -.03f))
+    T(hm, tam, p.fg, Modifier.padding(top = 4.dp), family = sk.display, weight = sk.displayWeight, lh = 1f, ls = -.03f, maxLines = 1, align = TextAlign.Center, num = true, brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .15f to p.fg, .7f to p.accent, 1f to p.accent2) })
+    if (clima != null) T("${Json.s(clima["city"])}, ${Json.s(clima["temp"])} °C, ${Online.wxDesc(Json.l(clima["code"]).toInt()).first.lowercase()}", 16f * sk.tk, blanco(.82f), Modifier.padding(top = 4.dp), weight = FontWeight.SemiBold, lh = 1.35f, align = TextAlign.Center)
+}
+
+/** Con qué te despierta (o que aún la está poniendo). */
+@Composable
+private fun LoQueDespierta(sk: Skin) {
+    val p = sk.pal; val v = Alarma.ver; val t = if (Alarma.acked) Player.current() else null; val fase = if (v >= 0 && t != null) t.id else if (Alarma.noMusic) "#no" else "#pone"
+    AnimatedContent(fase, Modifier.heightIn(min = 56.dp), transitionSpec = { fadeIn(tween(420, 120)) togetherWith fadeOut(tween(200)) }, contentAlignment = Alignment.Center, label = "despierta") { f ->
+        Row(Modifier.heightIn(min = 56.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+            val x = if (f.startsWith("#")) null else Lib.byId(f)
+            if (x != null) {
+                HCover(Inicio.cover(x), sk, Modifier.size(52.dp).clip(sk.r(12f)), 19f)
+                Column(Modifier.weight(1f, false)) { T(x.title, 16.5f * sk.tk, p.fg, weight = FontWeight.Bold, lh = 1.3f, maxLines = 1); T(x.artist, 15f * sk.tk, blanco(.78f), lh = 1.35f, maxLines = 1) }
+            } else if (f == "#no") T("No he podido poner tu música: suena la alarma del móvil.", 15.5f * sk.tk, blanco(.86f), lh = 1.4f, align = TextAlign.Center)
+            else { Trabajando(p.accent, p.accent2, Modifier.size(34.dp, 20.dp), 7); T("Poniendo tu música…", 15.5f * sk.tk, blanco(.86f), lh = 1.4f) }
+        }
+    }
+}
+
+@Composable
+private fun LosTres(sk: Skin) {
+    val p = sk.pal
+    @Composable fun uno(texto: String, sitio: String, alto: Int, fondo: Modifier, color: Color, toca: () -> Unit) = Box(Modifier.fillMaxWidth().spot(sitio).semantics { role = Role.Button }.press(.97f, feel = true, onClick = toca).height(alto.dp).clip(CircleShape).then(fondo), contentAlignment = Alignment.Center) { T(texto, 18f * min(sk.tk, 1.2f), color, Modifier.padding(horizontal = 20.dp).cabe(), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1) }
+    uno("Posponer ${Alarma.cfg().snooze} min", "despierta-pospone", 66, Modifier.background(Color(0x730B0716)).background(blanco(.16f)), p.fg) { Alarma.end("snooze") }
+    Spacer(Modifier.height(10.dp))
+    uno("Ya me levanto", "despierta-arriba", 66, Modifier.aColor(p), p.onAccent) { Alarma.end("up") }
+    Spacer(Modifier.height(4.dp))
+    uno("Apagar la música", "despierta-apaga", 50, Modifier, p.fg) { Alarma.end("off") }
 }

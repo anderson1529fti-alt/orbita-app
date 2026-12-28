@@ -56,17 +56,14 @@ object UiState {
     var chatMic by mutableStateOf(false)
     /** Lo que se está escribiendo (se conserva si la pantalla se aparta un momento). */
     var chatDraft by mutableStateOf("")
-    /** Los márgenes de la pantalla de la web (arriba, derecha, abajo, izquierda): cuentan la barra de estado y los bordes. */
-    var chatPad by mutableStateOf(listOf(14f, 16f, 14f, 16f))
     val chatList = LazyListState()
     // ---- 4.5 · «Ahora»: cada parte, tal como la lee la app de su pantalla de siempre
     var hTop by mutableStateOf<JSONObject?>(null)
     var hTick by mutableStateOf<JSONObject?>(null)
     var hDj by mutableStateOf<JSONObject?>(null)
-    var hFy by mutableStateOf<JSONObject?>(null)
-    var hOut by mutableStateOf<JSONObject?>(null)
-    /** Lo que se le está escribiendo a Nova en «Ahora» (se conserva al cambiar de pantalla). */
+    /** Lo que se le está escribiendo a Nova en «Ahora» y en la hoja de su mezcla (se conserva al cambiar de pantalla). */
     var homeDraft by mutableStateOf("")
+    var mezclaDraft by mutableStateOf("")
     /** 9.0 beta 5 · Cuántas colas se han puesto (cambia al poner otra). */
     var cola by mutableStateOf(0)
     private val pageScrolls = HashMap<String, ScrollState>()
@@ -545,8 +542,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val now = android.os.SystemClock.uptimeMillis()
             if (now - partAt >= 150) { partAt = now; UiState.send("earPart") { it.put("text", t) } }
         }
+        Ear.seFue = { earBack.isEnabled = false }
         Ear.onEnd = { text, alts, code ->
-            earBack.isEnabled = false
             val a = JSArray(); for (x in alts) a.put(x)
             UiState.send("earEnd") { it.put("text", text); it.put("alts", a); it.put("code", code) }
         }
@@ -588,7 +585,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val v = ComposeView(activity)
         v.setContent { EarLayer() }
         v.visibility = View.GONE
-        v.translationZ = 45f   // (por encima de las ventanas)
+        v.translationZ = 60f   // (por encima de las ventanas, que van a 50, y del vídeo)
         val wv = stage
         (wv.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         earHost = v; Ear.host = v

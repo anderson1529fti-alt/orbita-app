@@ -62,8 +62,16 @@ object Ordenes {
 
     /** Lo que llega del micrófono (lo entendido y sus otras formas). */
     fun fromVoice(text: String, alts: List<String>, code: String) {
-        if (text.isBlank()) { if (code != "cancel" && code != "") Nativo.toast(when (code) { "nomatch", "speech_timeout" -> "No te he entendido. Prueba otra vez."; "network" -> "Sin internet no te puedo escuchar."; else -> "No te he oído bien." }); return }
-        run(text)
+        val quien = Oido.quien; Oido.quien = null
+        // (lo que ha fallado lo dice su propia hoja, con «Otra vez»; si no ha llegado ni a escuchar, un aviso)
+        if (text.isBlank()) { if (code == "norec") Nativo.toast("El reconocimiento de voz de este móvil no responde.") else if (code == "denied") Nativo.toast("Sin permiso para el micrófono no puedo escucharte."); return }
+        if (quien != null) quien(text) else run(text)
+    }
+
+    /** 9.0 · Una mezcla pedida desde su hoja: queda en la conversación y en lo que recuerda, como si se le hubiera dicho; suena cuando se le dé. */
+    fun encarga(texto: String) {
+        chatAdd("me", texto); Libreta.oye(Biblio.norm(texto), texto); Libreta.cumplido()
+        Charla.offer = null; Charla.ctxMix(texto, ""); Mezclas.create(request = texto)
     }
 
     /** 9.0 beta 3 · Lo que le pediste otro día, otra vez (sin apuntarlo de nuevo: lo de ahora fue «pon lo que te pedí»). */
@@ -125,8 +133,11 @@ object Ordenes {
             return
         }
         if (iss("(al (acabar|terminar)|cuando (acabe|termine)) (esta|la cancion)")) { Player.setSleep("track"); return }
-        if (iss("^(pon |ensename |muestrame |abre )?(la )?letra$|karaoke")) { if (t != null) { Ventanas.open("np"); Ventanas.lyOn = true }; return }
-        if (iss("visualizador|^(pon )?(el )?visual$")) { Ventanas.open("viz"); return }
+        if (iss("^(pon |ensename |muestrame |abre )?(la )?letra$")) { if (t != null) { Ventanas.open("np"); Ventanas.lyOn = true }; return }
+        // 9.0 · «quiero cantar esta»: a cantarla; «karaoke», a su apartado, con la que suena ya en el escenario (antes, las dos abrían la letra)
+        if (iss("^((quiero|voy a|vamos a|dejame) cantar(la)?( esta| la que suena)?|(pon |ponme )?(esta |la que suena )(en |con )?(el )?karaoke|(el )?karaoke (de|con) (esta|la que suena))( cancion)?$")) { Libreta.cumplido(); if (t != null && Karaoke.usable(t)) Karaoke.open(t) else Nativo.go("karaoke"); return }
+        if (iss("(^| )karaoke( |$)")) { Libreta.cumplido(); Nativo.go("karaoke"); return }
+        if (iss("visualizador|^(pon )?(el )?visual$")) { VizCtl.openFull(); return }
         if (iss("(resumen|repaso) (de mi|del|de este|de tu|de todo el) ano|(mi|tu) ano en orbita|(^| )wrapped$|que (he|e) escuchado este ano")) { Libreta.cumplido(); Recap.open(0); return }
         if (iss("^(pon |ponme |reproduce |quiero (oir|escuchar) )?(todas (mis|las) canciones|toda mi (musica|biblioteca)|todo mi orbita|todo orbita)( sin repetir)?$|^(ponlas|ponmelas|reproducelas) todas$|^(pon|reproduce|ponme) todas( sin repetir)?$")) { Libreta.cumplido(); Todo.startAll(); return }
         if (iss("(recomienda(me|s)?|que me recomiendas|alguna recomendacion|sugiereme|descubreme (algo|canciones|musica)|(canciones?|algo) nuev[oa]s? (de internet )?que me (puedan? )?gust)")) { Libreta.cumplido(); Recos.ask(); return }

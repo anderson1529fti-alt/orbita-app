@@ -348,7 +348,7 @@ private fun LaSesion(sk: Skin, lv: Int) {
     val plan = if (fase == "propone") null else Remix.planAhora; val medidas = Remix.medidas
     val une = remember(ids, medidas, plan) { if (plan != null && plan.order.size == n) Sesion.juntas(plan) else ids.mapNotNull { m.cancion(it) }.let { if (it.size == n) Sesion.juntas(it, Pistas.canUi()) else emptyList() } }
     @Suppress("UNUSED_VARIABLE") val v = Previa.ver; val suya = Previa.manda()
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Titular(if (fase == "suena" || fase == "hace" && suya) "Tu sesión" else "Mezcla de DJ", sk, Modifier.weight(1f))
             if (fase == "propone" && n > 0) Pildora(sk, "Otras", "Que ${Nova.name()} proponga otras", Dib.OTRAS, "dj-otras") { m.otras() }

@@ -10,12 +10,10 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Fase 4, parte 2 · Las cuatro pistas de prueba (las que la web fabricaba con su sintetizador): las mismas notas,

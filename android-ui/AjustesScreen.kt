@@ -179,7 +179,7 @@ fun AjustesScreen() {
     val sk = rememberSkin(); val ro = animateFloatAsState(UiState.look.round, tween(Mov.ms(Mov.nivel(), 500), easing = CURVA), label = "esquinas"); val esquina = remember { { ro.value } }
     // (sus botones, redondos del todo)
     BoxWithConstraints(Modifier.fillMaxSize().onPlaced { Aj.raiz = it }) {
-        CompositionLocalProvider(LocalPildora provides true, LocalEsquina provides esquina, LocalEstrecho provides (maxWidth < 375.dp)) {
+        CompositionLocalProvider(LocalEsquina provides esquina, LocalEstrecho provides (maxWidth < 375.dp)) {
             Casa(sk)
             if (Aj.sec.isNotEmpty()) key(Aj.vez) { Abierto(sk, Aj.sec) }
         }

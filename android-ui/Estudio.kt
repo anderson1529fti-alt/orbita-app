@@ -188,7 +188,6 @@ private fun Vacio(sk: Skin) = Column(Modifier.fillMaxSize()) {
     Abajo { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { BotonPie(sk, "Cerrar", "cab-cerrar", Modifier.weight(.8f)) { Cabina.close() }; BotonPie(sk, "Añadir canciones", "cab-anadir", Modifier.weight(1.2f), true) { Cabina.anadir = true } } }
 }
 
-// ================================================================ mover un trozo con el dedo
 // ================================================================ el remix
 /** Lo que se ve: mientras se va la pantalla, lo último que había. */
 private class Visto(val plan: NovaRemix.Plan, val ids: List<String>)

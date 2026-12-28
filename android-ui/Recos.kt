@@ -2,8 +2,9 @@ package __PACKAGE__
 
 import android.os.Handler
 import android.os.Looper
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.concurrent.Executors
 
 /**
@@ -17,8 +18,9 @@ object Recos {
     private val main = Handler(Looper.getMainLooper())
     // (con la prioridad más baja: busca unas cuantas cosas seguidas una vez al día, muchas veces justo al pasar de canción)
     private val net = Executors.newSingleThreadExecutor { r -> Thread(r, "orbita-descubre").apply { priority = Thread.MIN_PRIORITY } }
-    @Volatile var busy = false; private set
-    var err = ""; private set
+    /** Está buscando, y por qué no ha encontrado nada (la pantalla los lee). */
+    var busy by mutableStateOf(false); private set
+    var err by mutableStateOf(""); private set
     private var tried = 0L
 
     fun on(): Boolean = Prefs.bool("recOn", true)
@@ -85,7 +87,7 @@ object Recos {
         busy = true; err = ""; Inicio.mark()
         prune()
         net.execute {
-            var ok = false
+            var ok = false; var fallo = ""
             try {
                 // las semillas: tus 4 artistas más importantes y 2 más al azar (cada día, otro ángulo)
                 val seeds = prof.take(4) + prof.drop(4).take(10).shuffled().take(2)
@@ -126,9 +128,9 @@ object Recos {
                     }
                 }
                 if (out.isNotEmpty()) { saveList(out); Prefs.set("recAt", System.currentTimeMillis()); ok = true }
-                else err = "Hoy no he encontrado nada nuevo que encaje contigo. Mañana lo vuelvo a intentar."
-            } catch (t: Throwable) { err = "No he podido buscar recomendaciones ahora. Lo intento más tarde." }
-            main.post { busy = false; Inicio.mark(); done?.invoke(ok || count() > 0) }
+                else fallo = "Hoy no he encontrado nada nuevo que encaje contigo. Mañana lo vuelvo a intentar."
+            } catch (t: Throwable) { fallo = "No he podido buscar recomendaciones ahora. Lo intento más tarde." }
+            main.post { busy = false; err = fallo; Inicio.mark(); done?.invoke(ok || count() > 0) }
         }
     }
 
@@ -203,36 +205,6 @@ object Recos {
     private fun renueva() { val ya = System.currentTimeMillis(); if (!busy && ya - Prefs.num("recAt", 0.0) > 20 * 3600e3 && ya - tried > 30 * 60000) { tried = ya; main.post { refresh(false) } } }
     /** 9.0 · Si hay canciones que recomendar para enseñarlas en Inicio (pide las de hoy, si toca). */
     fun alDia(): Boolean { if (!on() || !Online.on()) return false; renueva(); if (count() == 0) return false; shown(); return true }
-
-    /** La tarjeta de «Para ti hoy» (null si no va). */
-    fun card(k: (() -> Unit) -> Int): JSONObject? {
-        if (!on() || !Online.on()) return null
-        renueva()
-        val l = list()
-        fun note(t: String) = JSONObject().put("e", "note").put("t", t)
-        fun eye(t: String) = JSONObject().put("e", "eye").put("t", t)
-        if (l.isEmpty()) {
-            if (busy) return JSONObject().put("daily", 0).put("grid", JSONObject.NULL).put("xl", JSONObject.NULL).put("body", JSONArray().put(eye("Descubre")).put(note("Buscando canciones nuevas para ti…")))
-            if (err.isNotEmpty()) return JSONObject().put("daily", 0).put("grid", JSONObject.NULL).put("xl", JSONObject.NULL).put("body", JSONArray().put(eye("Descubre")).put(note(err)))
-            return null
-        }
-        shown()
-        val rows = JSONArray()
-        l.take(5).forEachIndexed { i, r ->
-            val t = track(r)
-            val acts = JSONArray()
-                .put(JSONObject().put("t", if (Json.b(r["liked"])) "♥" else "♡").put("on", if (Json.b(r["liked"])) 1 else 0).put("k", k { like(i) }).put("l", "Me gusta: guardarla en Por conseguir"))
-                .put(JSONObject().put("t", "✕").put("on", 0).put("k", k { no(i) }).put("l", "No es para mí: no recomendar más de ${Json.s(r["artist"])}"))
-                .put(JSONObject().put("t", "yt").put("on", 0).put("k", k { yt(i) }).put("l", "Ver en YouTube"))
-            rows.put(JSONObject().put("c", if (t.art.isNotEmpty()) JSONObject().put("u", t.id) else Inicio.cover(t)).put("t", t.title).put("s", "${t.artist} · ${Json.s(r["why"])}").put("k", k { play(i) })
-                .put("play", if (Player.current()?.id == t.id) 1 else 0).put("liked", if (Json.b(r["liked"])) 1 else 0).put("acts", acts))
-        }
-        val bb = JSONArray()
-            .put(JSONObject().put("t", "Escuchar las muestras").put("a", 0).put("sm", 1).put("p", 1).put("i", 1).put("d", 0).put("on", 0).put("k", k { Player.playQueue(list().map { track(it).id }, 0, "online") }))
-            .put(JSONObject().put("t", if (busy) "Buscando…" else "Otras").put("a", 0).put("sm", 1).put("p", 0).put("i", 0).put("d", if (busy) 1 else 0).put("on", 0).put("k", k { refresh(true) }))
-        return JSONObject().put("daily", 0).put("grid", JSONObject.NULL).put("xl", JSONObject.NULL)
-            .put("body", JSONArray().put(eye("Descubre · muestras de 30 s")).put(JSONObject().put("e", "h3").put("t", "Podrían gustarte")).put(JSONObject().put("e", "mini").put("rows", rows)).put(JSONObject().put("e", "btns").put("b", bb)))
-    }
 
     /** Nova propone una de vez en cuando: «has escuchado mucho a X; esta podría gustarte. ¿Te pongo 30 segundos?» */
     fun maybeOffer(t: Track) {

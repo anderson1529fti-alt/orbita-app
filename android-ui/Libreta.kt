@@ -181,7 +181,7 @@ object Libreta {
     fun command(q: String): Boolean {
         val es = if (espera()) Pregunta.esUn(q) else null; if (es != null) { contesta(Pregunta.P(Pregunta.Que.APARATO, extra = es)); return true }
         val p = Pregunta.lee(q) { Cuando.busca(it, ya(), Memoria.tz, alSur(), cumple(), Memoria.estreno()?.ts ?: 0L) } ?: return false
-        if (!Memoria.on() && Memoria.cuantas == 0 && p.que !in SIN_ESCUCHAS) { Ordenes.say("Tengo la memoria apagada, así que no te lo sé decir. Enciéndela en «Tú», con «Recordar lo que escucho», y desde entonces me acordaré de todo."); return true }
+        if (!Memoria.on() && Memoria.cuantas == 0 && p.que !in SIN_ESCUCHAS) { Ordenes.say("Tengo la memoria apagada, así que no te lo sé decir. Enciéndela en «Lo que sé de ti», con «Recordar lo que escucho», y desde entonces me acordaré de todo."); return true }
         contesta(p); return true
     }
     private val SIN_ESCUCHAS = setOf(Pregunta.Que.APARATO, Pregunta.Que.DATO, Pregunta.Que.SOBRE, Pregunta.Que.OLVIDA)

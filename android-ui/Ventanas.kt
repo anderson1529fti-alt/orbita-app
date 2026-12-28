@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,8 +32,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -73,7 +81,7 @@ object Ventanas {
         if (id == "np" && !Player.has()) { Player.toggle(); return }
         // (6.2 beta 7 · con dos columnas el reproductor ya está a la vista, a la derecha)
         if (id == "np" && Dos.on) return
-        Hojas.olvida(id); if (id == "parati") Inicio.prepara("fy") else if (id == "mezcla") Inicio.prepara("out")
+        Hojas.olvida(id); if (id == "parati") Inicio.prepara()
         puestas = Pila.abre(puestas, id, ++vez); stack = Pila.abiertas(puestas)
         if (id == "np") npOpen = true
         gen++
@@ -197,6 +205,7 @@ object Ventanas {
         if (top == "onb") { Bienvenida.back(); return true }
         // (8.4 beta 14 · en el karaoke, primero se cierran sus opciones o se deja la práctica)
         if (top == "karaoke") { if (!Karaoke.atras()) Canta.cierra(); return true }
+        if (top == "viz" && VizCtl.panel) { VizCtl.panel = false; return true }   // (9.0 · primero, sus ajustes)
         if (top == "mezcladj" && MezclaDj.atras()) return true   // (9.0 · eligiendo canciones: a lo que proponía Nova)
         if (top == "remix" && RemixDuo.atras()) return true      // (9.0 beta 4 · lo mismo en el remix, y de «¿Cómo lo quieres?» a las cartas)
         if (top == "monton" && Montones.atras()) return true    // (9.0 beta 5 · de un disco a su artista, o a dejar de cambiar la lista)
@@ -327,18 +336,6 @@ private fun Ventana(id: String, sk: Skin) {
     }
 }
 
-/** Un botón pequeño («btn small»), con el tamaño de letra que se le diga. */
-@Composable
-internal fun SmallBtn(sk: Skin, text: String, size: Float = 13.6f, primary: Boolean = false, on: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(11f)
-    var m = Modifier.press(enabled = enabled, onClick = onClick).clip(shape)
-    m = if (primary) m.background(p.grad) else m.background(ink(.04f)).border(sk.b, if (on) p.accent else p.line2, shape)
-    Box(m.graphicsLayer { alpha = if (enabled) 1f else .5f }.padding(horizontal = 13.dp + sk.b, vertical = 8.dp + sk.b), contentAlignment = Alignment.Center) {
-        T(text, size * sk.tk, if (primary) p.onAccent else if (on) p.accent else p.fg, weight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-
 // ---------------------------------------------------------------- el aviso de la importación (encima de la barra)
 @Composable
 private fun ImportPill(sk: Skin) {
@@ -348,16 +345,16 @@ private fun ImportPill(sk: Skin) {
     val fin = remember { arrayOfNulls<Biblio.Job>(1) }; val j = Biblio.job?.also { fin[0] = it } ?: fin[0] ?: return
     val lv = remember { Mov.nivel() }; val sale = LocalSale.current; val a = remember { Animatable(if (lv == 0) 1f else 0f) }
     LaunchedEffect(Unit) { if (a.value < 1f) a.animateTo(1f, tween(Mov.ms(lv, 320), easing = CURVA)) }
-    val shape = sk.r(14f)
+    val forma = RoundedCornerShape(24.dp)
     Row(Modifier.graphicsLayer { val f = (1f - a.value) + sale.value; if (f > 0f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (1f - f).coerceIn(0f, 1f); translationY = f * Mov.dist(lv, 30f).dp.toPx() } }.padding(bottom = (186f + Bar.inset.toFloat()).dp).widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 16.dp)
-        .glow(p.glow, (14f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape)
-        .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(if (j.cancel) "Parando…" else "Importando ${j.done} de ${j.total}" + if (j.skipped > 0) " · ${j.skipped} ya estaban" else "", 13.44f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1, num = true)
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(ink(.12f))) {
-                Box(Modifier.fillMaxWidth(if (j.total > 0) j.done.toFloat() / j.total else 0f).height(6.dp).background(p.grad))
-            }
+        .glow(shadow(.5f), 24.dp, 26.dp, 8.dp, 0.dp).clip(forma).background(p.panelSolid).border(1.dp, p.line2, forma).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            T(if (j.cancel) "Parando…" else "Guardando ${j.done} de ${j.total}" + if (j.skipped > 0) ", ${j.skipped} ya ${if (j.skipped == 1) "estaba" else "estaban"}" else "", 15f * sk.tk, p.fg, weight = FontWeight.Bold, maxLines = 1, num = true)
+            Spacer(Modifier.fillMaxWidth().height(6.dp).drawBehind {
+                val r = CornerRadius(size.height / 2); drawRoundRect(ink(.12f), cornerRadius = r); val f = if (j.total > 0) j.done.toFloat() / j.total else 0f
+                if (f > 0f) drawRoundRect(Brush.horizontalGradient(listOf(p.accent, p.accent2), 0f, size.width), size = Size(max(size.height, size.width * f), size.height), cornerRadius = r)
+            })
         }
-        SmallBtn(sk, "Parar") { Biblio.stopImport() }
+        Box(Modifier.spot("imp-para").semantics { contentDescription = "Parar de guardar"; role = Role.Button }.press(.94f, !j.cancel, feel = true) { Biblio.stopImport() }.height(44.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { T("Parar", 15f * min(sk.tk, 1.15f), if (j.cancel) p.faint else p.accent, weight = FontWeight.Bold, maxLines = 1) }
     }
 }

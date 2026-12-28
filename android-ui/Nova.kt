@@ -38,7 +38,6 @@ object Nova {
     fun who(): String = Prefs.str("who", "nova")
     /** 6.2 · el nombre de arriba siempre es «DJ Nova» (o el que le hayas puesto); quién habla lo dice la línea de encima. */
     fun djName(): String = "DJ ${name()}"
-    fun djRole(): String = when (who()) { "mine" -> "Con tus grabaciones"; "mix" -> "Por turnos"; else -> "Tu asistente musical" }
     /** El nombre de la mezcla que suena (si es una mezcla). */
     var mixName: String? = null
 
@@ -155,7 +154,7 @@ object Nova {
     /** «spinRoulette»: el disco sale girando ([v0]: con lo fuerte que lo has lanzado), tus canciones van pasando y sale una; detrás, la radio. */
     fun spinRoulette(v0: Float = Giro.BOTON) {
         val pool = Biblio.visible()
-        if (pool.isEmpty()) { setBubble("Tu biblioteca está vacía. Sube canciones y vuelvo a girar."); return }
+        if (pool.isEmpty()) { setBubble("Aún no tengo ninguna canción tuya. Trae tu música y vuelvo a girar."); return }
         if (spinning) return
         val order = Cerebro.radioBatch(); val winner = order.firstOrNull()?.let { Lib.byId(it) } ?: pool.random()
         giroV = v0; giroIds = Giro.pasan(pool.map { it.id }, winner.id, Giro.cuantas(v0), kotlin.random.Random.Default); giroT = SystemClock.uptimeMillis()
@@ -187,7 +186,7 @@ object Nova {
 
     fun radioButton() {
         if (Radio.on && Player.source == "radio") { Radio.set(false); return }
-        val order = Cerebro.radioBatch(); if (order.isEmpty()) { setBubble("Primero necesito canciones. Súbelas en Biblioteca."); return }
+        val order = Cerebro.radioBatch(); if (order.isEmpty()) { setBubble("Primero necesito canciones. Tráelas desde Música."); return }
         val first = Lib.byId(order[0])!!; val m = Momento.moment()
         Player.playQueue(order, 0, "radio", "Esto es Órbita FM, ${m.day} ${m.franja.phrase}. Empezamos con ${Cerebro.nameOf(first)}." to "saludo")
         Radio.set(true, true)
@@ -482,8 +481,13 @@ object Voz {
 /** Escuchar a quien habla (el reconocimiento de voz de Android, con su recuadro nativo). */
 object Oido {
     fun available(): Boolean { val a = Nativo.act ?: return false; return try { android.speech.SpeechRecognizer.isRecognitionAvailable(a) } catch (t: Throwable) { false } }
-    fun listen() {
-        Comprension.warm(); CerebroGrande.warm()
+    /** 9.0 · Quien ha pedido escuchar, si lo que se diga es para esa pantalla (y no una orden para Nova). */
+    var quien: ((String) -> Unit)? = null
+    private var antes: ((String) -> Unit)? = null
+    /** Otra vez, para lo mismo (no te ha oído bien). */
+    fun otra() = listen(antes)
+    fun listen(para: ((String) -> Unit)? = null) {
+        quien = para; antes = para; Comprension.warm(); CerebroGrande.warm()
         val r = Nativo.ui?.nativoListen(Nova.name(), Nativo.lite(), Prefs.bool("sttOffline", false)) ?: return
         when (r) {
             "norec" -> Nativo.toast("Este móvil no tiene reconocimiento de voz.")

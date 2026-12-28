@@ -196,10 +196,10 @@ private fun Primera(sk: Skin, corta: Boolean) = if (corta) Column(Modifier.fillM
     val p = sk.pal
     T("Tu primera lista", 17f * sk.tk, p.fg, family = sk.display, weight = sk.displayBold, lh = 1.25f, ls = -.02f)
     T("Junta las canciones que van contigo: las del coche, las de una fiesta, las de quedarse en casa.", 14.5f * sk.tk, p.muted, Modifier.padding(top = 4.dp), lh = 1.38f)
-    HFlow(8.dp, 8.dp, Modifier.padding(top = 12.dp)) { BotonAj("Crear una lista", sk, Modifier.spot("lis-crea"), true, dib = Dib.SUMA) { Ventanas.open("nuevalista") }; BotonAj("Que la haga ${Nova.name()}", sk, Modifier.spot("lis-pide"), dib = Dib.CHISPA) { Ventanas.open("mezcla") } }
+    HFlow(8.dp, 8.dp, Modifier.padding(top = 12.dp)) { BotonAj("Crear una lista", sk, Modifier.spot("lis-crea"), true, dib = Dib.SUMA) { Ventanas.open("nuevalista") }; BotonAj("Que la haga ${Nova.name()}", sk, Modifier.spot("lis-pide"), dib = Dib.CHISPA) { Mezclas.abre(true) } }
 } else Vacio9("Tu primera lista", "Junta las canciones que van contigo: las del coche, las de una fiesta, las de quedarse en casa.", sk, Modifier.padding(top = 6.dp), Dib.LISTAS) {
     BotonDib("Crear una lista", Dib.SUMA, sk, "lis-crea", Modifier.padding(top = 18.dp).widthIn(max = 260.dp).fillMaxWidth(), true) { Ventanas.open("nuevalista") }
-    BotonDib("Que la haga ${Nova.name()}", Dib.CHISPA, sk, "lis-pide", Modifier.padding(top = 10.dp).widthIn(max = 260.dp).fillMaxWidth()) { Ventanas.open("mezcla") }
+    BotonDib("Que la haga ${Nova.name()}", Dib.CHISPA, sk, "lis-pide", Modifier.padding(top = 10.dp).widthIn(max = 260.dp).fillMaxWidth()) { Mezclas.abre(true) }
 }
 
 /** Nova aún no puede hacer las suyas: qué hará y qué le falta. */

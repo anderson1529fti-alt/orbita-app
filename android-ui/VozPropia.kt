@@ -453,7 +453,6 @@ object VozPropia {
     @Volatile private var slowSaid = false
     @Volatile private var current: android.media.MediaPlayer? = null
     @Volatile private var currentDone: CountDownLatch? = null
-    /** Lo dice con su voz. «fallback(lenta)»: si no puede (o tarda en empezar), lo dice la voz del sistema. */
     /** (lo último que dijo con su voz: para las pruebas y el diagnóstico) */
     @Volatile var said = 0; private set
     @Volatile var lastFirstMs = 0L; private set
@@ -473,6 +472,7 @@ object VozPropia {
             main.postDelayed({ Nativo.toast("La voz «${Json.s(st()?.get("label"))}» va lenta en este móvil" + (if (hd) " para hablar al momento" else "") + ". En Ajustes › ${Nova.name()} puedes elegir una de calidad buena, que es más rápida.", 6000) }, 2500)
         }
     }
+    /** Lo dice con su voz. «fallback(lenta)»: si no puede (o tarda en empezar), lo dice la voz del sistema. */
     fun speak(clean: String, my: () -> Boolean, onStart: () -> Unit, onEnd: () -> Unit, fallback: (Boolean) -> Unit) {
         val cs = chunks(clean)
         if (cs.isEmpty()) { onEnd(); return }
@@ -602,8 +602,4 @@ object VozPropia {
     fun test() { fails = 0; Voz.speak("Hola, soy ${Nova.name()}. Así sueno con mi voz propia. ¿Te gusta?") }
 
     // (las pruebas: los fonemas de unas frases, y una frase dicha de verdad)
-    fun testIds(texts: List<String>, latam: Boolean, map: Map<String, IntArray>?): List<IntArray> {
-        val m = map ?: cfg?.map ?: emptyMap()
-        return texts.map { try { Fonemas.ids(it, latam, m) } catch (t: Throwable) { IntArray(0) } }
-    }
 }

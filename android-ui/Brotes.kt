@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,10 +81,6 @@ internal fun Modifier.brota(i: Int = 0, nuevo: Boolean = true, cada: Int = 28): 
 @Composable
 internal fun Modifier.cascade(index: Int, cada: Int = 28): Modifier = brota(index, remember { SystemClock.uptimeMillis() - Cascada.at < 700 }, cada)
 
-/** 7.0 · Lo mismo para algo que no sabe su turno (los recuadros de Ajustes, de las páginas y de las ventanas). */
-@Composable
-internal fun Modifier.cascadeNext(cada: Int = 28): Modifier = cascade(remember { Cascada.next() }, cada)
-
 /** Algo pequeño que sale de un sitio («¿Borrar?», un mensaje, el dato de una barra): crece desde ese punto ([x], [y], de 0 a 1) con un muelle. */
 @Composable
 internal fun Modifier.asoma(x: Float = .5f, y: Float = .5f, nuevo: Boolean = true, de: Float = .6f): Modifier {
@@ -110,26 +105,6 @@ internal fun Modifier.alVerse(visto: () -> Unit): Modifier {
 internal fun Abre(abierto: Boolean, contenido: @Composable () -> Unit) {
     val lv = Mov.nivel(); val a = tween<IntSize>(if (lv < 2) 0 else Mov.ms(lv, 280), easing = CURVA)
     AnimatedVisibility(abierto, enter = expandVertically(a) + fadeIn(tween(Mov.ms(lv, 240))), exit = shrinkVertically(a) + fadeOut(tween(Mov.ms(lv, 150)))) { contenido() }
-}
-/** El triangulito de lo que se abre y se cierra: mira a la derecha y, abierto, hacia abajo. */
-@Composable
-internal fun Triangulo(abierto: Boolean, color: Color, modifier: Modifier) {
-    val gira by animateFloatAsState(if (abierto) 90f else 0f, tween(Mov.ms(Mov.nivel(), 240), easing = CURVA), label = "tri")
-    Canvas(modifier.graphicsLayer { rotationZ = gira }) { drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height); close() }, color) }
-}
-
-/** Lo de una pestaña de dentro de la pantalla (canciones, radios, YouTube…): al pasar a otra, llega un poco del lado de la que se toca. */
-@Composable
-internal fun PorPestanas(orden: List<String>, cual: String, contenido: @Composable (String) -> Unit) {
-    val antes = remember { arrayOf(cual) }
-    key(cual) {
-        val lado = remember { (orden.indexOf(cual) - orden.indexOf(antes[0])).coerceIn(-1, 1).also { antes[0] = cual } }; val lv = remember { Mov.nivel() }
-        val v = remember { if (lado != 0 && lv > 0) Animatable(0f) else null }
-        if (v != null) LaunchedEffect(Unit) { v.animateTo(1f, tween(Mov.ms(lv, 300), easing = CURVA)) }
-        Box(if (v == null) Modifier else Modifier.graphicsLayer {
-            val x = v.value; if (x < 1f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = .25f + .75f * x; translationX = lado * (1f - x) * Mov.dist(lv, 26f).dp.toPx() }
-        }) { contenido(cual) }
-    }
 }
 
 /** La caja donde se escribe (fondo y borde): con el cursor dentro, su borde se enciende y le sale un halo de 3 por fuera. */
