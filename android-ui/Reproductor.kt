@@ -94,6 +94,7 @@ object Player {
                 val pl = p.optBoolean("playing")
                 if (pl != playing) { playing = pl; Bar.playing = pl }
                 if (Bar.dur > 0 && (t.duration == 0.0 || kotlin.math.abs(t.duration - Bar.dur) > 1)) { t.duration = Bar.dur; Lib.save(t) }
+                Velada.tic(Bar.pos, Bar.dur)
             }
             sleepTick()
             if (lejos) Espectro.sync(false) else VizCtl.sync()
@@ -127,7 +128,7 @@ object Player {
         val ids = ids0.filter { Lib.byId(it) != null }
         if (ids.isEmpty()) return
         var q = ids; var i = start.coerceIn(0, ids.size - 1)
-        if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo", "recuerdo")) {
+        if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo", "recuerdo", Velada.SRC)) {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }
         markManual(); MezclaDj.otraCosa(); if (suya) elige(q[i])
@@ -298,7 +299,7 @@ object Player {
         if (current()?.id == id) { try { NovaCore.stop(0); NovaCore.stop(1) } catch (ignored: Throwable) { }; playing = false; Bar.playing = false }
         val ci = queue.indexOf(id)
         if (ci != -1) { val q = queue.toMutableList(); q.removeAt(ci); queue = q; if (qi >= ci) qi = max(0, qi - 1); if (queue.isEmpty()) qi = -1 }
-        plKey = ""; barSync()
+        plKey = ""; barSync(); Velada.cola()
     }
 
     /** El volumen igualado de una canción (va con su nombre: nunca se le pega a otra). */
@@ -333,6 +334,7 @@ object Player {
         if (Analizador.viejo(t)) main.postDelayed({ Analizador.schedule(t) { if (current() === t) { plKey = ""; syncPlaylist() } } }, 2500)
         // (9.0 · las tres siguientes: así el cambio se piensa con tiempo, aunque se salte una)
         main.postDelayed({ if (current() === t) for (k in 1..3) queue.getOrNull(qi + k)?.let { Lib.byId(it) }?.let { nx -> Analizador.schedule(nx) { plKey = ""; syncPlaylist() } } }, 4000)
+        Velada.pasa(t)
         if (!silent) Nova.onBegin(t, talk, again)
         saveSession(true)
         Nativo.onTrack(t)
@@ -385,7 +387,7 @@ object Player {
         val sleepTrack = left != null && sleepFade == 12000L
         val rp = if (sleepTrack) "off" else Prefs.str("repeat", "off")
         val L = queue.size
-        val wrap = rp == "all" && L > 1 && source != "radio" && source != "todo" && mixEndless == null && queue.all { own(Lib.byId(it)) }
+        val wrap = rp == "all" && L > 1 && source != "radio" && source != "todo" && source != Velada.SRC && mixEndless == null && queue.all { own(Lib.byId(it)) }
         val last = if (rp == "one" || sleepTrack) qi else qi + (if (wrap) min(NA_MAX, L) else NA_MAX)
         val items = ArrayList<PItem>(); var prevT: Track? = null; var prevPrev: Track? = null
         val skipOthers = !Nativo.awake
@@ -447,8 +449,8 @@ object Player {
         val xf = if (auto) 0.0 else if (playing) MANUAL_XF else 0.0
         Bar.dir = 1
         if (qi + 1 < queue.size) { qi++; loadCurrent(true, xf) }
-        else if (Prefs.str("repeat", "off") == "all" || !auto) { qi = 0; loadCurrent(true, xf) }
-        else { fadePause(); barSync() }
+        else if (Prefs.str("repeat", "off") == "all" && source != Velada.SRC || !auto) { qi = 0; loadCurrent(true, xf) }
+        else { fadePause(); barSync(); Velada.acaba() }
     }
 
     /** «salta dos canciones»: se salta «k» de lo que viene. */
@@ -496,6 +498,7 @@ object Player {
     fun setSource(s: String) { source = s }
 
     fun setShuffle(on: Boolean) {
+        if (on && Velada.viva) { Nativo.toast("Tu ${Velada.rato()} sigue el orden de su curva"); return }
         Prefs.set("shuffle", on)
         if (on && qi >= 0 && queue.size > qi + 2) { val rest = queue.subList(qi + 1, queue.size).shuffled(); queue = queue.subList(0, qi + 1) + rest; plKey = ""; syncPlaylist(); Nativo.onQueue() }
         barSync()
@@ -644,7 +647,7 @@ object Player {
         val q = Json.list(s["q"])?.map { Json.s(it) } ?: return false
         val ids = q.filter { Lib.byId(it) != null }; if (ids.isEmpty()) return false
         val i = max(0, ids.indexOf(q.getOrNull(Json.l(s["i"]).toInt()) ?: ""))
-        queue = ids; qi = i; source = Json.s(s["src"]).let { if (it == "radio" || it.isEmpty()) "library" else it }
+        queue = ids; qi = i; source = Json.s(s["src"]).let { if (it == "radio" || it.isEmpty()) "library" else it }; Velada.vuelve()
         loadCurrent(false, 0.0, Json.d(s["pos"]))
         if (play) main.postDelayed({ resume() }, 300)
         return true
@@ -667,7 +670,7 @@ object Player {
         slot = a.optInt("slot", 0)
         queue = ids; qi = cur
         playing = a.optBoolean("playing"); Bar.playing = playing
-        val s = Json.obj(Prefs.get("session")); source = Json.s(s?.get("src")).ifEmpty { "library" }
+        val s = Json.obj(Prefs.get("session")); source = Json.s(s?.get("src")).ifEmpty { "library" }; Velada.vuelve()
         plKey = ""
         current()?.let { t ->
             listen = Listen(t.id, System.currentTimeMillis(), source, Lib.src(t))

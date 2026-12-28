@@ -35,11 +35,19 @@ internal object Senda {
         val n = c.size - 1; val a = x0.coerceIn(0f, 1f) * n; val b = x1.coerceIn(0f, 1f) * n
         for (i in min(a, b).roundToInt()..max(a, b).roundToInt()) { val k = if (abs(b - a) < 1e-4f) 1f else ((i - a) / (b - a)).coerceIn(0f, 1f); c[i] = (y0 + (y1 - y0) * k).coerceIn(0f, 1f) }
     }
-    /** Lo dibujado, sin el temblor del dedo. */
-    fun suave(c: FloatArray): FloatArray {
-        var x = c; repeat(4) { val o = x; x = FloatArray(o.size) { i -> (o[max(0, i - 1)] + 2 * o[i] + o[min(o.size - 1, i + 1)]) / 4 } }
+    /** Lo dibujado, sin el temblor del dedo. (Lo de antes de [desde], que ya ha sonado, no se toca.) */
+    fun suave(c: FloatArray, desde: Double = 0.0): FloatArray {
+        var x = c; val a = ceil(desde * (c.size - 1)).toInt(); repeat(4) { val o = x; x = FloatArray(o.size) { i -> if (i < a) o[i] else (o[max(0, i - 1)] + 2 * o[i] + o[min(o.size - 1, i + 1)]) / 4 } }
         return x
     }
+    /** Cambia lo que dura cuando ya ha sonado un trozo, que era [era] partes de la curva y ahora son [es]: ese trozo se queda como estaba, y lo que faltaba ocupa todo lo que queda. */
+    fun estira(c: FloatArray, era: Double, es: Double): FloatArray = if (abs(era - es) < 1e-6) c.copyOf() else FloatArray(c.size) { i ->
+        val x = i / (c.size - 1.0); altura(c, if (x < es) x / es * era else if (es >= 1) 1.0 else era + (x - es) / (1 - es) * (1 - era)).toFloat()
+    }
+    /** Más arriba ([cuanto] > 0) o más abajo desde [x]: «más movida», «más tranquila». */
+    fun inclina(c: FloatArray, cuanto: Double, x: Double): FloatArray = FloatArray(c.size) { i -> val q = i / (c.size - 1.0); if (x > 0 && q <= x) c[i] else (c[i] + cuanto * (if (x <= 0) 1.0 else rampa((q - x) / .16))).coerceIn(0.0, 1.0).toFloat() }
+    /** La curva [nueva] de [x] en adelante: lo de antes, que ya ha sonado, no se toca, y se juntan sin escalón. */
+    fun desde(c: FloatArray, nueva: FloatArray, x: Double): FloatArray = if (x <= 0) nueva.copyOf() else FloatArray(c.size) { i -> val q = i / (c.size - 1.0); c[i] + (nueva[i] - c[i]) * rampa((q - x) / .16).toFloat() }
 
     /** Una curva ya hecha, para empezar por ella o quedársela. */
     class Forma(val id: String, val nombre: String, val curva: FloatArray)
@@ -76,6 +84,8 @@ internal object Senda {
     private const val POCO = .16
     /** Los segundos que da de sí esa música. */
     fun cabe(l: List<Cancion>): Double = l.sumOf { it.dur }
+    /** Lo que va a durar de verdad: [seg], o hasta donde dé la música que queda detrás de lo que ya ha sonado. */
+    fun largo(todas: List<Cancion>, hechas: List<Puesta>, seg: Double): Double { val ya = hechas.mapTo(HashSet()) { it.id }; return min(seg, (hechas.lastOrNull()?.b ?: 0.0) + todas.sumOf { if (it.id in ya) 0.0 else it.dur }) }
 
     // ---------------------------------------------------------------- rellenar
     // Lo que pesa cada cosa en lo que cuesta poner una canción: que vaya a la altura dibujada, que case con la de antes, que apetezca, que no se
@@ -93,7 +103,7 @@ internal object Senda {
         if (todas.isEmpty() || seg <= 0) return emptyList()
         val sitio = HashMap<String, Int>(); todas.forEachIndexed { i, x -> sitio[x.id] = i }; val sonadas = hechas.filter { it.id in sitio }; val ya = IntArray(sonadas.size) { sitio[sonadas[it].id]!! }; val t0 = hechas.lastOrNull()?.b ?: 0.0
         val nivel = niveles(todas); val quedan = todas.indices.filter { it !in ya }; val libres = quedan.filter { todas[it].id !in fuera }; val van = if (libres.sumOf { todas[it].dur } > (seg - t0) * 1.1) libres else quedan
-        val dura = min(seg, t0 + van.sumOf { todas[it].dur }); val suerte = DoubleArray(todas.size) { azar.nextDouble() * .3 }
+        val dura = largo(todas, hechas, seg); val suerte = DoubleArray(todas.size) { azar.nextDouble() * .3 }
         val ps = escoge(van, nivel, todas, suerte).sortedBy { nivel[it] }.toIntArray(); val alturas = DoubleArray(ps.size) { nivel[ps[it]] }; val estaba = antes.associateBy { it.id }
         class Hilo(val va: IntArray, val t: Double, val cuesta: Double) { val media: Double get() = cuesta / max(1.0, t - t0) }
         fun una(h: Hilo, i: Int): Double {
@@ -154,6 +164,8 @@ internal object Senda {
         private fun acaba(u: Puesta, b: Double) = hechas.dropLast(1) + Puesta(u.id, u.a, b, u.quiere, u.tiene)
         /** Empieza a sonar [p]. (Si es la de ahora otra vez, sigue siendo ella.) */
         fun pasa(p: Puesta) { val u = hechas.lastOrNull(); val z = van + p.b - p.a; en = 0.0; hechas = if (u != null && u.id == p.id) acaba(u, z) else (if (u == null) hechas else acaba(u, van)) + Puesta(p.id, van, z, p.quiere, p.tiene) }
+        /** Han pasado [dt] segundos sonando sin que nadie mirara por dónde iba (el móvil, dormido): la de ahora avanza, como mucho hasta su final. */
+        fun corre(dt: Double) { val u = hechas.lastOrNull() ?: return; van = min(van + max(0.0, dt), max(van, u.b)) }
         /** Han pasado [dt] segundos, y la de ahora va por el [pos] de sus [dur]. */
         fun suena(dt: Double, pos: Double, dur: Double) {
             // (lo que ha avanzado, si cuadra con el reloj; si no, es que la has movido tú)

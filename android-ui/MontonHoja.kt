@@ -131,6 +131,8 @@ internal object Montones {
     fun suma(id: String, nuevas: List<String>) { val p = lista(id) ?: return; val l = idsDe(p); val n = nuevas.filter { it !in l }; if (n.isEmpty()) return; cambia(id, l + n); Nativo.toast(if (n.size == 1) "Añadida a «${Json.s(p["name"])}»" else "${n.size} añadidas a «${Json.s(p["name"])}»") }
     fun borra(m: Monton) { edita = false; Lib.playlists.removeAll { Json.s(it["id"]) == m.clave }; Store.delRec("playlists", m.clave); Nativo.onLists(); Nativo.toast("Lista borrada"); if (pila.size > 1) atras() else Hojas.fuera("monton") }
     /** Una lista nueva (vacía, o con unas canciones), y se abre. */
+    /** [n], o «n 2», «n 3»… si ya tienes una que se llama así. */
+    fun libre(n: String): String { val hay = Lib.playlists.mapTo(HashSet()) { Hallar.llana(Json.s(it["name"])) }; return if (Hallar.llana(n) !in hay) n else (2..999).map { "$n $it" }.first { Hallar.llana(it) !in hay } }
     fun crea(nombre: String, ids: List<String> = emptyList()): String {
         val n = nombre.trim().take(60).ifEmpty { "Lista nueva" }; val id = Listas.uid("p")
         Listas.put(linkedMapOf("id" to id, "name" to n, "description" to "", "trackIds" to ids, "createdAt" to System.currentTimeMillis(), "moment" to Momento.moment().label)); return id

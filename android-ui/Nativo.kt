@@ -399,7 +399,7 @@ object Nativo {
 
     fun libraryChanged() { pushLibrary(); Biblio.mira(); if (Player.has()) Player.barSync() }
     fun onTrack(t: Track) { UiState.nowId = t.id }
-    fun onQueue() { Ventanas.refresh("np") }
+    fun onQueue() { Ventanas.refresh("np"); Velada.cola() }
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
     fun onMemory() { Vivido.mark(); Inicio.mark() }

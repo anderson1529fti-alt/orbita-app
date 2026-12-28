@@ -375,6 +375,7 @@ internal fun npDe(t: Track?): String = when {
     Player.source == "radio" -> "Órbita FM, modo radio"
     (Player.mixEndless as? Map<*, *>)?.get("like") != null -> (Player.mixEndless as? Map<*, *>)?.get("like").toString().let { id -> if (id == t.id) "Lo que viene se le parece" else Lib.byId(id)?.let { "Parecidas a «${it.title}»" } ?: "Canciones parecidas" }
     Montones.deDonde().isNotEmpty() -> Montones.deDonde()
+    Player.source == Velada.SRC -> Velada.deDonde()
     Player.source == "daily" -> "Tu mezcla del día"
     Player.source == "mix" -> Nova.mixName.orEmpty().let { if (it.isBlank()) "Una mezcla de ${Nova.name()}" else "Mezcla, $it" }
     Player.source == "recuerdo" -> if (Libreta.nombre.isNotEmpty()) "De tu memoria, ${Libreta.nombre}" else "De tu memoria"

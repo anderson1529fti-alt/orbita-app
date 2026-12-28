@@ -355,19 +355,24 @@ object Cerebro {
         return if (out.size == list.size) out else list
     }
 
-    fun intentMix(text: String, pool0: List<Track>, n: Int, m: Momento.Moment): Mix {
-        var pool = pool0
-        val free = pool(free = true); val rq = parseRequest(text, free)
-        if (rq.artists.isNotEmpty() || rq.genres.isNotEmpty()) { val own = pool.all { !it.demo }; pool = if (own) free.filter { !it.demo } else free }
-        val now = System.currentTimeMillis()
-        var sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }
+    /** De [pool], las que cumplen lo que se ha pedido: quién canta, de qué estilo, tus favoritas… ([sin]: de ese estilo no se conoce ninguna.) */
+    private fun cumplen(rq: Req, pool: List<Track>, sin: (String) -> Unit): List<Track> {
+        var sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }; val now = System.currentTimeMillis()
         if (rq.artists.isNotEmpty()) sel = sel.filter { t -> Biblio.artistKey(t.artist) in rq.artists }
-        var gNote = ""
-        if (rq.genres.isNotEmpty()) { val g = sel.filter { t -> rq.genres.any { x -> x in trackGenres(t) } }; if (g.size >= 2) sel = g else gNote = "Aún no sé qué canciones tuyas son ${rq.genres[0]}: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es ${rq.genres[0]}»." }
+        if (rq.genres.isNotEmpty()) { val g = sel.filter { t -> rq.genres.any { x -> x in trackGenres(t) } }; if (g.size >= 2) sel = g else sin(rq.genres[0]) }
         if (rq.notGenres.isNotEmpty()) sel = sel.filter { t -> rq.notGenres.none { x -> x in trackGenres(t) } }
         if (rq.liked) sel = sel.filter { Biblio.liked(it) }
         if (rq.fresh) sel = sel.filter { Biblio.plays(it) <= 1 }
         if (rq.forgotten) sel = sel.filter { t -> Biblio.plays(t) >= 2 && t.lastPlayed > 0 && now - t.lastPlayed > 14 * 864e5 }
+        return sel
+    }
+    /** 9.0 beta 6 · Lo mismo con sus palabras; si son muy pocas, todas. */
+    fun cumplen(text: String, pool: List<Track>): List<Track> { val l = cumplen(parseRequest(text, pool), pool) { }; return if (l.size >= 3) l else pool }
+    fun intentMix(text: String, pool0: List<Track>, n: Int, m: Momento.Moment): Mix {
+        var pool = pool0
+        val free = pool(free = true); val rq = parseRequest(text, free)
+        if (rq.artists.isNotEmpty() || rq.genres.isNotEmpty()) { val own = pool.all { !it.demo }; pool = if (own) free.filter { !it.demo } else free }
+        val now = System.currentTimeMillis(); var gNote = ""; var sel = cumplen(rq, pool) { gNote = "Aún no sé qué canciones tuyas son $it: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es $it»." }
         var note = ""
         if (sel.size < 2) { sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }; note = "No había suficientes canciones con esos filtros, así que he ampliado un poco." }
         val target = rq.energy

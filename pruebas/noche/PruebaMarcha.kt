@@ -21,7 +21,9 @@ internal fun marcha() {
     val n = m.hechas.size; val a = m.hechas.last().a; m.pasa(plan[2]); mira("la misma otra vez (repetir una): sigue siendo ella, y acaba más tarde", m.hechas.size == n && m.hechas.last().a == a && abs(m.hechas.last().b - (m.van + d2)) < 1e-6)
     m.pasa(plan[1]); mira("volver a la de antes: la noche sigue hacia delante", m.hechas.size == n + 1 && m.hechas.last().id == plan[1].id && m.hechas.last().a == m.van)
     val m2 = Senda.Marcha(m.hechas, m.van); m2.oye(5, 0.0, dura(plan[1])); mira("al volver a abrir Órbita sigue por donde iba", abs(m2.van - m.van - 5) < 1e-6 && m2.hechas.size == m.hechas.size)
-    val vacia = Senda.Marcha(); vacia.suena(1.0, 1.0, 200.0); mira("sin ninguna puesta no pasa nada", vacia.hechas.isEmpty())
+    val dor = Senda.Marcha(); dor.pasa(plan[0]); dor.oye(30, 0.0, d0); dor.corre(d0 - 31); mira("con el móvil dormido, lo que ha sonado sin mirar también cuenta", abs(dor.van - (d0 - 1)) < 1e-6, r2(dor.van)); dor.corre(900.0); dor.pasa(plan[1])
+    mira("y si la canción se acabó entonces, cuenta entera y no más", abs(dura(dor.hechas[0]) - d0) < 1e-6 && abs(dor.hechas[1].a - d0) < 1e-6 && abs(dor.hechas[1].b - d0 - dura(plan[1])) < 1e-6, listOf(r2(dura(dor.hechas[0])), r2(d0)))
+    val vacia = Senda.Marcha(); vacia.corre(9.0); vacia.suena(1.0, 1.0, 200.0); mira("sin ninguna puesta no pasa nada", vacia.hechas.isEmpty())
 
     // ---------------------------------------------------------------- lo que queda, con sus horas nuevas
     val s = Senda.Marcha(); s.pasa(plan[0]); s.oye(25, 0.0, d0); s.pasa(plan[1]); val faltan = plan.drop(2).map { por[it.id]!! }; val q = Senda.siguen(todas, s.hechas, faltan, curva, seg)
@@ -29,6 +31,21 @@ internal fun marcha() {
     mira("y cada una sabe lo que pide la curva en su rato nuevo", q.drop(2).all { abs(it.quiere - Senda.media(curva, it.a / seg, it.b / seg)) < .02 && abs(it.tiene - plan.first { p -> p.id == it.id }.tiene) < 1e-9 })
     val extra = Senda.Cancion(Armonia.Pieza("de fuera", Mezcla.Perfil(null), "otro"), 180.0); val qe = Senda.siguen(todas, s.hechas, listOf(extra) + faltan, curva, seg); mira("una que has colado tú también cuenta", qe[2].id == "de fuera" && abs(qe[3].a - qe[2].b) < 1e-6 && qe.size == q.size + 1)
     mira("si falta poco no se toca; si se queda corta o larga, hay que rehacerla", !Senda.cojea(q, seg, 9000.0) && Senda.cojea(q.dropLast(2), seg, 9000.0) && !Senda.cojea(q.dropLast(2), seg, 0.0) && Senda.cojea(Senda.siguen(todas, s.hechas, faltan + faltan.take(3), curva, seg), seg, 9000.0), r2(seg - q.last().b))
+
+    // ---------------------------------------------------------------- cuánto da de sí, y cambiar lo que dura o la forma a mitad de la noche
+    val pocas = todas.take(8); val tot = Senda.cabe(pocas); mira("con música de sobra dura lo que has pedido", Senda.largo(todas, emptyList(), seg) == seg)
+    mira("con poca, lo que dé: así la curva entera cabe en ella", abs(Senda.largo(pocas, emptyList(), seg) - tot) < 1e-6 && Senda.largo(emptyList(), emptyList(), seg) == 0.0, listOf(r2(tot), r2(Senda.largo(pocas, emptyList(), seg))))
+    val mp = Senda.Marcha(); mp.pasa(Senda.siguen(pocas, emptyList(), pocas, curva, tot)[0]); mp.oye(30, 0.0, pocas[0].dur); mp.pasa(Senda.siguen(pocas, mp.hechas, pocas.drop(1), curva, tot).last { it.id == pocas[1].id })
+    mira("y si te has saltado una, lo que quede detrás de lo que ya ha sonado", abs(Senda.largo(pocas, mp.hechas, seg) - (30 + tot - pocas[0].dur)) < 1.01, listOf(r2(Senda.largo(pocas, mp.hechas, seg)), r2(tot - pocas[0].dur + 30)))
+    val c2 = Senda.estira(curva, .5, .25); mira("al pasar de una hora a dos, lo que ya ha sonado se queda igual, ahora en la mitad de sitio", c2.size == N && (0..10).all { abs(Senda.altura(c2, it * .025) - Senda.altura(curva, it * .05)) < .03 }, (0..10).map { r2(Senda.altura(c2, it * .025)) })
+    mira("y lo que falta ocupa todo lo que queda, con la misma forma", (0..10).all { abs(Senda.altura(c2, .25 + it * .075) - Senda.altura(curva, .5 + it * .05)) < .04 }, (0..10).map { r2(Senda.altura(c2, .25 + it * .075)) })
+    mira("sin nada sonado, cambiar lo que dura no toca la curva", (0 until N).all { abs(Senda.estira(curva, 0.0, 0.0)[it] - curva[it]) < 1e-6 })
+    val baja = f("baja"); val d5 = Senda.desde(curva, baja, .5); val i5 = N / 2
+    mira("elegir otra forma a mitad de la noche: lo pasado no se toca y lo de delante es la nueva", (0 until i5 - 1).all { d5[it] == curva[it] } && (N * 7 / 10 until N).all { abs(d5[it] - baja[it]) < .02 }, d5.map { r2(it.toDouble()) })
+    mira("sin escalón al juntarlas", (1 until N).all { abs(d5[it] - d5[it - 1]) < .2 } && Senda.desde(curva, baja, 0.0).toList() == baja.toList())
+    val mm = Senda.inclina(curva, .25, .5); mira("«más movida» a mitad de la noche: sube lo que queda, sin salirse por arriba ni tocar lo que ya ha sonado", (0 until i5 - 1).all { mm[it] == curva[it] } && (N * 7 / 10 until N).all { abs(mm[it] - minOf(1f, curva[it] + .25f)) < .02 } && mm.all { it in 0f..1f } && (1 until N).all { abs(mm[it] - mm[it - 1]) < .2 }, mm.map { r2(it.toDouble()) })
+    val mt = Senda.inclina(curva, -.25, .0); mira("«más tranquila» desde el principio: baja entera", (N / 6 until N).all { abs(mt[it] - maxOf(0f, curva[it] - .25f)) < .02 } && mt.all { it >= 0f })
+    val tiembla = FloatArray(N) { if (it % 2 == 0) .3f else .7f }; val st = Senda.suave(tiembla, .5); mira("al soltar el dedo se alisa solo lo que aún no ha sonado", (0 until i5).all { st[it] == tiembla[it] } && (i5 + 4 until N - 1).all { abs(st[it] - .5) < .08 }, st.toList().takeLast(8).map { r2(it.toDouble()) })
 
     // ---------------------------------------------------------------- las portadas de la curva
     val l7 = Senda.lucen(plan, 7) { true }; fun centro(i: Int) = (plan[i].a + plan[i].b) / 2 / plan.last().b
