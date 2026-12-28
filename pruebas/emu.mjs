@@ -341,7 +341,7 @@ try {
   // (9.0 beta 5 · escribir con el teclado de verdad: en el emulador cada tecla puede tardar dos o tres segundos en llegar, así que se espera a que esté todo)
   //  (y luego se mira otra vez: si ya estaba todo y falta algo, es que el campo se ha cerrado solo mientras se escribía)
   const escribe = async (texto, donde, ms = 60000) => {
-    const pone = t => sh('input text ' + t.replace(/ /g, '%s')), esta = () => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms);
+    const pone = t => adb(`shell "input text ${t.replace(/ /g, '%s')}"`, { timeout: 170000 }), esta = () => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms);
     pone(texto); if (!await esta()) return false;
     await sleep(1500); const v = await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return String(s.${donde});`).catch(() => texto);
     if (v !== texto) log(`  OJO: «${texto}» ya estaba escrito y ha quedado «${v}»`);
@@ -1932,6 +1932,7 @@ try {
         k3.guia === 'toda' && k3.tono === 2 && k3.sonando && k3.pos > k2.pos, JSON.stringify({ guia: k3.guia, tono: k3.tono, sonando: k3.sonando, pos: k3.pos, esperando: k3.esperando }));
       await U('karaokePlay'); await sleep(1200); const k4 = await K(); await sleep(1500); const k5 = await K();
       check('8.3 beta 3: «Pausa» la para (no avanza)', !k4.sonando && Math.abs(k5.pos - k4.pos) < 0.3, JSON.stringify({ p4: k4.pos, p5: k5.pos, s4: k4.sonando }));
+      { await U('karaokePlay'); await sleep(1800); const a0 = (await K()).sonando; sh('su 0 am broadcast -a android.media.AUDIO_BECOMING_NOISY'); await sleep(2000); const a1 = await K(); check('9.0 repaso: al quitar los auriculares, el karaoke se calla', a0 && !a1.sonando, JSON.stringify({ a0, luego: a1.sonando, toast: ((await js(NI).catch(() => null)) || {}).toast })); }
       // (que acabe de separar, para guardarla)
       const LISTO = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const k = s.karaoke || {}; return k.estado === 'listo' || k.estado === 'error';`;
       await U('karaokePlay'); await until(LISTO, 400000); const k6 = await K();
@@ -4382,7 +4383,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 repaso: el visualizador se queda solo al tocarlo, sus botones escondidos no responden y «atrás» cierra primero sus ajustes', v1 && v2 && v3.panel === false && v4 && ((sV.nueve || {}).vizg || {}).panel === false && (sV.wins || []).includes('viz') && v5, JSON.stringify({ v1, v2, v3, v4, luego: (sV.nueve || {}).vizg, wins: sV.wins, v5 })); await calla(); await despeja();
 
       // ---- la bienvenida, paso a paso (desde Ajustes), y el despertador (con «Probar ahora»)
-      await ajusta('app', 'ver.bienvenida'); const w0 = await toca('ver.bienvenida') && await espera(`s.wins.includes('onb') && s.nueve.onb === 'hola'`, 8000), pasos = []; await sleep(3500); shot('rep-bienvenida-1-hola');
+      await ajusta('app', 'ver.bienvenida'); const w0 = await tapText('Ver la bienvenida', 300) && await espera(`s.wins.includes('onb') && s.nueve.onb === 'hola'`, 8000), pasos = []; await sleep(3500); shot('rep-bienvenida-1-hola');
       for (const [i, k] of ['musica', 'gustos', 'dj', 'listo'].entries()) {
         if (k === 'dj') { await toca('onb-g-0'); await sleep(500); await toca('onb-g-3'); await sleep(1200); shot('rep-bienvenida-3-elegidos'); }
         pasos.push(await toca('onb-sigue') && await espera(`s.nueve.onb === '${k}'`, 8000)); await sleep(3500); shot(`rep-bienvenida-${i + 2}-${k}`);
@@ -4390,7 +4391,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       }
       await atras(); const w1 = ((await S()).nueve || {}).onb; await toca('onb-sigue'); await espera(`s.nueve.onb === 'listo'`, 6000); await sleep(1200); const w2 = await toca('onb-otro') && await espera(`!s.wins.includes('onb') && s.screen === 'inicio'`, 8000);
       check('9.0 repaso: la bienvenida va paso a paso, «atrás» vuelve al de antes y al acabar se queda en Inicio', w0 && pasos.length === 4 && pasos.every(Boolean) && w1 === 'dj' && w2, JSON.stringify({ w0, pasos, w1, w2, wins: (await S()).wins })); await espera('!s.speaking', 20000);
-      await ajusta('des', 'suena.prueba'); const d1 = await toca('suena.prueba') && await espera(`s.wins.includes('alarm')`, 8000); await espera('s.playing', 9000); await sleep(4000); const fD = shot('rep-despertador'), sD = await S(), RD = sD.rects || {}, rH = RD['despierta-hora'], hora = rH ? horaEntera(fD, rH[1], rH[1] + rH[3]) : { ok: false };
+      await ajusta('des', 'suena.prueba'); const d1 = await tapText('Probar ahora', 300) && await espera(`s.wins.includes('alarm')`, 8000); await espera('s.playing', 9000); await sleep(4000); const fD = shot('rep-despertador'), sD = await S(), RD = sD.rects || {}, rH = RD['despierta-hora'], hora = rH ? horaEntera(fD, rH[1], rH[1] + rH[3]) : { ok: false };
       const tres = ['despierta-pospone', 'despierta-arriba', 'despierta-apaga'].map(x => RD[x]); await atras(); const d2 = ((await S()).wins || []).includes('alarm'), d3 = await toca('despierta-apaga') && await espera(`!s.wins.includes('alarm')`, 6000), d4 = await espera('!s.playing', 8000);
       check('9.0 repaso: el despertador enseña la hora entera y sus tres botones, «atrás» no lo quita y «Apagar la música» la apaga', d1 && hora.ok && tres.every(seVe) && d2 && d3 && d4, JSON.stringify({ d1, hora, tres, d2, d3, d4 }));
 
@@ -4402,15 +4403,67 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
         sh('rm -f /sdcard/Download/larga.wav'); await sleep(4000);
       } catch (e) { log('  (la canción larga: ' + e + ')'); }
 
-      // ---- sin permiso para ver la música: el aviso grande de Inicio. Dado desde fuera, Órbita lo nota al volver; y con su botón, la hoja del móvil
-      const quita = async () => { await U('pref', { key: 'devWelcomeDone', v: false }); await sleep(2500); sh(`pm revoke ${PKG} android.permission.READ_MEDIA_AUDIO`); await sleep(2000); await cierra(); await abre(); await U('tab', { view: 'inicio' }); await sleep(3500); };
-      await quita(); shot('rep-aviso-musica'); const m0 = await S(), hP = ((await H()).top || {}).ban || [], g0 = hP.some(b => /Conecta la música/.test(b.b)) && seVe((m0.rects || {})['aviso-si']) && (m0.musica || {}).permiso !== 'granted';
-      sh('input keyevent KEYCODE_HOME'); await sleep(2000); sh(`pm grant ${PKG} android.permission.READ_MEDIA_AUDIO`); const tG = Date.now(); startW(); const g1 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000), seg = Math.round((Date.now() - tG) / 100) / 10; await sleep(1500); const g2 = !(((await H()).top || {}).ban || []).some(b => /Conecta la música/.test(b.b)); shot('rep-aviso-dado');
-      check('9.0 repaso: sin permiso, Inicio lo pide arriba; si se da desde los ajustes del móvil, al volver la música ya está y el aviso se va', g0 && g1 && g2, JSON.stringify({ g0, antes: m0.musica, avisos: hP.map(b => b.b), g1, seg, g2, luego: (await S()).musica }));
-      await quita(); const j1 = await toca('aviso-si'); await sleep(3500); shot('rep-aviso-permiso'); const j2 = await tapText('Allow', 2500), j3 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000);
-      check('9.0 repaso: «Dar acceso» abre el permiso del móvil y, al darlo, aparece la música', j1 && j2 && j3, JSON.stringify({ j1, j2, j3, musica: (await S()).musica }));
+      // ---- Android le quita el permiso de la música (lo hace con las apps que llevan meses sin abrirse): las canciones siguen en la lista, pero no suenan.
+      //  Lo dicen Inicio y Música. Dado desde fuera, Órbita lo nota al volver; tocando una canción (o el botón del aviso), sale la hoja del móvil
+      const quita = async () => { sh(`pm revoke ${PKG} android.permission.READ_MEDIA_AUDIO`); await sleep(2000); await cierra(); await abre(); await U('tab', { view: 'inicio' }); await sleep(3500); };
+      await quita(); shot('rep-aviso-musica'); const m0 = await S(), hP = ((await H()).top || {}).ban || [], g0 = hP.some(b => /ya no puede abrir tu música/.test(b.b)) && seVe((m0.rects || {})['aviso-si']) && (m0.musica || {}).permiso !== 'granted' && (m0.musica || {}).delMovil >= songs.length;
+      await U('tab', { view: 'biblioteca' }); await espera(`s.screen === 'biblioteca'`); await sleep(1800); shot('rep-aviso-en-musica'); const gM = seVe(((await S()).rects || {})['mus-aviso']) && ((await S()).musica || {}).aviso === 'conecta'; await U('tab', { view: 'inicio' }); await sleep(1500);
+      sh('input keyevent KEYCODE_HOME'); await sleep(2000); sh(`pm grant ${PKG} android.permission.READ_MEDIA_AUDIO`); const tG = Date.now(); startW(); const g1 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000), seg = Math.round((Date.now() - tG) / 100) / 10; await sleep(1500); const g2 = !(((await H()).top || {}).ban || []).some(b => /ya no puede abrir/.test(b.b)); shot('rep-aviso-dado');
+      check('9.0 repaso: si Android le quita el permiso, lo dicen Inicio y Música; si se da desde los ajustes del móvil, al volver la música ya está y el aviso se va', g0 && gM && g1 && g2, JSON.stringify({ g0, gM, antes: m0.musica, avisos: hP.map(b => b.b), g1, seg, g2, luego: (await S()).musica }));
+      const hoja = () => /permissioncontroller/i.test(sh('dumpsys activity activities | grep -m1 topResumedActivity')); await quita(); const j1 = await toca('aviso-si'); await sleep(3500); const j2 = hoja(); shot('rep-aviso-permiso'); await atras(); await sleep(1500);
+      await U('playIds', { ids: de(['Faros', 'Pulso']) }); await sleep(5000); const j3 = hoja(), j4 = !(await S()).playing; shot('rep-permiso-al-tocar'); const j5 = await tapText('Allow', 2500), j6 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000); await U('playIds', { ids: de(['Faros', 'Pulso']) }); const j7 = await espera('s.playing', 10000);
+      check('9.0 repaso: sin permiso, «Dar acceso» y tocar una canción abren la hoja del móvil, no pasa de canción en canción y, al darlo, suena', j1 && j2 && j3 && j4 && j5 && j6 && j7, JSON.stringify({ j: [j1, j2, j3, j4, j5, j6, j7], musica: (await S()).musica, toast: (await S()).toast })); await calla();
       check('9.0 repaso: sin cierres por error', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('9.0 repaso: la prueba termina sin errores', false, e && e.stack || e); }
+  };
+  // 9.0 · el repaso final: las canciones que dejan de estar, las que vuelven y las que cambian de número. Borrar la que suena; una de la cola que ya no está en
+  //  el móvil; las que vuelven (Android les da otro número); todas con el número cambiado, como en otro móvil con los datos de este; y abrir sin la última que sonó.
+  const ausentes = async () => {
+    log('\n== 9.0 · las que faltan y las que vuelven');
+    const S = async () => (await js(NI).catch(() => null)) || {}, espera = (c, ms = 10000) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(${c});`, ms), ids = async () => ((await S()).nueve || {}).ids || {};
+    const calla = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 5000); } }, cierra = async () => { sh(`am force-stop ${PKG}`); await sleep(1800); }, escanea = async () => { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(2500); };
+    const abre = async () => { startW(); await cdpConnect(); const ok = await espera('s.ready === true', 120000); await sleep(2500); await espera(`(s.estreno || {}).fase === ''`, 30000); await U('winClose', { id: 'news' }); await sleep(1200); return ok; };
+    const mira9 = async () => { await escanea(); await U('dev', { act: 'sync' }); await sleep(700); return espera('!s.musica.buscando', 20000); }, suena9 = (id, ms = 12000) => espera(`s.now === ${JSON.stringify(id)} && s.playing && s.pos && s.pos.pos > .8`, ms);
+    // (los números que Android tiene ahora mismo para cada una, y lo que Órbita guarda de ella)
+    const SEIS = songs.map(x => x[0]), RARA = 'Viernes 23:59', MIA = 'Viernes de madrugada', enMovil = () => Object.fromEntries([...sh('content query --uri content://media/external/audio/media --projection _id:title').matchAll(/_id=(\d+), title=([^\r\n]*)/g)].map(m => [m[2].trim(), 'dev:' + m[1]]).filter(([t]) => SEIS.includes(t)));
+    const guardado = () => { const d = bd.lee(), m = enMovil(); return { d, m, r: t => JSON.parse(d.rec['tracks/' + m[t]] || '{}'), lista: () => (JSON.parse(d.rec['playlists/paus9'] || '{}').trackIds || []).map(i => (Object.entries(m).find(x => x[1] === i) || [i])[0]).join('|'), nota: () => d.kv['karNota:' + m.Pulso] }; };
+    const VIAJE = ['Faros', 'Pulso', RARA].join('|'), comoEstaba = g => { const p = g.r('Pulso'), v = g.r(RARA); return { bien: p.liked === true && p.plays >= 41 && v.title === MIA && v.edited === true && v.plays >= 7 && g.lista() === VIAJE && g.nota() === '88', pulso: [p.id, p.liked, p.plays], viernes: [v.id, v.title, v.plays], lista: g.lista(), nota: g.nota() }; };
+    try {
+      await calla(); await despeja(); await mira9(); await cierra(); let g = guardado(); if (SEIS.some(t => !g.m[t] || !g.r(t).id)) { check('9.0 repaso: están las canciones de la prueba', false, JSON.stringify(g.m)); await abre(); return; }
+      const con = (t, x) => ['tracks', g.m[t], { ...g.r(t), ...x }]; log('  lo puesto: ' + bd.pon({ kv: { ['karNota:' + g.m.Pulso]: 88, session: null }, rec: [con('Pulso', { liked: true, plays: 41 }), con(RARA, { title: MIA, edited: true, plays: 7 }), ['playlists', 'paus9', { id: 'paus9', name: 'El viaje', description: '', trackIds: VIAJE.split('|').map(t => g.m[t]), createdAt: Date.now() }]] }).slice(0, 60));
+      await abre(); let i = await ids();
+
+      // ---- borrar la que suena y, en pausa, la de después: entra la siguiente y el botón de play sigue respondiendo
+      await U('playIds', { ids: ['Luz de las siete', 'Domingo', 'Faros', 'Marea lenta'].map(t => i[t]) }); const a0 = await suena9(i['Luz de las siete']); await U('del', { id: i['Luz de las siete'] }); const a1 = await suena9(i.Domingo); await U('toggle'); const a2 = await espera('!s.playing', 5000); await sleep(1200);
+      await U('del', { id: i.Domingo }); const a3 = await espera(`s.now === '${i.Faros}' && !s.playing`, 6000); await sleep(1500); await U('toggle'); const a4 = await suena9(i.Faros), sA = await S();
+      check('9.0 repaso: si borras la que suena entra la siguiente, y en pausa el botón de play sigue respondiendo', a0 && a1 && a2 && a3 && a4 && sA.queue.length === 2, JSON.stringify({ a: [a0, a1, a2, a3, a4], cola: sA.queue })); await calla();
+      await U('hojaAbre', { id: 'traer' }); await espera(`s.wins.includes('traer')`); await sleep(2000); shot('aus-traer'); const b1 = await toca('traer-quitadas'), b2 = await espera(`s.nueve.ids['Luz de las siete'] && s.nueve.ids.Domingo`, 20000); await sleep(1500); shot('aus-recuperadas'); const b3 = !((await S()).rects || {})['traer-quitadas']; await despeja();
+      check('9.0 repaso: las que quitas de Órbita se pueden recuperar', b1 && b2 && b3, JSON.stringify({ b1, b2, b3 }));
+
+      // ---- una de la cola ya no está en el móvil: sale de la cola y la música sigue. Si Órbita aún no lo sabe y se va a ella, lo dice y pasa a la siguiente
+      i = await ids(); const P = i.Pulso, V = i[MIA]; await U('playIds', { ids: [i.Faros, P, i['Marea lenta'], V, i['Luz de las siete']] }); const c0 = await suena9(i.Faros); sh('rm -f /sdcard/Music/c3.mp3'); const c1 = await mira9(), sC = await S(); await sleep(500); shot('aus-falta-una');
+      await U('test-seek', { pos: 36 }); const c2 = await suena9(i['Marea lenta'], 20000); sh('rm -f /sdcard/Music/c5.mp3'); await U('q-jump', { i: (await S()).queue.indexOf(V) }); const c3 = await espera(`/No consigo abrir/.test(s.toast || '')`, 9000); shot('aus-no-se-abre'); const c4 = await suena9(i['Luz de las siete'], 20000), c5 = await espera(`!s.queue.includes('${V}')`, 25000), sD = await S();
+      check('9.0 repaso: una canción que ya no está en el móvil sale de la cola sin parar la música; y si se va a ella, se dice y suena la siguiente', c0 && c1 && sC.playing && sC.now === i.Faros && !sC.queue.includes(P) && sC.queue.length === 4 && c2 && c3 && c4 && c5 && sD.playing, JSON.stringify({ c: [c0, c1, c2, c3, c4, c5], cola: sC.queue, luego: sD.queue, now: sD.now })); await calla();
+
+      // ---- vuelven (Android les pone otro número): con su corazón, sus veces, su nombre, su nota del karaoke y su sitio en la lista
+      for (const c of ['c3', 'c5']) adb(`push musica/${c}.mp3 /sdcard/Music/${c}.mp3`); let e1 = false; for (let q = 0; q < 6 && !e1; q++) { await mira9(); e1 = await espera(`s.nueve.ids.Pulso && s.nueve.ids['${MIA}']`, 5000); } const dice = (await S()).toast; await U('tab', { view: 'listas' }); await sleep(2500); shot('aus-listas'); await cierra(); g = guardado(); const vE = comoEstaba(g);
+      check('9.0 repaso: si vuelven, están como las dejaste: favorita, veces, nombre, nota del karaoke y su sitio en tus listas', e1 && vE.bien, JSON.stringify({ e1, dice, antes: [P, V], ahora: [g.m.Pulso, g.m[RARA]], ...vE }));
+
+      // ---- todas con el número de otra (otro móvil con todo lo de este): cada cosa vuelve a su canción, también lo escuchado
+      const viejo = Object.fromEntries(SEIS.map((t, k) => [g.m[t], g.m[SEIS[(k + 1) % 6]]])), hace = Date.now() - 3 * 864e5, oida = (t, n) => ({ ts: hace + n * 24e4 + (t === 'Pulso' ? 0 : 36e5), id: viejo[g.m[t]], sec: 180, pct: 1, skip: false, hour: 12, dow: 3, src: 'prueba9', title: t, artist: 'x', net: false });
+      bd.pon({ kv: { ['karNota:' + g.m.Pulso]: 11, ['karNota:' + viejo[g.m.Pulso]]: 88, session: null, daily: null }, ev: [...[0, 1, 2, 3, 4].map(n => oida('Pulso', n)), ...[0, 1, 2].map(n => oida('Faros', n))],
+        rec: [...SEIS.map(t => { const b = viejo[g.m[t]]; return ['tracks', b, { ...g.r(t), id: b, uri: 'content://media/external/audio/media/' + b.slice(4) }]; }), ['playlists', 'paus9', { id: 'paus9', name: 'El viaje', description: '', trackIds: VIAJE.split('|').map(t => viejo[g.m[t]]), createdAt: Date.now() }]] });
+      const f0 = await abre(), f1 = await espera(SEIS.map(t => `s.nueve.ids[${JSON.stringify(t === RARA ? MIA : t)}] === '${g.m[t]}'`).join(' && '), 40000); await sleep(4000); await U('tab', { view: 'biblioteca' }); await espera(`s.screen === 'biblioteca'`); await sleep(2500); shot('aus-numeros-musica'); await U('playIds', { ids: [g.m.Pulso] }); const f2 = await suena9(g.m.Pulso); await sleep(1200); shot('aus-numeros-suena'); await calla(); await cierra();
+      const g2 = guardado(), vF = comoEstaba(g2), oidas = JSON.parse(bd.py(`print(json.dumps([json.loads(v) for (v,) in d.execute("SELECT v FROM ev WHERE json_extract(v, '$.src') = 'prueba9'")]))`, bd.trae())), malas = oidas.filter(e => e.id !== g2.m[e.title]), titulos = SEIS.map(t => [t, g2.r(t).title, g2.r(t).liked === true]);
+      check('9.0 repaso: con todos los números cambiados, cada canción recupera lo suyo: favorita, nombre, nota, listas y lo escuchado', f0 && f1 && f2 && vF.bien && oidas.length === 8 && malas.length === 0 && titulos.every(([t, x, l]) => x === (t === RARA ? MIA : t) && l === !!g.r(t).liked), JSON.stringify({ f: [f0, f1, f2], ...vF, titulos, oidas: oidas.length, malas: malas.slice(0, 3) }));
+
+      // ---- la última que sonó ya no está al abrir: no se pone a sonar nada solo, y el botón de play pone la siguiente
+      await abre(); i = await ids(); await U('playIds', { ids: [i.Pulso, i.Faros, i.Domingo] }); const h0 = await suena9(i.Pulso); await sleep(3000); await calla(); await sleep(2500); await cierra(); sh('rm -f /sdcard/Music/c3.mp3'); await escanea(); const h1 = await abre(); await espera('!s.musica.buscando', 15000); await sleep(5000); const sH = await S(); shot('aus-sin-la-ultima');
+      await U('toggle'); const h2 = await espera(`s.playing && s.now && s.now !== '${i.Pulso}'`, 12000); check('9.0 repaso: si la última que sonó ya no está al abrir, no suena nada solo y el botón de play pone la siguiente', h0 && h1 && !sH.playing && sH.now !== i.Pulso && h2, JSON.stringify({ h: [h0, h1, h2], now: sH.now, cola: sH.queue, suena: sH.playing, toast: sH.toast })); await calla();
+      check('9.0 repaso: sin cierres por error con canciones que faltan y vuelven', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('9.0 repaso: la prueba de las que faltan termina sin errores', false, e && e.stack || e); }
+    // (todo como estaba: las seis en el móvil)
+    await lleva(); for (let q = 0; q < 5; q++) { await mira9(); if (await espera(`s.musica.delMovil >= ${songs.length}`, 5000)) break; } await U('winClose', { id: 'traer' });
   };
   // 9.0 · aguantar lo que nadie hace a propósito: la letra y la pantalla del móvil más grandes, tumbada, sin internet, sin memoria, con Android
   //  cerrándola por detrás y, al final, un buen rato de toques al azar (cada semilla, los mismos). Con fotos de cada pantalla: lo que no cabe, se ve.
@@ -4420,7 +4473,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     const TODAS = ['inicio', 'buscar', 'biblioteca', 'karaoke', 'listas', 'tu', 'ajustes', 'chat'], recorre = async (n, l = TODAS) => { for (const v of l) { await U('tab', { view: v }); await espera(`s.screen === '${v}'`, 8000); await sleep(2300); shot(`res-${n}-${v}`); } };
     const vuelve = async () => { await sleep(3500); startW(); await cdpConnect(); const ok = await espera('s.ready === true', 90000); await sleep(3000); await U('winClose', { id: 'news' }); await sleep(900); return ok; }, calla = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 4000); } };
     // (las ventanas que ocupan la pantalla entera, una detrás de otra)
-    const ventanas = async (n, l) => { for (const id of l) { if (id === 'onb') { await ajusta('app', 'ver.bienvenida'); await toca('ver.bienvenida'); } else await U('hojaAbre', { id }); if (!await espera(`s.wins.includes('${id}')`, 7000)) { log(`  (no se ha abierto «${id}»)`); continue; } await sleep(2600); shot(`res-${n}-${id}`); await U('winClose', { id }); await espera(`!s.wins.includes('${id}')`, 5000); await sleep(700); } };
+    const ventanas = async (n, l) => { for (const id of l) { if (id === 'onb') { await ajusta('app', 'ver.bienvenida'); await tapText('Ver la bienvenida', 300); } else await U('hojaAbre', { id }); if (!await espera(`s.wins.includes('${id}')`, 7000)) { log(`  (no se ha abierto «${id}»)`); continue; } await sleep(2600); shot(`res-${n}-${id}`); await U('winClose', { id }); await espera(`!s.wins.includes('${id}')`, 5000); await sleep(700); } };
     const HOJAS = ['parati', 'mezcla', 'mezcladj', 'remix', 'more', 'cola', 'sleep', 'speed', 'nuevalista', 'traer', 'saber', 'onb'], accel = sh('settings get system accelerometer_rotation').trim();
     try {
       const ids = Object.values(((await S()).nueve || {}).ids || {}).slice(0, 6), mal = [];
@@ -4442,7 +4495,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 aguantar: si Android la cierra por detrás, al volver están la misma canción y la misma cola, y sigue por donde iba', t1.now === a.now && murio && b.now === a.now && JSON.stringify(b.queue) === JSON.stringify(a.queue) && sigue && c.now === a.now && c.barPos < (a.barPos || 0) + 20, JSON.stringify({ murio, now: [a.now, t1.now, b.now, c.now], cola: [(a.queue || []).length, (b.queue || []).length], pos: [a.barPos, b.barPos, c.barPos] }));
 
       // ---- de noche y de día (el sistema cambia de claro a oscuro con ella abierta), y los tres modos de Órbita
-      for (const m of ['yes', 'no']) { sh('cmd uimode night ' + m); await sleep(2500); } for (const m of ['claro', 'negro']) { await U('pref', { key: 'lkMode', v: m }); await sleep(2000); await recorre(m, ['inicio', 'chat', 'listas']); await ventanas(m, ['parati', 'mezcla', 'saber']); } await U('pref', { key: 'lkMode', v: 'oscuro' }); await sleep(1500);
+      for (const m of ['yes', 'no']) { sh('cmd uimode night ' + m); await sleep(2500); } for (const m of ['claro', 'negro']) { await U('estiloModo', { v: m }); await sleep(2000); await recorre(m, ['inicio', 'chat', 'listas']); await ventanas(m, ['parati', 'mezcla', 'saber']); } await U('pref', { key: 'lkMode', v: 'oscuro' }); await sleep(1500);
       check('9.0 aguantar: cambiar de claro a oscuro con ella abierta no la cierra', crashes() === 0, crashText().slice(0, 1200));
 
       // ---- toques al azar
@@ -4721,7 +4774,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso, resiste, encima82 };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso, ausentes, resiste, encima82 };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
@@ -4761,6 +4814,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await vozHD();
   await apartados();
   await repaso();
+  await ausentes();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memoria();
   await memReal();

@@ -111,10 +111,10 @@ object Lib {
     var loaded = false; private set
 
     @Synchronized fun load() {
-        byId.clear(); bySrc.clear(); val l = ArrayList<Track>()
+        byId.clear(); val l = ArrayList<Track>()
         for ((_, v) in Store.recs("tracks")) Json.obj(Json.parseOr(v, null))?.let { Track.from(it) }?.let { l.add(it) }
         l.addAll(Demos.entries()); for (t in l) byId[t.id] = t
-        tracks = l; playlists = Store.recs("playlists").mapNotNull { Json.obj(Json.parseOr(it.second, null)) }
+        tracks = l; olvidaSrc(); playlists = Store.recs("playlists").mapNotNull { Json.obj(Json.parseOr(it.second, null)) }
         loaded = true
     }
 
@@ -127,16 +127,17 @@ object Lib {
     @Synchronized fun pon(nuevas: List<Track>, van: Set<String>) {
         if (nuevas.isEmpty() && van.isEmpty()) return
         val fuera = van.mapNotNullTo(HashSet()) { byId.remove(it) }; for (t in nuevas) byId[t.id] = t
-        tracks = tracks.filter { it !in fuera } + nuevas; bySrc.clear()
+        tracks = tracks.filter { it !in fuera } + nuevas; olvidaSrc()
     }
     /** Listas tuyas, nuevas o cambiadas. */
     @Synchronized fun listas(l: List<Map<String, Any?>>) { val por = l.associateBy { Json.s(it["id"]) }; val ya = playlists.mapTo(HashSet()) { Json.s(it["id"]) }; playlists = playlists.map { por[Json.s(it["id"])] ?: it } + l.filter { Json.s(it["id"]) !in ya } }
     @Synchronized fun sinLista(id: String) { playlists = playlists.filter { Json.s(it["id"]) != id } }
     private val bySrc = HashMap<String, Track>()
-    /** La canción de un archivo o dirección del motor. */
-    @Synchronized fun bySrc(src: String): Track? {
+    private fun olvidaSrc() = synchronized(bySrc) { bySrc.clear() }
+    /** La canción de un archivo o dirección del motor. (9.0 · con su propio cerrojo: se pide al pasar de canción, y no espera a que se termine de mirar el móvil) */
+    fun bySrc(src: String): Track? = synchronized(bySrc) {
         if (bySrc.isEmpty()) for (t in tracks) { val s = if (t.dev) t.uri else if (t.demo) Demos.file(t.id)?.absolutePath else null; if (!s.isNullOrEmpty()) bySrc[s] = t }
-        return bySrc[src] ?: tracks.firstOrNull { !it.dev && !it.demo && src(it) == src }?.also { bySrc[src] = it }
+        bySrc[src] ?: tracks.firstOrNull { !it.dev && !it.demo && src(it) == src }?.also { bySrc[src] = it }
     }
 
     fun save(t: Track) { if (!t.demo) Store.putRec("tracks", t.id, Json.str(t.toRecord())) }
