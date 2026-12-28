@@ -127,9 +127,9 @@ object Player {
     // ---------------------------------------------------------------- poner música
     /** «playQueue»: una cola nueva desde la canción «start» (con aleatorio, la elegida primero y el resto barajado). */
     fun playQueue(ids0: List<String>, start: Int = 0, src: String = "library", talk: Pair<String, String>? = null, intros: Map<String, String> = emptyMap(), at: Double = 0.0, suya: Boolean = src !in DE_OTROS) {
-        val ids = ids0.filter { Lib.byId(it) != null }
+        val (ids, elegida) = Cola.valen(ids0, start) { Lib.byId(it) != null }
         if (ids.isEmpty()) return
-        var q = ids; var i = start.coerceIn(0, ids.size - 1)
+        var q = ids; var i = elegida
         if (Prefs.bool("shuffle", false) && src !in listOf("radio", "online", "daily", "todo", "recuerdo")) {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }

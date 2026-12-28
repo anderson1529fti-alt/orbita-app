@@ -94,7 +94,7 @@ private fun lee(f: File, lado: Int): Pair<Bitmap, Int>? {
 }
 
 /** Ha cambiado la portada de una canción: fuera la de antes (también la desenfocada del fondo). Lo que la esté enseñando pide la nueva. */
-internal fun olvidaPortada(id: String) { for (k in listOf(id, "$id|L")) { UiState.portadas.olvida(k); UiState.covers.remove(k); if (UiState.portadas.seVe(k)) cambiadas[k] = (cambiadas[k] ?: 0) + 1 }; olvidaBorrosa(id) }
+internal fun olvidaPortada(id: String) { for (k in listOf(id, "$id|L")) { UiState.portadas.olvida(k); UiState.covers.remove(k); if (UiState.portadas.seVe(k)) cambiadas[k] = (cambiadas[k] ?: 0) + 1 }; olvidaBorrosa(id); VizCtl.olvidaColores(id) }
 /** Android va justo de memoria, o la app ya no se ve: fuera todas las que no están en la pantalla. */
 internal fun sueltaPortadas() { for (k in UiState.portadas.suelta(fijas())) UiState.covers.remove(k) }
 /** De cero. */

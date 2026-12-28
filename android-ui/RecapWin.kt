@@ -72,8 +72,7 @@ object RcWin {
     fun artistOk(a: String?) = !a.isNullOrEmpty() && a != "Artista desconocido"
     fun song(r: DeCancion, mid: Boolean = false) = if (artistOk(r.artist)) "«${r.title}», de ${r.artist}${if (mid) "," else ""}" else "«${r.title}»"
     fun veces(n: Int) = if (n == 1) "una vez" else "${Recap.nES(n.toDouble())} veces"
-    private fun fmtLong(s0: Double): String { val s = Math.round(s0); if (s < 60) return "$s s"; val h = s / 3600; val m = Math.round((s % 3600) / 60.0); return if (h > 0) "$h h${if (m > 0) " $m min" else ""}" else "$m min" }
-    private fun spokenDur(s: Double): String { val h = Math.floor(s / 3600).toInt(); val m = Math.round((s % 3600) / 60).toInt(); return if (h > 0) "$h ${if (h == 1) "hora" else "horas"}${if (m > 0) " y $m minutos" else ""}" else "${max(1, m)} minutos" }
+    private fun spokenDur(s: Double): String { val t = max(1, Math.round(s / 60).toInt()); val h = t / 60; val m = t % 60; val y = if (m == 1) "un minuto" else "$m minutos"; return if (h == 0) y else "$h ${if (h == 1) "hora" else "horas"}" + if (m > 0) " y $y" else "" }
     private fun argmax(a: DoubleArray): Int { var b = 0; for (k in a.indices) if (a[k] > a[b]) b = k; return b }
     fun franja(h: Int): Momento.Franja = Momento.FRANJAS.firstOrNull { h >= it.from && h < it.to } ?: Momento.FRANJAS[0]
     /** «recapType»: qué tipo de oyente has sido. */
@@ -150,7 +149,7 @@ object RcWin {
                 if (f >= 1 && spoken && !sl.last) show(i + 1)
             }
             loop(my)
-        }, 33)
+        }, if (Nativo.awake) 33L else 500L)
     }
     fun pause(on: Boolean) {
         if (paused == on) return

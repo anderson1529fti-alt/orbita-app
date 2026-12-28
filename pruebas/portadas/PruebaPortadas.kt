@@ -79,7 +79,19 @@ fun azar() {
     }
     mira("veinte mil cosas al azar: las cuentas cuadran y no se suelta nada que se esté viendo", true)
 }
+/** 9.0 · Los colores de cada portada: se buscan una vez y, si la portada llega más tarde o cambia, otra. */
+fun colores() {
+    val p = Paletas<String>(3); val n = p.pide("a"); mira("los colores de una portada se buscan la primera vez", n > 0, n); es("mientras vienen, no se buscan otra vez", p.pide("a"), 0); mira("y se sabe que están al llegar", p.buscando("a") && !p.sabe("a"))
+    mira("llegan", p.llega("a", n, "azul")); es("y ahí están", p.de("a"), "azul"); mira("ya no están al llegar", p.sabe("a") && !p.buscando("a")); es("no hace falta buscarlos más", p.pide("a"), 0)
+    val b = p.pide("b"); p.llega("b", b, null); mira("de una portada gris (o que aún no está) también se sabe: ninguno", p.sabe("b") && p.de("b") == null)
+    p.olvida("b"); val otra = p.pide("b"); mira("al llegar la portada, o cambiarla, se buscan otra vez", !p.sabe("b") && otra > b, otra); mira("lo que venía de la de antes ya no vale", !p.llega("b", b, "gris") && !p.sabe("b")); mira("lo de la nueva, sí", p.llega("b", otra, "rojo") && p.de("b") == "rojo")
+    p.de("a"); for (k in listOf("c", "d")) p.llega(k, p.pide(k), k); es("solo se guardan las últimas que se han mirado", listOf("a", "b", "c", "d").filter { p.sabe(it) }, listOf("a", "c", "d")); mira("la que se ha soltado se puede volver a buscar", p.pide("b") > 0)
+    // (Nova los mira desde su hilo mientras la pantalla los pide y los olvida)
+    val q = Paletas<Int>(20); val mal = java.util.concurrent.atomic.AtomicReference("")
+    val hilos = List(4) { h -> kotlin.concurrent.thread { val r = Random(h); try { repeat(60000) { val k = "k${r.nextInt(40)}"; when (r.nextInt(5)) { 0 -> q.olvida(k); 1, 2 -> { val x = q.pide(k); if (x > 0) q.llega(k, x, k.drop(1).toInt()) }; else -> { val v = q.de(k); if (v != null && v != k.drop(1).toInt()) mal.set("$k tiene los de $v") } } } } catch (e: Throwable) { mal.set("$e") } } }
+    hilos.forEach { it.join() }; mira("desde varios hilos a la vez no se rompe ni se mezclan", mal.get().isEmpty(), mal.get())
+}
 fun main() {
-    pedir(); tarde(); entera(); fallar(); soltar(); aLaVista(); variosSitios(); fijas(); azar()
+    pedir(); tarde(); entera(); fallar(); soltar(); aLaVista(); variosSitios(); fijas(); azar(); colores()
     println("$van comprobaciones, $fallos mal"); if (fallos > 0) exitProcess(1)
 }

@@ -83,6 +83,8 @@ fun faltan() {
     es("una de las que vienen que ya no está se va, y la que suena sigue", Cola.sin(Q, 1, setOf("d")), "abce".l() to 1); es("una de antes: la que suena baja un puesto", Cola.sin(Q, 1, setOf("a")), "bcde".l() to 0)
     es("si se va la que suena, toca la que venía detrás", Cola.sin(Q, 1, setOf("b")), "acde".l() to 1); es("aunque se vayan varias seguidas", Cola.sin(Q, 1, setOf("b", "c", "d")), "ae".l() to 1)
     es("si no venía ninguna, la última que queda", Cola.sin(Q, 4, setOf("e")), "abcd".l() to 3); es("si no queda ninguna, ninguna", Cola.sin(Q, 1, Q.toSet()), emptyList<String>() to -1)
+    es("al poner una lista en la que faltan canciones suena la elegida, no la de al lado", Cola.valen(Q, 3) { it != "a" && it != "b" }, "cde".l() to 1); es("si falta la elegida, la que venía detrás", Cola.valen(Q, 1) { it != "b" }, "acde".l() to 1)
+    es("… y si era la última, la última que queda", Cola.valen(Q, 4) { it != "e" }, "abcd".l() to 3); es("sin faltar ninguna, todo igual", Cola.valen(Q, 2) { true }, Q to 2); es("un puesto que no existe: el más cercano", Cola.valen(Q, 9) { true } to Cola.valen(Q, -1) { true }, (Q to 4) to (Q to 0)); es("no queda ninguna", Cola.valen(Q, 2) { false }, emptyList<String>() to -1)
     es("repetida, se van las dos", Cola.sin("abcab".l(), 1, setOf("a")), "bcb".l() to 0); es("las que no están en la cola no cambian nada", Cola.sin(Q, 1, setOf("z")), Q to 1); es("sin nada puesto", Cola.sin(emptyList(), -1, setOf("a")), emptyList<String>() to -1)
 }
 /** Lo que haría la app con una cola en la que solo se abren las de [bien]: a cuál llega, y cuántas prueba. */

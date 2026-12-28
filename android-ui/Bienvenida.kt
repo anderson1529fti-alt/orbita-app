@@ -376,7 +376,7 @@ private fun TuDj9(sk: Skin, ap: Boolean) {
 @Composable
 private fun Escribe10(valor: String, pista: String, dice: String, sitio: String, sk: Skin, tope: Int, ultima: Boolean = false, cambia: (String) -> Unit) {
     val p = sk.pal; var dentro by remember { mutableStateOf(false) }; val luz = enciende(dentro)
-    val fm = LocalFocusManager.current; val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado) { if (teclado) hubo = dentro else if (hubo) { hubo = false; fm.clearFocus() } }
+    val fm = LocalFocusManager.current; val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado, dentro) { if (teclado) hubo = dentro else if (hubo) { hubo = false; fm.clearFocus() } }
     BasicTextField(valor, { cambia(it.take(tope)) }, Modifier.fillMaxWidth().height(54.dp).spot(sitio).semantics { contentDescription = dice }.onFocusChanged { dentro = it.isFocused }, singleLine = true, textStyle = style(17f * sk.tk, p.fg, weight = FontWeight.SemiBold), cursorBrush = SolidColor(p.accent),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = if (ultima) ImeAction.Done else ImeAction.Next), keyboardActions = KeyboardActions(onDone = { fm.clearFocus(); Bienvenida.next() }),
         decorationBox = { campo -> Box(Modifier.fillMaxSize().drawBehind { hondo(p, size.height / 2, 1.2f.dp.toPx(), lerp(blanco(.2f), p.accent, luz.value)) }.padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) { if (valor.isEmpty()) T(pista, 17f * sk.tk, blanco(.5f), weight = FontWeight.Medium, maxLines = 1); campo() } })

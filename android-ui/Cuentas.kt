@@ -240,7 +240,7 @@ internal object Baraja {
     }
 }
 
-// ================================================================ cuánta música se pide
+// ================================================================ cuánta música se pide, y a qué hora
 /**
  * 9.0 · Cuánta música se pide al pedírsela a Nova con palabras: «una hora de fiesta», «20 canciones tranquilas», «veinte
  * temas», «hora y media», «un par de canciones»… (con números o con letras, que es como lo escribe el micrófono).
@@ -277,6 +277,29 @@ internal object Pedido {
         if (" cuartos de hora " in q) min = 45 else if (" cuarto de hora " in q) min = 15
         if (min == null) min = MINUTOS.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }
         return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(300, it) })
+    }
+
+    private val CERCA = setOf("a", "para", "sobre", "hacia")
+    /**
+     * A qué hora: «a las siete y media», «a las 8 menos cuarto de la tarde», «a las doce de la noche». En minutos desde la medianoche; null si no dice
+     * ninguna y -1 si la que dice no existe. [q], ya sin mayúsculas, acentos ni signos (Biblio.norm).
+     */
+    fun hora(q: String): Int? {
+        val p = q.split(' ')
+        fun p(i: Int) = p.getOrNull(i) ?: ""
+        fun n(i: Int): Int? = p(i).toIntOrNull() ?: N[p(i)]
+        val a = p.indices.firstOrNull { (p[it] == "las" || p[it] == "la") && n(it + 1) != null && (p(it - 1) in CERCA || p[it] == "las" && p(it + 1)[0].isDigit()) } ?: return null
+        var h = n(a + 1)!!; var m = 0; var i = a + 2
+        // (los minutos y cuántas palabras ocupan: «treinta y cinco», tres)
+        fun minutos(j: Int): Pair<Int, Int>? { if (p(j) == "un" || p(j) == "una") return null; val x = n(j) ?: return null; val y = if (x in 30..50 && x % 10 == 0 && p(j + 1) == "y") n(j + 2) ?: 0 else 0; return if (y in 1..9) x + y to 3 else x to 1 }
+        if (p(i) == "menos") { if (p(i + 1) == "cuarto") { m = -15; i += 2 } else minutos(i + 1)?.let { m = -it.first; i += 1 + it.second } }
+        else if (p(i) == "y" && p(i + 1) == "media") { m = 30; i += 2 } else if (p(i) == "y" && p(i + 1) == "cuarto") { m = 15; i += 2 }
+        else { val y = if (p(i) == "y") 1 else 0; minutos(i + y)?.let { m = it.first; i += y + it.second } }
+        if (h !in 0..24 || m !in -59..59) return -1
+        if (p(i) == "en" && p(i + 1) == "punto" || p(i) == "y" && p(i + 1) == "pico") i += 2
+        val parte = if (p(i) in listOf("p", "pm") && (p(i) == "pm" || p(i + 1) == "m")) "tarde" else if (p(i) == "am" || p(i) == "a" && p(i + 1) == "m") "madrugada" else if (p(i) in listOf("de", "por", "en")) (if (p(i + 1) == "la") p(i + 2) else p(i + 1)) else if (p(i) == "del") p(i + 1) else ""
+        when (parte) { "tarde" -> if (h < 12) h += 12; "mediodia" -> if (h in 1..4) h += 12; "noche" -> if (h == 12) h = 0 else if (h in 5..11) h += 12; "madrugada" -> if (h == 12) h = 0 }
+        return Math.floorMod(h * 60 + m, 1440)
     }
 }
 

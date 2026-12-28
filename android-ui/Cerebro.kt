@@ -46,11 +46,8 @@ object Cerebro {
     fun cap(s: String): String = if (s.isEmpty()) s else if (s == "r&b") "R&B" else s.substring(0, 1).uppercase() + s.substring(1)
     fun argmax(a: DoubleArray): Int { var b = 0; for (i in a.indices) if (a[i] > a[b]) b = i; return b }
     fun listES(a: List<String>): String = if (a.size < 2) (a.firstOrNull() ?: "") else a.dropLast(1).joinToString(", ") + " y " + a.last()
-    fun fmtLong(s0: Double): String {
-        val s = Math.round(s0).toLong(); if (s < 60) return "$s s"
-        val h = s / 3600; val m = Math.round((s % 3600) / 60.0)
-        return if (h > 0) "$h h" + (if (m > 0) " $m min" else "") else "$m min"
-    }
+    /** «45 s», «31 min», «2 h 5 min». (Con espacios normales: también se dice en voz alta.) */
+    fun fmtLong(s: Double): String = if (s < 59.5) "${Math.round(s)} s" else Discoteca.dura(s).replace('\u00A0', ' ')
     fun fmt(s: Double): String { if (!s.isFinite() || s <= 0) return "0:00"; val r = Math.round(s); return "${r / 60}:${(r % 60).toString().padStart(2, '0')}" }
     fun franjaOf(h: Int): Momento.Franja = Momento.FRANJAS.firstOrNull { h >= it.from && h < it.to } ?: Momento.FRANJAS[0]
     fun nameOf(t: Track): String = if (t.demo) "${t.title}, una pista de prueba" else if (t.mine) "${t.title}, cantada por ti" else if (t.artist.isNotEmpty() && t.artist != "Artista desconocido") "${t.title}, de ${t.artist}" else t.title

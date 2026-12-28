@@ -69,3 +69,21 @@ internal class Portadas(var tope: Long) {
 
     companion object { /** La foto entera: no hay más grande que buscar. */ const val ENTERA = Int.MAX_VALUE }
 }
+
+/**
+ * 9.0 · Los colores de las portadas que se han mirado (las [tope] últimas). Se buscan aparte: [pide] da el número del pedido, o 0 si ya se saben o vienen de
+ * camino; null al llegar es que no tiene (es gris, o aún no hay portada). Si la foto llega más tarde que la canción, o cambia ([olvida]), se buscan otra vez y lo
+ * que viniera de la de antes ya no vale. Desde cualquier hilo: Nova los mira desde el suyo.
+ */
+internal class Paletas<T : Any>(private val tope: Int = 60) {
+    private val hay = LinkedHashMap<String, T?>(64, .75f, true); private val pedidas = HashMap<String, Int>(); private var van = 0
+    @Synchronized fun de(k: String): T? = hay[k]
+    @Synchronized fun sabe(k: String): Boolean = hay.containsKey(k)
+    @Synchronized fun buscando(k: String): Boolean = pedidas.containsKey(k) && !hay.containsKey(k)
+    @Synchronized fun pide(k: String): Int = if (pedidas.containsKey(k)) 0 else { pedidas[k] = ++van; van }
+    @Synchronized fun llega(k: String, n: Int, v: T?): Boolean {
+        if (pedidas[k] != n) return false
+        hay[k] = v; while (hay.size > tope) { val x = hay.keys.first(); hay.remove(x); pedidas.remove(x) }; return true
+    }
+    @Synchronized fun olvida(k: String) { hay.remove(k); pedidas.remove(k) }
+}

@@ -344,6 +344,6 @@ internal object Fundas {
     }
 
     /** «18 canciones, 1 h 4 min». */
-    fun cuantas(l: List<Track>): String = "${l.size} ${if (l.size == 1) "canción" else "canciones"}, ${Cerebro.fmtLong(l.sumOf { it.duration })}"
+    fun cuantas(l: List<Track>): String = Discoteca.dice(l.size, l.sumOf { it.duration })
     private fun cuatro(l: List<Track>): List<JSONObject> = if (l.size >= 4) l.take(4).map { Inicio.cover(it) } else listOf(Inicio.cover(l.firstOrNull()))
 }

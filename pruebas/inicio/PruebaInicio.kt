@@ -66,6 +66,18 @@ fun aperturas() {
     mira("sin ninguna, no se rompe", Baraja.saca("", "", emptyList(), r).sale == "")
 }
 
+/** 9.0 · «Despiértame a las siete y media», dicho de todas las maneras (las frases, ya sin acentos ni signos). */
+fun horas() {
+    fun h(t: String, x: String) { val v = Pedido.hora(t); val s = if (v == null) "nada" else if (v < 0) "no existe" else "${v / 60}:${"${v % 60}".padStart(2, '0')}"; mira("«$t»: $x", s == x, s) }
+    h("despiertame a las siete y media", "7:30"); h("despiertame a las 7 y media", "7:30"); h("despiertame a las 7 30", "7:30"); h("despiertame manana a las 8", "8:00"); h("a las siete y pico", "7:00")
+    h("pon el despertador a las ocho menos cuarto", "7:45"); h("a las ocho menos cuarto de la tarde", "19:45"); h("a las nueve menos veinticinco", "8:35"); h("a la una menos cuarto de la tarde", "12:45"); h("a las 11 menos 10 de la noche", "22:50")
+    h("a las siete y cinco", "7:05"); h("a las siete y veinticinco", "7:25"); h("a las siete y treinta y cinco", "7:35"); h("a las seis treinta", "6:30"); h("a las siete cuarenta y cinco", "7:45"); h("a las 19 45", "19:45"); h("a las veintitres", "23:00")
+    h("a las doce de la noche", "0:00"); h("a las 12 de la noche", "0:00"); h("a las 24", "0:00"); h("a las doce menos diez de la noche", "23:50"); h("a las doce", "12:00"); h("a las doce de la manana", "12:00"); h("a las doce y media de la madrugada", "0:30")
+    h("a la una de la madrugada", "1:00"); h("a las dos de la noche", "2:00"); h("a la una y media de la tarde", "13:30"); h("a las diez de la noche", "22:00"); h("a las 22 de la noche", "22:00"); h("a las 5 por la tarde", "17:00"); h("a la una del mediodia", "13:00"); h("a las 7 30 p m", "19:30"); h("a las 7 30 a m", "7:30"); h("a las 12 a m", "0:00")
+    h("a las siete en punto de la manana", "7:00"); h("pon la alarma para las seis y cuarto todos los dias", "6:15"); h("a las 8 de la manana de lunes a viernes", "8:00"); h("alarma a las nueve los fines de semana", "9:00"); h("a las siete y despues pon musica", "7:00"); h("despiertame a las siete por favor", "7:00")
+    h("a las 27", "no existe"); h("a las 7 80", "no existe"); h("despiertame con musica suave", "nada"); h("quita la alarma", "nada"); h("despiertame a las tantas", "nada"); h("despiertame a las", "nada"); h("", "nada")
+}
+
 fun pedidos() {
     fun q(t: String, n: Int?, m: Int?) { val c = Pedido.cuanto(t); mira("«$t»", c.canciones == n && c.minutos == m, "${c.canciones} canciones, ${c.minutos} minutos") }
     q("una hora de fiesta", null, 60); q("20 canciones tranquilas", 20, null); q("media hora para correr", null, 30)
@@ -95,6 +107,6 @@ fun estribillo() {
 }
 
 fun main() {
-    ruleta(); dedo(); pasan(); aperturas(); pedidos(); estribillo()
+    ruleta(); dedo(); pasan(); aperturas(); pedidos(); horas(); estribillo()
     println(if (fallos == 0) "\nTODO BIEN: $van de $van" else "\n$fallos MAL de $van"); if (fallos > 0) kotlin.system.exitProcess(1)
 }

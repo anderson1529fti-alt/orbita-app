@@ -388,10 +388,10 @@ object Nativo {
     @Volatile var awake = true; private set
     private var lastBack = 0L
     /** Fuera de Órbita (otra app, la pantalla apagada). */
-    fun onAway() { awake = false; Tubo.onAway(); CerebroGrande.onAway(); Libreta.cierraPartes() }
+    fun onAway() { awake = false; RcWin.pause(true); Tubo.onAway(); CerebroGrande.onAway(); Libreta.cierraPartes() }
     /** De vuelta: lo que esperaba (el vídeo), y la música del móvil, por si hay canciones nuevas. */
     fun onBack() {
-        awake = true; Tubo.onBack(); CerebroGrande.onBack(); Player.back()
+        awake = true; RcWin.pause(false); Tubo.onBack(); CerebroGrande.onBack(); Player.back()
         val now = System.currentTimeMillis()
         // (9.0 · si vuelve de dar el permiso en los ajustes del móvil, se busca ya, aunque acabe de volver de otra cosa)
         val ya = Biblio.devState() == "granted"; val estrena = ya != (UiState.musica.permiso == "granted")

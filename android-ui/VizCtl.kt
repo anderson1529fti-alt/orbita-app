@@ -108,8 +108,7 @@ object VizCtl {
     }
 
     // los colores («glColors»): los de la portada (si se pueden leer) o los del tono de la app
-    private val palCache = HashMap<String, List<FloatArray>?>()
-    private val palAsked = HashSet<String>()
+    private val paletas = Paletas<List<FloatArray>>()
     private fun hsl(h0: Double, s: Double, l: Double): FloatArray {
         val h = ((h0 % 360) + 360) % 360 / 360; val q = if (l < 0.5) l * (1 + s) else l + s - l * s; val p = 2 * l - q
         fun f(x0: Double): Double { val x = (x0 + 1) % 1; return if (x < 1.0 / 6) p + (q - p) * 6 * x else if (x < 0.5) q else if (x < 2.0 / 3) p + (q - p) * (2.0 / 3 - x) * 6 else p }
@@ -140,21 +139,20 @@ object VizCtl {
     /** 6.2 · Los dos colores de la portada de una canción (para el halo del reproductor), o null si aún no se saben
      *  (se buscan aparte y, al llegar, se rehace lo que los mira: [ver]). */
     fun coverPal(id: String): List<FloatArray>? {
-        if (palCache.containsKey(id)) return palCache[id]
-        val t = Lib.byId(id) ?: return null
-        if (palAsked.add(id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != id) { palCache.remove(it); palAsked.remove(it) } }; ver++; palReady(id) } }
+        if (paletas.sabe(id)) return paletas.de(id)
+        val t = Lib.byId(id) ?: return null; val n = paletas.pide(id)
+        if (n > 0) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { if (paletas.llega(id, n, pal)) { ver++; sync(); palReady(id) } } }
         return null
     }
     /** 9.0 · Los colores de esa portada se han pedido y están al llegar. */
-    fun buscando(id: String): Boolean = id in palAsked && !palCache.containsKey(id)
+    fun buscando(id: String): Boolean = paletas.buscando(id)
+    /** 9.0 · La portada acaba de llegar, o la has cambiado: sus colores son otros. (Antes, la canción que sonaba antes de tener la suya se quedaba con los de Órbita hasta cerrar la app.) */
+    fun olvidaColores(id: String) { paletas.olvida(id); ver++ }
     /** (con el tema «Según la portada», los dos colores de la que suena, en cuanto se saben) */
     private fun palReady(id: String) { if (Player.oye()?.id == id && Prefs.str("theme", "auto") == "cover") { Nativo.look(true); Nativo.bgSync() } }
     private fun colors(o: Map<String, Any?>, t: Track?): List<FloatArray> {
         var c: List<FloatArray>? = null
-        if (Json.s(o["color"]) == "portada" && t != null) {
-            if (palCache.containsKey(t.id)) c = palCache[t.id]
-            else if (palAsked.add(t.id)) io.execute { val pal = try { coverPalette(t) } catch (e: Throwable) { null }; main.post { palCache[t.id] = pal; if (palCache.size > 60) palCache.keys.firstOrNull()?.let { if (it != t.id) { palCache.remove(it); palAsked.remove(it) } }; sync(true); palReady(t.id) } }
-        }
+        if (Json.s(o["color"]) == "portada" && t != null) c = coverPal(t.id)
         if (c == null) { val h = if (Json.s(o["color"]) == "libre") Json.d(o["hue"], 300.0) else UiState.look.h.toDouble(); c = listOf(hsl(h, 0.92, 0.6), hsl(h - 55, 0.9, 0.58)) }
         val c3 = FloatArray(3) { i -> min(1f, (c[0][i] + c[1][i]) * 0.5f * 0.6f + 0.45f) }
         return listOf(c[0], c[1], c3)

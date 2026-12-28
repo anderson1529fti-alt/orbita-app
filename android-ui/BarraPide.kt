@@ -56,7 +56,7 @@ internal fun BarraPide(sk: Skin, texto: String, pista: String, sitio: String, mo
                        foco: (Boolean) -> Unit = {}, cambia: (String) -> Unit, manda: (String) -> Unit) {
     val p = sk.pal; var dentro by remember { mutableStateOf(false) }; val hay = texto.isNotBlank(); val parar = para != null && !hay; val fm = LocalFocusManager.current
     // (el teclado se ha ido con «atrás»: ya no se está escribiendo)
-    val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado) { if (teclado) hubo = dentro else if (hubo) { hubo = false; fm.clearFocus() } }
+    val teclado = UiState.teclado; var hubo by remember { mutableStateOf(false) }; LaunchedEffect(teclado, dentro) { if (teclado) hubo = dentro else if (hubo) { hubo = false; fm.clearFocus() } }
     val luz = animateFloatAsState(if (dentro) 1f else 0f, tween(220), label = "foco"); val k = animateFloatAsState(if (hay || parar) 1f else 0f, spring(dampingRatio = .7f, stiffness = 600f), label = "manda")
     Box(modifier.fillMaxWidth().height(54.dp).spot("$sitio-pide").clip(RoundedCornerShape(27.dp)).background(ink(.085f))
         .drawBehind { val x = luz.value; if (x > 0f) { val w = 1.5f * density; drawRoundRect(cssLinear(100f, size, 0f to p.accent, 1f to p.accent2), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(size.height / 2), alpha = x, style = Stroke(w)) } }, contentAlignment = Alignment.CenterStart) {

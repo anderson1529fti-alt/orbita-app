@@ -158,8 +158,8 @@ object Alarma {
         val d = Calendar.getInstance(); d.timeInMillis = ts
         val day = Math.round((Recap.dayIdx(ts) - Recap.dayIdx(System.currentTimeMillis())).toDouble()).toInt()
         val dia = if (day == 0) "hoy" else if (day == 1) "mañana" else if (day < 7) "el ${Momento.DAYS[d.get(Calendar.DAY_OF_WEEK) - 1]}" else "el ${d.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[d.get(Calendar.MONTH)]}"
-        val left = ts - System.currentTimeMillis(); val h = (left / 3600000L).toInt(); val mi = Math.round((left % 3600000L) / 60000.0).toInt()
-        return "$dia a las ${hm(d.get(Calendar.HOUR_OF_DAY), d.get(Calendar.MINUTE))}" + (if (left < 24 * 3600000L) " (dentro de ${if (h > 0) "$h h " else ""}$mi min)" else "")
+        val left = ts - System.currentTimeMillis()
+        return "$dia ${if (d.get(Calendar.HOUR_OF_DAY) == 1) "a la" else "a las"} ${hm(d.get(Calendar.HOUR_OF_DAY), d.get(Calendar.MINUTE))}" + (if (left < 24 * 3600000L) " (dentro de ${Discoteca.dura(max(60.0, left / 1000.0))})" else "")
     }
 
     fun daysText(days: List<Int>): String {
@@ -345,17 +345,12 @@ object Alarma {
             val n = next(c); say(if (c.on && n > 0) "Te despierto ${whenText(n)}. ${daysText(c.days)}." else "No tienes ningún despertador puesto. Dime, por ejemplo, «despiértame a las siete y media»."); return true
         }
         if (!Regex("(despiertame|despiertanos|despertador|alarma|levantame)").containsMatchIn(q)) return false
-        val m = Regex("(?:a las|a la|para las|para la|sobre las|las) (\\d{1,2})(?:(?: y |:| )(\\d{1,2}|media|cuarto)| menos (cuarto|\\d{1,2}))?(?: (?:de la|por la) (manana|tarde|noche|madrugada))?").find(q)
-        if (m == null) { if (Regex("(despiertame|pon(me)? (el|un|una) (despertador|alarma))").containsMatchIn(q)) { say("¿A qué hora? Dime, por ejemplo, «despiértame a las siete y media»."); return true }; return false }
-        val g = m.groupValues
-        var h = g[1].toInt(); var mi = if (g[2] == "media") 30 else if (g[2] == "cuarto") 15 else if (g[2].isNotEmpty()) g[2].toInt() else 0
-        if (g[3].isNotEmpty()) { h -= 1; mi = if (g[3] == "cuarto") 45 else 60 - g[3].toInt() }
-        if ((g[4] == "tarde" || g[4] == "noche") && h < 12) h += 12
-        if (h < 0) h += 24
-        if (h > 23 || mi > 59) { say("Esa hora no la entiendo. Prueba con «a las siete y media»."); return true }
+        val hora = Pedido.hora(q)
+        if (hora == null) { if (Regex("(despiertame|pon(me)? (el|un|una) (despertador|alarma))").containsMatchIn(q)) { say("¿A qué hora? Dime, por ejemplo, «despiértame a las siete y media»."); return true }; return false }
+        if (hora < 0) { say("Esa hora no la entiendo. Prueba con «a las siete y media»."); return true }
         val days = if (Regex("todos los dias|cada dia|siempre").containsMatchIn(q)) listOf(0, 1, 2, 3, 4, 5, 6) else if (Regex("entre semana|de lunes a viernes|los dias de diario|los laborables").containsMatchIn(q)) listOf(1, 2, 3, 4, 5)
             else if (Regex("fin(es)? de semana|el finde|los findes").containsMatchIn(q)) listOf(6, 0) else emptyList()
-        c.on = true; c.h = h; c.m = mi; c.days = days.toMutableList()
+        c.on = true; c.h = hora / 60; c.m = hora % 60; c.days = days.toMutableList()
         save(c, false)
         val n = next(c)
         say("Hecho: te despierto ${whenText(n).replace(Regex(" \\(dentro de.*\\)$"), "")}${if (days.isNotEmpty()) " (${daysText(days).lowercase()})" else ""} con ${musicText(c)}.")
