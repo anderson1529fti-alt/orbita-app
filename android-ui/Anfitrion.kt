@@ -56,12 +56,13 @@ object Anfitrion {
         stage.isFocusable = false
         root.addView(stage, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         a.setContentView(root)
-        // el teclado: «stage» acaba donde empieza (9.0 · y la pantalla también; la barra de abajo se queda debajo de él)
+        // el teclado: «stage» acaba donde empieza (9.0 · y la pantalla también; la barra de abajo se queda debajo de él. Acababa más abajo, lo que miden
+        //  los botones del móvil: en las hojas y en la bienvenida, el teclado tapaba la parte de abajo del campo o del botón)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, ins ->
             try {
                 val ime = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom
                 val nav = ins.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                val m = if (ime > nav) ime - nav else 0
+                val m = if (ime > nav) ime else 0
                 val fuera = m > 0; if (UiState.teclado != fuera) UiState.teclado = fuera
                 val lp = stage.layoutParams as FrameLayout.LayoutParams
                 if (lp.bottomMargin != m) { lp.bottomMargin = m; stage.layoutParams = lp }

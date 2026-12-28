@@ -250,6 +250,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("migra", Migra.state); r.put("migraDetail", Migra.detail)
         r.put("barTitle", Bar.track?.title ?: ""); r.put("barPlaying", Bar.playing); r.put("barPos", Bar.pos); r.put("barDur", Bar.dur)
         r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on); r.put("granoMs", Base.noiseMs)
+        r.put("ime", try { androidx.core.view.ViewCompat.getRootWindowInsets(stage)?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: 0 } catch (t: Throwable) { 0 })
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("musica", try { Musica.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
@@ -336,7 +337,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         if (UiState.hostLleno != lleno) UiState.hostLleno = lleno
         val ancho = wv.width / dens; val tumbado = !Dos.on && ancho > todo && ancho >= 560f; if (Canta.ancha != tumbado) Canta.ancha = tumbado
         if (entera(screen)) return if (UiState.teclado) maxOf(100f, wv.height / dens) else todo
-        return if (UiState.teclado) maxOf(100f, wv.height / dens - top - inset) else lleno
+        return if (UiState.teclado) maxOf(100f, wv.height / dens - top) else lleno
     }
 
     /** 6.2 beta 7 · Que se vuelva a colocar todo (al elegir una o dos columnas). */

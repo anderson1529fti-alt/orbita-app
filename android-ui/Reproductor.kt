@@ -145,6 +145,8 @@ object Player {
     private var conSonido = false
     /** 9.0 · Las que no se han podido abrir, seguidas. */
     private var fallos = 0
+    /** 9.0 · La de ahora no se ha podido abrir y ya se va a la siguiente: no suena nada, pero la música sigue (el [gen] de entonces). */
+    private var pasando = -1
     /** 9.0 · La de ahora no se puede abrir (un formato raro, un archivo que ya no está): se dice y se pasa a la siguiente; si van muchas seguidas, se para. Con la música en pausa no se dice nada ni empieza a sonar otra. */
     private fun fallo(t: Track) {
         if (t.dev && Biblio.devState() != "granted") {   // (sin permiso no se abre ninguna del móvil: se para y, si está delante, se le pide)
@@ -158,7 +160,7 @@ object Player {
             Nativo.toast(if (fallos > 1) "No consigo abrir estas canciones. He parado la música." else "No consigo abrir «${t.title}».", 4000)
             fallos = 0; fadePause(suya = true); barSync(); return
         }
-        Nativo.toast("No consigo abrir «${t.title}». Paso a la siguiente.")
+        Nativo.toast("No consigo abrir «${t.title}». Paso a la siguiente."); pasando = my
         main.postDelayed({ if (my == gen) sigue().let { k -> if (k >= 0) { Radio.onNext(true); Bar.dir = 1; qi = k; loadCurrent(true) } } }, 600)
     }
 
@@ -318,12 +320,13 @@ object Player {
         val era = queue.getOrNull(qi) ?: ""; val puesta = if (era in idas) n[era] ?: era else era; val q0 = queue.mapIndexed { i, x -> if (i == qi) puesta else n[x] ?: x }
         val fuera = idas.filterTo(HashSet()) { it !in n }; for (x in n.values) if (Lib.byId(x) == null) fuera.add(x)
         val (q, i) = Cola.sin(q0, qi, fuera); if (q == queue) return
-        val sonaba = playing; val sigue = sonaba && q0.drop(qi + 1).any { it !in fuera }; val iba = if (puesta != era) position() else 0.0
+        // (si no se podía abrir y se estaba pasando a la siguiente, tiene que sonar: al mirar el móvil se sale de la cola antes de que dé tiempo)
+        val sonaba = playing || pasando == gen; val sigue = sonaba && q0.drop(qi + 1).any { it !in fuera }; val iba = if (puesta != era) position() else 0.0
         queue = q; qi = i; plKey = ""
         if (q.isEmpty()) {
             try { NovaCore.stop(0); NovaCore.stop(1); NovaCore.sessionEnd() } catch (ignored: Throwable) { }
             gen++; playing = false; Bar.playing = false; UiState.nowId = ""; barSync(); Nativo.look(true); Nativo.bgSync()
-        } else if (puesta in fuera) { markManual(); loadCurrent(sigue, if (sonaba) MANUAL_XF else 0.0) }
+        } else if (puesta in fuera) { markManual(); loadCurrent(sigue, if (playing) MANUAL_XF else 0.0) }
         else if (puesta != era) loadCurrent(sonaba, 0.0, iba)
         else { syncPlaylist(); barSync() }
         Nativo.onQueue()

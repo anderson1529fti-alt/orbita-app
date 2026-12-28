@@ -340,9 +340,13 @@ try {
   };
   // (9.0 beta 5 · escribir con el teclado de verdad: en el emulador cada tecla puede tardar dos o tres segundos en llegar, así que se espera a que esté todo)
   //  (y luego se mira otra vez: si ya estaba todo y falta algo, es que el campo se ha cerrado solo mientras se escribía)
+  //  (de tres en tres letras: «input text» las manda todas con la hora de la primera, y Android tira las que llevan más de diez segundos esperando)
   const escribe = async (texto, donde, ms = 60000) => {
-    const pone = t => adb(`shell "input text ${t.replace(/ /g, '%s')}"`, { timeout: 170000 }), esta = () => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms);
-    pone(texto); if (!await esta()) return false;
+    const esta = (t, ms) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(t)};`, ms);
+    for (let k = 0; k < texto.length; k += 3) {
+      const va = texto.slice(0, k + 3); adb(`shell "input text ${texto.slice(k, k + 3).replace(/ /g, '%s')}"`, { timeout: 60000 });
+      if (!await esta(va, ms)) { log(`  (escribiendo «${texto}» se ha quedado en «${va}»)`); return false; }
+    }
     await sleep(1500); const v = await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return String(s.${donde});`).catch(() => texto);
     if (v !== texto) log(`  OJO: «${texto}» ya estaba escrito y ha quedado «${v}»`);
     return v === texto;
@@ -4335,6 +4339,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     const va = async view => { await despeja(); await U('tab', { view }); const ok = await espera(`s.screen === '${view}'`); await sleep(1300); return ok; }, calla = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 4000); } };
     const abre = async () => { startW(); await cdpConnect(); const ok = await espera('s.ready === true', 120000); await sleep(2500); await espera(`(s.estreno || {}).fase === ''`, 30000); await U('winClose', { id: 'news' }); await U('winClose', { id: 'onb' }); await sleep(1200); return ok; };
     const cierra = async () => { sh(`am force-stop ${PKG}`); await sleep(1800); };
+    // (con el teclado a la vista, lo que tapa del botón o del campo [id], en puntos de la pantalla: [0, …], nada; [-1], no se sabe)
+    const alto = +((sh('wm size').match(/(\d+)x(\d+)/) || [])[2] || 0), tapado = (s, id) => { const r = (s.rects || {})[id]; return !r || !s.ime ? [-1] : [Math.max(0, Math.round(r[1] + r[3] - (alto - s.ime))), Math.round(r[1] + r[3]), alto - s.ime]; }; let tapaB = [-1];
     try {
       await calla(); await U('mascota', { on: true }); const s0 = await S(), ids = (s0.nueve || {}).ids || {}, SEIS = songs.map(x => x[0]), de = l => l.map(t => ids[t]);
       if (SEIS.some(t => !ids[t])) { check('9.0 repaso: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
@@ -4363,16 +4369,16 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
 
       // ---- «Que la haga Nova», desde una lista nueva: se le escribe con el teclado y sale la mezcla (antes se abría una hoja sin dónde pedir)
       await va('listas'); const a1 = await toca('lis-mas'); await espera(`s.wins.includes('nuevalista')`); await sleep(1800); shot('rep-lista-nueva'); const a2 = await toca('nueva-nova'), a3 = await espera(`s.wins[s.wins.length - 1] === 'mezcla'`, 8000); await sleep(2200); shot('rep-mezcla-pide');
-      const a4 = await toca('mezcla-texto'); await espera('s.teclado', 8000); await sleep(1200); const a5 = await escribe('una hora de fiesta', 'nueve.escribe.mezcla'); await sleep(600); shot('rep-mezcla-escribe'); const a6 = await toca('mezcla-mic'); let hM = {};
+      const a4 = await toca('mezcla-texto'); await espera('s.teclado', 8000); await sleep(1200); const a5 = await escribe('una hora de fiesta', 'nueve.escribe.mezcla'); await sleep(600); shot('rep-mezcla-escribe'); const tapaM = tapado(await S(), 'mezcla-pide'); const a6 = await toca('mezcla-mic'); let hM = {};
       for (let k = 0; k < 40; k++) { hM = (await H()).mezcla || {}; if (hM.pide === 'una hora de fiesta' && !hM.busy && hM.n > 0) break; await sleep(800); }
       await sleep(2000); shot('rep-mezcla-hecha'); const a7 = await toca('mezcla-toca'), a8 = await espera(`s.playing && s.source === 'mix'`, 8000); await sleep(900); shot('rep-mezcla-suena'); const a9 = await toca('mezcla-guarda'), a10 = await espera(`s.listas.tuyas.includes(${JSON.stringify(hM.name || '?')})`, 6000);
-      check('9.0 repaso: «Que la haga Nova» deja pedirle la lista escribiendo; la hace, se pone y se guarda con las tuyas', a1 && a2 && a3 && a4 && a5 && a6 && hM.pide === 'una hora de fiesta' && hM.n >= 2 && a7 && a8 && a9 && a10, JSON.stringify({ toques: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10], mezcla: hM })); await calla();
+      check('9.0 repaso: «Que la haga Nova» deja pedirle la lista escribiendo; la hace, se pone y se guarda con las tuyas', a1 && a2 && a3 && a4 && a5 && a6 && hM.pide === 'una hora de fiesta' && hM.n >= 2 && a7 && a8 && a9 && a10 && tapaM[0] === 0, JSON.stringify({ toques: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10], mezcla: hM, tapaM })); await calla();
 
       // ---- la conversación: escribir, que conteste, borrarla (preguntando) y las órdenes de cantar
       await va('inicio'); const b1 = await toca('inicio-frase'), b2 = await espera(`s.screen === 'chat'`, 6000); await sleep(1500); if (((await S()).chatUi || 0) < 2) { await U('chatSend', { text: 'hola' }); await espera('s.chatUi >= 2', 15000); await sleep(1500); } shot('rep-chat');
       const b3 = await toca('chat-borra'); await sleep(1200); shot('rep-chat-borra'); const b4 = await toca('chat-borra-no'); await sleep(900); const n1 = (await S()).chatUi, b5 = await toca('chat-borra'); await sleep(900); const b6 = await toca('chat-borra-si'), b7 = await espera('s.chatUi === 0', 6000); await sleep(2200); shot('rep-chat-vacia');
-      const b8 = await toca('chat-texto'); await espera('s.teclado', 8000); await sleep(1200); const b9 = await escribe('cuentame un chiste', 'nueve.escribe.chat'); await sleep(500); shot('rep-chat-escribe'); const b10 = await toca('chat-mic'), b11 = await espera('s.chatUi >= 2', 20000); await sleep(1800); shot('rep-chat-contesta'); await sinTeclado('en la conversación');
-      check('9.0 repaso: la conversación se abre tocando lo que dice Nova, se borra preguntando antes, y se le escribe con el teclado', b1 && b2 && b3 && b4 && n1 >= 2 && b5 && b6 && b7 && b8 && b9 && b10 && b11 && (await S()).screen === 'chat', JSON.stringify({ toques: [b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11], n1, chat: (await S()).chat }));
+      const b8 = await toca('chat-texto'); await espera('s.teclado', 8000); await sleep(1200); const b9 = await escribe('cuentame un chiste', 'nueve.escribe.chat'); await sleep(500); shot('rep-chat-escribe'); const tapaC = tapado(await S(), 'chat-pide'); const b10 = await toca('chat-mic'), b11 = await espera('s.chatUi >= 2', 20000); await sleep(1800); shot('rep-chat-contesta'); await sinTeclado('en la conversación');
+      check('9.0 repaso: la conversación se abre tocando lo que dice Nova, se borra preguntando antes, y se le escribe con el teclado', b1 && b2 && b3 && b4 && n1 >= 2 && b5 && b6 && b7 && b8 && b9 && b10 && b11 && tapaC[0] === 0 && (await S()).screen === 'chat', JSON.stringify({ toques: [b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11], n1, tapaC, chat: (await S()).chat }));
       await espera('!s.speaking', 20000); await U('chatSend', { text: 'karaoke' }); const k1 = await espera(`s.screen === 'karaoke'`, 9000); await sleep(1500); shot('rep-karaoke'); await U('playIds', { ids: de(['Faros', 'Pulso']) }); await espera('s.playing'); await calla(); await U('tab', { view: 'chat' }); await espera(`s.screen === 'chat'`); await U('chatSend', { text: 'quiero cantar esta' }); const k2 = await espera(`s.wins.includes('karaoke')`, 9000); await sleep(2500); shot('rep-karaoke-esta');
       await U('karaokeCerrar'); await sleep(1500); await despeja(); await U('tab', { view: 'chat' }); await espera(`s.screen === 'chat'`); await U('chatSend', { text: 'pon la letra' }); const k3 = await espera(`s.wins.includes('np') && s.ly.open`, 9000);
       check('9.0 repaso: «karaoke» abre su apartado, «quiero cantar esta» la canta y «pon la letra» sigue abriendo la letra', k1 && k2 && k3, JSON.stringify({ k1, k2, k3, wins: (await S()).wins, ly: (await S()).ly })); await U('lyOff'); await calla(); await despeja();
@@ -4387,10 +4393,10 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       for (const [i, k] of ['musica', 'gustos', 'dj', 'listo'].entries()) {
         if (k === 'dj') { await toca('onb-g-0'); await sleep(500); await toca('onb-g-3'); await sleep(1200); shot('rep-bienvenida-3-elegidos'); }
         pasos.push(await toca('onb-sigue') && await espera(`s.nueve.onb === '${k}'`, 8000)); await sleep(3500); shot(`rep-bienvenida-${i + 2}-${k}`);
-        if (k === 'dj') { await toca('onb-nombre'); await espera('s.teclado', 8000); await sleep(1500); shot('rep-bienvenida-4-teclado'); await sinTeclado('en la bienvenida'); await sleep(900); }
+        if (k === 'dj') { await toca('onb-nombre'); await espera('s.teclado', 8000); await sleep(1500); shot('rep-bienvenida-4-teclado'); tapaB = tapado(await S(), 'onb-sigue'); await sinTeclado('en la bienvenida'); await sleep(900); }
       }
       await atras(); const w1 = ((await S()).nueve || {}).onb; await toca('onb-sigue'); await espera(`s.nueve.onb === 'listo'`, 6000); await sleep(1200); const w2 = await toca('onb-otro') && await espera(`!s.wins.includes('onb') && s.screen === 'inicio'`, 8000);
-      check('9.0 repaso: la bienvenida va paso a paso, «atrás» vuelve al de antes y al acabar se queda en Inicio', w0 && pasos.length === 4 && pasos.every(Boolean) && w1 === 'dj' && w2, JSON.stringify({ w0, pasos, w1, w2, wins: (await S()).wins })); await espera('!s.speaking', 20000);
+      check('9.0 repaso: la bienvenida va paso a paso, «atrás» vuelve al de antes y al acabar se queda en Inicio', w0 && pasos.length === 4 && pasos.every(Boolean) && w1 === 'dj' && w2 && tapaB[0] === 0, JSON.stringify({ w0, pasos, w1, w2, tapaB, wins: (await S()).wins })); await espera('!s.speaking', 20000);
       await ajusta('des', 'suena.prueba'); const d1 = await tapText('Probar ahora', 300) && await espera(`s.wins.includes('alarm')`, 8000); await espera('s.playing', 9000); await sleep(4000); const fD = shot('rep-despertador'), sD = await S(), RD = sD.rects || {}, rH = RD['despierta-hora'], hora = rH ? horaEntera(fD, rH[1], rH[1] + rH[3]) : { ok: false };
       const tres = ['despierta-pospone', 'despierta-arriba', 'despierta-apaga'].map(x => RD[x]); await atras(); const d2 = ((await S()).wins || []).includes('alarm'), d3 = await toca('despierta-apaga') && await espera(`!s.wins.includes('alarm')`, 6000), d4 = await espera('!s.playing', 8000);
       check('9.0 repaso: el despertador enseña la hora entera y sus tres botones, «atrás» no lo quita y «Apagar la música» la apaga', d1 && hora.ok && tres.every(seVe) && d2 && d3 && d4, JSON.stringify({ d1, hora, tres, d2, d3, d4 }));

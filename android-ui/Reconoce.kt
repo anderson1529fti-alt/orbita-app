@@ -46,9 +46,23 @@ object Reconoce {
         /** Los números que hay que cambiar en todo lo guardado. */
         val n: Map<String, String> = LinkedHashMap<String, String>().also { m -> for ((a, b) in son + aparte) if (a != b) m[a] = b }
     }
+    /**
+     * 9.0 · El mismo número y dura lo mismo, pero no es la misma: su archivo (lo que ocupa y lo que dura, [Ficha.src]) o su nombre están ahora en otro número en
+     * el que no estaban. Sin eso, dos canciones que duran igual se cambiaban lo suyo al cambiar todos los números.
+     */
+    private fun mudadas(tenia: List<Ficha>, hay: List<Ficha>, norma: (String) -> String): (Ficha, Ficha) -> Boolean {
+        val antes = tenia.associateBy { it.id }; val archivo by lazy { hay.filter { it.src.isNotEmpty() }.groupBy { it.src } }; val nombres by lazy { hay.groupBy { nombre(it, norma) } }
+        return fun(t: Ficha, ahora: Ficha): Boolean {
+            val k = nombre(t, norma); if (t.src.isNotEmpty() && t.src == ahora.src || k != null && k == nombre(ahora, norma)) return false
+            fun llego(f: Ficha, igual: (Ficha) -> Boolean) = f.id != t.id && antes[f.id]?.let(igual) != true
+            if (t.src.isNotEmpty() && archivo[t.src].orEmpty().any { llego(it) { a -> a.src == t.src } }) return true
+            return !t.cambiada && k != null && nombres[k].orEmpty().any { abs(it.dura - t.dura) < 4 && llego(it) { a -> nombre(a, norma) == k } }
+        }
+    }
     /** Las que se tenían ([tenia]), las que hay ahora en el móvil ([hay]) y las que ya faltaban ([faltaban]). [clave] da un número que no es de nadie. */
     fun compara(tenia: List<Ficha>, hay: List<Ficha>, faltaban: List<Ficha>, norma: (String) -> String, clave: () -> String): Cambio {
-        val por = hay.associateBy { it.id }; val idas = tenia.filter { t -> por[t.id].let { it == null || otra(t, it, norma) } }; val ids = idas.mapTo(LinkedHashSet()) { it.id }
+        val por = hay.associateBy { it.id }; val muda = mudadas(tenia, hay, norma)
+        val idas = tenia.filter { t -> por[t.id].let { it == null || otra(t, it, norma) || muda(t, it) } }; val ids = idas.mapTo(LinkedHashSet()) { it.id }
         val siguen = tenia.mapNotNullTo(HashSet()) { t -> t.id.takeIf { it !in ids } }; val nuevas = hay.filter { it.id !in siguen }; val son = LinkedHashMap<String, String>(); val aparte = LinkedHashMap<String, String>()
         val sueltas = idas + faltaban.filter { it.id !in siguen && it.id !in ids }; if (nuevas.isNotEmpty()) son.putAll(casa(sueltas, nuevas, norma))
         for (s in sueltas) if (s.id !in son && s.id in por) aparte[s.id] = clave()

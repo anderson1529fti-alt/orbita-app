@@ -67,6 +67,17 @@ fun pruebaReconoce() {
     es(compara(listOf(pulso.con("dev:20")), listOf(pulso.con("dev:20"), faros.con("dev:21")), listOf(faros.con("falta:1"))), "nuevas dev:21 | idas  | son falta:1>dev:21 | aparte  | n falta:1>dev:21")
     es(compara(emptyList(), listOf(luna.con("dev:20")), listOf(faros)), "nuevas dev:20 | idas  | son  | aparte dev:20>falta:1 | n dev:20>falta:1")   // (faltaba, y ahora su número es de otra)
     es(compara(listOf(faros), listOf(faros), listOf(faros)), "nuevas  | idas  | son  | aparte  | n ")                                          // (apuntada dos veces: manda la que está)
+    // … también con canciones que duran lo mismo, que podrían ser la misma con otros datos: su archivo, o su nombre, están ahora en otro número
+    val gemelas = listOf(fi("dev:20", "Faros", "Banda Sur", 40.0, "640|40000"), fi("dev:31", "Pulso", "Kora", 40.0, "638|40000"), fi("dev:40", "Luna", "Zoé", 40.02, "651|40020"))
+    fun gira(l: List<Reconoce.Ficha>) = l.mapIndexed { i, f -> f.con(l[(i + 1) % l.size].id) }
+    fun sinArchivo(l: List<Reconoce.Ficha>) = l.map { fi(it.id, it.titulo, it.artista, it.dura) }
+    val giradas = "nuevas dev:31 dev:40 dev:20 | idas dev:20 dev:31 dev:40 | son dev:20>dev:31 dev:31>dev:40 dev:40>dev:20 | aparte  | n dev:20>dev:31 dev:31>dev:40 dev:40>dev:20"
+    es(compara(gemelas, gira(gemelas)), giradas); es(compara(sinArchivo(gemelas), gira(sinArchivo(gemelas))), giradas)
+    es(compara(gemelas.map { fi(it.id, "La mía de ${it.titulo}", it.artista, it.dura, it.src, true) }, gira(gemelas)), giradas)                // (con otro nombre en Órbita: por el archivo)
+    // … y las que siguen en su sitio con otros datos, se quedan: aunque haya otra copia, o llegue una que se llama como otra
+    es(compara(listOf(gemelas[0], gemelas[0].con("dev:31")), listOf(gemelas[0], fi("dev:31", "Luz de mar", "Zoé", 40.0, "702|40000"))), "nuevas  | idas  | son  | aparte  | n ")
+    es(compara(gemelas, gemelas.map { fi(it.id, "pista ${it.titulo.length}", "", it.dura, it.src + "0") }), "nuevas  | idas  | son  | aparte  | n ")
+    es(compara(listOf(gemelas[0]), listOf(fi("dev:20", "Faros y mareas", "Banda Sur", 40.0, "640|40000"), fi("dev:77", "Faros", "Banda Sur", 40.0, "911|40000"))), "nuevas dev:77 | idas  | son  | aparte  | n ")   // (el archivo es el mismo)
 
     // la historia de una canción va con ella
     val hoy = ms(2026, 12, 23); val ev = inventa(ms(2025, 1, 1), hoy, 9000, kotlin.random.Random(31)); val db = BaseFalsa(ev)
