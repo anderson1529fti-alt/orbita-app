@@ -30,11 +30,30 @@ internal object Senda {
         val x = a.coerceIn(0.0, 1.0); val y = b.coerceIn(0.0, 1.0); if (y - x < 1e-6) return altura(c, x)
         val n = max(2, ceil((y - x) * (c.size - 1) * 2).toInt()); var s = 0.0; for (i in 0 until n) s += altura(c, x + (y - x) * (i + .5) / n); return s / n
     }
-    /** El dedo ha ido de un punto a otro: la curva pasa por ahí, sin huecos aunque vaya deprisa. Lo demás no se toca. */
-    fun traza(c: FloatArray, x0: Float, y0: Float, x1: Float, y1: Float) {
-        val n = c.size - 1; val a = x0.coerceIn(0f, 1f) * n; val b = x1.coerceIn(0f, 1f) * n
-        for (i in min(a, b).roundToInt()..max(a, b).roundToInt()) { val k = if (abs(b - a) < 1e-4f) 1f else ((i - a) / (b - a)).coerceIn(0f, 1f); c[i] = (y0 + (y1 - y0) * k).coerceIn(0f, 1f) }
+    /**
+     * Un trazo del dedo encima de la curva [antes]. Por donde pasa, la curva es la del dedo, sin huecos aunque vaya deprisa; y lo de al lado, que aún no ha
+     * tocado, se dobla hasta juntarse con él, como una goma: un tirón hacia abajo en un solo sitio hunde la curva ahí, y nunca hay un escalón. Más lejos
+     * no se mueve nada, ni lo de antes de [desde] (de 0 a 1), que ya ha sonado.
+     */
+    class Pincel(private val antes: FloatArray, desde: Float = 0f) {
+        private val n = antes.size - 1; private val libre = if (desde <= 0f) 0 else ceil(desde * n - 1e-4f).toInt(); private val c = antes.copyOf()
+        /** Lo que ha tocado, de un punto a otro (un trazo no deja huecos). */
+        private var a = Int.MAX_VALUE; private var b = -1
+        val toca: Boolean get() = b >= 0
+        /** El dedo va de un punto a otro (de 0 a 1; la y, hacia arriba). */
+        fun pasa(x0: Float, y0: Float, x1: Float, y1: Float): FloatArray {
+            val p = x0.coerceIn(0f, 1f) * n; val q = x1.coerceIn(0f, 1f) * n
+            for (i in max(libre, min(p, q).roundToInt())..max(p, q).roundToInt()) { val k = if (abs(q - p) < 1e-4f) 1f else ((i - p) / (q - p)).coerceIn(0f, 1f); c[i] = (y0 + (y1 - y0) * k).coerceIn(0f, 1f); a = min(a, i); b = max(b, i) }
+            if (!toca) return antes
+            val da = c[a] - antes[a]; val ra = min(GOMA, a - libre + 1); for (i in max(libre, a - GOMA) until a) c[i] = (antes[i] + da * (1 - rampa((a - i) / ra.toDouble())).toFloat()).coerceIn(0f, 1f)
+            val db = c[b] - antes[b]; for (i in b + 1..min(n, b + GOMA)) c[i] = (antes[i] + db * (1 - rampa((i - b) / GOMA.toDouble())).toFloat()).coerceIn(0f, 1f)
+            return c.copyOf()
+        }
+        /** Se levanta el dedo: lo suyo, sin el temblor; lo que no ha tocado, igual que estaba. */
+        fun acaba(): FloatArray { if (!toca) return antes; val l = suave(c, libre / n.toDouble()); return FloatArray(n + 1) { i -> val lejos = max(a - i, i - b); c[i] + (l[i] - c[i]) * (1 - rampa(lejos / GOMA.toDouble())).toFloat() } }
     }
+    /** Hasta cuántos puntos a cada lado del dedo se dobla la curva. */
+    private const val GOMA = 6
     /** Lo dibujado, sin el temblor del dedo. (Lo de antes de [desde], que ya ha sonado, no se toca.) */
     fun suave(c: FloatArray, desde: Double = 0.0): FloatArray {
         var x = c; val a = ceil(desde * (c.size - 1)).toInt(); repeat(4) { val o = x; x = FloatArray(o.size) { i -> if (i < a) o[i] else (o[max(0, i - 1)] + 2 * o[i] + o[min(o.size - 1, i + 1)]) / 4 } }
@@ -57,7 +76,7 @@ internal object Senda {
     val FORMAS = listOf(
         forma("sube", "Subida") { .12 + .83 * rampa(it) },
         forma("monte", "Montaña") { if (it < .62) .2 + .76 * rampa(it / .62) else .96 - .7 * rampa((it - .62) / .38) },
-        forma("dos", "Dos picos") { if (it < .33) .2 + .7 * rampa(it / .33) else if (it < .55) .9 - .45 * rampa((it - .33) / .22) else if (it < .82) .45 + .52 * rampa((it - .55) / .27) else .97 - .5 * rampa((it - .82) / .18) },
+        forma("dos", "Picos") { if (it < .33) .2 + .7 * rampa(it / .33) else if (it < .55) .9 - .45 * rampa((it - .33) / .22) else if (it < .82) .45 + .52 * rampa((it - .55) / .27) else .97 - .5 * rampa((it - .82) / .18) },
         forma("ola", "Olas") { .56 - .28 * cos(it * PI * 7) },
         forma("baja", "Bajada") { .78 - .72 * rampa(it) },
     )
@@ -186,6 +205,26 @@ internal object Senda {
         for (k in 0 until n) { val c = (k + .5) / n; l.indices.filter { abs(centro(it) - c) <= .5 / n && hay(l[it].id) && (van.isEmpty() || centro(it) - centro(van.last()) > .7 / n) }.minByOrNull { abs(centro(it) - c) }?.let { van.add(it) } }
         return van
     }
+
+    // ---------------------------------------------------------------- para dibujarla
+    /** La curva en [n] puntos, redonda: en los picos se queda plana y en los escalones no se pasa de largo. */
+    fun fina(c: FloatArray, n: Int): FloatArray {
+        val q = c.size; val d = FloatArray(q - 1) { c[it + 1] - c[it] }
+        val m = FloatArray(q) { i -> if (i == 0) d[0] else if (i == q - 1) d[q - 2] else if (d[i - 1] * d[i] <= 0f) 0f else { val tope = 3 * min(abs(d[i - 1]), abs(d[i])); ((d[i - 1] + d[i]) / 2).coerceIn(-tope, tope) } }
+        return FloatArray(n) { j ->
+            val p = j * (q - 1f) / (n - 1); val i = min(p.toInt(), q - 2); val k = p - i; val k2 = k * k; val k3 = k2 * k
+            ((2 * k3 - 3 * k2 + 1) * c[i] + (k3 - 2 * k2 + k) * m[i] + (3 * k2 - 2 * k3) * c[i + 1] + (k3 - k2) * m[i + 1]).coerceIn(0f, 1f)
+        }
+    }
+    // (tranquila, azul; subiendo, violeta y rosa; a tope, naranja)
+    private val TINTAS = listOf(0f to 0x4A86FF, .38f to 0x8B62FF, .72f to 0xFF5C9E, 1f to 0xFF9B45)
+    /** El color de una altura (0xRRGGBB). */
+    fun tinta(y: Float): Int {
+        val v = y.coerceIn(0f, 1f); val i = (1 until TINTAS.size).first { v <= TINTAS[it].first }; val (a, p) = TINTAS[i - 1]; val (b, z) = TINTAS[i]; val k = (v - a) / (b - a)
+        var r = 0; for (s in intArrayOf(16, 8, 0)) { val x = (p shr s) and 255; val w = (z shr s) and 255; r = r or ((x + (w - x) * k).roundToInt() shl s) }; return r
+    }
+    /** Qué canción cae en [x], de 0 a 1 (−1: ninguna). */
+    fun cual(l: List<Puesta>, x: Double): Int { val fin = l.lastOrNull()?.b ?: return -1; val t = x * fin; val i = l.indexOfFirst { t < it.b }; return if (i < 0) l.size - 1 else i }
 
     // ---------------------------------------------------------------- lo que dice Nova
     /**

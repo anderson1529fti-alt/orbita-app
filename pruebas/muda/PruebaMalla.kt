@@ -80,6 +80,18 @@ fun main() {
         mira("todo del mismo color", (0 until m.nv).all { m.col[it] and 0xFFFFFF == 0x3366CC })
     }
 
+    // ---- una cortina de luz que cuelga de la curva: cada punto con su color y su fuerza
+    run {
+        val n = 40; val suelo = 100f
+        fun y(x: Float) = 40f + 18f * sin(x / 25f)
+        fun f(x: Float) = 120f + 100f * sin(x / 18f)
+        m.vacia(); m.empieza(); for (i in 0 until n) { val x = -2f + i * 204f / (n - 1); m.sigue(x, y(x), 1f, (f(x).toInt() shl 24) or 0x3366CC) }; m.cortina(suelo); val c = Cuadro9(200, 110, m)
+        var peor = 0f; for (x in 3 until 197 step 7) for (py in 0 until 110) { val u = (py + .5f - y(x + .5f)) / (suelo - y(x + .5f)); if (abs(u) < .05f || abs(u - 1) < .05f || abs(u - .4f) < .05f) continue
+            val toca = if (u < 0 || u > 1) 0f else f(x + .5f) / 255f * (if (u < .4f) 1 - u / .4f * .62f else .38f * (1 - (u - .4f) / .6f)); peor = max(peor, abs(c.en(x, py) - toca)) }
+        mira("una cortina: donde cuelga, con su fuerza, y se apaga hasta el suelo (deprisa al principio)", peor < .03f, peor); mira("sin trozos dobles ni rotos", c.dobles <= 6 && m.sinRoto(), c.dobles)
+        m.vacia(); m.empieza(); m.sigue(3f, 3f, 1f, BLANCO); m.cortina(suelo); mira("de un solo punto no cuelga nada", m.ni == 0)
+    }
+
     // ---- de un color a otro
     run { val a = 0xFF104080.toInt(); val b = 0x80F0C000.toInt(); mira("de un color a otro: al principio uno, al final el otro y a la mitad, la mitad", Malla.entre(a, b, 0f) == a && Malla.entre(a, b, 1f) == b && Malla.entre(a, b, .5f) == 0xC0808040.toInt(), Integer.toHexString(Malla.entre(a, b, .5f))) }
 

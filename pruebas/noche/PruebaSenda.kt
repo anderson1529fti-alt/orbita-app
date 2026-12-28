@@ -29,6 +29,20 @@ internal fun aparta(l: List<Senda.Puesta>) = l.map { abs(it.tiene - it.quiere) }
 internal fun casan(l: List<Senda.Puesta>, por: Map<String, Senda.Cancion>) = (1 until l.size).map { Mezcla.casan(por[l[it - 1].id]!!.p.p, por[l[it].id]!!.p.p) }.average()
 internal fun seguidos(l: List<Senda.Puesta>, por: Map<String, Senda.Cancion>) = (1 until l.size).count { i -> (1..2).any { k -> i - k >= 0 && por[l[i].id]!!.p.de(por[l[i - k].id]!!.p) } }
 
+/** Lo que hace falta para dibujarla: la línea fina, su color y qué canción cae en cada sitio. */
+private fun dibujo() {
+    val m = Senda.FORMAS.first { it.id == "monte" }.curva; val f = Senda.fina(m, 160)
+    mira("la línea fina empieza y acaba donde la curva, y no se sale", f.size == 160 && abs(f[0] - m[0]) < 1e-4f && abs(f[159] - m[Senda.PUNTOS - 1]) < 1e-4f && f.all { it in 0f..1f })
+    mira("y pasa por donde pasa ella", (0 until 160).all { abs(f[it] - Senda.altura(m, it / 159.0)) < .02 }, (0 until 160).maxOf { abs(f[it] - Senda.altura(m, it / 159.0)) })
+    val e = FloatArray(Senda.PUNTOS) { if (it < 24) 0f else 1f }; val g = Senda.fina(e, 200)
+    mira("en un escalón no se pasa de largo ni por arriba ni por abajo", g.all { it in 0f..1f } && (1 until 200).all { g[it] >= g[it - 1] - 1e-4f })
+    fun rgb(c: Int) = intArrayOf((c shr 16) and 255, (c shr 8) and 255, c and 255)
+    val a = rgb(Senda.tinta(0f)); val z = rgb(Senda.tinta(1f)); mira("lo tranquilo es azul y lo movido, naranja", a[2] > a[0] + 80 && z[0] > z[2] + 80, listOf(a.toList(), z.toList()))
+    mira("y de uno a otro cambia poco a poco", (0 until 100).all { k -> val x = rgb(Senda.tinta(k / 100f)); val y = rgb(Senda.tinta((k + 1) / 100f)); (0..2).all { abs(x[it] - y[it]) <= 6 } } && Senda.tinta(-3f) == Senda.tinta(0f) && Senda.tinta(9f) == Senda.tinta(1f))
+    val l = listOf(0.0 to 100.0, 100.0 to 350.0, 350.0 to 400.0).mapIndexed { i, (x, y) -> Senda.Puesta("c$i", x, y, .5, .5) }
+    mira("al tocar la curva, la canción que cae ahí", listOf(0.0, .24, .26, .8, .9, 1.0).map { Senda.cual(l, it) } == listOf(0, 0, 1, 1, 2, 2) && Senda.cual(emptyList(), .5) == -1, listOf(0.0, .24, .26, .8, .9, 1.0).map { Senda.cual(l, it) })
+}
+
 fun main() {
     val N = Senda.PUNTOS
     // ---------------------------------------------------------------- la curva
@@ -36,10 +50,18 @@ fun main() {
     mira("la altura en cada punto sale de los dos de al lado", abs(Senda.altura(rampa, 0.0)) < 1e-6 && abs(Senda.altura(rampa, 1.0) - 1) < 1e-6 && abs(Senda.altura(rampa, .5) - .5) < 1e-6 && abs(Senda.altura(rampa, .123) - .123) < 1e-6 && abs(Senda.altura(plana, .77) - .4) < 1e-6)
     mira("fuera de la curva, la de la punta", abs(Senda.altura(rampa, -3.0)) < 1e-6 && abs(Senda.altura(rampa, 9.0) - 1) < 1e-6)
     mira("la altura media de un rato", abs(Senda.media(rampa, .2, .6) - .4) < .01 && abs(Senda.media(plana, 0.0, 1.0) - .4) < 1e-6 && abs(Senda.media(rampa, .5, .5) - .5) < 1e-6 && abs(Senda.media(rampa, .9, 1.4) - .97) < .03, Senda.media(rampa, .9, 1.4))
-    val c = plana.copyOf(); Senda.traza(c, 0f, 0f, 1f, 1f); mira("de lado a lado de un trazo, sin saltarse ningún punto", (0 until N).all { abs(c[it] - rampa[it]) < .02f }, c.toList().take(5))
-    val d = plana.copyOf(); Senda.traza(d, .7f, .9f, .5f, .9f); mira("hacia atrás también, y solo cambia por donde pasa el dedo", (0 until N).all { val x = it / (N - 1f); if (x in .5f..  .7f) abs(d[it] - .9f) < .001f else if (x < .47f || x > .73f) d[it] == .4f else true })
-    val e = plana.copyOf(); Senda.traza(e, .3f, 1.7f, .31f, -2f); mira("el dedo se sale por arriba o por abajo: hasta el borde", e.all { it in 0f..1f } && e.any { it > .9f || it < .1f }, e.filter { it != .4f })
-    val q = plana.copyOf(); Senda.traza(q, .25f, .8f, .25f, .8f); mira("un toque solo levanta ese punto", q.count { it != .4f } in 1..2)
+    fun escalon(x: FloatArray) = (1 until N).maxOf { abs(x[it] - x[it - 1]) }
+    val c = Senda.Pincel(plana).pasa(0f, 0f, 1f, 1f); mira("de lado a lado de un trazo, sin saltarse ningún punto", (0 until N).all { abs(c[it] - rampa[it]) < .02f }, c.toList().take(5))
+    val d = Senda.Pincel(plana).pasa(.7f, .9f, .5f, .9f); mira("hacia atrás también: por donde pasa el dedo, la del dedo; y lejos, la que había", (0 until N).all { val x = it / (N - 1f); if (x in .5f..  .7f) abs(d[it] - .9f) < .001f else if (x < .36f || x > .84f) d[it] == .4f else d[it] in .4f..  .9f })
+    mira("lo de al lado se dobla hasta juntarse con el dedo, sin escalones", escalon(d) < .16f, r2(escalon(d).toDouble()))
+    val e = Senda.Pincel(plana).pasa(.3f, 1.7f, .31f, -2f); mira("el dedo se sale por arriba o por abajo: hasta el borde", e.all { it in 0f..1f } && e.any { it > .9f || it < .1f }, e.filter { it != .4f })
+    val hondo = Senda.Pincel(plana).let { p -> for (k in 0..10) p.pasa(.5f, .4f - k * .04f, .5f, .4f - (k + 1) * .04f); p }; val hh = hondo.pasa(.5f, 0f, .5f, 0f); val hf = hondo.acaba()
+    mira("un tirón hacia abajo en un solo sitio hunde la curva ahí, y sigue hundida al soltar", hh.min() < .01f && hf.min() < .12f && abs(Senda.altura(hf, .5) - hf.min()) < .02 && escalon(hf) < .1f, r2(hf.min().toDouble()))
+    val va = Senda.Pincel(plana); va.pasa(.2f, .9f, .4f, .9f); val vd = va.pasa(.4f, .9f, .4f, .9f); mira("mientras el dedo va, lo que tiene delante ya se dobla hacia él", vd[(N * .42f).toInt() + 1] > .7f && vd[(N * .8f).toInt()] == .4f)
+    val ida = Senda.Pincel(plana); ida.pasa(.2f, .9f, .6f, .9f); val vuelta = ida.pasa(.6f, .9f, .6f, .1f); mira("lo que ya ha dibujado no se dobla: se queda donde lo puso", (0 until N).all { val x = it / (N - 1f); if (x in .21f..  .56f) abs(vuelta[it] - .9f) < .001f else true } && abs(Senda.altura(vuelta, .6) - .1) < .1)
+    val uno = Senda.Pincel(plana).let { it.pasa(.2f, 1f, .2f, 1f); it.acaba() }; val dos = Senda.Pincel(uno).let { it.pasa(.8f, 0f, .8f, 0f); it.acaba() }; mira("retocar en un sitio no aplana lo que se dibujó en otro", (0 until N / 2).all { dos[it] == uno[it] } && uno.max() > .85f && dos.min() < .15f, listOf(r2(uno.max().toDouble()), r2(dos.min().toDouble())))
+    val son = Senda.Pincel(rampa, .4f).let { it.pasa(.1f, 1f, .5f, 1f); it.acaba() }; mira("lo que ya ha sonado no se mueve", (0 until N).all { it / (N - 1f) >= .4f || son[it] == rampa[it] } && Senda.altura(son, .47) > .85, r2(Senda.altura(son, .47)))
+    val nada = Senda.Pincel(rampa, .4f).let { it.pasa(.1f, 1f, .3f, 1f); it.acaba() }; mira("y dibujar solo ahí no hace nada", nada.contentEquals(rampa))
     fun quiebros(x: FloatArray) = (1 until N - 1).sumOf { abs(x[it - 1] - 2 * x[it] + x[it + 1]).toDouble() }
     val az = Random(3); val dedo = FloatArray(N) { (.5f + .35f * kotlin.math.sin(it * .22f) + (az.nextFloat() - .5f) * .12f).coerceIn(0f, 1f) }; val lisa = Senda.suave(dedo)
     mira("al soltar se alisa el temblor del dedo", quiebros(lisa) < quiebros(dedo) * .35, listOf(r2(quiebros(dedo)), r2(quiebros(lisa))))
@@ -111,6 +133,6 @@ fun main() {
         listOf(noche, puesta, dia).map { Integer.toHexString(it.arriba) + "/" + Integer.toHexString(it.abajo) + " " + it.estrellas })
     mira("y cambia poco a poco, también al pasar la medianoche", (0 until 24 * 60 step 5).all { k -> val a = Cielo.de(k / 60.0, sd, pd); val b = Cielo.de((k + 5) / 60.0 % 24, sd, pd); listOf(16, 8, 0).all { q -> abs(((a.arriba shr q) and 255) - ((b.arriba shr q) and 255)) < 14 && abs(((a.abajo shr q) and 255) - ((b.abajo shr q) and 255)) < 22 } && abs(a.estrellas - b.estrellas) < .12f })
     mira("la hora del día de un momento", abs(Cielo.hora(ms("2026-12-28 21:30"), tz) - 21.5) < .001 && abs(Cielo.hora(ms("2026-12-28 00:15"), tz) - .25) < .001)
-    marcha(); frases()
+    marcha(); frases(); dibujo()
     println(if (mal == 0) "\nTODO BIEN: $van de $van" else "\nMAL: $mal de $van"); System.exit(if (mal == 0) 0 else 1)
 }

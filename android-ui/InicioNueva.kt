@@ -568,9 +568,10 @@ private fun FundaVista(f: Funda, sk: Skin, fuera: Boolean, modifier: Modifier, p
             Box(Modifier.offset(27.dp, 4.dp).size(128.dp).onGloballyPositioned { donde[0] = it }.graphicsLayer { val x = asoma.value; translationX = 12 * x * density; rotationZ = 30f * x; alpha = if (fuera) 0f else 1f; if (primera && Estreno.viva) { Estreno.tic.longValue; translationX += (Estreno.obra?.vinilo ?: 0f) * density } }
                 .drawBehind { drawImage(vinilo); drawCircle(et, size.width * .19f * .7071f) })
             Box(Modifier.fillMaxSize().glow(Color(0x77000000), 5.dp, 10.dp, 1.dp, 0.dp).clip(RoundedCornerShape((5f * sk.round).dp))) {
-                if (f.caras.size >= 4) Column { for (i in 0..1) Row { for (j in 0..1) HCover(f.caras[i * 2 + j], sk, Modifier.size(68.dp), 22f, 76) } }
+                if (f.id == Velada.SRC) NocheCara(Modifier.fillMaxSize())
+                else if (f.caras.size >= 4) Column { for (i in 0..1) Row { for (j in 0..1) HCover(f.caras[i * 2 + j], sk, Modifier.size(68.dp), 22f, 76) } }
                 else HCover(f.caras.firstOrNull(), sk, Modifier.fillMaxSize(), 50f, 136)
-                if (f.suena) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) { EqBarras(sk) }
+                if (f.suena && f.id != Velada.SRC) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) { EqBarras(sk) }
             }
         }
         val escrito = if (primera) Modifier.graphicsLayer { if (Estreno.viva) { Estreno.tic.longValue; (Estreno.obra as? EnFunda)?.let { alpha = it.rotulo } } } else Modifier

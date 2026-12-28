@@ -47,6 +47,8 @@ internal object Velada {
     /** Los segundos de música que hay para elegir (−1: aún no se sabe), y cuántas canciones no ha escuchado Nova todavía. */
     var cabe by mutableDoubleStateOf(-1.0); private set
     var sinOir by mutableIntStateOf(0); private set
+    /** Cuántas canciones hay para elegir (−1: aún no se sabe). */
+    var hay by mutableIntStateOf(-1); private set
     var pensando by mutableStateOf(false); private set
     /** Es lo que suena (o está en pausa); cuántas van, con la de ahora, y los segundos que lleva. */
     var viva by mutableStateOf(false); private set
@@ -88,7 +90,7 @@ internal object Velada {
         val ahora = System.currentTimeMillis()
         aparte {
             val g = Cerebro.gusto(l); val c = l.map { Senda.Cancion(Cerebro.pieza(it, MezclaDj.gusta(it, g, ahora)), it.duration) }
-            main.post { todas = c; por = c.associateBy { it.id }; cabe = Senda.cabe(c); sinOir = c.count { it.p.e == null }; luego() }
+            main.post { todas = c; por = c.associateBy { it.id }; cabe = Senda.cabe(c); hay = c.size; sinOir = c.count { it.p.e == null }; luego() }
         }
     }
     /** De lo que se puede elegir, lo más parecido a [s] sin pasarse. */
@@ -137,9 +139,10 @@ internal object Velada {
 
     // ---------------------------------------------------------------- lo que se toca
     /** El dedo va de un punto a otro (de 0 a 1; la y, hacia arriba). Lo que ya ha sonado no se mueve. */
-    fun pinta(x0: Float, y0: Float, x1: Float, y1: Float) { val z = if (viva) va().toFloat() + .01f else 0f; if (x0 < z && x1 < z) return; val c = curva.copyOf(); Senda.traza(c, max(x0, z), y0, max(x1, z), y1); curva = c; if (forma != MIA) forma = MIA }
+    fun pinta(x0: Float, y0: Float, x1: Float, y1: Float) { val z = pincel ?: Senda.Pincel(curva, if (viva) va().toFloat() + .01f else 0f).also { pincel = it }; val c = z.pasa(x0, y0, x1, y1); if (z.toca) { curva = c; if (forma != MIA) forma = MIA } }
+    private var pincel: Senda.Pincel? = null
     /** Se levanta el dedo. */
-    fun suelta() { curva = Senda.suave(curva, va()); tocada = true; Prefs.set("veladaMia", Senda.escribe(curva)); rehaz() }
+    fun suelta() { val z = pincel ?: return; pincel = null; if (!z.toca) return; curva = z.acaba(); tocada = true; Prefs.set("veladaMia", Senda.escribe(curva)); rehaz() }
     /** La última que dibujaste (null: ninguna todavía). */
     fun mia(): FloatArray? = Senda.lee(Prefs.str("veladaMia", ""))
     /** Una de las formas ya hechas, o la última tuya: si suena, de aquí en adelante. */
@@ -272,7 +275,7 @@ internal object Velada {
 
     /** (pruebas) */
     fun olvida() { gen++; viva = false; pensando = false; todas = emptyList(); por = emptyMap(); marcha = Senda.Marcha(); puestas = emptyList(); mias = emptyList(); sonadas = 0; van = 0.0; frases = emptyMap(); quitadas.clear(); vistas.clear(); tocada = false }
-    fun info(): JSONObject = JSONObject().put("viva", viva).put("forma", forma).put("seg", seg).put("largo", largo).put("n", puestas.size).put("sonadas", sonadas).put("van", van).put("cabe", cabe).put("sinOir", sinOir).put("pensando", pensando).put("tanda", tanda)
+    fun info(): JSONObject = JSONObject().put("viva", viva).put("forma", forma).put("seg", seg).put("largo", largo).put("n", puestas.size).put("sonadas", sonadas).put("van", van).put("cabe", cabe).put("hay", hay).put("sinOir", sinOir).put("pensando", pensando).put("tanda", tanda)
         .put("ids", JSONArray(puestas.map { it.id })).put("a", JSONArray(puestas.map { it.a.toInt() })).put("quiere", JSONArray(puestas.map { (it.quiere * 100).toInt() })).put("tiene", JSONArray(puestas.map { (it.tiene * 100).toInt() })).put("curva", Senda.escribe(curva))
         .put("hasta", hasta()).put("dice", deDonde()).put("frases", JSONObject(frases.mapValues { it.value.first + ": " + it.value.second })).put("duraciones", JSONArray(duraciones().map { it.toInt() }))
 }

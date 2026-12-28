@@ -147,6 +147,7 @@ object Pruebas {
         .put("ids", JSONObject().also { o -> Lib.tracks.filter { !it.demo }.take(40).forEach { o.put(it.title, it.id) } })
         .put("halla", org.json.JSONArray(if (Aj.q.isBlank()) emptyList<String>() else AjustesBusca.busca(Aj.q, AjustesMapa.sitios()).take(4).map { it.sec + ": " + it.nombre }))
         .put("noche", JSONObject().put("hechas", Noche.hechas).put("sola", Noche.sola).put("faltan", Cerebro.porOir().size))
+        .put("velada", Velada.info())
         .put("entrada", Entradas.elegida()).put("plato", Plato.modo()).put("puestas", org.json.JSONArray(Ventanas.puestas.map { if (it.va) it.id + " (se va)" else it.id }))
 
     /** 6.2 · (solo para la prueba) cómo planea Nova el paso entre dos canciones de mentira (120 BPM → otra), con y sin
