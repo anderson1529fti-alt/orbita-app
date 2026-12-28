@@ -425,7 +425,7 @@ private fun LaHora(sk: Skin, ancho: Float) = Column(Modifier.semantics(mergeDesc
     T("${Cerebro.cap(Momento.DAYS[c.get(Calendar.DAY_OF_WEEK) - 1])}, ${c.get(Calendar.DAY_OF_MONTH)} de ${Recap.MESES[c.get(Calendar.MONTH)]}", 17f * sk.tk, blanco(.82f), weight = FontWeight.SemiBold, lh = 1.35f, align = TextAlign.Center)
     // (9.0 · de diez de la mañana a medianoche no cabía: «12:…». Encoge lo justo, con las cifras de ancho fijo: las mismas con las que se mide, y así no cambia de tamaño a cada minuto)
     val hm = Alarma.hm(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)); val tam = min(min(ancho * .36f, 160f), (ancho - 4f) / ancho9(hm, sk.display, sk.displayWeight, -.03f))
-    T(hm, tam, p.fg, Modifier.padding(top = 4.dp), family = sk.display, weight = sk.displayWeight, lh = 1f, ls = -.03f, maxLines = 1, align = TextAlign.Center, num = true, brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .15f to p.fg, .7f to p.accent, 1f to p.accent2) })
+    T(hm, tam, p.fg, Modifier.padding(top = 4.dp).spot("despierta-hora"), family = sk.display, weight = sk.displayWeight, lh = 1f, ls = -.03f, maxLines = 1, align = TextAlign.Center, num = true, brush = remember(p.fg, p.accent, p.accent2) { Degradado(100f, .15f to p.fg, .7f to p.accent, 1f to p.accent2) })
     if (clima != null) T("${Json.s(clima["city"])}, ${Json.s(clima["temp"])} °C, ${Online.wxDesc(Json.l(clima["code"]).toInt()).first.lowercase()}", 16f * sk.tk, blanco(.82f), Modifier.padding(top = 4.dp), weight = FontWeight.SemiBold, lh = 1.35f, align = TextAlign.Center)
 }
 

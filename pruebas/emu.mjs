@@ -216,8 +216,8 @@ const pngLee = (file) => {
       px[dst + x] = v & 255; } }
   return { w, h, at: (x, y) => { const i = y * st + x * bpp; return [px[i], px[i + 1], px[i + 2]]; } };
 };
-// (9.0) la hora grande de la franja de y0 a y1: sus cifras, de izquierda a derecha. Entera si la última es tan alta como las demás (cortada acaba en «…»: tres puntos abajo)
-const horaEntera = (file, y0, y1) => { try { const p = pngLee(file), g = []; let c = null; for (let x = 0; x < p.w; x++) { let a = -1, b = -1; for (let y = Math.round(y0); y < Math.min(p.h, y1); y++) { const [r, v, z] = p.at(x, y); if (Math.min(r, v, z) > 215) { if (a < 0) a = y; b = y; } } if (a >= 0) { if (!c) g.push(c = { x0: x, a, b }); c.x1 = x; c.a = Math.min(c.a, a); c.b = Math.max(c.b, b); } else c = null; } const alto = g.map(k => k.b - k.a + 1), mx = Math.max(...alto); return { ok: g.length >= 3 && alto[alto.length - 1] > mx * 0.75 && g[0].x0 > 20 && g[g.length - 1].x1 < p.w - 20, alto, de: g[0].x0, a: g[g.length - 1].x1 }; } catch (e) { return { ok: false, err: String(e.message || e) }; } };
+// (9.0) la hora grande de la franja de y0 a y1 (clara, sobre un fondo oscuro): sus cifras, de izquierda a derecha. Entera si la última es tan alta como las demás (cortada acaba en «…»: tres puntos abajo)
+const horaEntera = (file, y0, y1) => { try { const p = pngLee(file), g = []; let c = null; for (let x = 0; x < p.w; x++) { let a = -1, b = -1; for (let y = Math.round(y0); y < Math.min(p.h, y1); y++) { const [r, v, z] = p.at(x, y); if (Math.max(r, v, z) > 190) { if (a < 0) a = y; b = y; } } if (a >= 0) { if (!c) g.push(c = { x0: x, a, b }); c.x1 = x; c.a = Math.min(c.a, a); c.b = Math.max(c.b, b); } else c = null; } const alto = g.map(k => k.b - k.a + 1), mx = Math.max(...alto); return { ok: g.length >= 3 && alto[alto.length - 1] > mx * 0.75 && g[0].x0 > 20 && g[g.length - 1].x1 < p.w - 20, alto, de: g[0].x0, a: g[g.length - 1].x1 }; } catch (e) { return { ok: false, err: String(e.message || e) }; } };
 // (8.4 beta 15) lo que varía una franja de la pantalla (de y0 a y1, en px): un color liso da casi 0
 const variaFranja = (file, y0, y1) => { try { const p = pngLee(file); let n = 0, m = 0, m2 = 0; for (let y = Math.max(0, Math.round(y0)); y < Math.min(p.h, y1); y += 2) for (let x = 0; x < p.w; x += 2) { const [r, g, b] = p.at(x, y); const v = (r + g + b) / 3; n++; m += v; m2 += v * v; } if (!n) return -1; m /= n; return Math.round(Math.sqrt(Math.max(0, m2 / n - m * m)) * 10) / 10; } catch (e) { return -2; } };
 // (9.0 beta 5 · lo que cambia el color, de media, de un lado a otro de la raya y: deslizando una pestaña, si lo oscuro de su título empieza donde ella y no detrás de la hora, se ve el corte)
@@ -663,12 +663,12 @@ try {
       await sleep(1500);
       const h3 = (await js(HN).catch(() => null)) || {};
       await sleep(600); shot('inicio-sin-cinta-ni-para-ti');
-      check('«Cinta de titulares» y «Para ti hoy» de Ajustes se quitan de Inicio', off(h3.tick) && off(h3.fy) && !(h3.fundas || []).length,
-        JSON.stringify({ tick: h3.tick && h3.tick.off, fy: h3.fy && h3.fy.off, fundas: (h3.fundas || []).length }));
+      check('«Cinta de titulares» y «Para ti hoy» de Ajustes se quitan de Inicio', off(h3.tick) && !(h3.fundas || []).length,
+        JSON.stringify({ tick: h3.tick && h3.tick.off, fundas: (h3.fundas || []).length }));
       await U('pref', { key: 'lkForYou', v: true });
       await sleep(1500);
       const h4 = (await js(HN).catch(() => null)) || {};
-      check('… y «Para ti hoy» vuelve al encenderla', off(h4.tick) && !off(h4.fy) && (h4.fundas || []).length >= 2, JSON.stringify({ tick: h4.tick && h4.tick.off, fy: h4.fy && h4.fy.off, fundas: (h4.fundas || []).length }));
+      check('… y «Para ti hoy» vuelve al encenderla', off(h4.tick) && (h4.fundas || []).length >= 2, JSON.stringify({ tick: h4.tick && h4.tick.off, fundas: (h4.fundas || []).length }));
       log('  «Para ti hoy» por tu gusto: ' + JSON.stringify((h4.fundas || []).map(f => f.t + ' · ' + f.s)).slice(0, 900));
     } catch (e) { check('la prueba de la cinta y los interruptores de Inicio terminó', false, e && e.stack || e); }
     // el cerebro de comprensión, ya en Android y sin la parte web: el mismo que se instala desde Ajustes (puesto en su
@@ -3514,9 +3514,10 @@ try {
         // (al despertarte, Nova se estira; enseguida empieza la canción: vale que haya pasado, aunque ya no sea lo último)
         const dm = id === 'despertador' ? await cumple(a => a.sucesos > (d0.sucesos || 0) && /c_gracias.*DESPIERTA/.test(a.ultimos || ''), 9000) : {};
         await sleep(1500); await dibuja(3, 12000);
-        const { r, m } = await sitio('nova-grande'); const f = shot('mascota84-' + id);
+        const { s, r, m } = await sitio('nova-grande'); const f = shot('mascota84-' + id);
         grande[id] = { r, azul: r ? azul(f, r) : -1, ...corto(m), despierta: dm.ultimos };
-        if (id === 'despertador' && r) { const hora = horaEntera(f, r[1] + r[3] + 100, r[1] + r[3] + 400); check('9.0: la hora grande del despertador se ve entera, también con dos cifras', hora.ok, JSON.stringify(hora)); }
+        const rH = (s && s.rects || {})['despierta-hora'];
+        if (id === 'despertador' && r) { const hora = rH ? horaEntera(f, rH[1], rH[1] + rH[3]) : { ok: false }; check('9.0: la hora grande del despertador se ve entera, también con dos cifras', hora.ok, JSON.stringify(hora)); }
         await U('mascotaSitio', { id: '' }); await sleep(id === 'despertador' ? 3500 : 1200);
       }
       // (con tres canciones de verdad: con menos no empieza, y las de muestra no valen)
@@ -4322,6 +4323,93 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 beta 5: sin cierres por error en los apartados nuevos', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('9.0 beta 5: la prueba de los apartados nuevos termina sin errores', false, e && e.stack || e); }
   };
+  // 9.0 · el repaso final: lo que ha cambiado de cara, tocado de verdad. La mezcla que se le pide a Nova, la conversación, la bienvenida, el
+  //  despertador, el visualizador a pantalla completa, «Tu año», «Para ti hoy» entero y los avisos de Inicio (con el permiso de la música quitado y dado).
+  const repaso = async () => {
+    log('\n== 9.0 · el repaso final');
+    const S = async () => (await js(NI).catch(() => null)) || {}, H = async () => (await js(`return await Capacitor.Plugins.OrbitaUi.natHome();`).catch(() => null)) || {};
+    const espera = (c, ms = 10000) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(${c});`, ms), atras = async () => { sh('input keyevent KEYCODE_BACK'); await sleep(1600); };
+    const va = async view => { await despeja(); await U('tab', { view }); const ok = await espera(`s.screen === '${view}'`); await sleep(1300); return ok; }, calla = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 4000); } };
+    const abre = async () => { startW(); await cdpConnect(); const ok = await espera('s.ready === true', 120000); await sleep(2500); await espera(`(s.estreno || {}).fase === ''`, 30000); await U('winClose', { id: 'news' }); await U('winClose', { id: 'onb' }); await sleep(1200); return ok; };
+    const cierra = async () => { sh(`am force-stop ${PKG}`); await sleep(1800); };
+    try {
+      await calla(); await U('mascota', { on: true }); const s0 = await S(), ids = (s0.nueve || {}).ids || {}, SEIS = songs.map(x => x[0]), de = l => l.map(t => ids[t]);
+      if (SEIS.some(t => !ids[t])) { check('9.0 repaso: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
+
+      // ---- dos meses de escuchas, con la app cerrada: para «Tu año» y para que «Para ti hoy» tenga qué proponer
+      const DIA = 864e5, ya = Date.now(), ev = [], art = Object.fromEntries(songs.map(x => [x[0], x[1]])), cat = [...Array(60)].map((_, i) => ({ id: 'r' + i, t: 'Canción ' + i, a: 'Artista ' + i % 17 }));
+      const una = (at, x, k) => { const d = new Date(at), corta = k % 9 === 4; ev.push({ ts: Math.round(at), id: x.id, sec: corta ? 9 : 170 + k % 60, pct: corta ? .05 : 1, skip: corta, hour: d.getHours(), dow: d.getDay(), src: k % 4 ? 'library' : 'radio', title: x.t, artist: x.a, net: false, con: 'auriculares' }); };
+      for (let d = 60, k = 0; d >= 1; d--) { let h = ya - d * DIA - 3 * 3.6e6; for (const t of [SEIS[0], SEIS[0], SEIS[d % 6], SEIS[(d * 2) % 6]]) { una(h, { id: ids[t], t, a: art[t] }, k++); h += 24e4; } for (let q = 0; q < 9; q++) { una(h, cat[(d * 7 + q * q) % 60], k++); h += 24e4; } }
+      await cierra(); const puesto = bd.pon({ kv: { recapSeen: 0, recapHintOff: 0, onboarded: true, devWelcomeDone: true }, ev }); log('  lo puesto: ' + ev.length + ' escuchas · ' + puesto.slice(0, 120)); await abre(); await espera('s.memoria.completo === true', 60000);
+
+      // ---- el aviso fino de Inicio (en diciembre y enero, el de «Tu año») y «Tu año», con el dedo: sigue, vuelve y se para
+      await U('tab', { view: 'inicio' }); await sleep(2500); shot('rep-inicio'); const ban = (((await H()).top || {}).ban || []).map(b => b.b), toca9 = ban.some(b => /en Órbita ya está listo/.test(b)); log('  los avisos de Inicio: ' + JSON.stringify(ban));
+      if (toca9) await toca('aviso-si'); else await U('recapOpen');
+      const y0 = await espera('s.rc.open && s.rc.n >= 5', 8000); await U('recapGo', { i: 3 }); await espera('s.rc.i === 3', 4000); tap(150, 1300); const y1 = await espera('s.rc.i === 2', 5000); tap(940, 1300); const y2 = await espera('s.rc.i === 3', 5000);
+      sh('input motionevent DOWN 540 1300'); await sleep(1500); const p0 = ((await S()).rc || {}).i; await sleep(12000); const p1 = ((await S()).rc || {}).i; sh('input motionevent UP 540 1300'); await sleep(500); const p2 = ((await S()).rc || {}).i;
+      check('9.0 repaso: «Tu año» se abre (desde su aviso, si toca), tocando a los lados sigue y vuelve, y con el dedo puesto se para', y0 && y1 && y2 && p0 === p1 && p2 === p0, JSON.stringify({ ban, toca9, y0, y1, y2, p: [p0, p1, p2] }));
+      const nR = ((await S()).rc || {}).n || 0; for (let i = 0; i < nR; i++) { await U('recapGo', { i }); await sleep(i === nR - 1 ? 5000 : 3200); shot('rep-anio-' + String(i).padStart(2, '0')); }
+      await espera('s.rc.img', 15000); const c1 = await toca('rec-comparte'); await sleep(4000); const arriba = sh('dumpsys activity activities | grep -m1 topResumedActivity'); shot('rep-anio-comparte'); await atras(); const c2 = await espera('s.rc.open', 6000), c3 = await toca('rec-guarda'), c4 = await espera(`/Imagen guardada/.test(s.toast || '')`, 10000); shot('rep-anio-guarda');
+      check('9.0 repaso: la imagen de «Tu año» se comparte desde la hoja del móvil y se guarda', c1 && /[Cc]hooser|[Rr]esolver/.test(arriba) && c2 && c3 && c4, JSON.stringify({ c1, arriba: arriba.trim().slice(0, 140), c2, c3, c4, dice: (await S()).toast })); await U('recapClose'); await sleep(1200); await calla();
+      { const b2 = (((await H()).top || {}).ban || []).map(b => b.b); check('9.0 repaso: visto «Tu año», su aviso ya no sale en Inicio', !b2.some(b => /en Órbita ya está listo/.test(b)), JSON.stringify(b2)); }
+
+      // ---- «Para ti hoy», entero: lo que prepara, con sus porqués, y se pone desde ahí
+      await va('inicio'); await U('hojaAbre', { id: 'parati' }); await espera(`s.wins.includes('parati')`); await sleep(2500); shot('rep-parati'); const fu = (await H()).fundas || [], una9 = fu.find(f => (f.son || []).length > 1) || {}, RP = (await S()).rects || {}, q1 = await toca('hoy-' + una9.id), q2 = await espera('s.playing', 8000); await sleep(1500); shot('rep-parati-suena');
+      for (let k = 1; k <= 2; k++) { sh('input swipe 540 1800 540 700 500'); await sleep(1600); shot('rep-parati-' + k); }
+      check('9.0 repaso: «Para ti hoy» entero enseña todo lo preparado y se pone tocándolo', fu.length >= 3 && seVe(RP['hoy-' + una9.id]) && q1 && q2 && ((await S()).wins || []).includes('parati'), JSON.stringify({ fundas: fu.map(f => [f.id, f.t, (f.son || []).length]), una9: una9.id, q1, q2 })); await calla();
+
+      // ---- «Que la haga Nova», desde una lista nueva: se le escribe con el teclado y sale la mezcla (antes se abría una hoja sin dónde pedir)
+      await va('listas'); const a1 = await toca('lis-mas'); await espera(`s.wins.includes('nuevalista')`); await sleep(1800); shot('rep-lista-nueva'); const a2 = await toca('nueva-nova'), a3 = await espera(`s.wins[s.wins.length - 1] === 'mezcla'`, 8000); await sleep(2200); shot('rep-mezcla-pide');
+      const a4 = await toca('mezcla-texto'); await espera('s.teclado', 8000); await sleep(1200); const a5 = await escribe('una hora de fiesta', 'nueve.escribe.mezcla'); await sleep(600); shot('rep-mezcla-escribe'); const a6 = await toca('mezcla-mic'); let hM = {};
+      for (let k = 0; k < 40; k++) { hM = (await H()).mezcla || {}; if (hM.pide === 'una hora de fiesta' && !hM.busy && hM.n > 0) break; await sleep(800); }
+      await sleep(2000); shot('rep-mezcla-hecha'); const a7 = await toca('mezcla-toca'), a8 = await espera(`s.playing && s.source === 'mix'`, 8000); await sleep(900); shot('rep-mezcla-suena'); const a9 = await toca('mezcla-guarda'), a10 = await espera(`s.listas.tuyas.includes(${JSON.stringify(hM.name || '?')})`, 6000);
+      check('9.0 repaso: «Que la haga Nova» deja pedirle la lista escribiendo; la hace, se pone y se guarda con las tuyas', a1 && a2 && a3 && a4 && a5 && a6 && hM.pide === 'una hora de fiesta' && hM.n >= 2 && a7 && a8 && a9 && a10, JSON.stringify({ toques: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10], mezcla: hM })); await calla();
+
+      // ---- la conversación: escribir, que conteste, borrarla (preguntando) y las órdenes de cantar
+      await va('inicio'); const b1 = await toca('inicio-frase'), b2 = await espera(`s.screen === 'chat'`, 6000); await sleep(1500); if (((await S()).chatUi || 0) < 2) { await U('chatSend', { text: 'hola' }); await espera('s.chatUi >= 2', 15000); await sleep(1500); } shot('rep-chat');
+      const b3 = await toca('chat-borra'); await sleep(1200); shot('rep-chat-borra'); const b4 = await toca('chat-borra-no'); await sleep(900); const n1 = (await S()).chatUi, b5 = await toca('chat-borra'); await sleep(900); const b6 = await toca('chat-borra-si'), b7 = await espera('s.chatUi === 0', 6000); await sleep(2200); shot('rep-chat-vacia');
+      const b8 = await toca('chat-texto'); await espera('s.teclado', 8000); await sleep(1200); const b9 = await escribe('cuentame un chiste', 'nueve.escribe.chat'); await sleep(500); shot('rep-chat-escribe'); const b10 = await toca('chat-mic'), b11 = await espera('s.chatUi >= 2', 20000); await sleep(1800); shot('rep-chat-contesta'); await sinTeclado('en la conversación');
+      check('9.0 repaso: la conversación se abre tocando lo que dice Nova, se borra preguntando antes, y se le escribe con el teclado', b1 && b2 && b3 && b4 && n1 >= 2 && b5 && b6 && b7 && b8 && b9 && b10 && b11 && (await S()).screen === 'chat', JSON.stringify({ toques: [b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11], n1, chat: (await S()).chat }));
+      await espera('!s.speaking', 20000); await U('chatSend', { text: 'karaoke' }); const k1 = await espera(`s.screen === 'karaoke'`, 9000); await sleep(1500); shot('rep-karaoke'); await U('playIds', { ids: de(['Faros', 'Pulso']) }); await espera('s.playing'); await calla(); await U('tab', { view: 'chat' }); await espera(`s.screen === 'chat'`); await U('chatSend', { text: 'quiero cantar esta' }); const k2 = await espera(`s.wins.includes('karaoke')`, 9000); await sleep(2500); shot('rep-karaoke-esta');
+      await U('karaokeCerrar'); await sleep(1500); await despeja(); await U('tab', { view: 'chat' }); await espera(`s.screen === 'chat'`); await U('chatSend', { text: 'pon la letra' }); const k3 = await espera(`s.wins.includes('np') && s.ly.open`, 9000);
+      check('9.0 repaso: «karaoke» abre su apartado, «quiero cantar esta» la canta y «pon la letra» sigue abriendo la letra', k1 && k2 && k3, JSON.stringify({ k1, k2, k3, wins: (await S()).wins, ly: (await S()).ly })); await U('lyOff'); await calla(); await despeja();
+
+      // ---- el visualizador a pantalla completa: un toque lo deja solo; donde estaba un botón ya no hay nada; «atrás» cierra primero sus ajustes
+      await U('playIds', { ids: de(SEIS) }); await espera('s.playing'); await U('vizFull'); await espera(`s.wins.includes('viz')`); await sleep(4000); shot('rep-visual'); const rA = medio(((await S()).rects || {})['vizg-ajustes']) || [990, 200]; tap(540, 1000); const v1 = await espera('s.nueve.vizg.oculta === true', 6000); await sleep(2000); shot('rep-visual-solo');
+      tap(...rA); const v2 = await espera('s.nueve.vizg.oculta === false', 6000), v3 = ((await S()).nueve || {}).vizg || {}; await sleep(1200); const v4 = await toca('vizg-ajustes') && await espera('s.nueve.vizg.panel === true', 6000); await sleep(1800); shot('rep-visual-ajustes'); await atras(); const sV = await S(); await atras(); const v5 = await espera(`!s.wins.includes('viz')`, 5000);
+      check('9.0 repaso: el visualizador se queda solo al tocarlo, sus botones escondidos no responden y «atrás» cierra primero sus ajustes', v1 && v2 && v3.panel === false && v4 && ((sV.nueve || {}).vizg || {}).panel === false && (sV.wins || []).includes('viz') && v5, JSON.stringify({ v1, v2, v3, v4, luego: (sV.nueve || {}).vizg, wins: sV.wins, v5 })); await calla(); await despeja();
+
+      // ---- la bienvenida, paso a paso (desde Ajustes), y el despertador (con «Probar ahora»)
+      await ajusta('app', 'ver.bienvenida'); const w0 = await toca('ver.bienvenida') && await espera(`s.wins.includes('onb') && s.nueve.onb === 'hola'`, 8000), pasos = []; await sleep(3500); shot('rep-bienvenida-1-hola');
+      for (const [i, k] of ['musica', 'gustos', 'dj', 'listo'].entries()) {
+        if (k === 'dj') { await toca('onb-g-0'); await sleep(500); await toca('onb-g-3'); await sleep(1200); shot('rep-bienvenida-3-elegidos'); }
+        pasos.push(await toca('onb-sigue') && await espera(`s.nueve.onb === '${k}'`, 8000)); await sleep(3500); shot(`rep-bienvenida-${i + 2}-${k}`);
+        if (k === 'dj') { await toca('onb-nombre'); await espera('s.teclado', 8000); await sleep(1500); shot('rep-bienvenida-4-teclado'); await sinTeclado('en la bienvenida'); await sleep(900); }
+      }
+      await atras(); const w1 = ((await S()).nueve || {}).onb; await toca('onb-sigue'); await espera(`s.nueve.onb === 'listo'`, 6000); await sleep(1200); const w2 = await toca('onb-otro') && await espera(`!s.wins.includes('onb') && s.screen === 'inicio'`, 8000);
+      check('9.0 repaso: la bienvenida va paso a paso, «atrás» vuelve al de antes y al acabar se queda en Inicio', w0 && pasos.length === 4 && pasos.every(Boolean) && w1 === 'dj' && w2, JSON.stringify({ w0, pasos, w1, w2, wins: (await S()).wins })); await espera('!s.speaking', 20000);
+      await ajusta('des', 'suena.prueba'); const d1 = await toca('suena.prueba') && await espera(`s.wins.includes('alarm')`, 8000); await espera('s.playing', 9000); await sleep(4000); const fD = shot('rep-despertador'), sD = await S(), RD = sD.rects || {}, rH = RD['despierta-hora'], hora = rH ? horaEntera(fD, rH[1], rH[1] + rH[3]) : { ok: false };
+      const tres = ['despierta-pospone', 'despierta-arriba', 'despierta-apaga'].map(x => RD[x]); await atras(); const d2 = ((await S()).wins || []).includes('alarm'), d3 = await toca('despierta-apaga') && await espera(`!s.wins.includes('alarm')`, 6000), d4 = await espera('!s.playing', 8000);
+      check('9.0 repaso: el despertador enseña la hora entera y sus tres botones, «atrás» no lo quita y «Apagar la música» la apaga', d1 && hora.ok && tres.every(seVe) && d2 && d3 && d4, JSON.stringify({ d1, hora, tres, d2, d3, d4 }));
+
+      // ---- guardar una canción muy larga: su aviso, encima de la barra (es un momento: solo la foto)
+      try {
+        execSync('ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=180:duration=900" -ac 2 -ar 48000 -metadata title="Muy larga" musica/larga.wav'); await va('inicio'); sh('mkdir -p /sdcard/Download'); adb('push musica/larga.wav /sdcard/Download/larga.wav', { timeout: 240000 }); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(5000);
+        const iL = (sh('content query --uri content://media/external/audio/media --projection _id:title').match(/_id=(\d+), title=(?:Muy larga|larga)(?:\s|$)/) || [])[1]; log('  la larga: ' + iL);
+        if (iL) { sh(`am start -a android.intent.action.SEND -t audio/x-wav --eu android.intent.extra.STREAM content://media/external/audio/media/${iL} --grant-read-uri-permission -n ${PKG}/.MainActivity`); for (let k = 1; k <= 4; k++) { await sleep(350); shot('rep-guardando-' + k); } log('  guardándola: ' + JSON.stringify((await S()).wins)); }
+        sh('rm -f /sdcard/Download/larga.wav'); await sleep(4000);
+      } catch (e) { log('  (la canción larga: ' + e + ')'); }
+
+      // ---- sin permiso para ver la música: el aviso grande de Inicio. Dado desde fuera, Órbita lo nota al volver; y con su botón, la hoja del móvil
+      const quita = async () => { await U('pref', { key: 'devWelcomeDone', v: false }); await sleep(2500); sh(`pm revoke ${PKG} android.permission.READ_MEDIA_AUDIO`); await sleep(2000); await cierra(); await abre(); await U('tab', { view: 'inicio' }); await sleep(3500); };
+      await quita(); shot('rep-aviso-musica'); const m0 = await S(), hP = ((await H()).top || {}).ban || [], g0 = hP.some(b => /Conecta la música/.test(b.b)) && seVe((m0.rects || {})['aviso-si']) && (m0.musica || {}).permiso !== 'granted';
+      sh('input keyevent KEYCODE_HOME'); await sleep(2000); sh(`pm grant ${PKG} android.permission.READ_MEDIA_AUDIO`); const tG = Date.now(); startW(); const g1 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000), seg = Math.round((Date.now() - tG) / 100) / 10; await sleep(1500); const g2 = !(((await H()).top || {}).ban || []).some(b => /Conecta la música/.test(b.b)); shot('rep-aviso-dado');
+      check('9.0 repaso: sin permiso, Inicio lo pide arriba; si se da desde los ajustes del móvil, al volver la música ya está y el aviso se va', g0 && g1 && g2, JSON.stringify({ g0, antes: m0.musica, avisos: hP.map(b => b.b), g1, seg, g2, luego: (await S()).musica }));
+      await quita(); const j1 = await toca('aviso-si'); await sleep(3500); shot('rep-aviso-permiso'); const j2 = await tapText('Allow', 2500), j3 = await espera(`s.musica.permiso === 'granted' && s.musica.delMovil >= ${songs.length}`, 25000);
+      check('9.0 repaso: «Dar acceso» abre el permiso del móvil y, al darlo, aparece la música', j1 && j2 && j3, JSON.stringify({ j1, j2, j3, musica: (await S()).musica }));
+      check('9.0 repaso: sin cierres por error', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('9.0 repaso: la prueba termina sin errores', false, e && e.stack || e); }
+  };
   // 9.0 beta 3 · la memoria sin límite: tres años de escuchas puestos en su base con la app cerrada, como si la hubiera usado todo ese
   //  tiempo. Mil doscientas canciones que ya no están en el móvil, con gustos que van cambiando, y las ocho que sí, cada una con su
   //  historia: dos del coche, dos de julio y agosto, y cuatro que no paraba de poner hace un año y ha dejado.
@@ -4586,7 +4674,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
@@ -4625,6 +4713,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await aperturas();
   await vozHD();
   await apartados();
+  await repaso();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memoria();
   await memReal();
