@@ -26,6 +26,35 @@ object Reconoce {
         }
         return out
     }
+    /**
+     * 9.0 · El mismo número, ¿es ya otra canción? Pasa en otro móvil con todo lo de este, o si Android hace su lista de nuevo. Los datos de un archivo se
+     * pueden cambiar con otra app, y una canción se puede volver a bajar: si se llama igual, si dura exactamente lo mismo o si se le parece, es la misma.
+     */
+    fun otra(antes: Ficha, ahora: Ficha, norma: (String) -> String): Boolean {
+        if (antes.dura <= 0 || ahora.dura <= 0) return false
+        val k = nombre(antes, norma); if (k != null && k == nombre(ahora, norma)) return false
+        val dif = abs(antes.dura - ahora.dura); if (antes.cambiada) return dif >= 2
+        fun palabras(f: Ficha) = norma(Acentos.lee(f.titulo)).split(' ').filterTo(HashSet()) { it.length > 2 }
+        return dif >= (if (palabras(antes).any { it in palabras(ahora) }) 10.0 else .05)
+    }
+    /** Lo que ha pasado con las canciones del móvil desde la última vez que se miró ([compara]). */
+    class Cambio(
+        /** Los números en los que hay una que no estaba (en ellos). */ val nuevas: Set<String>,
+        /** De las que había, los números que ya no son los suyos: no están, o ahora son de otra. */ val idas: Set<String>,
+        /** De las que se han ido, ahora o antes, las que están: con qué número y con cuál ahora (al volver, muchas veces es el mismo). */ val son: Map<String, String>,
+        /** Las que faltan y el número que tenían ya es de otra: con cuál se apuntan hasta que vuelvan. */ val aparte: Map<String, String>) {
+        /** Los números que hay que cambiar en todo lo guardado. */
+        val n: Map<String, String> = LinkedHashMap<String, String>().also { m -> for ((a, b) in son + aparte) if (a != b) m[a] = b }
+    }
+    /** Las que se tenían ([tenia]), las que hay ahora en el móvil ([hay]) y las que ya faltaban ([faltaban]). [clave] da un número que no es de nadie. */
+    fun compara(tenia: List<Ficha>, hay: List<Ficha>, faltaban: List<Ficha>, norma: (String) -> String, clave: () -> String): Cambio {
+        val por = hay.associateBy { it.id }; val idas = tenia.filter { t -> por[t.id].let { it == null || otra(t, it, norma) } }; val ids = idas.mapTo(LinkedHashSet()) { it.id }
+        val siguen = tenia.mapNotNullTo(HashSet()) { t -> t.id.takeIf { it !in ids } }; val nuevas = hay.filter { it.id !in siguen }; val son = LinkedHashMap<String, String>(); val aparte = LinkedHashMap<String, String>()
+        val sueltas = idas + faltaban.filter { it.id !in siguen && it.id !in ids }; if (nuevas.isNotEmpty()) son.putAll(casa(sueltas, nuevas, norma))
+        for (s in sueltas) if (s.id !in son && s.id in por) aparte[s.id] = clave()
+        return Cambio(nuevas.mapTo(LinkedHashSet()) { it.id }, ids, son, aparte)
+    }
+
     /** De unas canciones que ya no están ([sueltas]: solo se sabe su nombre), las que han vuelto con otro número. */
     fun vuelven(sueltas: List<Ficha>, aqui: List<Ficha>, norma: (String) -> String): Map<String, String> {
         val por = HashMap<String, String>(); for (f in aqui) nombre(f, norma)?.let { por.getOrPut(it) { f.id } }
@@ -38,6 +67,15 @@ object Reconoce {
         val out = LinkedHashMap<String, String>(); for ((k, v) in alias) out[k] = nuevo[v] ?: v
         out.putAll(nuevo); out.entries.removeAll { it.key == it.value }; return out
     }
+    /** El de una canción del móvil, o el que se le da mientras falta (el de una suelta, no: de esas solo se sabe el nombre). */
+    private val NUMERO = Regex("(?<!antes:)dev:\\d+|falta:\\w+")
+    /** 9.0 · Algo guardado (una lista, un proyecto, tus notas del karaoke…) con los números de ahora ([n]: el de antes y el de ahora). */
+    fun cambia(texto: String, n: Map<String, String>): String = if (n.isEmpty()) texto else NUMERO.replace(texto) { n[it.value] ?: it.value }
+    /** Si [cambia] entiende ese número. */
+    fun numero(id: String): Boolean = NUMERO.matches(id)
+    /** Las canciones de una lista con los números de ahora; si la de ahora ya estaba en ella, una sola vez. */
+    fun lista(ids: List<String>, n: Map<String, String>): List<String> { if (ids.none { it in n }) return ids; val nuevos = ids.mapNotNullTo(HashSet()) { n[it] }; val van = HashSet<String>(); return ids.map { n[it] ?: it }.filter { it !in nuevos || van.add(it) } }
+
     /** El número con el que se guarda lo de una canción que aquí no está, para que nunca sea el de otra. */
     fun suelta(id: String): String = if (id.startsWith("antes:")) id else "antes:$id"
 }

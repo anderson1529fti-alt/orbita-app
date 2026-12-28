@@ -487,10 +487,13 @@ object NovaCore : NovaAudioEngine.Listener {
         val cur = queue.now()
         e.setNorm(slot, 1f)
         if (cur != null) e.setSongGain(slot, cur.src, cur.g)
-        e.setItems(slot, queue.after(queue.index))
+        manda(e, slot)
         changed(true)
         ensureService()
     }
+    private val envio = Any()
+    /** 9.0 · Las que siguen, al motor. De uno en uno: quien llega el último manda lo de ahora, no lo que había cuando empezó a prepararlo. */
+    private fun manda(e: NovaAudioEngine, slot: Int) = synchronized(envio) { e.setItems(slot, queue.after(queue.index)) }
 
     /** 3.5b3: lo que suena fuera del motor (radio, YouTube…), para el aviso. Sus botones los atiende la app. */
     fun setExternal(title: String, artist: String, album: String, artData: String?, playing: Boolean, pos: Double, dur: Double) {
@@ -646,7 +649,7 @@ object NovaCore : NovaAudioEngine.Listener {
         val e = engine ?: return
         val it = queue.item(idx) ?: return
         listens?.end("boton")
-        val de = it.desde; val sonaba = suena(e, slot)
+        val de = it.desde; val sonaba = suena(e, slot); val hacia = if (idx < queue.index) -1 else 1
         requestFocus(); queSuene(e)
         e.setNorm(slot, 1f)
         e.setSongGain(slot, it.src, it.g)
@@ -655,11 +658,11 @@ object NovaCore : NovaAudioEngine.Listener {
             queue.index = idx
             queue.extend()
         }
-        e.setItems(slot, queue.after(queue.index))
+        manda(e, slot)
         keepAwake(true)
         markJump(de)
         changed(true)
-        val o = ev("jump"); o.put("slot", slot); o.put("src", it.src); o.put("pos", de); o.put("dur", it.dur)
+        val o = ev("jump"); o.put("hacia", hacia); o.put("slot", slot); o.put("src", it.src); o.put("pos", de); o.put("dur", it.dur)
         emit(o)
     }
 
@@ -692,14 +695,17 @@ object NovaCore : NovaAudioEngine.Listener {
         emit(o)
     }
 
-    /** Fuera del hilo del sonido: otra vuelta de la lista (repetir) y, si es la misma canción otra vez, una escucha nueva. */
+    /**
+     * Fuera del hilo del sonido: otra vuelta de la lista (repetir) y, si es la misma canción otra vez, una escucha nueva. Lo que sigue se le manda
+     * siempre al motor otra vez: si la app le mandó la cola justo al pasar de canción, pensada aún con la de antes, la que acaba de entrar sonaría dos veces.
+     */
     private fun afterGapless(slot: Int, src: String?, was: String?) {
         try {
             val e = engine ?: return
             if (slot != queue.slot) return
             if (src != null && src == was) listens?.restart("auto")
-            val more = synchronized(lock) { queue.extend() }
-            if (queue.repeat == NovaQueue.REP_ONE || more) e.setItems(slot, queue.after(queue.index))
+            synchronized(lock) { queue.extend() }
+            manda(e, slot)
         } catch (ignored: Throwable) {
         }
     }
@@ -959,7 +965,7 @@ object NovaCore : NovaAudioEngine.Listener {
         e.setNorm(sl, 1f)
         e.setSongGain(sl, cur.src, cur.g)
         e.load(sl, cur.src, s.pos, false)
-        e.setItems(sl, queue.after(queue.index))
+        manda(e, sl)
         markJump(s.pos)
         changed(true)
         emit(ev("resumed"))   // la app, si está abierta, lo recoge (como al abrirla)

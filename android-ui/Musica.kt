@@ -107,7 +107,7 @@ internal object Musica {
     suspend fun prepara(l: List<UiTrack>, ver: String, orden: String, q: String): Visto = ultimo?.takeIf { de === l && it.ver == ver && it.orden == orden && it.q == q } ?: if (l.size < 200) calcula(l, ver, orden, q) else withContext(Dispatchers.Default) { calcula(l, ver, orden, q) }
 
     /** El renglón de aviso de ahora, si hay algo que decir. */
-    fun aviso(): Aviso9? = UiState.musica.let { m -> Discoteca.aviso(m.permiso, m.buscando, m.malas, Prefs.num("malasVistas", 0.0).toInt(), Lib.tracks.count { !it.demo }) }
+    fun aviso(): Aviso9? = UiState.musica.let { m -> Discoteca.aviso(m.permiso, m.buscando, m.malas, Prefs.num("malasVistas", 0.0).toInt(), Lib.tracks.count { !it.demo }, m.delMovil) }
     fun malas(): List<Track> = Lib.tracks.filter { Biblio.mala(it) }
     /** Las de poca calidad, juntas y con lo que les pasa (y ya no se vuelve a avisar de ellas). */
     fun abreMalas() {

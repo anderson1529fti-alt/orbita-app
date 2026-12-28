@@ -40,9 +40,11 @@ class Golpes(id: String, private val pulso: Double, seg: Double) : Cancion(id) {
 }
 /** Un motor con sus canciones: la primera suena por la izquierda y las demás por la derecha. */
 private class Mesa(val cs: List<Cancion>, seg: Double, val ritmo: Double = 8.0, private val abre: (String) -> Dec) {
+    /** Lo que hace la app al oír que se ha pasado de canción (en el hilo del sonido). */
+    @Volatile var alPasar: () -> Unit = {}
     val out = Salida((seg * SR).toInt(), ritmo); val ev = java.util.Collections.synchronizedList(ArrayList<Triple<Double, String, String>>())
     val e = NovaAudioEngine({ abre(it) }, out, object : NovaAudioEngine.Listener {
-        override fun onEvent(type: String, slot: Int, src: String?, pos: Double, dur: Double, msg: String?) { ev.add(Triple(out.n / SR.toDouble(), type, src ?: "")) }
+        override fun onEvent(type: String, slot: Int, src: String?, pos: Double, dur: Double, msg: String?) { ev.add(Triple(out.n / SR.toDouble(), type, src ?: "")); if (type == "gapless") alPasar() }
         override fun onSpectrum(bins: ByteArray?) {}
     }).also { out.e = it }
     /** Espera a que se haya oído hasta el segundo t (o a que esté claro que no va a llegar: un motor parado). */
@@ -91,6 +93,14 @@ private fun acabaAntes() {
     var paso = 0.0; var t = 8.5; while (t < 14) { val x = m.db(1, t, t + 0.01); val y = m.db(1, t + 0.01, t + 0.02); if (y > -30) paso = max(paso, y - max(-30.0, x)); t += 0.01 }
     check("una canción que acaba antes de lo que dice: la nueva sube del todo enseguida, sin un golpe de volumen", m.hueco(1.0, 22.0) < 0.12 && paso < 4 && m.db(1, 10.1, 12.0) > -0.5, "hueco %.2f s, el mayor salto en 10 ms %.1f dB, la nueva a los 0,6 s %.1f dB".format(m.hueco(1.0, 22.0), paso, m.db(1, 10.1, 12.0)))
 }
+private fun acabaMuchoAntes() {
+    // dice que dura 90 s y se acaba en el 50 (a Android lo engañan los MP3 sin índice): el cambio era en el 78, y la siguiente aún ni se había empezado
+    // a abrir. (Que se acabe justo ahí importa: el último trozo leído se gasta entero, y al volver a leer ya no queda nada)
+    val cs = listOf(Tono("a", 440.0, 90.0), Tono("b", 660.0, 40.0)); val m = Mesa(cs, 24.0, 0.0) { if (it == "a") lados(cs, it, acaba = 49.955, dice = 90.0) else lados(cs, it) }
+    m.e.start(); Motor.carga(m.e, "a", 49.0, 0.0); m.e.setItems(0, listOf(suave("b", 8.0, 78.0, 90.0))); m.fin()
+    check("una canción que se acaba mucho antes de lo que dice: entra la siguiente, sin error y sin hueco", m.veces("error", "a") == 0 && m.veces("gapless", "b") == 1 && m.hueco(0.5, 22.0) < 0.2 && m.db(1, 3.0, 8.0) > -1,
+        "${m.veces("error", "a")} errores, b entra ${m.veces("gapless", "b")} vez, hueco %.2f s, la nueva %.1f dB".format(m.hueco(0.5, 22.0), m.db(1, 3.0, 8.0)))
+}
 private fun abreLenta() {
     val cs = listOf(Tono("a", 440.0, 60.0), Tono("b", 660.0, 40.0)); val m = Mesa(cs, 34.0) { lados(cs, it, tarda = if (it == "b") 440 else 0) }   // (3,5 s de móvil)
     m.e.start(); Motor.carga(m.e, "a", 32.0, 0.0); m.e.setItems(0, listOf(suave("b", 6.0, 54.0, 60.0))); m.fin()
@@ -109,10 +119,13 @@ private fun gananciaTarde() {
     check("el volumen igualado que llega tarde entra poco a poco", paso < 2.0 && abs(m.db(0, 13.0, 15.0) + 9) < 0.4, "en medio segundo cambia %.1f dB como mucho; al final %.1f dB (tocan −9)".format(paso, m.db(0, 13.0, 15.0)))
 }
 private fun colaReenviada() {
+    // como la app (NovaCore.manda): la cola se vuelve a mandar en cualquier momento, también en el instante del cambio, y una vez más cada vez que se pasa a otra
     val cs = listOf(Tono("a", 440.0, 60.0), Tono("b", 660.0, 30.0), Tono("c", 880.0, 20.0)); val m = Mesa(cs, 66.0) { lados(cs, it) }
-    fun cola() = listOf(suave("b", 6.0, 54.0, 60.0), suave("c", 6.0, 24.0, 30.0))
-    m.e.start(); Motor.carga(m.e, "a", 34.0, 0.0); m.e.setItems(0, cola())
-    for (t in listOf(5.5, 8.0, 17.6, 18.5, 19.5, 21.0, 23.0)) { m.hasta(t); m.e.setItems(0, if (m.fuente(t) == "a") cola() else cola().drop(1)) }
+    val turno = Any(); val van = java.util.concurrent.atomic.AtomicInteger()
+    fun manda() = synchronized(turno) { m.e.setItems(0, listOf(suave("b", 6.0, 54.0, 60.0), suave("c", 6.0, 24.0, 30.0)).drop(van.get())) }
+    m.alPasar = { van.incrementAndGet(); Thread { manda() }.start() }
+    m.e.start(); Motor.carga(m.e, "a", 34.0, 0.0); manda()
+    for (t in listOf(5.5, 8.0, 17.6, 18.5, 19.5, 21.0, 22.98, 22.99, 23.0, 23.01, 23.02, 41.0, 43.5, 46.9, 47.0, 47.1)) { m.hasta(t); manda() }
     m.fin()
     check("la cola enviada otra vez en cualquier momento: cada canción entra una vez y en orden", m.veces("gapless", "b") == 1 && m.veces("gapless", "c") == 1 && m.cuando("gapless", "b") < m.cuando("gapless", "c") && m.veces("ended", "c") == 1 && m.hueco(1.0, 60.0) < 0.03,
         "b ${m.veces("gapless", "b")} vez, c ${m.veces("gapless", "c")} vez, final ${m.veces("ended", "c")}, hueco %.2f s".format(m.hueco(1.0, 60.0)))
@@ -281,7 +294,7 @@ private fun retratos(temas: List<Tema>) {
 private fun motor() {
     reglas(); sinComprimir()
     val ex = Executors.newFixedThreadPool(4)
-    listOf(::barraPasada, ::acabaAntes, ::abreLenta, ::gananciaDeOtra, ::gananciaTarde, ::colaReenviada, ::noAbre, ::aMano, ::moverBarra, ::sinAnalisis, ::otraVez, ::aunVolviendo, ::rodillo, ::frenoYRebobina, ::trucoSinFinal).map { f -> ex.submit(Callable { try { f() } catch (t: Throwable) { check(f.name, false, "error: $t") } }) }.forEach { it.get() }
+    listOf(::barraPasada, ::acabaAntes, ::acabaMuchoAntes, ::abreLenta, ::gananciaDeOtra, ::gananciaTarde, ::colaReenviada, ::noAbre, ::aMano, ::moverBarra, ::sinAnalisis, ::otraVez, ::aunVolviendo, ::rodillo, ::frenoYRebobina, ::trucoSinFinal).map { f -> ex.submit(Callable { try { f() } catch (t: Throwable) { check(f.name, false, "error: $t") } }) }.forEach { it.get() }
     ex.shutdown(); muchasSeguidas()
 }
 

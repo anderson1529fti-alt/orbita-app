@@ -12,8 +12,7 @@ object Listas {
 
     fun put(p: Map<String, Any?>) {
         val id = Json.s(p["id"])
-        val i = Lib.playlists.indexOfFirst { Json.s(it["id"]) == id }
-        if (i >= 0) Lib.playlists[i] = p else Lib.playlists.add(p)
+        Lib.listas(listOf(p))
         Store.putRec("playlists", id, Json.str(p))
         Nativo.onLists()
     }

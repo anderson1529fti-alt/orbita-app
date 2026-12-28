@@ -79,7 +79,26 @@ fun encaje() {
     val l = Encaje.reparte(1000, 440, 6, 10, 26, 190, 9999); es("la letra lo llena todo", listOf(l.arte, l.hueco, l.aire), listOf(500, 10, 0))
     val s = Encaje.reparte(300, 200, 0, 10, 26, 50, 353); es("sin huecos también", listOf(s.arte, s.aire), listOf(100, 0))
 }
+fun faltan() {
+    es("una de las que vienen que ya no está se va, y la que suena sigue", Cola.sin(Q, 1, setOf("d")), "abce".l() to 1); es("una de antes: la que suena baja un puesto", Cola.sin(Q, 1, setOf("a")), "bcde".l() to 0)
+    es("si se va la que suena, toca la que venía detrás", Cola.sin(Q, 1, setOf("b")), "acde".l() to 1); es("aunque se vayan varias seguidas", Cola.sin(Q, 1, setOf("b", "c", "d")), "ae".l() to 1)
+    es("si no venía ninguna, la última que queda", Cola.sin(Q, 4, setOf("e")), "abcd".l() to 3); es("si no queda ninguna, ninguna", Cola.sin(Q, 1, Q.toSet()), emptyList<String>() to -1)
+    es("repetida, se van las dos", Cola.sin("abcab".l(), 1, setOf("a")), "bcb".l() to 0); es("las que no están en la cola no cambian nada", Cola.sin(Q, 1, setOf("z")), Q to 1); es("sin nada puesto", Cola.sin(emptyList(), -1, setOf("a")), emptyList<String>() to -1)
+}
+/** Lo que haría la app con una cola en la que solo se abren las de [bien]: a cuál llega, y cuántas prueba. */
+private fun prueba(n: Int, desde: Int, repite: String, bien: Set<Int> = emptySet()): Pair<Int, Int> { var i = desde; var f = 0; while (i !in bien) { f++; i = Cola.trasFallo(n, i, repite, f); if (i < 0) break; check(f < 5000) }; return i to f }
+fun fallos() {
+    es("una que no se abre: la siguiente", Cola.trasFallo(5, 1, "off", 1), 2); es("la última: ahí se queda", Cola.trasFallo(5, 4, "off", 1), -1); es("la última, repitiendo la lista: la primera", Cola.trasFallo(5, 4, "all", 1), 0)
+    es("repitiendo esa misma no insiste con ella", Cola.trasFallo(5, 1, "one", 1), 2); es("una sola, aunque se repita: para", Cola.trasFallo(1, 0, "all", 1), -1)
+    es("si no se abre ninguna, no da vueltas sin fin", prueba(3, 0, "all"), -1 to 3); mira("tampoco con una lista larga: para antes de probarlas todas", prueba(2000, 0, "off").let { it.first == -1 && it.second <= 12 }, prueba(2000, 0, "off"))
+    es("se salta unas cuantas estropeadas seguidas", prueba(30, 2, "off", setOf(9)), 9 to 7)
+}
+fun cual() {
+    es("la siguiente", Cola.cual("abc".l(), 0, 1, "b"), 1); es("la de antes", Cola.cual("abc".l(), 1, -1, "a"), 0); es("la misma canción delante y detrás: hacia donde va", Cola.cual("aba".l(), 1, 1, "a"), 2); es("… y hacia atrás", Cola.cual("aba".l(), 1, -1, "a"), 0)
+    es("de la última a la primera, repitiendo la lista", Cola.cual("abc".l(), 2, 1, "a"), 0); es("más allá (se saltó una que no se abría)", Cola.cual("abcd".l(), 0, 1, "c"), 2); es("una que está antes y otra después: la de después", Cola.cual("cabxc".l(), 1, 1, "c"), 4)
+    es("no está", Cola.cual("abc".l(), 0, 1, "z"), -1); es("la misma otra vez, si solo hay una", Cola.cual("a".l(), 0, 1, "a"), 0)
+}
 fun main() {
-    mover(); quitar(); despues(); claves(); final(); losetas(); menu(); soltar(); veces(); encaje()
+    faltan(); fallos(); cual(); mover(); quitar(); despues(); claves(); final(); losetas(); menu(); soltar(); veces(); encaje()
     println(if (fallos == 0) "TODO BIEN: $van de $van" else "$fallos FALLOS de $van"); exitProcess(if (fallos == 0) 0 else 1)
 }

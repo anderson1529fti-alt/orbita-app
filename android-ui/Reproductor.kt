@@ -50,6 +50,8 @@ object Player {
     var sleepEnd = 0L; private set
     var sleepFade = 30000L; private set
 
+    /** La canción tuya que está sonando ahora mismo en el motor, o null (se puede preguntar desde cualquier hilo). */
+    fun sonando(): String? = if (mode == 0 && NovaCore.engine?.playing(slot) == true) queue.getOrNull(qi) else null
     fun current(): Track? = queue.getOrNull(qi)?.let { Lib.byId(it) }
     fun has(): Boolean = current() != null || Previa.manda()
     /** 9.0 · Suena algo de Órbita (la canción de ahora, o la sesión que se está haciendo). */
@@ -93,6 +95,7 @@ object Player {
                 Bar.dur = p.optDouble("dur", 0.0).let { if (it > 0) it else t.duration }
                 val pl = p.optBoolean("playing")
                 if (pl != playing) { playing = pl; Bar.playing = pl }
+                if (pl && Bar.pos > 2) fallos = 0
                 if (Bar.dur > 0 && (t.duration == 0.0 || kotlin.math.abs(t.duration - Bar.dur) > 1)) { t.duration = Bar.dur; Lib.save(t) }
             }
             sleepTick()
@@ -138,9 +141,31 @@ object Player {
 
     fun markManual() { listen?.manual = true }
 
+    /** Lo último que se pidió fue que sonara (y no dejarla puesta, en pausa). */
+    private var conSonido = false
+    /** 9.0 · Las que no se han podido abrir, seguidas. */
+    private var fallos = 0
+    /** 9.0 · La de ahora no se puede abrir (un formato raro, un archivo que ya no está): se dice y se pasa a la siguiente; si van muchas seguidas, se para. Con la música en pausa no se dice nada ni empieza a sonar otra. */
+    private fun fallo(t: Track) {
+        if (t.dev && Biblio.devState() != "granted") {   // (sin permiso no se abre ninguna del móvil: se para y, si está delante, se le pide)
+            if (conSonido) { fallos = 0; fadePause(suya = true); barSync(); if (Nativo.awake) Biblio.connect() }
+            return
+        }
+        if (t.dev) Biblio.syncDevice(false)   // (si ya no está en el móvil, así sale de tu música y de la cola)
+        if (!conSonido) return
+        fallos++; val my = gen; fun sigue() = Cola.trasFallo(queue.size, qi, Prefs.str("repeat", "off"), fallos)
+        if (sigue() < 0) {
+            Nativo.toast(if (fallos > 1) "No consigo abrir estas canciones. He parado la música." else "No consigo abrir «${t.title}».", 4000)
+            fallos = 0; fadePause(suya = true); barSync(); return
+        }
+        Nativo.toast("No consigo abrir «${t.title}». Paso a la siguiente.")
+        main.postDelayed({ if (my == gen) sigue().let { k -> if (k >= 0) { Radio.onNext(true); Bar.dir = 1; qi = k; loadCurrent(true) } } }, 600)
+    }
+
     /** «loadCurrent»: pone la canción de ahora (con un fundido corto si ya sonaba otra) y le dice al motor lo que sigue. */
     fun loadCurrent(autoplay: Boolean, xf: Double = 0.0, at: Double = 0.0) {
         val t = current() ?: return
+        conSonido = autoplay
         if (autoplay) Previa.aparta()   // (8.4 beta 4 · si sonaba una mezcla mientras se hacía, se pausa)
         val my = ++gen
         if (t.net) { loadNet(t, autoplay, at, my); return }
@@ -150,16 +175,7 @@ object Player {
             return
         }
         val src = Lib.src(t)
-        if (src == null) {
-            if (t.dev) {
-                Nativo.toast("No encuentro «${t.title}» en el móvil. Paso a la siguiente.")
-                if (qi + 1 < queue.size) { qi++; loadCurrent(autoplay, 0.0) }
-                Biblio.syncDevice(false)
-                return
-            }
-            Nativo.toast(if (t.demo) "Las pistas demo aún se están preparando, prueba en un segundo." else "No encuentro el archivo de esta canción.")
-            return
-        }
+        if (src == null) { if (t.demo) Nativo.toast("Las pistas de prueba aún se están preparando. Inténtalo en un segundo.") else fallo(t); return }
         // (9.0 · si la lista se acaba mientras Nova habla, termina la frase: solo se calla cuando empieza otra canción)
         if (autoplay) Voz.stop()
         if (!autoplay) {
@@ -293,12 +309,24 @@ object Player {
     /** Por dónde empieza: la que tiene un rato de silencio al principio, donde ya se oye. */
     private fun desde(t: Track, at: Double): Double { val i = Analizador.get(t)?.introStart ?: 0.0; return if (at <= 0.0 && i > 0.3 && i < 4 && !Mezcla.Aud.direct) i - 0.03 else at }
 
-    /** Una canción que se borra: fuera de la cola (y si sonaba, se para). */
-    fun removed(id: String) {
-        if (current()?.id == id) { try { NovaCore.stop(0); NovaCore.stop(1) } catch (ignored: Throwable) { }; playing = false; Bar.playing = false }
-        val ci = queue.indexOf(id)
-        if (ci != -1) { val q = queue.toMutableList(); q.removeAt(ci); queue = q; if (qi >= ci) qi = max(0, qi - 1); if (queue.isEmpty()) qi = -1 }
-        plKey = ""; barSync()
+    /**
+     * 9.0 · La cola, al día. [idas]: los números que ya no son de la canción que eran (la has borrado, se ha ido del móvil o ha cambiado de número); [n]: el
+     * que tienen ahora las que lo han cambiado. Si se va la que sonaba, sigue la que venía detrás; si no venía ninguna, queda puesta la última, en pausa.
+     */
+    fun alDia(idas: Set<String>, n: Map<String, String> = emptyMap()) {
+        // (a la que está sonando y solo ha cambiado de sitio no se le cambia el número a media canción)
+        val era = queue.getOrNull(qi) ?: ""; val puesta = if (era in idas) n[era] ?: era else era; val q0 = queue.mapIndexed { i, x -> if (i == qi) puesta else n[x] ?: x }
+        val fuera = idas.filterTo(HashSet()) { it !in n }; for (x in n.values) if (Lib.byId(x) == null) fuera.add(x)
+        val (q, i) = Cola.sin(q0, qi, fuera); if (q == queue) return
+        val sonaba = playing; val sigue = sonaba && q0.drop(qi + 1).any { it !in fuera }; val iba = if (puesta != era) position() else 0.0
+        queue = q; qi = i; plKey = ""
+        if (q.isEmpty()) {
+            try { NovaCore.stop(0); NovaCore.stop(1); NovaCore.sessionEnd() } catch (ignored: Throwable) { }
+            gen++; playing = false; Bar.playing = false; UiState.nowId = ""; barSync(); Nativo.look(true); Nativo.bgSync()
+        } else if (puesta in fuera) { markManual(); loadCurrent(sigue, if (sonaba) MANUAL_XF else 0.0) }
+        else if (puesta != era) loadCurrent(sonaba, 0.0, iba)
+        else { syncPlaylist(); barSync() }
+        Nativo.onQueue()
     }
 
     /** El volumen igualado de una canción (va con su nombre: nunca se le pega a otra). */
@@ -420,7 +448,7 @@ object Player {
         Voz.stop()
         if (mode == 2) { Calle.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
         if (mode == 3) { Tubo.pause(); playing = false; Bar.playing = false; netState(true); saveSession(true); return }
-        playing = false; Bar.playing = false
+        playing = false; Bar.playing = false; conSonido = false
         try { NovaCore.pausaSuave(ms.toInt()) } catch (ignored: Throwable) { }
         saveSession(true)
     }
@@ -432,7 +460,9 @@ object Player {
         if (mode == 2) { if (Calle.resume()) { playing = true; Bar.playing = true; netState(true) } else loadCurrent(true); return }
         if (mode == 3) { Tubo.resume(); playing = true; Bar.playing = true; netState(true); return }
         if (t.net) { loadCurrent(true); return }
-        if (Lib.src(t) == null && !t.demo) return
+        // (9.0 · si el motor no la tiene, o no pudo abrirla, se vuelve a poner: el botón nunca se queda sin hacer nada)
+        if (NovaCore.eng().let { it.rota(slot) || it.source(slot) != Lib.src(t) }) { loadCurrent(true, 0.0, Bar.pos); return }
+        conSonido = true
         try { NovaCore.sigueSuave(slot, 240) } catch (ignored: Throwable) { }
         playing = true; Bar.playing = true
     }
@@ -522,47 +552,49 @@ object Player {
                 if (sl >= 0 && sl != slot) return
                 val src = o.optString("src")
                 val auto = type == "gapless"
-                val rp = Prefs.str("repeat", "off")
-                val cand = if (auto && rp == "one") listOf(qi) else listOf((qi + 1) % max(1, queue.size), qi - 1)
-                var idx = -1
-                for (k in cand) if (k in queue.indices && Lib.byId(queue[k])?.let { Lib.src(it) } == src) idx = k
-                if (idx < 0) idx = queue.indexOfFirst { id -> Lib.byId(id)?.let { Lib.src(it) } == src }
+                // (9.0 · la más cercana hacia donde se va: la misma canción puede estar dos veces en la cola)
+                val id = Lib.bySrc(src)?.id ?: ""
+                val idx = if (auto && Prefs.str("repeat", "off") == "one" && queue.getOrNull(qi) == id) qi else Cola.cual(queue, qi, if (o.optInt("hacia", 1) < 0) -1 else 1, id)
                 Nativo.note((if (auto) "el motor pasó solo a la siguiente" else "el motor cambió de canción (botón)") + " → " + (if (idx < 0) "no está en la cola" else "#$idx"))
                 val left = sleepLeft()
                 if (auto && left != null && left < 4000) { sleepFinish(); return }
                 if (idx < 0) return
                 if (!auto) { markManual(); Mascota.saltada() }
-                playing = true; Bar.playing = true
+                conSonido = true; playing = true; Bar.playing = true
                 if (auto && idx == qi) { current()?.let { begin(it, again = true) }; return }
                 Bar.dir = if (idx >= qi || (idx == 0 && qi == queue.size - 1)) 1 else -1
                 qi = idx
                 current()?.let { begin(it) }
                 plKey = ""; syncPlaylist()
             }
-            "state" -> if (sl == slot) { playing = o.optBoolean("playing"); Bar.playing = playing; if (!playing) saveSession(true) }
+            "state" -> if (sl == slot) { playing = o.optBoolean("playing"); conSonido = playing; Bar.playing = playing; if (!playing) saveSession(true) }
             "ended" -> if (sl == slot) {
                 val left = sleepLeft()
                 if (left != null && left < 4000) { sleepFinish(); return }
                 next(true)
             }
-            "error" -> if (sl == slot) {
-                val t = current()
-                Nativo.toast(if (t != null) "No puedo reproducir «${t.title}» (formato no compatible). Paso a la siguiente." else "No puedo reproducir esta canción.")
-                if (t != null && queue.size > 1) main.postDelayed({ next(false) }, 600)
-            }
+            "error" -> if (sl == slot) current()?.let { if (o.optString("src") == Lib.src(it)) fallo(it) }
             "button" -> onButton(o)
             "noisy" -> {
                 val fresh = !o.has("t") || System.currentTimeMillis() - o.optLong("t") < 4000
-                if (o.optBoolean("handled")) { if (fresh) Nativo.toast("Auriculares desconectados: pausa"); playing = false; Bar.playing = false; return }
-                if (fresh && oyendo()) { fadePause(500); Nativo.toast("Auriculares desconectados: pausa") }
+                if (o.optBoolean("handled")) { conSonido = false; playing = false; Bar.playing = false }
+                val otras = fresh && callaLoDemas(); val esta = fresh && playing
+                if (esta) fadePause(500, suya = true)
+                if (fresh && (otras || esta || o.optBoolean("handled"))) Nativo.toast("Auriculares desconectados: pausa")
             }
             "sleep" -> if (sleepEnd > 0) sleepFinish()
             "focus" -> {
                 // (otra app quiere sonar: el motor baja y pausa solo con un fundido, y vuelve solo si puede)
-                if (o.optInt("value") == 1 && o.optBoolean("resumed")) { playing = true; Bar.playing = true }
+                if (o.optInt("value") == 1 && o.optBoolean("resumed")) { conSonido = true; playing = true; Bar.playing = true }
             }
             "resumed" -> { adopt(); }
         }
+    }
+
+    /** 9.0 · Sin los auriculares, por el altavoz no sigue nada: tampoco lo que no suena en el motor (una mezcla que se está haciendo, el karaoke, lo que escuchas en el Estudio, tu grabación). */
+    private fun callaLoDemas(): Boolean {
+        val p = Previa.suena(); if (p) Previa.pausa(); val k = Karaoke.calla(); val g = Actuacion.oyendo; if (g) Actuacion.para()
+        val e = Cabina.pvState == "sonando"; if (e) Cabina.stopPv(); return p || k || g || e
     }
 
     /** Un botón del aviso, los auriculares o el reloj que el motor le pasa a la app (lo que no es suyo). */
@@ -666,7 +698,7 @@ object Player {
         if (cur < 0 || ids.isEmpty()) return false
         slot = a.optInt("slot", 0)
         queue = ids; qi = cur
-        playing = a.optBoolean("playing"); Bar.playing = playing
+        playing = a.optBoolean("playing"); conSonido = playing; Bar.playing = playing
         val s = Json.obj(Prefs.get("session")); source = Json.s(s?.get("src")).ifEmpty { "library" }
         plKey = ""
         current()?.let { t ->

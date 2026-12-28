@@ -88,6 +88,8 @@ object Inicio {
     }
 
     // ---------------------------------------------------------------- arriba: la hora, el día y los avisos
+    /** Ha dicho «Luego» al aviso del permiso perdido: hasta que se vuelva a abrir Órbita no se repite. */
+    private var luegoPermiso = false
     private fun top(): JSONObject {
         val m = Momento.moment()
         val ban = JSONArray()
@@ -96,7 +98,13 @@ object Inicio {
                 .put("btns", JSONArray().put(btn("Descargar", primary = true, small = true) { Nativo.openExternal(u.url) })
                     .put(btn("Luego", small = true) { Prefs.set("skipUpdate", u.version); mark() })))
         }
-        if (Biblio.devState() != "granted" && !Prefs.bool("devWelcomeDone", false)) {
+        // (9.0 · y si Android le quita el permiso, se dice: las canciones siguen en la lista, pero no suenan)
+        val permiso = Biblio.devState(); val falta = Discoteca.avisoInicio(permiso, Lib.tracks.count { it.dev }, Prefs.bool("devWelcomeDone", false), luegoPermiso)
+        if (falta == "perdida") {
+            ban.put(JSONObject().put("b", Discoteca.PERDIDA).put("t", "Android le ha quitado el permiso. Dáselo otra vez y todo sigue como lo tenías.")
+                .put("btns", JSONArray().put(btn("Dar acceso", primary = true, small = true) { if (permiso == "denied") abreAjustesDelMovil() else Biblio.connect() })
+                    .put(btn("Luego", small = true) { luegoPermiso = true; mark() })))
+        } else if (falta == "estrena") {
             ban.put(JSONObject().put("b", "Conecta la música de tu móvil").put("t", "Dale acceso y Órbita reproducirá todas tus canciones directamente, sin copiarlas ni ocupar espacio extra.")
                 .put("btns", JSONArray().put(btn("Dar acceso", primary = true, small = true) { Prefs.set("devWelcomeDone", true); Biblio.connect(); mark() })
                     .put(btn("Luego", small = true) { Prefs.set("devWelcomeDone", true); mark() })))

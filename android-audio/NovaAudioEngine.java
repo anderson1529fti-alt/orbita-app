@@ -143,6 +143,8 @@ public final class NovaAudioEngine {
     /** Cuántas tramas hay ya descodificadas por delante de lo que suena, y si ya no queda nada que leer. */
     int reserva(int slot) { final Slot.Toma t = slots[slot].toma; return t == null ? 0 : t.ring.available(); }
     boolean acabado(int slot) { final Slot.Toma t = slots[slot].toma; return t == null || t.eof || t.failed; }
+    /** 9.0 · No tiene nada puesto, o lo que tiene no se ha podido abrir. */
+    public boolean rota(int slot) { final Slot.Toma t = slots[slot].toma; return t == null || t.failed; }
     public void setMaster(float v) { master = clamp(v, 0f, 1f); }
     public void setSleepGain(float v) { sleepGain = clamp(v, 0f, 1f); }
     /** 3.9 · Lleva el volumen del fundido a goal (0…1) en ms milisegundos; al llegar, done (en otro hilo). */
@@ -680,6 +682,7 @@ public final class NovaAudioEngine {
                             synchronized (cambio) { if (mover || !cola.isEmpty()) continue; if (r.available() <= rate / 20) { eof = true; return; } }
                             Thread.sleep(15); continue;
                         }
+                        if (lista == null) continue;   // (9.0 · se ha acabado mucho antes de lo que decía: la siguiente ni se había empezado a abrir)
                         if (!lista.hecha) { Thread.sleep(4); continue; }
                         if (lista.d == null) { suelta(); quita(nx); continue; }
                         if (!coge(nx, r)) continue;

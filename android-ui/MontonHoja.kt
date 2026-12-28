@@ -129,7 +129,7 @@ internal object Montones {
         cambia(m.clave, l.filterIndexed { j, _ -> j != k })
     }
     fun suma(id: String, nuevas: List<String>) { val p = lista(id) ?: return; val l = idsDe(p); val n = nuevas.filter { it !in l }; if (n.isEmpty()) return; cambia(id, l + n); Nativo.toast(if (n.size == 1) "Añadida a «${Json.s(p["name"])}»" else "${n.size} añadidas a «${Json.s(p["name"])}»") }
-    fun borra(m: Monton) { edita = false; Lib.playlists.removeAll { Json.s(it["id"]) == m.clave }; Store.delRec("playlists", m.clave); Nativo.onLists(); Nativo.toast("Lista borrada"); if (pila.size > 1) atras() else Hojas.fuera("monton") }
+    fun borra(m: Monton) { edita = false; Lib.sinLista(m.clave); Store.delRec("playlists", m.clave); Nativo.onLists(); Nativo.toast("Lista borrada"); if (pila.size > 1) atras() else Hojas.fuera("monton") }
     /** Una lista nueva (vacía, o con unas canciones), y se abre. */
     fun crea(nombre: String, ids: List<String> = emptyList()): String {
         val n = nombre.trim().take(60).ifEmpty { "Lista nueva" }; val id = Listas.uid("p")
@@ -303,6 +303,9 @@ internal fun TraerHoja(sk: Skin) {
         Titular("Traer música", sk, Modifier.padding(bottom = 6.dp))
         RenglonAj(Dib.MUSICA, "La de tu móvil", if (como.buscando) "Buscando canciones…" else if (st == "granted") Discoteca.canciones(n) + (if (n == 1) " conectada" else " conectadas") + ". Las nuevas aparecen solas" else if (st == "denied") "No hay permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio" else "Órbita la reproduce sin copiarla ni ocupar más", sk, primero = true) {
             BotonAj(if (st == "granted") "Actualizar" else "Conectar", sk, Modifier.spot("traer-movil"), principal = st != "granted", activo = !como.buscando) { Biblio.connect() }
+        }
+        if (como.quitadas > 0) RenglonAj(Dib.OCULTA, if (como.quitadas == 1) "Una canción quitada de Órbita" else "${como.quitadas} canciones quitadas de Órbita", "Siguen en tu móvil".let { if (como.quitadas == 1) "Sigue en tu móvil" else it }, sk) {
+            BotonAj("Recuperar", sk, Modifier.spot("traer-quitadas"), activo = !como.buscando) { Biblio.devuelve() }
         }
         RenglonAj(Dib.COPIA, "Elegir archivos", "Se guardan dentro de Órbita, tal cual, con su título y su portada", sk) { BotonAj("Elegir", sk, Modifier.spot("traer-archivos")) { Biblio.pick() } }
         RenglonAj(Dib.MIC, "Cantada por ti", "Trae una grabación o grábate", sk) { BotonAj("Tu voz", sk, Modifier.spot("traer-voz")) { Ventanas.gone("traer"); Nativo.go("voz") } }

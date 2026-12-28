@@ -81,6 +81,16 @@ fun avisos() {
     fun va(que: String, x: String, permiso: String, buscando: Boolean = false, malas: Int = 0, vistas: Int = 0, suyas: Int = 10) { val a = Discoteca.aviso(permiso, buscando, malas, vistas, suyas); mira(que, (a?.clave ?: "") == x, a?.clave) }
     va("todo bien: nada", "", "granted"); va("buscando, lo dice", "busca", "granted", buscando = true); va("sin permiso, eso primero", "conecta", "prompt", malas = 4); va("dijo que no: cómo cambiarlo", "ajustes", "denied")
     va("algunas suenan mal", "malas", "granted", malas = 3); va("ya lo ha visto: no insiste", "", "granted", malas = 3, vistas = 3); va("hay más que entonces", "malas", "granted", malas = 5, vistas = 3); va("sin canciones no hace falta: ya lo dice la pantalla vacía", "", "prompt", suyas = 0)
+    // (el repaso final) el permiso que se pierde: Android se lo quita a las apps que llevan meses sin abrirse, y las canciones siguen en la lista
+    fun pierde(que: String, x: String, a: Aviso9?) = mira(que, "${a?.clave}|${a?.dice}" == x, "${a?.clave}|${a?.dice}")
+    pierde("tenía permiso y ya no: lo que pasa de verdad", "conecta|Órbita ya no puede abrir tu música", Discoteca.aviso("prompt", false, 0, 0, 40, 40))
+    pierde("… y ya no deja preguntar: a los ajustes del móvil", "ajustes|Órbita ya no puede abrir tu música", Discoteca.aviso("denied", false, 0, 0, 40, 3))
+    pierde("solo tiene canciones traídas: nunca la conectó", "conecta|Falta la música de tu móvil", Discoteca.aviso("prompt", false, 0, 0, 6, 0))
+    pierde("con permiso no dice nada", "null|null", Discoteca.aviso("granted", false, 0, 0, 40, 40))
+    fun inicio(que: String, x: String, permiso: String, delMovil: Int, visto: Boolean, luego: Boolean) = Discoteca.avisoInicio(permiso, delMovil, visto, luego).let { mira(que, it == x, it) }
+    inicio("Inicio, recién puesta: que la conecte", "estrena", "prompt", 0, false, false); inicio("dijo «Luego» y no tiene ninguna del móvil: no insiste nunca más", "", "prompt", 0, true, false)
+    inicio("la perdió, aunque ya hubiera visto la bienvenida: se le dice", "perdida", "prompt", 214, true, false); inicio("… también si Android ya no deja preguntar", "perdida", "denied", 214, true, false)
+    inicio("dijo «Luego»: hoy no se repite", "", "prompt", 214, true, true); inicio("con permiso, nada", "", "granted", 214, false, false)
     mira("una o varias", Discoteca.aviso("granted", false, 1, 0, 9)!!.dice == "Una canción tiene poca calidad" && Discoteca.aviso("granted", false, 12, 0, 40)!!.dice == "12 canciones tienen poca calidad", Discoteca.aviso("granted", false, 1, 0, 9)!!.dice)
 }
 

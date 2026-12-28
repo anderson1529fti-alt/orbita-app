@@ -92,21 +92,27 @@ object Biblio {
     }
 
     // ---------------------------------------------------------------- cómo está
-    /** Cómo está la música: el permiso para leer la del móvil, si se está buscando, cuántas son de él, cuántas suenan mal y si se ven las de prueba. */
-    data class Estado(val permiso: String = "prompt", val buscando: Boolean = false, val delMovil: Int = 0, val malas: Int = 0, val prueba: Boolean = true)
+    /** Cómo está la música: el permiso para leer la del móvil, si se está buscando, cuántas son de él, cuántas suenan mal, si se ven las de prueba y cuántas has quitado de Órbita. */
+    data class Estado(val permiso: String = "prompt", val buscando: Boolean = false, val delMovil: Int = 0, val malas: Int = 0, val prueba: Boolean = true, val quitadas: Int = 0)
     /** Se vuelve a mirar (las pantallas solo cambian si algo es distinto). */
-    fun mira() { UiState.musica = Estado(devState(), scanning, Lib.tracks.count { it.dev }, Lib.tracks.count { mala(it) }, !Prefs.bool("hideDemos", false)) }
+    fun mira() {
+        val antes = UiState.musica.permiso
+        UiState.musica = Estado(devState(), scanning, Lib.tracks.count { it.dev }, Lib.tracks.count { mala(it) }, !Prefs.bool("hideDemos", false), quitadas)
+        if (UiState.musica.permiso != antes) Inicio.mark()   // (su aviso, el de que falta el permiso, sale o se va)
+    }
     fun mala(t: Track): Boolean = !t.demo && quality(t)?.tier == "baja"
 
     // ---------------------------------------------------------------- la música del móvil (sin copiarla)
     @Volatile var scanning = false; private set
     /** (pruebas) cuántas veces ha terminado de leer la música del móvil */
     @Volatile var scans = 0; private set
+    /** Las que has quitado de Órbita y siguen en el móvil. */
+    @Volatile private var quitadas = 0
     private var lastState = ""
     private fun perm(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
     fun devState(): String {
-        val a = Nativo.act ?: return "prompt"
+        val a = Nativo.act ?: Store.app ?: return "prompt"   // (también con la pantalla cerrada: el reproductor lo pregunta)
         if (ContextCompat.checkSelfPermission(a, perm()) == PackageManager.PERMISSION_GRANTED) return "granted"
         return if (lastState == "denied") "denied" else "prompt"
     }
@@ -145,7 +151,7 @@ object Biblio {
         if (devState() != "granted") { mira(); return }
         scanning = true; mira()
         io.execute {
-            var msg: String? = null; var msg2: String? = null
+            var msg: String? = null; var msg2: String? = null; var otraVez = false
             try {
                 val hidden = (Json.list(Prefs.get("devHidden")) ?: emptyList()).map { Json.s(it) }.toSet()
                 val modern = Build.VERSION.SDK_INT >= 29
@@ -157,7 +163,9 @@ object Biblio {
                 if (Build.VERSION.SDK_INT >= 30) cols.add("genre")
                 class F(val id: String, val uri: String, val title: String?, val artist: String?, val album: String?, val dur: Double, val size: Long, val mime: String?, val name: String?, val added: Long, val folder: String, val genre: String?, val pista: Int)
                 val found = ArrayList<F>()
-                a.contentResolver.query(base, cols.toTypedArray(), MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.DATE_ADDED + " DESC")?.use { c ->
+                // (9.0 · si Android no contesta, no es que no haya canciones: no se sabe, y no se quita ninguna)
+                val lista = a.contentResolver.query(base, cols.toTypedArray(), MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.DATE_ADDED + " DESC") ?: throw IllegalStateException("Android no da su lista de música")
+                lista.use { c ->
                     val iG = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex("genre") else -1
                     while (c.moveToNext()) {
                         val dur = c.getLong(4); if (dur in 1 until 20000) continue
@@ -168,51 +176,29 @@ object Biblio {
                             c.getString(6), c.getString(7), c.getLong(8) * 1000L, folderName(c.getString(9), modern), if (iG >= 0) c.getString(iG) else null, c.getInt(10)))
                     }
                 }
-                val seen = HashSet<String>(); var added = 0
-                val dirty = ArrayList<Track>()
-                synchronized(Lib) {
-                    for (f in found) {
-                        val id = "dev:" + f.id; seen.add(id)
-                        if (id in hidden) continue
-                        val baseName = (f.name ?: "").replace(Regex("\\.[^.]+$"), "")
-                        val title = cleanTag(f.title, baseName.ifEmpty { "Sin título" }); val artist = cleanTag(f.artist, "Artista desconocido"); val album = cleanTag(f.album, "")
-                        val genre = if (!f.genre.isNullOrEmpty()) cleanTag(f.genre, "") else null
-                        val t = Lib.byId(id)
-                        if (t != null) {
-                            var changed = false
-                            if (!t.edited) {
-                                if (t.title != title) { t.title = title; changed = true }
-                                if (t.artist != artist) { t.artist = artist; changed = true }
-                                if (t.album != album) { t.album = album; changed = true }
-                                if (genre != null && t.genre != genre) { t.genre = genre; changed = true }
-                            }
-                            if (t.pista != f.pista) { t.pista = f.pista; changed = true }
-                            // (el archivo es otro, o antes se estaba copiando y aún no se sabía cuánto dura: eso y su portada, otra vez)
-                            if (t.uri != f.uri || t.size != f.size || t.duration <= 0 && f.dur > 0) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; if (!t.edited) t.artChecked = false; changed = true }
-                            if (changed) dirty.add(t)
-                        } else {
-                            val nt = Track(id)
-                            nt.dev = true; nt.uri = f.uri; nt.mime = f.mime ?: ""; nt.title = title; nt.artist = artist; nt.album = album; if (genre != null) nt.genre = genre
-                            nt.duration = f.dur; nt.size = f.size; nt.codec = codecOf(f.mime, f.name); nt.folder = f.folder; nt.pista = f.pista
-                            nt.addedAt = (if (f.added > 0) f.added else System.currentTimeMillis()).toDouble()
-                            Lib.add(nt); dirty.add(nt); added++
-                        }
-                    }
-                    Store.tx { for (t in dirty) Lib.save(t) }
-                    val gone = Lib.tracks.filter { it.dev && it.id !in seen }
-                    if (gone.isNotEmpty()) { Store.tx { for (t in gone) { Lib.remove(t.id); Store.delRec("tracks", t.id) } } }
-                    val n = Lib.tracks.count { it.dev }
-                    if (manual) msg = if (added > 0) "$added ${if (added == 1) "canción nueva" else "canciones nuevas"} del móvil" else "Tu música está al día ($n canciones)"
-                    else if (added > 0) msg = "$added ${if (added == 1) "canción nueva" else "canciones nuevas"} en tu móvil"
-                    if (gone.isNotEmpty() && manual) msg2 = "${gone.size} ya no están en el móvil y las he quitado"
+                val todas = found.map { f ->
+                    val nt = Track("dev:" + f.id); val baseName = (f.name ?: "").replace(Regex("\\.[^.]+$"), "")
+                    nt.dev = true; nt.uri = f.uri; nt.mime = f.mime ?: ""; if (!f.genre.isNullOrEmpty()) nt.genre = cleanTag(f.genre, "")
+                    nt.title = cleanTag(f.title, baseName.ifEmpty { "Sin título" }); nt.artist = cleanTag(f.artist, "Artista desconocido"); nt.album = cleanTag(f.album, "")
+                    nt.duration = f.dur; nt.size = f.size; nt.codec = codecOf(f.mime, f.name); nt.folder = f.folder; nt.pista = f.pista
+                    nt.addedAt = (if (f.added > 0) f.added else System.currentTimeMillis()).toDouble(); nt
                 }
+                val v = Ausentes.alDia(todas, hidden, Player.sonando()); otraVez = v.tomados
+                if (v.tomados) { Analizador.suelta(); Cerebro.genresChanged(); Prefs.set("devHidden", v.ocultas) }
+                val fuera = if (v.tomados) v.ocultas.toSet() else hidden; quitadas = todas.count { it.id in fuera }
+                if (v.idas.isNotEmpty() || v.n.isNotEmpty()) main.post { if (v.tomados) vaciaPortadas(); Player.alDia(v.idas, v.n); Nativo.onLists() }
+                msg = if (v.nuevas > 0) "${v.nuevas} ${if (v.nuevas == 1) "canción nueva" else "canciones nuevas"} " + (if (manual) "del móvil" else "en tu móvil")
+                    else if (v.han > 0) (if (v.han == 1) "Ha vuelto 1 canción, como la tenías" else "Han vuelto ${v.han} canciones, como las tenías")
+                    else if (manual) "Tu música está al día (${Discoteca.canciones(Lib.tracks.count { it.dev })})" else null
+                if (v.menos > 0 && manual) msg2 = if (v.menos == 1) "1 canción ya no está en el móvil y la he quitado" else "${v.menos} canciones ya no están en el móvil y las he quitado"
                 Prefs.set("devConnected", true)
-                if (added > 0) Nativo.bg.execute { try { Memoria.reconoce() } catch (t: Throwable) { Nativo.note("memoria, las que vuelven: ${t.message}") } }
+                if (v.tomados || v.nuevas + v.han + v.n.size > 0) Nativo.bg.execute { try { if (v.tomados) Memoria.cuentaDeNuevo(v.n) else Memoria.reconoce() } catch (t: Throwable) { Nativo.note("memoria, las que vuelven: ${t.message}") } }
             } catch (t: Throwable) { if (manual) msg = "No he podido leer la música del móvil."; Nativo.note("móvil: ${t.message}") }
             main.post {
                 scanning = false; scans++
                 Nativo.libraryChanged()
                 msg?.let { Nativo.toast(it) }; msg2?.let { m -> main.postDelayed({ Nativo.toast(m) }, 2700) }
+                if (otraVez) syncDevice(false)   // (las que quitaste de Órbita ya se sabe cuáles son: sin ellas)
                 crawlArt()
             }
         }
@@ -263,7 +249,7 @@ object Biblio {
 
     /** «fetchArt»: la portada de una canción del móvil (la de dentro del archivo o la que tenga Android). */
     fun fetchArt(t: Track, after: (() -> Unit)? = null) {
-        if (!t.dev || t.artChecked) return
+        if (!t.dev || t.artChecked || devState() != "granted") return   // (sin permiso no se puede mirar: no se da por mirada)
         val a = Store.app ?: return   // (9.0 beta 5 · no la pantalla: con la música sonando y la app cerrada, esa canción se quedaba sin portada para siempre)
         t.artChecked = true
         io.execute {
@@ -319,19 +305,21 @@ object Biblio {
         Mascota.pasa(if (t.liked) Suceso.ME_GUSTA else Suceso.YA_NO_GUSTA)
     }
 
-    /** «deleteTrack»: una importada se borra; una del móvil solo se quita de Órbita (el archivo sigue ahí). */
-    fun delete(id: String) {
+    /** «deleteTrack»: una importada se borra; una del móvil solo se quita de Órbita (el archivo sigue ahí), menos si también se ha borrado de él ([delMovil]). */
+    fun delete(id: String, delMovil: Boolean = false) {
         val t = Lib.byId(id) ?: return
         if (t.demo) return
-        if (t.dev) { val h = (Json.list(Prefs.get("devHidden")) ?: emptyList()).map { Json.s(it) }.toMutableSet(); h.add(id); Prefs.set("devHidden", h.toList()) }
-        Player.removed(id)
+        if (t.dev && !delMovil) { val h = (Json.list(Prefs.get("devHidden")) ?: emptyList()).map { Json.s(it) }.toMutableSet(); h.add(id); Prefs.set("devHidden", h.toList()); quitadas++ }
+        if (t.dev) Ausentes.quita(t)
+        Player.alDia(setOf(id))
         Lib.remove(id)
+        if (!t.dev) { Store.dropBlobs("audio", id); Store.delRec("audio", id); Store.dropBlobs("tracks", id) }
         Store.delRec("tracks", id)
-        if (!t.dev) { Store.dropBlobs("audio", id); Store.delRec("audio", id) }
-        Store.dropBlobs("tracks", id)
         Nativo.libraryChanged()
-        Nativo.toast(if (t.dev) "Quitada de Órbita (el archivo sigue en tu móvil)" else "Canción borrada")
+        Nativo.toast(if (delMovil) "Canción borrada del móvil" else if (t.dev) "Quitada de Órbita (el archivo sigue en tu móvil)" else "Canción borrada")
     }
+    /** 9.0 · Las que quitaste de Órbita y siguen en el móvil: otra vez en tu música, como estaban. */
+    fun devuelve() { Prefs.set("devHidden", emptyList<String>()); quitadas = 0; syncDevice(false) }
 
     // ---------------------------------------------------------------- añadir canciones (desde el selector del móvil)
     private val AUDIO_RE = Regex("\\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm|caf|3gp|amr)$", RegexOption.IGNORE_CASE)

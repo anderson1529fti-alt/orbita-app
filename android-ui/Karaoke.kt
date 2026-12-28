@@ -1187,8 +1187,10 @@ internal object Karaoke {
 
     // ---------------------------------------------------------------- el foco del sonido (una llamada, otra app)
     private val alCambiar = AudioManager.OnAudioFocusChangeListener { c ->
-        if (c == AudioManager.AUDIOFOCUS_LOSS || c == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) main.post { if (sonando) { sonando = false; ver++ } }
+        if (c == AudioManager.AUDIOFOCUS_LOSS || c == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) main.post { calla() }
     }
+    /** Se pausa, si sonaba (una llamada, otra app, los auriculares que se desconectan). */
+    fun calla(): Boolean { if (!sonando) return false; sonando = false; ver++; return true }
     private fun pideFoco() {
         val am = Nativo.act?.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {

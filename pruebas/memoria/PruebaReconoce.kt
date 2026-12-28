@@ -28,7 +28,45 @@ fun pruebaReconoce() {
     // y si vuelve a cambiar, todo lo de antes va a la de ahora
     es(Reconoce.suma(emptyMap(), mapOf("a" to "b")), mapOf("a" to "b")); es(Reconoce.suma(mapOf("a" to "b", "c" to "d"), mapOf("b" to "e")), mapOf("a" to "e", "c" to "d", "b" to "e"))
     es(Reconoce.suma(mapOf("a" to "b"), mapOf("b" to "a")), mapOf("b" to "a"))                 // (ha vuelto a la de antes: sin dar vueltas)
+    // lo guardado con el número de antes (una lista, un proyecto, tus notas del karaoke), con el de ahora
+    val nn = mapOf("dev:12" to "dev:90", "dev:90" to "dev:5")
+    es(Reconoce.cambia("""{"trackIds":["dev:12","dev:123","t12","dev:90"],"intros":{"dev:12":"Hola"}}""", nn), """{"trackIds":["dev:90","dev:123","t12","dev:5"],"intros":{"dev:90":"Hola"}}""")
+    es(Reconoce.cambia("karNota:dev:12:2", nn), "karNota:dev:90:2"); es(Reconoce.cambia("dev:12~2>dev:90", nn), "dev:90~2>dev:5"); es(Reconoce.cambia("dev:12", emptyMap()), "dev:12")
+    es(Reconoce.lista(listOf("a", "dev:12", "dev:90", "b"), mapOf("dev:12" to "dev:90")), listOf("a", "dev:90", "b")); es(Reconoce.lista(listOf("a", "b", "a"), nn), listOf("a", "b", "a"))
     es(Reconoce.suelta("dev:20"), "antes:dev:20"); es(Reconoce.suelta("antes:dev:20"), "antes:dev:20")
+    // (el de una que falta, apuntada aparte; y las sueltas de una copia, que ya no son de ningún número, se quedan como están)
+    es(Reconoce.cambia("""["falta:1","falta:12","antes:dev:12","dev:12"]""", mapOf("falta:1" to "dev:7", "dev:12" to "falta:9")), """["dev:7","falta:12","antes:dev:12","falta:9"]""")
+
+    // el mismo número, ¿es la misma canción? (en otro móvil con todo lo de este, o si Android hace su lista de nuevo, puede ser cualquiera)
+    fun otra(a: Reconoce.Ficha, b: Reconoce.Ficha) = Reconoce.otra(a, b, ::clave)
+    mira("se llama igual: es la misma, aunque ahora dure otra cosa", !otra(fi("dev:20", "Faros"), fi("dev:20", "FAROS", "kora", 231.0)))
+    mira("ni se llama igual ni dura lo mismo: es otra", otra(fi("dev:20", "Faros"), fi("dev:20", "Pulso", "Los Rayos", 187.0)) && otra(fi("dev:20", "Faros"), fi("dev:20", "Pulso", "Los Rayos", 200.4)))
+    mira("le has puesto los datos al archivo con otra app: es la misma", !otra(fi("dev:20", "faros_final_01", "Artista desconocido"), fi("dev:20", "Luz de mar")))
+    mira("la misma, bajada otra vez con otros datos: es la misma", !otra(fi("dev:20", "Faros (Audio)", "Artista desconocido", 200.0), fi("dev:20", "Faros", "Kora", 203.1)))
+    mira("comparten una palabra, y nada más: es otra", otra(fi("dev:20", "Noche de mar"), fi("dev:20", "Otra noche", "Los Rayos", 311.0)))
+    mira("le cambiaste el nombre en Órbita: por lo que dura", !otra(fi("dev:20", "La mía", c = true), fi("dev:20", "faros_01", "", 200.3)) && otra(fi("dev:20", "La mía", c = true), fi("dev:20", "Pulso", "", 187.0)))
+    mira("si no se sabe cuánto dura, no se dice que es otra", !otra(fi("dev:20", "Faros", d = 0.0), fi("dev:20", "Pulso", d = 187.0)) && !otra(fi("dev:20", "Faros"), fi("dev:20", "Pulso", d = 0.0)))
+
+    // se vuelve a mirar el móvil: cuáles son las de siempre, cuáles se han ido, cuáles vuelven y con qué número
+    var c9 = 0
+    fun compara(tenia: List<Reconoce.Ficha>, hay: List<Reconoce.Ficha>, faltaban: List<Reconoce.Ficha> = emptyList()): String { c9 = 0; val c = Reconoce.compara(tenia, hay, faltaban, ::clave) { "falta:${++c9}" }
+        fun m(m: Map<String, String>) = m.entries.joinToString(" ") { "${it.key}>${it.value}" }
+        return "nuevas ${c.nuevas.joinToString(" ")} | idas ${c.idas.joinToString(" ")} | son ${m(c.son)} | aparte ${m(c.aparte)} | n ${m(c.n)}" }
+    val faros = fi("dev:20", "Faros"); val pulso = fi("dev:31", "Pulso", "Los Rayos", 187.0); val luna = fi("dev:40", "Luna", "Zoé", 254.0)
+    fun Reconoce.Ficha.con(id: String) = Reconoce.Ficha(id, titulo, artista, dura, src, cambiada)
+    es(compara(listOf(faros, pulso), listOf(pulso, faros)), "nuevas  | idas  | son  | aparte  | n ")
+    es(compara(listOf(faros), listOf(faros, pulso)), "nuevas dev:31 | idas  | son  | aparte  | n ")
+    es(compara(listOf(faros, pulso), listOf(faros)), "nuevas  | idas dev:31 | son  | aparte  | n ")                                          // (se ha ido)
+    es(compara(listOf(faros), listOf(faros, pulso), listOf(pulso)), "nuevas dev:31 | idas  | son dev:31>dev:31 | aparte  | n ")               // (vuelve, con su número)
+    es(compara(listOf(faros), listOf(faros, pulso.con("dev:77")), listOf(pulso)), "nuevas dev:77 | idas  | son dev:31>dev:77 | aparte  | n dev:31>dev:77")   // (con otro)
+    es(compara(listOf(faros, pulso), listOf(faros, pulso.con("dev:77"))), "nuevas dev:77 | idas dev:31 | son dev:31>dev:77 | aparte  | n dev:31>dev:77")     // (de un golpe: la has pasado a otra carpeta)
+    es(compara(listOf(faros, pulso, luna), listOf(faros.con("dev:31"), pulso.con("dev:40"), luna.con("dev:20"))),                              // (otro móvil: todas cambiadas entre sí)
+        "nuevas dev:31 dev:40 dev:20 | idas dev:20 dev:31 dev:40 | son dev:20>dev:31 dev:31>dev:40 dev:40>dev:20 | aparte  | n dev:20>dev:31 dev:31>dev:40 dev:40>dev:20")
+    // … y se abre Órbita cuando aún están llegando: la que falta se apunta aparte (su número ya es de otra) y, al llegar, es ella
+    es(compara(listOf(faros, pulso), listOf(pulso.con("dev:20"))), "nuevas dev:20 | idas dev:20 dev:31 | son dev:31>dev:20 | aparte dev:20>falta:1 | n dev:31>dev:20 dev:20>falta:1")
+    es(compara(listOf(pulso.con("dev:20")), listOf(pulso.con("dev:20"), faros.con("dev:21")), listOf(faros.con("falta:1"))), "nuevas dev:21 | idas  | son falta:1>dev:21 | aparte  | n falta:1>dev:21")
+    es(compara(emptyList(), listOf(luna.con("dev:20")), listOf(faros)), "nuevas dev:20 | idas  | son  | aparte dev:20>falta:1 | n dev:20>falta:1")   // (faltaba, y ahora su número es de otra)
+    es(compara(listOf(faros), listOf(faros), listOf(faros)), "nuevas  | idas  | son  | aparte  | n ")                                          // (apuntada dos veces: manda la que está)
 
     // la historia de una canción va con ella
     val hoy = ms(2026, 12, 23); val ev = inventa(ms(2025, 1, 1), hoy, 9000, kotlin.random.Random(31)); val db = BaseFalsa(ev)

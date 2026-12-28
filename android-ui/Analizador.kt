@@ -48,6 +48,8 @@ object Analizador {
     } }
     /** (las pruebas) Se olvida de todo lo que ha escuchado. */
     fun olvida() { for (t in ArrayList(Lib.tracks)) Store.delRec("analysis", t.id); cache.clear(); missing.clear() }
+    /** Los números de las canciones ya son otros: lo que se tenía a mano no vale (lo guardado, sí). */
+    fun suelta() { cache.clear(); missing.clear() }
     /** Si ya se ha escuchado (y se sabe sin tener que leerlo). */
     fun sabe(id: String): Boolean = cache.containsKey(id)
 

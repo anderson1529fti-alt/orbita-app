@@ -89,7 +89,9 @@ object Libreta {
     /** Canciones que han vuelto con otro número ([Memoria.reconoce]): sus partes y lo que has hecho con ellas, a la de ahora. */
     fun vuelven(n: Map<String, String>) {
         abre()
-        for ((a, b) in n) { val p = partes.remove(a) ?: continue; escribe("partes", a, null); val y = partes[b]; if (y == null || y.menos(p)) { partes[b] = p; escribe("partes", b, Json.str(p.guarda())) } }
+        // (primero salen todas: dos pueden haberse cambiado el número)
+        val van = n.mapNotNull { (a, b) -> partes.remove(a)?.let { b to it.also { escribe("partes", a, null) } } }
+        for ((b, p) in van) { val y = partes[b]; if (y == null || y.menos(p)) { partes[b] = p; escribe("partes", b, Json.str(p.guarda())) } }
         synchronized(obras) { for (i in obras.indices) { val o = obras[i]; if (o.ids.any { it in n }) { val x = Obra(o.ts, o.que, o.titulo, o.ids.map { n[it] ?: it }, o.nota); obras[i] = x; escribe("hecho", x.clave, x.guarda()) } } }
         cambia()
     }

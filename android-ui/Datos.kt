@@ -45,6 +45,29 @@ class Track(val id: String) {
         return m
     }
 
+    /** El archivo, como lo ve ahora el móvil ([x]). Lo que le hayas cambiado tú se queda. Devuelve si es distinto en algo. */
+    fun alDia(x: Track): Boolean {
+        var c = false
+        if (!edited) {
+            if (title != x.title) { title = x.title; c = true }
+            if (artist != x.artist) { artist = x.artist; c = true }
+            if (album != x.album) { album = x.album; c = true }
+            if (x.genre.isNotEmpty() && genre != x.genre) { genre = x.genre; c = true }
+        }
+        if (pista != x.pista) { pista = x.pista; c = true }
+        // (el archivo es otro, o antes se estaba copiando y aún no se sabía cuánto dura: eso y su portada, otra vez)
+        if (uri != x.uri || size != x.size || duration <= 0 && x.duration > 0) { uri = x.uri; size = x.size; if (x.duration > 0) duration = x.duration; if (!edited) artChecked = false; c = true }
+        return c
+    }
+
+    /** Recupera lo tuyo de [m], otro registro de esta canción (el de una copia de seguridad, o el que tenía antes de faltar del móvil): de cada cosa, lo que más. */
+    fun recupera(m: Map<String, Any?>) {
+        liked = liked || Json.b(m["liked"]); plays = maxOf(plays, Json.l(m["plays"]).toInt()); lastPlayed = maxOf(lastPlayed, Json.d(m["lastPlayed"]))
+        skips = maxOf(skips, Json.l(m["skips"]).toInt()); listenSec = maxOf(listenSec, Json.d(m["listenSec"]))
+        Json.list(m["hours"])?.map { Json.d(it) }?.let { r -> if (r.size == 24) { val h = hours?.takeIf { it.size == 24 } ?: MutableList(24) { 0.0 }; for (i in 0 until 24) h[i] = maxOf(h[i], r[i]); hours = h } }
+        if (Json.b(m["edited"]) && !edited) { title = Json.s(m["title"]); artist = Json.s(m["artist"]); album = Json.s(m["album"]); edited = true }
+    }
+
     companion object {
         private val KNOWN = setOf("id", "title", "artist", "album", "genre", "duration", "addedAt", "liked", "plays", "lastPlayed", "cover", "thumb",
             "coverHue", "coverSat", "size", "codec", "mine", "srcKey", "dev", "uri", "mime", "folder", "pista", "artChecked", "edited", "skips", "listenSec", "hours")
@@ -81,27 +104,34 @@ object Prefs {
 
 /** La biblioteca: las canciones (del móvil, importadas y de prueba), las listas, las grabaciones y lo que quieres. */
 object Lib {
-    val tracks = ArrayList<Track>()
+    // (9.0 · ni una lista ni la otra cambian por dentro: se pone otra entera. Así la pantalla puede recorrerlas mientras se mira el móvil o llegan canciones)
+    @Volatile var tracks: List<Track> = emptyList(); private set
     private val byId = java.util.concurrent.ConcurrentHashMap<String, Track>()
-    var playlists: MutableList<Map<String, Any?>> = ArrayList()
+    @Volatile var playlists: List<Map<String, Any?>> = emptyList(); private set
     var loaded = false; private set
 
     @Synchronized fun load() {
-        tracks.clear(); byId.clear(); bySrc.clear()
-        for ((_, v) in Store.recs("tracks")) {
-            val t = Json.obj(Json.parseOr(v, null))?.let { Track.from(it) } ?: continue
-            tracks.add(t); byId[t.id] = t
-        }
-        for (t in Demos.entries()) { tracks.add(t); byId[t.id] = t }
-        playlists = Store.recs("playlists").mapNotNull { Json.obj(Json.parseOr(it.second, null)) }.toMutableList()
+        byId.clear(); bySrc.clear(); val l = ArrayList<Track>()
+        for ((_, v) in Store.recs("tracks")) Json.obj(Json.parseOr(v, null))?.let { Track.from(it) }?.let { l.add(it) }
+        l.addAll(Demos.entries()); for (t in l) byId[t.id] = t
+        tracks = l; playlists = Store.recs("playlists").mapNotNull { Json.obj(Json.parseOr(it.second, null)) }
         loaded = true
     }
 
     fun byId(id: String): Track? = byId[id] ?: net[id]
     /** Las de internet que se han tocado (muestras, radios, vídeos), mientras la app está abierta. */
     val net = java.util.concurrent.ConcurrentHashMap<String, Track>()
-    @Synchronized fun add(t: Track) { if (byId.containsKey(t.id)) return; tracks.add(t); byId[t.id] = t; bySrc.clear() }
-    @Synchronized fun remove(id: String) { val t = byId.remove(id) ?: return; tracks.remove(t); bySrc.clear() }
+    @Synchronized fun add(t: Track) { if (!byId.containsKey(t.id)) pon(listOf(t), emptySet()) }
+    @Synchronized fun remove(id: String) { if (byId.containsKey(id)) pon(emptyList(), setOf(id)) }
+    /** De un golpe: fuera las de [van] y dentro las [nuevas] (una puede tener el número de otra que se va). */
+    @Synchronized fun pon(nuevas: List<Track>, van: Set<String>) {
+        if (nuevas.isEmpty() && van.isEmpty()) return
+        val fuera = van.mapNotNullTo(HashSet()) { byId.remove(it) }; for (t in nuevas) byId[t.id] = t
+        tracks = tracks.filter { it !in fuera } + nuevas; bySrc.clear()
+    }
+    /** Listas tuyas, nuevas o cambiadas. */
+    @Synchronized fun listas(l: List<Map<String, Any?>>) { val por = l.associateBy { Json.s(it["id"]) }; val ya = playlists.mapTo(HashSet()) { Json.s(it["id"]) }; playlists = playlists.map { por[Json.s(it["id"])] ?: it } + l.filter { Json.s(it["id"]) !in ya } }
+    @Synchronized fun sinLista(id: String) { playlists = playlists.filter { Json.s(it["id"]) != id } }
     private val bySrc = HashMap<String, Track>()
     /** La canción de un archivo o dirección del motor. */
     @Synchronized fun bySrc(src: String): Track? {

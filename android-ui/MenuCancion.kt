@@ -145,7 +145,7 @@ internal object MenuCancion {
             val pi = MediaStore.createDeleteRequest(a.contentResolver, listOf(Uri.parse(t.uri)))
             Actos.launch(a, androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
                 androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build()) { r ->
-                if (r.resultCode == android.app.Activity.RESULT_OK) { Biblio.delete(t.id); Nativo.toast("Canción borrada del móvil") }
+                if (r.resultCode == android.app.Activity.RESULT_OK) Biblio.delete(t.id, delMovil = true)
             }
         } catch (x: Throwable) { Nativo.toast("No he podido borrarla", 3800) }
     }

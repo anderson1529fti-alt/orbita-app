@@ -80,6 +80,16 @@ object Memoria {
         Nativo.note("memoria: ${n.size} canciones han vuelto con otro número"); Nativo.onMemory()
     }
 
+    /**
+     * 9.0 · El número de algunas canciones es ya de otras (otro móvil con todo lo de este, o Android ha hecho su lista de nuevo): lo escuchado antes de
+     * [hasta] se apunta con el que tiene ahora cada una ([n]). Va dentro del mismo cambio que las canciones ([Ausentes]); después, [cuentaDeNuevo].
+     */
+    fun renumera(n: Map<String, String>, hasta: Long) {
+        val m = Reconoce.suma(alias, n); Store.evCambia(hasta) { Reconoce.cambia(it, m) }
+        val a = m.filterKeys { !Reconoce.numero(it) }; for (k in alias.keys) Store.delRec("alias", k); for ((k, v) in a) Store.putRec("alias", k, v); alias = a
+    }
+    fun cuentaDeNuevo(n: Map<String, String>) { Libreta.vuelven(n); rehaz(); reconoce(); Nativo.onMemory() }
+
     /** «makeEvent». [con]: con qué se oía; [el]: la elegiste tú. */
     fun makeEvent(id: String, acc: Double, manual: Boolean, title: String, artist: String, dur: Double, net: Boolean, src: String, ts: Long, con: String = "", el: Boolean = false): Escucha {
         val c = Calendar.getInstance(); c.timeInMillis = ts

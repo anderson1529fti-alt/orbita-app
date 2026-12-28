@@ -377,12 +377,7 @@ object Copia {
         for (r in recs) {
             val rid = Json.s(r["id"]); val t = casa[rid]?.let { Lib.byId(it) } ?: continue
             idMap[rid] = t.id; matched++
-            t.liked = t.liked || Json.b(r["liked"]); t.plays = maxOf(t.plays, Json.l(r["plays"]).toInt()); t.lastPlayed = maxOf(t.lastPlayed, Json.d(r["lastPlayed"]))
-            t.skips = maxOf(t.skips, Json.l(r["skips"]).toInt()); t.listenSec = maxOf(t.listenSec, Json.d(r["listenSec"]))
-            val rh = Json.list(r["hours"])?.map { Json.d(it) }
-            if (rh != null && rh.size == 24) { val h = if (t.hours?.size == 24) t.hours!! else MutableList(24) { 0.0 }; for (i in 0 until 24) h[i] = maxOf(h[i], rh[i]); t.hours = h }
-            if (Json.b(r["edited"]) && !t.edited) { t.title = Json.s(r["title"]); t.artist = Json.s(r["artist"]); t.album = Json.s(r["album"]); t.edited = true }
-            Biblio.save(t)
+            t.recupera(r); Biblio.save(t)
         }
         // (8.4 beta 8 · los remixes que no tienes: vuelven con su sonido, su portada y el mismo id, para que sus listas y su proyecto sigan valiendo)
         var rxs = 0

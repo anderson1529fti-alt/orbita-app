@@ -136,6 +136,15 @@ object Store {
     fun evQuita(ts: List<Long>): Int { var n = 0; tx { for (t in ts) n += db.delete("ev", "ts = ?", arrayOf(t.toString())) }; return n }
     /** Todas, una por una y sin juntarlas en memoria (para la copia). */
     fun evCada(f: (String) -> Unit) { db.rawQuery("SELECT v FROM ev ORDER BY ts, n", null).use { while (it.moveToNext()) f(it.getString(0)) } }
+    /** 9.0 · Las de antes de [hasta], cada una como diga [f] (las canciones que han cambiado de número). */
+    fun evCambia(hasta: Long, f: (String) -> String) = tx {
+        var n = 0L
+        while (true) {
+            val l = db.rawQuery("SELECT n, v FROM ev WHERE n > ? AND ts < ? ORDER BY n LIMIT 500", arrayOf(n.toString(), hasta.toString())).use { c -> val o = ArrayList<Pair<Long, String>>(); while (c.moveToNext()) o.add(c.getLong(0) to c.getString(1)); o }
+            if (l.isEmpty()) break; n = l.last().first
+            for ((k, v) in l) { val x = f(v); if (x != v) db.execSQL("UPDATE ev SET v = ? WHERE n = ?", arrayOf<Any>(x, k)) }
+        }
+    }
     /** Las que hay de un momento exacto (para no repetir una al recuperar una copia). */
     fun evDe(ts: Long): List<String> = db.rawQuery("SELECT v FROM ev WHERE ts = ?", arrayOf(ts.toString())).use { val l = ArrayList<String>(); while (it.moveToNext()) l.add(it.getString(0)); l }
 
@@ -160,6 +169,14 @@ object Store {
         val tmp = File(f.path + ".tmp"); tmp.writeBytes(bytes)
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
         return linkedMapOf("\$blob" to rel, "type" to type, "size" to bytes.size.toLong())
+    }
+
+    /** 9.0 · Lleva el archivo de una marca al registro [k] de [s] (una canción que cambia de número). Devuelve su marca de ahora, o null si el archivo no estaba. */
+    fun llevaBlob(m: Map<String, Any?>?, s: String, k: String, path: String): Map<String, Any?>? {
+        val r = m?.get("\$blob") as? String ?: return m; val rel = blobPath(s, k, path); if (rel == r) return m
+        val a = file(r); val b = file(rel); if (!a.isFile) return null
+        b.parentFile?.mkdirs(); if (!a.renameTo(b)) { b.delete(); if (!a.renameTo(b)) return m }
+        return LinkedHashMap(m).also { it["\$blob"] = rel }
     }
 
     /** Borra los archivos de un registro (los que dicen sus marcas). */

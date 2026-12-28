@@ -150,12 +150,20 @@ internal object Discoteca {
     fun dice(n: Int, seg: Double): String = canciones(n) + if (seg < 30) "" else ", " + dura(seg)
 
     // ================================================================ el aviso
-    /** Solo uno, el que más importa. [vistas]: cuántas canciones con poca calidad había la última vez que dijo que ya lo sabía. */
-    fun aviso(permiso: String, buscando: Boolean, malas: Int, vistas: Int, suyas: Int): Aviso9? = when {
+    /** Solo uno, el que más importa. [vistas]: cuántas canciones con poca calidad había la última vez que dijo que ya lo sabía. [delMovil]: cuántas de las [suyas] están en el móvil; sin permiso, no suenan. */
+    fun aviso(permiso: String, buscando: Boolean, malas: Int, vistas: Int, suyas: Int, delMovil: Int = 0): Aviso9? = when {
         buscando -> Aviso9("busca", "Buscando música en tu móvil…", "")
+        permiso != "granted" && delMovil > 0 -> Aviso9(if (permiso == "denied") "ajustes" else "conecta", PERDIDA, "Permitir")
         permiso == "denied" && suyas > 0 -> Aviso9("ajustes", "Órbita no puede ver la música del móvil", "Permitir")
         permiso != "granted" && suyas > 0 -> Aviso9("conecta", "Falta la música de tu móvil", "Conectar")
         malas > vistas -> Aviso9("malas", if (malas == 1) "Una canción tiene poca calidad" else "$malas canciones tienen poca calidad", "Ver")
         else -> null
     }
+    const val PERDIDA = "Órbita ya no puede abrir tu música"
+    /**
+     * El de Inicio, sobre la música del móvil: «estrena» (nunca la ha conectado), «perdida» (tenía canciones y Android ha quitado el permiso, como
+     * hace con las apps que llevan meses sin abrirse) o "". [visto]: ya se le ofreció conectarla, y no se insiste. [luego]: hoy ya ha dicho que después.
+     */
+    fun avisoInicio(permiso: String, delMovil: Int, visto: Boolean, luego: Boolean): String =
+        if (permiso == "granted") "" else if (delMovil > 0) (if (luego) "" else "perdida") else if (visto) "" else "estrena"
 }

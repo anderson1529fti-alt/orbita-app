@@ -13,6 +13,15 @@ internal object Cola {
     fun quita(q: List<String>, i: Int, k: Int): List<String> = if (k <= i || k !in q.indices) q else q.filterIndexed { j, _ -> j != k }
     fun vacia(q: List<String>, i: Int): List<String> = q.take(i + 1)
 
+    /** 9.0 · La cola sin las de [fuera] (las has borrado, o ya no están en el móvil) y el puesto de la que suena; si era una de ellas, el de la que venía detrás (o el de la última que queda; -1 si no queda ninguna). */
+    fun sin(q: List<String>, i: Int, fuera: Set<String>): Pair<List<String>, Int> { val l = q.filter { it !in fuera }; return l to min(q.take(max(0, i)).count { it !in fuera }, l.size - 1) }
+    /** 9.0 · El puesto de la canción [id] yendo desde [i] hacia delante ([hacia] 1) o hacia atrás (-1), dando la vuelta: la misma puede estar varias veces en la cola. -1: no está. */
+    fun cual(q: List<String>, i: Int, hacia: Int, id: String): Int { for (k in 1..q.size) { val j = Math.floorMod(i + hacia * k, q.size); if (q[j] == id) return j }; return -1 }
+    /** Las que no se pueden abrir, seguidas, antes de dejarlo. */
+    private const val SEGUIDAS = 12
+    /** 9.0 · Una que no se puede abrir: a cuál se pasa ([fallos]: cuántas seguidas van, con esta), o -1 si es mejor parar. No insiste con la misma ni da vueltas sin fin a una lista que no se abre. */
+    fun trasFallo(n: Int, i: Int, repite: String, fallos: Int): Int = if (fallos >= min(n, SEGUIDAS)) -1 else if (i + 1 < n) i + 1 else if (repite == "all") 0 else -1
+
     /** El puesto de la que sonará cuando acabe esta (de [n] que hay), o -1 si ahí se acaba. */
     fun despues(n: Int, i: Int, repite: String): Int = if (n == 0) -1 else if (repite == "one") i else if (i + 1 < n) i + 1 else if (repite == "all") 0 else -1
 
