@@ -105,7 +105,7 @@ object Mezcla {
      * Lo que se mira de una canción para saber si casa con otra: su ritmo, su tono, su fuerza, sus géneros, cómo suena y si canta justo
      * al empezar y al acabar. Se hace una vez por canción; luego se compara con miles.
      */
-    class Perfil(val a: Ana?, val generos: Set<String> = emptySet(), bpm: Double = a?.bpm ?: 0.0, conf: Double = a?.conf ?: 0.0, val tono: Int = anaKey(a), val energia: Double = a?.energy ?: Double.NaN) {
+    class Perfil(val a: Ana?, val generos: Set<String> = emptySet(), bpm: Double = a?.bpm ?: 0.0, conf: Double = a?.conf ?: 0.0, val tono: Int = anaKey(a), val energia: Double = a?.energy ?: Double.NaN, val id: String = "") {
         /** Su ritmo, en logaritmos (así, la distancia entre dos es en proporción); NaN, si no está claro. */
         val lb = if (bpm > 0 && conf >= 1.5) ln(bpm) else Double.NaN
         /** Qué parte de sus primeros y de sus últimos segundos canta (0…1). */
@@ -126,17 +126,45 @@ object Mezcla {
      * ruleta, «Más como esta», las mezclas, «Todo mi Órbita» y la Mezcla de DJ (cada una le suma lo suyo: tus gustos, la hora, la ola
      * de energía…). Cuenta que vayan al mismo ritmo (o al doble), que sus tonos casen (menos si los ritmos no cuadran, que entonces no
      * suenan a la vez), que suenen parecido y que sean de lo mismo; y resta si la fuerza cae de golpe o si las dos cantan justo donde
-     * se juntan. Lo que no se sabe, ni suma ni resta. [medio]: a la nueva se la puede mover medio tono (en la Mezcla de DJ).
+     * se juntan. Lo que no se sabe, ni suma ni resta. [medio]: a la nueva se la puede mover medio tono (en la Mezcla de DJ). (9.0 beta 6 ·
+     * y cuenta lo que has dicho de los cambios: qué te importa más, y las parejas que te han gustado o no; ver [tuyo].)
      */
     fun casan(a: Perfil, b: Perfil, medio: Boolean = false, lejos: Double = lejos(a, b)): Double {
         // (hasta un 8 % se cuadran sin que se note, y pueden ir juntas; más lejos, no: ahí hay un escalón y luego va a menos)
-        val r = if (lejos.isNaN()) 0.4 else if (lejos <= 0.08) 1 - 0.25 * (lejos / 0.08) * (lejos / 0.08) else 0.5 / (1 + (lejos - 0.08) * (lejos - 0.08) / 0.01)
+        val r = if (lejos.isNaN()) 0.4 else alRitmo(lejos)
         val k = 0.5 + ((if (medio) tonoMovido(a.tono, b.tono) else keyCompat(a.tono, b.tono)) - 0.5) * (0.25 + 0.75 * r)
         val s = if (a.a != null && b.a != null) parecen(a.a, b.a) else 0.4
         val g = if (a.generos.isEmpty() || b.generos.isEmpty()) 0.45 else if (a.generos.any { it in b.generos }) 1.0 else 0.0
-        val cae = a.energia - b.energia - 0.12
-        return (0.28 * r + 0.26 * k + 0.28 * s + 0.18 * g - (if (cae > 0) 0.6 * cae else 0.0) - 0.06 * a.saleCantando * b.entraCantando).coerceIn(0.0, 1.0)
+        val cae = a.energia - b.energia - 0.12; val t = tuyo; val p = t?.pesos; val q = t?.pareja(a.id, b.id) ?: 0.0
+        val bien = if (p == null) PESOS[0] * r + PESOS[1] * k + PESOS[2] * s + PESOS[3] * g else PESOS[0] * p[0] * r + PESOS[1] * p[1] * k + PESOS[2] * p[2] * s + PESOS[3] * p[3] * g
+        return (bien - (if (cae > 0) 0.6 * cae else 0.0) - 0.06 * a.saleCantando * b.entraCantando + (if (q > 0) 0.12 * q else 0.4 * q)).coerceIn(0.0, 1.0)
     }
+    /** Lo que cuenta cada cosa: el ritmo, el tono, cómo suenan y el género. */
+    val PESOS = doubleArrayOf(0.28, 0.26, 0.28, 0.18)
+    private fun alRitmo(lejos: Double) = if (lejos <= 0.08) 1 - 0.25 * (lejos / 0.08) * (lejos / 0.08) else 0.5 / (1 + (lejos - 0.08) * (lejos - 0.08) / 0.01)
+    /** Lo que casan dos en cada una de esas cosas, de 0 a 1 (NaN: no se sabe). */
+    fun rasgos(a: Perfil, b: Perfil): FloatArray = floatArrayOf(lejos(a, b).let { if (it.isNaN()) Float.NaN else alRitmo(it).toFloat() }, if (a.tono < 0 || b.tono < 0) Float.NaN else keyCompat(a.tono, b.tono).toFloat(),
+        if (a.a == null || b.a == null) Float.NaN else parecen(a.a, b.a).toFloat(), if (a.generos.isEmpty() || b.generos.isEmpty()) Float.NaN else if (a.generos.any { it in b.generos }) 1f else 0f)
+
+    // ---------------------------------------------------------------- 9.0 beta 6 · lo que has dicho de los cambios
+    /** Lo que Nova ha aprendido de tus «¿Qué tal este cambio?» ([Paladar]), para lo que se decide aquí. Null: nada todavía. */
+    interface Tuyo {
+        /** Cuánto más a menudo sale cada manera de cambiar ([clase]: como [Fade.style]) en esa música ([Aire]): 1, como de serie; 0, nunca. */
+        fun truco(clase: Int, aire: Int): Double
+        /** Lo que duran los cambios, comparados con lo que has elegido en Ajustes. */
+        val largo: Double
+        /** Lo que tienen que casar los tonos de dos canciones para que vayan juntas. */
+        val tono: Double
+        /** Lo que se pueden pisar dos voces (s). */
+        val pisa: Double
+        /** Estas dos, en este orden: 1, te gustó; −1, dijiste que no pegaban; 0, nada. */
+        fun pareja(a: String, b: String): Double
+        /** Lo que te importa cada una de las cosas de [PESOS] (1: como de serie). */
+        val pesos: DoubleArray
+        /** Cuánto más cuenta, al elegir la siguiente, que case con la que suena (1: como de serie). */
+        val exige: Double
+    }
+    @Volatile var tuyo: Tuyo? = null
 
     // ---------------------------------------------------------------- el volumen igualado
     const val TARGET_DB = -10.0
@@ -224,22 +252,25 @@ object Mezcla {
      * nueva, [aireB]; [previo]: el cambio de antes, para no repetirlo). Sin ritmo claro, un fundido.
      */
     fun fade(pA: Ana?, tA: Ana?, durA: Double, albumPair: Boolean, mixSel: String = Aud.mix, mixLenSel: Double = Aud.mixLen, direct: Boolean = Aud.direct, long0: Boolean = Aud.long, seed: Int = 0, level: Boolean = Aud.level,
-             aire: Aire = Aire.NADA, aireB: Aire = Aire.NADA, previo: Int = 0): Fade {
+             aire: Aire = Aire.NADA, aireB: Aire = Aire.NADA, previo: Int = 0, tuyo: Tuyo? = Mezcla.tuyo): Fade {
         if (albumPair) return Fade()
         val dur = if (durA > 0) durA else pA?.dur ?: 0.0
         val oye = if (tA != null && tA.introStart > 0.3) tA.introStart - 0.03 else 0.0                                  // desde dónde se oye b
         val acaba = pA?.outroEnd?.takeIf { it > 0 && it.isFinite() }?.let { if (dur > 0) min(dur, it) else it } ?: dur   // hasta dónde se oye a
         if (mixSel == "corte") return Fade(0.0, if (pA != null && dur - acaba > 0.4) acaba else 0.0, oye)
-        val quiere = mixLenSel.coerceIn(2.0, 16.0)
+        val quiere = (mixLenSel * (tuyo?.largo ?: 1.0)).coerceIn(2.0, 16.0)
         if (pA == null || acaba <= 0) return Fade(quiere, 0.0, oye, 0).apply { sa = oye }
-        return Cambio(pA, tA, dur, acaba, oye, quiere, long0 && !direct, normGain(pA, level, direct), normGain(tA, level, direct), aire, aireB).hace(mixSel, direct, seed, previo)
+        return Cambio(pA, tA, dur, acaba, oye, quiere, long0 && !direct, normGain(pA, level, direct), normGain(tA, level, direct), aire, aireB, tuyo).hace(mixSel, direct, seed, previo)
     }
 
-    private class Cambio(val a: Ana, val b: Ana?, val dur: Double, val acaba: Double, val oye: Double, val quiere: Double, val largo: Boolean, ga: Double, gb: Double, val aire: Aire, val aireB: Aire) {
+    private class Cambio(val a: Ana, val b: Ana?, val dur: Double, val acaba: Double, val oye: Double, val quiere: Double, val largo: Boolean, ga: Double, gb: Double, val aire: Aire, val aireB: Aire, val tuyo: Tuyo?) {
         /** Dónde empieza a apagarse la que se va (si acaba en seco, su final). */
         val baja = a.fadeStart?.takeIf { it > 0 && acaba - it > 1.5 } ?: acaba
         val seApaga = baja < acaba
         val hk = keyCompat(anaKey(a), anaKey(b))
+        /** Con lo que has dicho: cuánto te va cada manera de cambiar en esta música, lo que tienen que casar los tonos para ir juntas y lo que se pueden pisar dos voces. */
+        private fun va(clase: Int) = tuyo?.truco(clase, aire.ordinal) ?: 1.0
+        private val tonos = tuyo?.tono ?: 0.35; private val suspiro = min(SUSPIRO, tuyo?.pisa ?: SUSPIRO)
         val ritmoA = a.bpm > 0 && a.conf >= 1.5 && a.downOut.isFinite(); val ritmoB = b != null && b.bpm > 0 && b.conf >= 1.5 && b.downIn.isFinite()
         val claros = ritmoA && ritmoB && a.conf >= 2 && b!!.conf >= 2
         val compA = if (ritmoA) 240 / a.bpm else 2.0; val compB = if (ritmoB) 240 / b!!.bpm else 2.0
@@ -275,22 +306,27 @@ object Mezcla {
                 sel == "rodillo" -> truco(1)
                 sel == "freno" -> truco(2)
                 sel == "rebobina" -> truco(3)
-                else -> (if (casan && hk >= 0.35) dj() else null) ?: if (sel == "auto") elige(seed, previo) else eco()
+                else -> (if (casan && hk >= tonos && (sel != "auto" || juntasVan(seed))) dj() else null) ?: if (sel == "auto") elige(seed, previo) else eco()
             }
             f.fin = acaba; f.sa = oye; f.st = max(0.0, f.st)
             return f
         }
+        /** Si ir juntas te gusta menos, van juntas menos veces (para las mismas dos, siempre lo mismo). */
+        private fun juntasVan(seed: Int): Boolean { val q = va(2); return q >= 0.8 || java.util.Random(seed * 17L + 3).let { it.nextInt(); it.nextDouble() } < q }
         /** Cuando no casan (o cantarían las dos a la vez): lo que le va a la música. Para las mismas dos, siempre lo mismo; y nunca el mismo truco que la vez de antes. */
         private fun elige(seed: Int, previo: Int): Fade {
             val w = TRUCOS.getValue(aire).copyOf(); val calma = flojaB || aireB == Aire.CALMA; val r = a.remate
-            if (!casan || seApaga || flojaB || a.cantado(ultimo - 2 * comp, ultimo) > SUSPIRO && b!!.cantado(uno, uno + 2 * comp * vel) > SUSPIRO) w[1] = 0
+            if (!casan || seApaga || flojaB || a.cantado(ultimo - 2 * comp, ultimo) > suspiro && b!!.cantado(uno, uno + 2 * comp * vel) > suspiro) w[1] = 0
             if (!acabaFuerte || flojos > 0 || calma) w[2] = 0
             // (los trucos, solo si detrás de lo último fuerte no queda más que su cola: lo demás no se lo come nadie)
             for (k in 3..5) if (r == null || !seApaga && acaba - r > compA + 1.5 || calma && k == 3 || aireB == Aire.CALMA && k == 5) w[k] = 0 else if (seApaga) w[k] /= 2
             if (previo > 3) for (k in 1..5) w[k] = if (k == previo - 3) 0 else w[k] / 2
             val azar = java.util.Random(seed * 31L + 7); azar.nextInt(); var cual = 0; var nota = -1.0
-            for (k in w.indices) { val q = azar.nextDouble().pow(1.0 / max(1, w[k])); if (w[k] > 0 && q > nota) { nota = q; cual = k } }
-            return when (cual) { 1 -> golpes(); 2 -> subida(); 3 -> truco(1); 4 -> truco(2); 5 -> truco(3); else -> eco() }
+            // (y con lo que has dicho de cada uno: los que te gustan, más veces; los que no, menos)
+            for (k in w.indices) { val x = w[k] * va(3 + k); val q = azar.nextDouble().pow(1.0 / max(0.02, x)); if (x > 0 && q > nota) { nota = q; cual = k } }
+            if (nota < 0) return suave(true)
+            val f = when (cual) { 1 -> golpes(); 2 -> subida(); 3 -> truco(1); 4 -> truco(2); 5 -> truco(3); else -> eco() }
+            return if (f.style == 3 && va(3) == 0.0) suave(true) else f   // (el truco no cabía y se quedaba en eco)
         }
         // ---- 9.0 beta 2 · que nunca canten las dos a la vez
         /** Cuántos segundos se oirían las dos voces a la vez con este cambio (0 si de alguna no se sabe dónde canta). */
@@ -307,18 +343,19 @@ object Mezcla {
             return s
         }
         /** Se prueba el cambio entero, la mitad, la cuarta parte… y se queda el primero en que no se pisan (o el más corto). */
-        private inline fun sinPisar(veces: Int, haz: (Int) -> Fade?): Fade? { var f: Fade? = null; for (k in 0 until veces) { f = haz(k) ?: return null; if (pisan(f) <= SUSPIRO) return f }; return f }
+        private inline fun sinPisar(veces: Int, haz: (Int) -> Fade?): Fade? { var f: Fade? = null; for (k in 0 until veces) { f = haz(k) ?: return null; if (pisan(f) <= suspiro) return f }; return f }
         private fun Fade.cuadra(): Fade { rate = vel; gridA = a.downOut; beatA = pulso; gridB = b!!.downIn; beatB = 60 / b.bpm * dobleB; return this }
 
         // ---- como un DJ
         /** Cuántos compases van juntas: los segundos elegidos, en 2, 4 u 8 (con «Mezclas largas», hasta 32 si casan muy bien). */
         private fun compases(): Int {
             var n = if (largo) (if (hk >= 0.85 && a.conf >= 3 && b!!.conf >= 3 && a.barSure >= 0.3 && b.barSure >= 0.3) 32 else 16) else if (quiere / comp < 2.8) 2 else if (quiere / comp < 5.7) 4 else 8
+            if (largo) { var q = tuyo?.largo ?: 1.0; while (q < 0.75 && n > 4) { n /= 2; q *= 2 } }
             while (n > (if (largo) 8 else 2) && (ultimo - n * comp < pronto || quedaB > 0 && n * comp * vel > quedaB * 0.5)) n /= 2
             return n
         }
         /** Lo que quepa sin que canten las dos a la vez: los compases elegidos, la mitad… hasta uno. Y si ni en uno, null: no van juntas. */
-        fun dj(): Fade? { val n = compases(); var k = 0; while (n shr k >= 1) { val f = juntas(n shr k, k) ?: break; if (pisan(f) <= SUSPIRO) return f; k++ }; return null }
+        fun dj(): Fade? { val n = compases(); var k = 0; while (n shr k >= 1) { val f = juntas(n shr k, k) ?: break; if (pisan(f) <= suspiro) return f; k++ }; return null }
         private fun juntas(n: Int, corta: Int): Fade? {
             val antes = max(0.0, uno - oye) / vel   // (lo que suena de la nueva antes de su primer «uno»)
             /* si la nueva empieza floja, ese principio va por debajo de la otra (lo que quepa) y lo fuerte llega en el cambio; si no, van
@@ -436,7 +473,7 @@ object Mezcla {
         private fun suaves(w: Double, g: Double): FloatArray = Partitura(w).a(g * 0.7 to 1.0, w to 0.0).b(0.0 to 0.0, g to 1.0).altoA(g - pulso / 2 to FUERA_ALTO, g to 250.0).altoB(g - pulso / 2 to 250.0, g to FUERA_ALTO).filas()
         /** Una se apaga por arriba mientras la otra entra desde los agudos. */
         fun filtro(): Fade {
-            val d = if (casan && hk >= 0.35) dj() else null; return if (d != null) filtra(d.xf, d) else sinPisar(3) { k -> filtra(max(1.5, (if (claros || hk == 0.0) min(quiere, if (hk == 0.0) 2.8 else 4.0) else quiere) / (1 shl k)), null) }!!
+            val d = if (casan && hk >= tonos) dj() else null; return if (d != null) filtra(d.xf, d) else sinPisar(3) { k -> filtra(max(1.5, (if (claros || hk == 0.0) min(quiere, if (hk == 0.0) 2.8 else 4.0) else quiere) / (1 shl k)), null) }!!
         }
         private fun filtra(seg: Double, d: Fade?): Fade {
             val junto = d != null; val f: Fade; val w: Double

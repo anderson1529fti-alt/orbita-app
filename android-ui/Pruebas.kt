@@ -144,7 +144,7 @@ object Pruebas {
     }
     /** Lo de la 9 que no se ve desde fuera. */
     fun info(): JSONObject = JSONObject().put("dj", MezclaDj.info()).put("canta", Canta.info()).put("grabado", grabado ?: JSONObject()).put("mezclando", NovaCore.engine?.mezclando() == true).put("gira", Nova.spinning)
-        .put("ids", JSONObject().also { o -> Lib.tracks.filter { !it.demo }.take(40).forEach { o.put(it.title, it.id) } })
+        .put("ids", JSONObject().also { o -> Lib.tracks.filter { !it.demo }.take(120).forEach { o.put(it.title, it.id) } })
         .put("halla", org.json.JSONArray(if (Aj.q.isBlank()) emptyList<String>() else AjustesBusca.busca(Aj.q, AjustesMapa.sitios()).take(4).map { it.sec + ": " + it.nombre }))
         .put("noche", JSONObject().put("hechas", Noche.hechas).put("sola", Noche.sola).put("faltan", Cerebro.porOir().size))
         .put("velada", Velada.info())

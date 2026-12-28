@@ -44,7 +44,7 @@ object Sesion {
         /** Su ritmo; 0 si no está claro. */
         val bpm: Double = if (!medida || bpm <= 0 || conf < CLARO) 0.0 else bpm
         /** Lo que se mira para ver si casa con otra (la misma cuenta que en toda la app: [Mezcla.casan]). */
-        internal val p = Mezcla.Perfil(ana, generos, this.bpm, if (this.bpm > 0) 3.0 else 0.0, tono, if (medida) energia else Double.NaN)
+        internal val p = Mezcla.Perfil(ana, generos, this.bpm, if (this.bpm > 0) 3.0 else 0.0, tono, if (medida) energia else Double.NaN, id)
         internal val quien = limpio(artista.split(',', ';', '&').first())
         /** La misma canción en otra versión (remix, en directo, remasterizada…) tiene la misma clave. */
         internal val clave = limpio(titulo.split(" (", " [", " - ", " feat", " ft.", ignoreCase = true).first().ifBlank { titulo }) + "|" + quien

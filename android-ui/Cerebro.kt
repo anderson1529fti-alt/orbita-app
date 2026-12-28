@@ -212,11 +212,11 @@ object Cerebro {
     /** 9.0 beta 2 · Lo que se mira de una canción para ver si casa con otra ([Mezcla.casan]); se guarda mientras no cambie lo que se sabe de ella. */
     fun perfil(t: Track): Mezcla.Perfil {
         val a = Analizador.get(t); perfiles[t.id]?.let { if (it.ana === a && it.ver == genreVer) return it.p }
-        return Mezcla.Perfil(a, trackGenres(t)).also { perfiles[t.id] = Sabido(a, genreVer, it) }
+        return Mezcla.Perfil(a, trackGenres(t), id = t.id).also { perfiles[t.id] = Sabido(a, genreVer, it) }
     }
     fun pieza(t: Track, gusto: Double = 0.0) = Armonia.Pieza(t.id, perfil(t), Biblio.artistKey(t.artist), gusto)
-    /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más). */
-    private val pega: Double get() = if (Mezcla.Aud.long) 1.8 else 1.3
+    /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más; y si le has dicho que algunas no pegaban, también). */
+    private val pega: Double get() = (if (Mezcla.Aud.long) 1.8 else 1.3) * (Mezcla.tuyo?.exige ?: 1.0)
     /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora y con lo que estás oyendo ([ap]), lo que has pedido y la energía que toca ([target]). */
     private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double, ap: Apego?): Double {
         var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore + (ap?.de(cual(t), c.con, c.hour, c.dow) ?: 0.0)
