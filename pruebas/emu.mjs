@@ -339,17 +339,13 @@ try {
     return true;
   };
   // (9.0 beta 5 · escribir con el teclado de verdad: en el emulador cada tecla puede tardar dos o tres segundos en llegar, así que se espera a que esté todo)
-  //  (y el teclado del emulador, de lento que va, a veces se come la última letra cuando ya estaba puesta: se mira otra vez y se escribe lo que falte)
+  //  (y luego se mira otra vez: si ya estaba todo y falta algo, es que el campo se ha cerrado solo mientras se escribía)
   const escribe = async (texto, donde, ms = 60000) => {
     const pone = t => sh('input text ' + t.replace(/ /g, '%s')), esta = () => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.${donde} === ${JSON.stringify(texto)};`, ms);
-    pone(texto); let ok = await esta();
-    for (let k = 0; ok && k < 3; k++) {
-      await sleep(1500); const v = await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return String(s.${donde});`).catch(() => texto);
-      if (v === texto) return true;
-      log(`  (el teclado se ha comido el final de «${texto}»: había quedado «${v}»)`); if (!texto.startsWith(v)) return false;
-      pone(texto.slice(v.length)); ok = await esta();
-    }
-    return ok;
+    pone(texto); if (!await esta()) return false;
+    await sleep(1500); const v = await js(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return String(s.${donde});`).catch(() => texto);
+    if (v !== texto) log(`  OJO: «${texto}» ya estaba escrito y ha quedado «${v}»`);
+    return v === texto;
   };
   // (un dedo que llega entero: con la app ocupada, «input swipe» espera a que atienda el primer toque, para entonces se le ha pasado el tiempo y lo levanta sin
   //  haberlo movido. Aquí cada movimiento va por su cuenta y espera a que la app lo haya atendido)
@@ -4271,6 +4267,9 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
 
       // ---- Buscar: lo tuyo al momento, por su nombre, por quién la canta y por un trozo de su letra; los géneros de radio
       await va('buscar'); shot('ap-buscar'); const f1 = await toca('busca-campo'); await sleep(1800); shot('ap-buscar-escribe'); await escribe('luz', 'buscar.q'); const f2 = await espera(`s.buscar.q === 'luz' && s.buscar.filas.includes('Luz de las siete')`, 8000); await sleep(1800); shot('ap-buscar-luz'); const bL = (await S()).buscar;
+      // (y al llegar lo de fuera, el campo sigue siendo el mismo: el teclado no se va y se puede seguir)
+      const te0 = await espera(`![-1, -2].includes(s.buscar.online) && ![-1, -2].includes(s.buscar.emisoras)`, 20000); await sleep(1500); const sTe = await S(); sh('input text %sde'); const te1 = await espera(`s.buscar.q === 'luz de'`, 30000); await sleep(1500); const sTe2 = await S(); shot('ap-buscar-luz-de');
+      check('9.0 beta 5: mientras se escribe en «Buscar», el teclado no se cierra solo al llegar lo de fuera', te0 && sTe.buscar.foco === true && sTe.teclado === true && te1 && sTe2.buscar.q === 'luz de' && sTe2.buscar.foco === true && sTe2.teclado === true, JSON.stringify({ te0, te1, antes: [sTe.buscar.q, sTe.buscar.foco, sTe.teclado, sTe.buscar.online, sTe.buscar.emisoras], luego: [sTe2.buscar.q, sTe2.buscar.foco, sTe2.teclado] }));
       await U('buscarEscribe', { q: 'tercera' }); await espera('s.buscar.versos.length > 0', 10000); await sinTeclado('buscando'); await sleep(900); shot('ap-buscar-verso'); const bV = (await S()).buscar, f3 = await toca('busca-v-0'); await espera('s.playing', 6000); const sU = await S();
       check('9.0 beta 5: «Buscar» encuentra lo tuyo mientras se escribe, también por un trozo de su letra, y la pone desde ese verso', f1 && f2 && (bV.versos || [])[0] === 'Tercera' && f3 && sU.playing === true && sU.now === ids.Faros && sU.barPos > 2.2 && sU.barPos < 20, JSON.stringify({ toques: [f1, f2, f3], luz: bL.filas, versos: bV.versos, now: nombres([sU.now]), pos: sU.barPos })); await U('playIds', { ids: de(['Faros']) }); await espera(`s.now === '${ids.Faros}'`, 6000); await U('lyOff'); await para();
       await despeja(); await U('tab', { view: 'buscar' }); await U('buscarEscribe', { q: 'kora' }); await espera(`s.buscar.montones[0] === 'artista:Kora'`, 8000); await sleep(1500); shot('ap-buscar-kora'); const f4 = await toca('busca-m-0'); await espera(`s.musica.abierto.join() === 'artista:Kora'`, 6000); const sK = await S(); await despeja();
@@ -4305,15 +4304,16 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       for (let q = 0; q < 5; q++) { for (let j = 0; j < 3; j++) { sh('input swipe 540 1750 540 650 160'); await sleep(300); } const x = await S(); cuanto.push([x.covers, Math.round(x.coversMb * 10) / 10]); } log('  al deslizar por 57 canciones con portada: ' + gfx());
       // (las que se ven, cada una con el color de SU portada, mirado cerca de una esquina: en medio va la letra de las que no la tienen, o las barras de la que suena,
       //  que además lleva un velo por encima, por si un deslizamiento le ha llegado a la app como un toque. Tardan lo que tarden, pero al final tienen que estar todas)
-      let sM = {}, pinta = [], bien = [], miradas = 0; const primera = 'Prueba 00';
+      let sM = {}, pinta = [], bien = [], miradas = 0, desde = -1; const primera = 'Prueba 00';
       for (; miradas < 4 && (!pinta.length || bien.length < pinta.length); miradas++) {
-        await sleep(4500); sM = await S(); const foto = pngLee(shot('ap-muchas-abajo')), RM = sM.rects || {}, desde = (sM.musica.filas || []).indexOf(primera);
+        await sleep(4500); sM = await S(); const foto = pngLee(shot('ap-muchas-abajo')), RM = sM.rects || {}; desde = (sM.musica.filas || []).indexOf(primera);
         pinta = Object.keys(RM).filter(x => /^mus-\d+$/.test(x) && seVe(RM[x]) && RM[x][1] > 420 && RM[x][1] + RM[x][3] <= barra).map(x => [+x.slice(4) - desde, foto.at(Math.round(RM[x][0] + 28 * dn), Math.round(RM[x][1] + RM[x][3] / 2 - 17 * dn))]).filter(([k]) => desde >= 0 && k >= 0 && k < N);
         bien = pinta.filter(([k, c]) => { const suya = color(k), velo = sM.barTitle === 'Prueba ' + dos(k) ? .48 : 1; return suya.every((v, i) => Math.abs(v * velo - c[i]) < 26); });
       }
       check('9.0 beta 5: con cincuenta canciones más, al deslizar «Música» salen todas las portadas que se ven, sin pasar de la memoria que tienen', hay && pinta.length >= 4 && bien.length === pinta.length && sM.coversMb > 0 && cuanto.every(([, mb]) => mb <= sM.coversTope + .1) && sM.coversMb <= sM.coversTope + .1, JSON.stringify({ hay, delMovil: sM.musica.delMovil, cuanto, covers: sM.covers, mb: sM.coversMb, tope: sM.coversTope, pinta, bien: bien.length, miradas, suena: sM.barTitle }));
-      await sleep(300); const nueva = await toca((bien[0] || pinta[0] || ['mus-0'])[0]); await espera('s.playing', 6000); await U('np-open'); await espera('s.npP > .99'); await sleep(3500); const fP = shot('ap-portada-grande'), sP = await S(), rP = (sP.rects || {})['np-portada'], cP = rP ? pngLee(fP).at(...medio(rP)) : [0, 0, 0], quiere = (bien[0] || [0, [0, 0, 0]])[1]; await para(); await despeja();
-      check('9.0 beta 5: la portada grande del reproductor sale entera y es la de la canción', nueva && !!rP && cP.every((v, i) => Math.abs(v - quiere[i]) < 30), JSON.stringify({ rP, cP, quiere, now: sP.barTitle }));
+      // (en grande, la de la canción que suena de verdad: su número va en el título)
+      await sleep(300); const nueva = await toca('mus-' + ((bien[0] || pinta[0] || [0])[0] + Math.max(0, desde))); await espera('s.playing', 6000); await U('np-open'); await espera('s.npP > .99'); await sleep(3500); const fP = shot('ap-portada-grande'), sP = await S(), rP = (sP.rects || {})['np-portada'], cP = rP ? pngLee(fP).at(...medio(rP)) : [0, 0, 0], cual = (String(sP.barTitle || '').match(/^Prueba (\d\d)$/) || [])[1], quiere = cual ? color(+cual) : [0, 0, 0]; await para(); await despeja();
+      check('9.0 beta 5: la portada grande del reproductor sale entera y es la de la canción', nueva && !!cual && !!rP && cP.every((v, i) => Math.abs(v - quiere[i]) < 30), JSON.stringify({ rP, cP, quiere, now: sP.barTitle }));
       // (las letras que faltan, de LRCLIB: la que existe llega con sus versos y luego se la encuentra por uno de ellos)
       await U('playIds', { ids: de(['Faros']) }); await para(); await despeja(); await U('tab', { view: 'buscar' }); await U('buscarEscribe', { q: 'never gonna' }); await sleep(1500); await U('buscarTab', { tab: 'letras' }); await sleep(2500); shot('ap-letras-faltan'); const t1 = await toca('busca-cosecha'), l1 = (await S()).buscar.letras;
       const fin = await espera(`/He traído|No he encontrado letras|No puedo conectar/.test(s.toast || '')`, 170000), sT = await S(); await sleep(1500); shot('ap-letras-traidas'); const l2 = await S(); log('  las letras: ' + JSON.stringify({ t1, l1, fin, dice: sT.toast, letras: l2.buscar.letras, versos: (l2.buscar.versos || []).length }));

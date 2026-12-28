@@ -366,10 +366,10 @@ private fun LaSesion(sk: Skin, lv: Int) {
         if (Remix.err.isNotEmpty() && Remix.mezcla && fase == "propone") T(Remix.err, 14f * sk.tk, p.bad, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold)
         if (m.pocas) { Spacer(Modifier.height(18.dp)); return@Column }
         Platos(sk, lv, ids, cols, fase)
-        val va = vaPor(fase)
+        val va = vaPor(fase); val entra = entrando(fase)
         for (k in 0 until n) key(k) {
             Fila(sk, lv, ts[k], k, fase, va == k)
-            if (k < n - 1) Une(sk, lv, une.getOrNull(k), k, cols[k], cols[k + 1], fase != "propone" && entrando(fase) == k + 1)
+            if (k < n - 1) Une(sk, lv, une.getOrNull(k), k, cols[k], cols[k + 1], fase != "propone" && entra == k + 1)
         }
         if (n == 0) Spacer(Modifier.height((50 * 5 + 25 * 4).dp))
     }

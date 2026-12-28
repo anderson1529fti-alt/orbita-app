@@ -372,7 +372,7 @@ object Buscar {
     internal fun natInfo(): JSONObject {
         fun <T> n(t: Trae<T>) = if (t.va.isNotEmpty()) -2 else if (t.err.isNotEmpty()) -3 else if (t.de.isEmpty()) -1 else t.l.size
         val m = mio; val y = Tubo.search
-        return JSONObject().put("q", q).put("ficha", ficha).put("activa", activa).put("deQ", m?.q ?: "").put("montones", JSONArray(m?.t?.montones?.take(20)?.map { it.tipo + ":" + it.nombre } ?: emptyList<String>())).put("filas", JSONArray(m?.filas?.take(20)?.map { it.title } ?: emptyList<String>()))
+        return JSONObject().put("q", q).put("ficha", ficha).put("activa", activa).put("foco", foco).put("deQ", m?.q ?: "").put("montones", JSONArray(m?.t?.montones?.take(20)?.map { it.tipo + ":" + it.nombre } ?: emptyList<String>())).put("filas", JSONArray(m?.filas?.take(20)?.map { it.title } ?: emptyList<String>()))
             .put("versos", JSONArray(m?.t?.versos?.take(20)?.map { it.verso } ?: emptyList<String>())).put("letras", letras.size).put("online", n(oir)).put("onErr", oir.err).put("emisoras", n(emisoras)).put("eErr", emisoras.err).put("ideas", n(ideas))
             .put("yt", if (y == null) -1 else if (y.loading) -2 else y.results?.size ?: -3).put("radios", if (radio.loading) -2 else radio.list?.size ?: -1).put("rErr", radio.err).put("rTag", rTag()).put("rNames", JSONArray(radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>()))
     }

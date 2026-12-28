@@ -270,11 +270,15 @@ internal fun <T> Filas(cosas: List<T>, nombre: (T) -> String, hueco: Dp, modifie
  * Los segundos que lleva algo que no para (unas barritas, unos puntos, un aro que gira), al compás de todo lo demás ([Cuadros]):
  * [paso] 0, despacio (lo grande y borroso); 1, a la mitad (lo pequeño); 2, en todos los que tocan (lo que gira o se desplaza). Quieto
  * donde esté, sin animaciones, tapado o con [anda] en false.
+ *
+ * ([LocalEncima] se lee siempre, antes de la cuenta: detrás de un «&&», al cambiar [anda], quien la llama tiraba lo que viene después y
+ * lo hacía otra vez. Lo vigila pruebas/compose.)
  */
 @Composable
 internal fun pulso(anda: Boolean = true, paso: Int = 1): () -> Float {
     val s = remember { mutableFloatStateOf(0f) }
-    if (anda && Mov.nivel() > 0 && (!Tapa.on || LocalEncima.current)) LaunchedEffect(paso) {
+    val encima = LocalEncima.current
+    if (anda && Mov.nivel() > 0 && (!Tapa.on || encima)) LaunchedEffect(paso) {
         var de = 0L; val pon = { t: Long -> if (de == 0L) de = t - (s.floatValue * 1e9f).toLong(); s.floatValue = (t - de) / 1e9f }
         when (paso) { 0 -> despacio(pon); 1 -> latiendo(pon); else -> sinParar(pon) }
     }
