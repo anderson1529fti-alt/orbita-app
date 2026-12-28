@@ -8,7 +8,7 @@ import kotlin.random.Random
 
 /** La base del móvil, de mentira: las escuchas en el orden en que se apuntan y los resúmenes; cuenta cuántas se leen. */
 class BaseFalsa(ev: List<Escucha> = emptyList()) : Archivo {
-    val filas = ArrayList<Pair<Long, String>>(); val res = TreeMap<String, String>(); var leidas = 0; var escritos = 0
+    val filas = ArrayList<Pair<Long, String>>(); val res = TreeMap<String, String>(); var leidas = 0; var escritos = 0; var todosLeidos = 0
     init { for (e in ev) filas.add(e.ts to Json.str(e.toMap())); }
     private fun orden() = filas.sortedBy { it.first }
     override fun escuchas(a: Long, b: Long) = orden().filter { it.first in a until b }.map { it.second }.also { leidas += it.size }
@@ -18,7 +18,8 @@ class BaseFalsa(ev: List<Escucha> = emptyList()) : Archivo {
     override fun cuantas() = filas.size
     override fun apunta(v: String, ts: Long) { filas.add(ts to v) }
     override fun quita(a: Long, b: Long): Int { val n = filas.size; filas.removeAll { it.first in a until b }; return n - filas.size }
-    override fun resumenes() = res.entries.map { it.key to it.value }
+    override fun resumenes() = res.entries.map { it.key to it.value }.also { todosLeidos++ }
+    override fun resumenDe(k: String) = res[k]
     override fun resumen(k: String, v: String?) { if (v == null) res.remove(k) else { res[k] = v; escritos++ } }
     fun todas() = orden().mapNotNull { Json.obj(Json.parseOr(it.second, null))?.let { m -> Escucha.from(m) } }
 }
@@ -169,6 +170,9 @@ fun pruebaHistorial() {
     val cruza = Rato(ms(2026, 8, 20), ms(2026, 9, 10), "a finales de agosto"); mira("entre lo uno y lo otro, sin repetir ni saltarse nada", ids(h.en(cruza)) == ids(ev.filter { it.ts >= cruza.a && it.ts < cruza.b }))
     val coche = Rato(0, hoy, "en el coche", con = Con.COCHE); mira("«en el coche», de siempre: lo del último año", h.en(coche).let { l -> l.isNotEmpty() && l.all { it.con == Con.COCHE && it.ts >= hoy - 366 * DIA } && l.size == ev.count { it.con == Con.COCHE && it.ts >= hoy - 365 * DIA } }, h.en(coche).size)
     mira("un mes suelto: uno de hace mucho y el de ahora", h.mes("2024-07")!!.n == ev.count { it.ts >= ms(2024, 7, 1, 0) && it.ts < ms(2024, 8, 1, 0) } && h.mes("2027-01")!!.n == ev.count { it.ts >= ms(2027, 1, 1, 0) } && h.mes("2019-01") == null)
+    // (la tira de «Tú»: lo de cada mes, sin leer sus resúmenes; y abrir un mes suelto lee solo el suyo)
+    val segs = h.segs(); mira("lo que tiene cada mes, uno por uno", segs.keys.toList() == h.meses() && segs.all { (c, s) -> val (a, b) = Meses.limites(c, MADRID); abs(s - ev.filter { it.ts >= a && it.ts < b }.sumOf { it.sec }) < .5 }, segs.size)
+    val leidos = db.todosLeidos; h.mes("2024-07"); h.mes("2019-01"); mira("un mes suelto se lee solo, sin leerlos todos", db.todosLeidos == leidos, db.todosLeidos - leidos)
     mira("los meses que hay", h.meses().let { it.first() == "2023-11" && it.last() == "2027-01" && it.size == 39 }, h.meses().size)
 
     h.olvidaTodo(); mira("«borrar mi historial» lo borra todo", db.filas.isEmpty() && db.res.isEmpty() && h.cuantas == 0 && h.cuenta(0).n == 0 && h.completo && h.racha() == 0 && h.tras("dev:4").isEmpty() && h.anio(2026).plays == 0)
