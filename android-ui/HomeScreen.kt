@@ -1,8 +1,5 @@
 package __PACKAGE__
 
-import android.graphics.BitmapFactory
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -41,8 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -61,9 +56,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.getcapacitor.JSArray
 import org.json.JSONObject
-import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -111,81 +104,11 @@ private const val H_YT_BOX = "M6.5 5.5h11a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-11a4 4
 private const val H_YT_TRI = "M10 9.2l5 2.8-5 2.8z"
 
 // ---------------------------------------------------------------- portadas
-private val artPool = Executors.newFixedThreadPool(2)
-private val artMain = Handler(Looper.getMainLooper())
-private val artQueue = HashMap<Int, ArrayList<String>>()
-private val artFlush = Runnable {
-    for ((side, urls) in artQueue) {
-        if (urls.isEmpty()) continue
-        val a = JSArray()
-        for (u in urls) a.put(u)
-        UiState.send("needArt") { it.put("urls", a); it.put("side", side); if (side > 100) it.put("tag", "|L") }
-    }
-    artQueue.clear()
-}
-
-/** Una portada, reducida al tamaño al que se va a ver. */
-internal fun decodeArt(b: ByteArray, side: Int): android.graphics.Bitmap? {
-    val size = BitmapFactory.Options()
-    size.inJustDecodeBounds = true
-    BitmapFactory.decodeByteArray(b, 0, b.size, size)
-    if (size.outWidth <= 0 || size.outHeight <= 0) return null
-    var sample = 1
-    while (minOf(size.outWidth, size.outHeight) / (sample * 2) >= side) sample *= 2
-    val opt = BitmapFactory.Options()
-    opt.inSampleSize = sample
-    val bmp = BitmapFactory.decodeByteArray(b, 0, b.size, opt) ?: return null
-    val m = minOf(bmp.width, bmp.height)
-    if (m <= side * 1.15f) return bmp
-    val k = side.toFloat() / m
-    val out = android.graphics.Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * k).roundToInt()), maxOf(1, (bmp.height * k).roundToInt()), true)
-    if (out !== bmp) bmp.recycle()
-    return out
-}
-
-private fun putArt(key: String, bmp: ImageBitmap) {
-    if (!UiState.covers.containsKey(key)) UiState.coverOrder.addLast(key)
-    UiState.covers[key] = bmp
-    while (UiState.coverOrder.size > UiState.COVERS_MAX) {
-        val old = UiState.coverOrder.removeFirst()
-        UiState.covers.remove(old); UiState.asked.remove(old)
-    }
-}
-
-/** Pide una portada: las de internet las baja Android; las que guarda la app, se las pide a ella (varias de una vez). */
-internal fun needArt(url: String, sideDp: Int, density: Float) {
-    val key = if (sideDp > 100) "$url|L" else url
-    if (url.isEmpty() || !UiState.asked.add(key)) return
-    if (url.startsWith("http://") || url.startsWith("https://")) {
-        val px = maxOf(32, (sideDp * density).roundToInt())
-        artPool.execute {
-            try {
-                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 10000
-                val bytes = c.inputStream.use { it.readBytes() }
-                val bmp = decodeArt(bytes, px)
-                if (bmp != null) artMain.post { putArt(key, bmp.asImageBitmap()) }
-                else artMain.postDelayed({ UiState.asked.remove(key) }, 60000)
-            } catch (t: Throwable) {
-                artMain.postDelayed({ UiState.asked.remove(key) }, 60000)   // (sin conexión: se vuelve a intentar más tarde)
-            }
-        }
-        return
-    }
-    artQueue.getOrPut(sideDp) { ArrayList() }.add(url)
-    artMain.removeCallbacks(artFlush)
-    artMain.postDelayed(artFlush, 40)
-}
-
 /** Una portada (o, si no tiene, su inicial sobre el degradado de la canción). */
 @Composable
 internal fun HCover(c: JSONObject?, sk: Skin, modifier: Modifier, letter: Float, side: Int = 76) {
-    val u = c.str("u")
-    val key = if (side > 100 && u.isNotEmpty()) "$u|L" else u
-    val bmp = if (u.isNotEmpty()) UiState.covers[key] else null
-    val dens = LocalDensity.current.density
-    if (u.isNotEmpty() && bmp == null) LaunchedEffect(key) { needArt(u, side, dens) }
-    val luz = revela(key, bmp != null || u.isEmpty())
+    val u = c.str("u"); val bmp = portadaDe(u, side)
+    val luz = revela(u, bmp != null || u.isEmpty())
     Box(modifier.background(Color(0x802E2250)), contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
         else if (u.isEmpty()) {

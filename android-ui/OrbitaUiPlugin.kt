@@ -85,12 +85,8 @@ object UiState {
     /** Por dónde va la lista (fuera de la pantalla, para que la app pueda subirla al entrar en «Mi música»). */
     val list = LazyListState()
     val covers = mutableStateMapOf<String, ImageBitmap>()
-    val asked = HashSet<String>()
-    /** Las portadas guardadas, de la más antigua a la más nueva: al pasar de COVERS_MAX se sueltan las más antiguas. */
-    val coverOrder = ArrayDeque<String>()
-    const val COVERS_MAX = 250
-
-    fun dropCover(id: String) { covers.remove(id); asked.remove(id); coverOrder.remove(id) }
+    /** Cuáles se piden y cuáles se quedan (cuánto caben, según el móvil: Nativo.begin). Quien las trae: Fotos.kt. */
+    internal val portadas = Portadas(48L shl 20)
 
     /** Avisos a la app: qué ha tocado el usuario. */
     var emit: (String, JSObject) -> Unit = { _, _ -> }
@@ -247,7 +243,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }
-        r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
+        r.put("covers", UiState.covers.size); r.put("coversMb", UiState.portadas.bytes / 1048576.0); r.put("coversTope", UiState.portadas.tope / 1048576); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
         r.put("hue", Muda.va().h.toDouble()); r.put("muda", Muda.info()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)

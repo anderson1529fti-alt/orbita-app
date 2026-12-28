@@ -151,7 +151,7 @@ object Ventanas {
             if (set) Biblio.setCover(t, nc)
             Biblio.save(t)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
+                olvidaPortada(t.id)
                 Nativo.libraryChanged(); if (Player.current() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                 Nativo.toast("Guardado")
             }

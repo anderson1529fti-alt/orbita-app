@@ -1,15 +1,11 @@
 package __PACKAGE__
 
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -372,34 +368,5 @@ object Buscar {
         return JSONObject().put("q", q).put("ficha", ficha).put("activa", activa).put("deQ", m?.q ?: "").put("montones", JSONArray(m?.t?.montones?.take(20)?.map { it.tipo + ":" + it.nombre } ?: emptyList<String>())).put("filas", JSONArray(m?.filas?.take(20)?.map { it.title } ?: emptyList<String>()))
             .put("versos", JSONArray(m?.t?.versos?.take(20)?.map { it.verso } ?: emptyList<String>())).put("letras", letras.size).put("online", n(oir)).put("onErr", oir.err).put("emisoras", n(emisoras)).put("eErr", emisoras.err).put("ideas", n(ideas))
             .put("yt", if (y == null) -1 else if (y.loading) -2 else y.results?.size ?: -3).put("radios", if (radio.loading) -2 else radio.list?.size ?: -1).put("rErr", radio.err).put("rTag", rTag()).put("rNames", JSONArray(radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>()))
-    }
-}
-
-/** Imágenes de internet en las filas (logos de radios, miniaturas de YouTube), guardadas en el móvil para la próxima. */
-object NetImg {
-    private val main = Handler(Looper.getMainLooper())
-    private val io = Executors.newFixedThreadPool(2)
-    val got = mutableStateMapOf<String, ImageBitmap>()
-    private val order = ArrayDeque<String>()
-    private val asked = HashSet<String>()
-    val failed = mutableStateMapOf<String, Boolean>()
-    fun want(url: String, sidePx: Int) {
-        if (url.isEmpty() || !asked.add(url)) return
-        io.execute {
-            val f = Online.cachedImage(url)
-            val bmp = try {
-                if (f == null) null else {
-                    val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o)
-                    var s = 1; while (o.outWidth / (s * 2) >= sidePx && o.outHeight / (s * 2) >= sidePx) s *= 2
-                    val o2 = BitmapFactory.Options(); o2.inSampleSize = s
-                    BitmapFactory.decodeFile(f.absolutePath, o2)?.asImageBitmap()
-                }
-            } catch (t: Throwable) { null }
-            main.post {
-                if (bmp == null) { failed[url] = true; return@post }
-                got[url] = bmp; order.addLast(url)
-                while (order.size > 160) { val old = order.removeFirst(); got.remove(old); asked.remove(old) }
-            }
-        }
     }
 }

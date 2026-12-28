@@ -1,8 +1,6 @@
 package __PACKAGE__
 
 import android.graphics.BlurMaskFilter
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -76,7 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import com.getcapacitor.JSArray
 import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlinx.coroutines.launch
@@ -354,29 +351,10 @@ internal fun Btn(text: String, sk: Skin, modifier: Modifier = Modifier, primary:
 }
 
 // ---------------------------------------------------------------- portadas
-private val needQueue = ArrayList<String>()
-private val needHandler = Handler(Looper.getMainLooper())
-private val needFlush = Runnable {
-    if (needQueue.isEmpty()) return@Runnable
-    val a = JSArray()
-    for (id in needQueue) a.put(id)
-    needQueue.clear()
-    UiState.send("needCovers") { it.put("ids", a) }
-}
-
-/** La portada de una canción la guarda la app: se pide una vez, junto con las de las filas vecinas. */
-private fun needCover(id: String) {
-    if (!UiState.asked.add(id)) return
-    needQueue.add(id)
-    needHandler.removeCallbacks(needFlush)
-    needHandler.postDelayed(needFlush, 40)
-}
-
 @Composable
 internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
     val shape = sk.r(rad)
-    val bmp = if (t.cover) UiState.covers[t.id] else null
-    if (t.cover && bmp == null) LaunchedEffect(t.id) { needCover(t.id) }
+    val bmp = portadaDe(if (t.cover) t.id else "", 46)
     val luz = revela(t.id, bmp != null)
     Box(Modifier.size(side.dp).clip(shape), contentAlignment = Alignment.Center) {
         if (bmp == null || luz.falta) {

@@ -1,10 +1,8 @@
 package __PACKAGE__
 
 import android.app.Activity
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -108,12 +106,24 @@ object Nativo {
     private fun begin(act: Activity) {
         Store.init(act)
         // (lo que la parte web dejó puesto en esta misma sesión no vale: aquí manda Android)
-        UiState.covers.clear(); UiState.asked.clear(); UiState.coverOrder.clear()
+        vaciaPortadas(); porMemoria(act)
         prevEmit = UiState.emit; prevSink = NovaCore.sink
         UiState.emit = emitFn
         try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
         if (!Migra.done()) { note("traspaso de los datos"); Migra.run(act, false) { ok, msg -> note("traspaso: $ok $msg"); boot() } }
         else boot()
+    }
+
+    /** 9.0 beta 5 · Cuánto pueden ocupar las portadas en este móvil. Y si Android va justo de memoria, o la app deja de verse (la música sigue), se sueltan las que no están en la pantalla. */
+    private fun porMemoria(act: Activity) {
+        try { UiState.portadas.tope = ((act.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass / 4).coerceIn(16, 64).toLong() shl 20 } catch (t: Throwable) { note("memoria del móvil: ${t.message}") }
+        Store.app?.let { it.unregisterComponentCallbacks(aprieto); it.registerComponentCallbacks(aprieto) }
+    }
+    @Suppress("DEPRECATION")
+    private val aprieto = object : android.content.ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) sueltaPortadas() }
+        @Deprecated("") override fun onLowMemory() { sueltaPortadas() }
+        override fun onConfigurationChanged(c: android.content.res.Configuration) { }
     }
 
     private fun boot() {
@@ -241,37 +251,14 @@ object Nativo {
         UiState.sort = Prefs.str("sort", "recent")
         UiState.nowId = Player.oye()?.id ?: ""
     }
-
-    /** Las portadas que pide la pantalla: del archivo, al tamaño al que se ven (las grandes, de la portada grande). */
-    private fun covers(ids: List<String>, sideDp: Int = 46, tag: String = "") {
-        val d = act?.resources?.displayMetrics?.density ?: 2.6f
-        val side = maxOf(32, Math.ceil(sideDp * d.toDouble()).toInt())
-        bg.execute {
-            val got = ArrayList<Pair<String, androidx.compose.ui.graphics.ImageBitmap>>()
-            for (id in ids) {
-                val t = Lib.byId(id) ?: continue
-                val f = (if (t.net) Online.cachedImage(if (sideDp > 100) t.artBig.ifEmpty { t.art } else t.art.ifEmpty { t.artBig }) else if (sideDp > 100) Lib.bigCoverFile(t) else Lib.coverFile(t)) ?: continue
-                try {
-                    val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o)
-                    var s = 1; while (o.outWidth / (s * 2) >= side && o.outHeight / (s * 2) >= side) s *= 2
-                    val o2 = BitmapFactory.Options(); o2.inSampleSize = s
-                    val b = BitmapFactory.decodeFile(f.absolutePath, o2) ?: continue
-                    val sc = if (b.width > side * 2 || b.height > side * 2) android.graphics.Bitmap.createScaledBitmap(b, side, side, true) else b
-                    got.add(id + tag to sc.asImageBitmap())
-                } catch (ignored: Throwable) { }
-            }
-            main.post {
-                for ((id, bmp) in got) { if (!UiState.covers.containsKey(id)) UiState.coverOrder.addLast(id); UiState.covers[id] = bmp }
-                while (UiState.coverOrder.size > UiState.COVERS_MAX) { val old = UiState.coverOrder.removeFirst(); UiState.covers.remove(old); UiState.asked.remove(old) }
-            }
-        }
-    }
+    private var pronto = false
+    /** Lo mismo, pero una vez por segundo como mucho: al buscar las portadas de las canciones del móvil llega una cada poco, y cada vez se repasan todas. */
+    fun pushPronto() { if (!pronto) { pronto = true; main.postDelayed({ pronto = false; pushLibrary() }, 1000) } }
 
     // ---------------------------------------------------------------- lo que se toca (lo que antes iba a la web)
     fun onUi(type: String, o: JSONObject) {
         when (type) {
-            "needCovers" -> { val a = o.optJSONArray("ids"); if (a != null) covers(List(a.length()) { a.optString(it) }) }
-            "needArt" -> { val a = o.optJSONArray("urls"); if (a != null) covers(List(a.length()) { a.optString(it) }, o.optInt("side", 46), o.optString("tag", "")) }
+            "needCovers" -> { val d = act?.resources?.displayMetrics?.density ?: 2.6f; o.optJSONArray("ids")?.let { a -> for (i in 0 until a.length()) needArt(a.optString(i), 46, d) } }   // (las pruebas)
             "baseLive" -> {}
             // ---- «Mi música»
             "play" -> {
@@ -371,7 +358,7 @@ object Nativo {
     }
 
     /** Todo otra vez desde los datos (tras restaurar una copia). */
-    fun restart() { if (!on) return; ready = false; UiState.covers.clear(); UiState.asked.clear(); boot() }
+    fun restart() { if (!on) return; ready = false; vaciaPortadas(); boot() }
 
     /** Las pantallas que ya hace Android. */
     val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat", "karaoke")

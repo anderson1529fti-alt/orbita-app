@@ -1169,7 +1169,7 @@ internal fun VizBox(cid: String, modifier: Modifier, gestures: Boolean = false) 
     LaunchedEffect(Unit) {
         while (true) {
             val a = Viz.art
-            if (a.isNotEmpty() && UiState.covers["$a|L"] == null) needArt(a, 220, dens)
+            if (a.isNotEmpty()) needArt(a, 220, dens)   // (si ya está, no se pide)
             reposa(600)
         }
     }

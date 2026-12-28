@@ -280,8 +280,7 @@ private fun Losa(g: Genero9, suena: Boolean, sk: Skin, sitio: String, modifier: 
 /** El dibujo de una emisora: su logo sobre blanco o, si no tiene (o no llega), su inicial sobre su color. */
 @Composable
 internal fun Logotipo(t: Track, sk: Skin, lado: Float, modifier: Modifier = Modifier) {
-    val px = with(LocalDensity.current) { lado.dp.roundToPx() }; if (t.art.isNotEmpty()) LaunchedEffect(t.art) { NetImg.want(t.art, px) }
-    val bmp = NetImg.got[t.art]; val h = remember(t.id) { ((t.title.hashCode() % 360) + 360) % 360f }; val luz = revela(t.art, bmp != null)
+    val bmp = portadaDe(t.art, lado.roundToInt()); val h = remember(t.id) { ((t.title.hashCode() % 360) + 360) % 360f }; val luz = revela(t.art, bmp != null)
     val sello = remember(bmp) { bmp?.let { b -> val c = IntArray(1); Rebusca.sello(b.width, b.height) { x, y -> b.readPixels(c, x, y, 1, 1); c[0] } } }
     Box(modifier.size(lado.dp).clip(CircleShape).drawBehind { drawRect(cssLinear(135f, size, 0f to hsl(h, .62f, .5f), 1f to hsl(h - 40f, .66f, .28f))) }, contentAlignment = Alignment.Center) {
         if (bmp == null || luz.falta) T(t.title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪", lado * .4f, Color.White, family = sk.display, weight = sk.displayBold, lh = 1f)
@@ -303,8 +302,7 @@ private fun Emisorita(t: Track, suena: Boolean, sk: Skin, sitio: String, modifie
 /** La imagen de un vídeo, a 16:9, con su triángulo. */
 @Composable
 internal fun Miniatura(url: String, sk: Skin, modifier: Modifier, ancho: Float, radio: Float = 10f) {
-    val px = with(LocalDensity.current) { (ancho * 9 / 16).dp.roundToPx() }; if (url.isNotEmpty()) LaunchedEffect(url) { NetImg.want(url, px) }
-    val bmp = NetImg.got[url]; val luz = revela(url, bmp != null)
+    val bmp = portadaDe(url, (ancho * 9 / 16).roundToInt()); val luz = revela(url, bmp != null)
     Box(modifier.clip(sk.r(radio)).background(Color(0xFF1C1630)), contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
         else Dibuja(Dib.PLAY, ancho * .18f, Color(0x80FFFFFF))

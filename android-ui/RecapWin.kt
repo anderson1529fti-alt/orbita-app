@@ -588,9 +588,7 @@ private fun fmtLongPub(s0: Double): String { val s = Math.round(s0); if (s < 60)
 @Composable
 private fun RcCover(r: DeCancion, sk: Skin, side: Float, rad: Float, big: Boolean = false) {
     val t = Lib.byId(r.id)
-    val dens = androidx.compose.ui.platform.LocalDensity.current.density
-    val bigBmp = if (big && t != null) UiState.covers["${t.id}|L"] else null
-    if (big && t != null && bigBmp == null && Player.uiTrack(t).cover) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    val bigBmp = portadaDe(if (big && t != null && Player.uiTrack(t).cover) t.id else "", side.roundToInt())
     if (bigBmp != null) Image(bigBmp, null, Modifier.size(side.dp).clip(sk.r(rad)), contentScale = ContentScale.Crop)
     else if (t != null) Cover(Player.uiTrack(t), sk, side, rad)
     else Box(Modifier.size(side.dp).clip(sk.r(rad)).background(Color(0xFF1A1426)), contentAlignment = Alignment.Center) {

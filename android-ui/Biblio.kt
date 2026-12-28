@@ -278,8 +278,7 @@ object Biblio {
                 Lib.save(t)
                 main.post {
                     if (out != null) {
-                        UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
-                        Nativo.pushLibrary()
+                        olvidaPortada(t.id); Nativo.pushPronto()
                         if (Player.oye() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                     }
                     after?.invoke()

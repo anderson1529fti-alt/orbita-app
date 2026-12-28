@@ -98,8 +98,7 @@ fun OrbitaBase() {
     val noise = rememberNoise(dens)
     // la portada de fondo (si el fondo va con portada)
     val wantCover = bg.mode == "portada" && bg.cover.isNotEmpty()
-    val coverBmp = if (wantCover) UiState.covers["${bg.cover}|L"] else null
-    if (wantCover && coverBmp == null) LaunchedEffect(bg.cover) { needArt(bg.cover, 400, dens) }
+    val coverBmp = portadaDe(if (wantCover) bg.cover else "", 400, justa = true)
     var gaveUp by remember { mutableStateOf("") }
     if (wantCover && coverBmp == null) LaunchedEffect(bg.cover) { kotlinx.coroutines.delay(1500); gaveUp = bg.cover }
     // (la primera vez, no se ve nada hasta tener la portada; después ya no se deshace: al irse y volver, está al momento; si

@@ -163,36 +163,36 @@ internal fun sinPortada(c: android.graphics.Canvas, x: Float, t: Track?, c1: Int
 
 /** Las etiquetas (las portadas hechas círculo): cada una se prepara una vez, al tamaño al que se va a ver. */
 internal class Etiquetas(private val d: Float, private val tf: Typeface?, private val c1: Int, private val c2: Int) {
-    private class Una(val sh: BitmapShader, val px: Int, val bien: Boolean)
+    private class Una(val sh: BitmapShader, val px: Int, val de: java.lang.ref.WeakReference<Bitmap?>)
     private val m = LinkedHashMap<String, Una>()
     private val mt = Matrix()
     /** La de la canción [id], para un círculo de radio [r] ([surcos]: la portada como disco entero, con sus surcos y su agujero). */
     fun de(id: String, r: Float, tope: Float, surcos: Boolean): Shader {
         val px = max(48, (tope * 2 * .8f).roundToInt()); val clave = "$id $px $surcos"
         var u = m[clave]
-        if (u == null || (!u.bien && foto(id) != null)) { u = haz(id, px, tope, surcos); m[clave] = u; if (m.size > 5) m.remove(m.keys.first()) }
+        // (otra vez si su foto llega después, llega más grande o cambia; si solo se ha soltado de la memoria, vale la que hay hecha)
+        val f = foto(id); if (u == null || (f != null && f !== u.de.get())) { u = haz(id, px, tope, surcos); m[clave] = u; if (m.size > 5) m.remove(m.keys.first()) }
         mt.setScale(2 * r / u.px, 2 * r / u.px); mt.postTranslate(-r, -r); u.sh.setLocalMatrix(mt)
         return u.sh
     }
     private fun foto(id: String): Bitmap? = if (id.isEmpty()) null else (UiState.covers["$id|L"] ?: UiState.covers[id])?.asAndroidBitmap()
     private fun haz(id: String, px: Int, tope: Float, surcos: Boolean): Una {
         val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-        val t = if (id.isEmpty()) null else Lib.byId(id); val f = foto(id); val x = px.toFloat(); var bien = true
+        val t = if (id.isEmpty()) null else Lib.byId(id); val f = foto(id); val x = px.toFloat()
         if (f != null) {
             val s = min(f.width, f.height); val l = (f.width - s) / 2; val a = (f.height - s) / 2
             // (en dos pasos si hay que encogerla mucho: que no quede con dientes)
             val g = if (s > px * 2) Bitmap.createScaledBitmap(f, f.width * px * 3 / 2 / s, f.height * px * 3 / 2 / s, true) else f
             if (g === f) c.drawBitmap(f, android.graphics.Rect(l, a, l + s, a + s), RectF(0f, 0f, x, x), p) else { val q = min(g.width, g.height); val gl = (g.width - q) / 2; val ga = (g.height - q) / 2; c.drawBitmap(g, android.graphics.Rect(gl, ga, gl + q, ga + q), RectF(0f, 0f, x, x), p) }
-            bien = UiState.covers.containsKey("$id|L") || tope < 90 * d
         } else {
-            bien = Inicio.cover(t).str("u").isEmpty(); sinPortada(c, x, t, c1, c2, tf)
+            sinPortada(c, x, t, c1, c2, tf)
         }
         if (surcos) {
             val k = px / (2 * tope); p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = max(1f, d * k); p.color = 0x33000000
             var q = 6 * d * k; while (q < x / 2) { c.drawCircle(x / 2, x / 2, q, p); q += 4 * d * k }
             p.style = android.graphics.Paint.Style.FILL; p.color = 0x88FFFFFF.toInt(); c.drawCircle(x / 2, x / 2, x / 2 * .044f, p); p.color = 0xFF06050B.toInt(); c.drawCircle(x / 2, x / 2, x / 2 * .032f, p)
         }
-        return Una(BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), px, bien)
+        return Una(BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), px, java.lang.ref.WeakReference(f))
     }
 }
 

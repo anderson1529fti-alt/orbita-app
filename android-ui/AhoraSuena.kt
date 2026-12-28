@@ -3,7 +3,6 @@ package __PACKAGE__
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -574,9 +573,7 @@ private fun NpGhost(sk: Skin, t: UiTrack?, ds: String) {
 /** Lo que se ve de la portada grande: la imagen o, sin ella, el degradado con la inicial. */
 @Composable
 private fun NpArtFace(sk: Skin, t: UiTrack?) {
-    val dens = LocalDensity.current.density
-    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
-    if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    val big = portadaDe(if (t?.cover == true) t.id else "", 400)
     if (big != null) Image(big, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     else {
         val h = t?.hue ?: 280f
@@ -597,8 +594,7 @@ private fun NpArtFace(sk: Skin, t: UiTrack?) {
 private fun NpBackdrop(sk: Skin, t: UiTrack?, wDp: Float, hDp: Float, art: Boolean) {
     val p = sk.pal
     val dens = LocalDensity.current.density
-    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
-    if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    val big = portadaDe(if (t?.cover == true) t.id else "", 400)
     val soft = if (big != null) remember(big, wDp, hDp) { blurredCover(t!!.id, big, (wDp + 120) * dens, (hDp + 120) * dens, 50f * dens) } else null
     // (9.0 · mientras llega la imagen de la canción nueva se queda el fondo de antes: va de una portada a la otra, sin un hueco en medio)
     val llega = t != null && t.cover && big == null; var harto by remember(t?.id) { mutableStateOf(false) }; val antes = remember { arrayOf(soft) }
@@ -658,7 +654,7 @@ private fun NpArt(sk: Skin, t: UiTrack?, hide: Boolean, ds: String) {
     if (deja[0] != cambio.n.toFloat()) { deja[0] = cambio.n.toFloat(); deja[1] = Snapshot.withoutReadObservation { dx.value } }
     LaunchedEffect(cambio.n) { if (cambio.n > 0) dx.snapTo(0f) }
     // cuando llega la imagen (con el reproductor ya abierto): aparece con un pequeño zoom («artIn» de la web)
-    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] != null else false
+    val big = portadaDe(if (t?.cover == true) t.id else "", 400) != null
     val appear = remember { Animatable(1f) }
     var hadBig by remember { mutableStateOf(big to t?.id) }
     LaunchedEffect(big, t?.id) {
