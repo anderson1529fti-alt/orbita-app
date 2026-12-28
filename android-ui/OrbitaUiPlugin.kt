@@ -254,7 +254,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
         r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("musica", try { Musica.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
-        r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
+        r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode); r.put("yt", JSONObject().put("debajo", Tubo.debajo).put("docked", Tubo.docked))
         r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("bgBase", Base.bg.base.toLong() and 0xFFFFFFFFL)

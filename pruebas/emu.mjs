@@ -336,6 +336,18 @@ try {
     for (let k = 0; k < 6; k++) { const r = await sitio9(id); if (!r) return false; const d = Math.round(r[1] - top); if (d < 120) return true; sh(`input swipe 540 1900 540 ${1900 - Math.min(1100, d)} 900`); await sleep(1100); }
     return true;
   };
+  // (9.0 beta 5 · una opción del menú «⋮» de una canción: la hoja se desliza si no cabe entera)
+  const delMenu = async id => {
+    for (let k = 0; k < 6; k++) {
+      const s = (await js(NI).catch(() => null)) || {}, r = (s.wins || []).includes('more') ? (s.rects || {})[id] : null;
+      if (!r) { await sleep(600); continue; }
+      if (r[1] + r[3] < 2300) return toca(id);
+      sh('input swipe 540 1900 540 1250 700'); await sleep(1000);
+    }
+    return false;
+  };
+  // (el número con el que empieza un texto: «1.204 canciones · 3 h» → 1204)
+  const numero = t => +(((String(t || '').match(/^\s*([\d.]+)/) || [])[1] || '0').replace(/\./g, ''));
   // (el Estudio, listo: abierto, sin nada a medias y con su remix montado)
   const CABINA = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const c = s.cabina; return !!c && c.open && !c.busy && !!c.plan;`;
   // (una tarjeta, por su título, arriba a la izquierda: en medio puede haber mandos)
@@ -590,7 +602,7 @@ try {
     await U('tab', { view: 'biblioteca' }); await sleep(2500); shot(`encima-${v}-musica`);
     const s2 = await js(NI);
     check(`encima de la ${v}: las mismas canciones (también la importada) y la que te gustaba sigue en favoritas`, !!s2 && !!before && s2.own === before.songs && s2.likedN >= before.liked,
-      JSON.stringify({ antes: before && [before.songs, before.liked, before.meta], android: s2 && [s2.own, s2.likedN, s2.meta] }));
+      JSON.stringify({ antes: before && [before.songs, before.liked, before.meta], android: s2 && [s2.own, s2.likedN, s2.musica] }));
     await U('tab', { view: 'inicio' }); await sleep(8000);
     const mbNew = pss();
     meter[v] = { ttOld, mbOld, tt, readyMs, mbNew };
@@ -606,17 +618,17 @@ try {
     const s1 = await js(NI);
     // «Ahora», «Mis listas» y «Tú», hechos por Android con tus escuchas de antes
     const hn = await js(`return await Capacitor.Plugins.OrbitaUi.natHome();`).catch(e => ({ err: String(e) }));
-    const pl = await js(`return await Capacitor.Plugins.OrbitaUi.natPage({ name: 'listas' });`).catch(e => ({ err: String(e) }));
-    const pt = await js(`return await Capacitor.Plugins.OrbitaUi.natPage({ name: 'tu' });`).catch(e => ({ err: String(e) }));
     shot('nativa-ahora');
     const fuN = hn && hn.fundas ? hn.fundas.length : 0;
     check('«Inicio», la nueva: el día, la frase, Nova en su tocadiscos y «Para ti hoy» en fundas, con tus escuchas de antes', !!hn && !hn.err && !!hn.top && !!hn.top.day && !!hn.top.frag && !!hn.dj && hn.diseno === 'nueva' && fuN >= 2,
       JSON.stringify({ err: hn && hn.err, day: hn && hn.top && hn.top.day, frase: hn && hn.top && hn.top.frag, diseno: hn && hn.diseno, plato: hn && hn.plato, fundas: hn && hn.fundas }));
-    await U('tab', { view: 'listas' }); await sleep(1500); shot('nativa-listas');
-    await U('tab', { view: 'tu' }); await sleep(1500); shot('nativa-tu');
-    const esc = +(((pt && pt.head && pt.head.meta) || '').match(/(\d+) escuchas/) || [])[1] || 0;
-    check('«Mis listas» y «Tú», de Android, con tus escuchas de antes (las listas de Nova y lo que sabe de ti)', !!pl && !pl.err && !!pt && !pt.err && esc >= 67 && JSON.stringify(pl.nova || '').length > 40,
-      JSON.stringify({ listas: pl && (pl.err || JSON.stringify(pl.nova || '').slice(0, 160)), tu: pt && (pt.err || (pt.head && pt.head.meta)) }));
+    await U('tab', { view: 'listas' }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'listas' && ((s.listas || {}).nova || []).length > 0;`, 8000); await sleep(1500); shot('nativa-listas');
+    const pl = ((await js(NI).catch(() => null)) || {}).listas || {};
+    await U('tab', { view: 'tu' }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'tu' && !!s.tu && s.tu.clave !== '?';`, 10000); await sleep(1500); shot('nativa-tu');
+    const sT = (await js(NI).catch(() => null)) || {}, pt = sT.tu || {}, esc = (sT.memoria || {}).cuantas || 0;
+    // (las escuchas de antes son de los últimos días: «Tú» entra en este mes o, el día 1, en el de antes)
+    check('«Listas» y «Tú», con tus escuchas de antes (las listas de Nova; el mes, su frase y tus canciones)', (pl.nova || []).length >= 2 && esc >= 67 && pt.vacio === false && /^\d{4}-\d\d$/.test(pt.clave || '') && pt.sec > 60 && (pt.temas || []).length >= 1 && (pt.tira || []).length >= 6 && /canci/.test(pt.frase || ''),
+      JSON.stringify({ listas: pl, esc, tu: pt }));
     await U('tab', { view: 'inicio' }); await sleep(800);
     // 8.1 · la cinta de titulares se mueve (con su propio reloj, como en la web) y los interruptores de Inicio de Ajustes
     // la quitan de verdad. 9.0 · La cinta viene apagada: aquí se enciende, se mira que ande y se vuelve a apagar
@@ -724,34 +736,26 @@ try {
     check('«Tu año en Órbita» hecho por Android: sus tarjetas y la imagen para compartir', !!rc0 && rc0.open && rc0.n >= 5 && rcImg && !!rc1 && rc1.img, JSON.stringify({ antes: rc0, fin: rc1 }));
     await U('recapClose'); await sleep(800);
     sh('input keyevent KEYCODE_MEDIA_PAUSE'); await sleep(800);
-    // «Buscar», hecho por Android: una búsqueda de verdad (muestras de Deezer), las radios y la pestaña de YouTube
-    const BT = t => js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'buscarTab', o: { tab: '${t}' } }); return 1;`).catch(() => null);
-    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'buscar' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-buscar-vacia');
-    await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'buscarRun', o: { q: 'Rosalía' } }); return 1;`).catch(() => null);
-    let bs = null; for (let k = 0; k < 25; k++) { await sleep(1000); bs = await js(NI).catch(() => null); if (bs && bs.buscar && (bs.buscar.online > 0 || bs.buscar.onErr)) break; }
-    await sleep(2500); shot('nativa-buscar-canciones');
-    const bOn = bs && bs.buscar;
-    await BT('radios');
-    for (let k = 0; k < 25; k++) { await sleep(1000); bs = await js(NI).catch(() => null); if (bs && bs.buscar && (bs.buscar.radios > 0 || bs.buscar.rErr)) break; }
+    // «Buscar» (9.0 beta 5 · una sola búsqueda): lo de internet (avances de Deezer) y las emisoras que se llaman así, a la vez; y las
+    // radios de un género, en su hoja
+    const BU = () => js(NI).then(s => (s && s.buscar) || {}).catch(() => ({}));
+    await U('tab', { view: 'buscar' }); await sleep(1500); shot('nativa-buscar-vacia');
+    await U('buscarRun', { q: 'Rosalía' });
+    let bOn = {}; for (let k = 0; k < 30; k++) { await sleep(1000); bOn = await BU(); if ((bOn.online > 0 || bOn.onErr) && (bOn.emisoras >= 0 || bOn.eErr)) break; }
+    await sleep(2000); shot('nativa-buscar-todo');
+    await U('buscarTab', { tab: 'youtube' }); await sleep(1500); shot('nativa-buscar-youtube');
+    await U('buscarEscribe', { q: '' }); await sleep(800);
+    await U('buscarGenero', { id: '' });
+    let bR = {}; const radios = async n => { for (let k = 0; k < n; k++) { await sleep(1000); bR = await BU(); if (bR.radios > 0 || bR.rErr) break; } }; await radios(25);
     // (el directorio de radios a veces no contesta un rato: otra vez, como haría quien lo usa)
-    for (let r = 0; r < 2 && bs && bs.buscar && !(bs.buscar.radios > 0); r++) {
-      log('  radios: ' + (bs.buscar.rErr || 'nada') + ' · otra vez');
-      await sleep(10000); await BT('canciones'); await sleep(800); await BT('radios');
-      for (let k = 0; k < 30; k++) { await sleep(1000); bs = await js(NI).catch(() => null); if (bs && bs.buscar && (bs.buscar.radios > 0 || bs.buscar.rErr)) break; }
-    }
+    for (let r = 0; r < 2 && !(bR.radios > 0); r++) { log('  radios: ' + (bR.rErr || 'nada') + ' · otra vez'); await sleep(10000); await toca('genero-otra', 3000); await radios(30); }
     await sleep(3000); shot('nativa-buscar-radios');
-    const bR = bs && bs.buscar;
-    // (6.0 · y la pantalla lo enseña: ni «Sintonizando emisoras…» con la lista ya llegada, ni vacía)
-    if (bR && bR.radios > 0) {
-      const scr = ui().map(n => n.text || n.desc).filter(Boolean);
-      const tuning = scr.some(t => /Sintonizando emisoras/.test(t)), shown = (bs.buscar.rNames || []).filter(n => scr.some(t => t.includes(n))).length;
-      check('«Buscar › Radios»: la pantalla enseña las emisoras que han llegado (no se queda «sintonizando»)', !tuning && (shown > 0 || !(bs.buscar.rNames || []).length), JSON.stringify({ tuning, shown, nombres: (bs.buscar.rNames || []).slice(0, 3) }));
-    }
-    await BT('youtube'); await sleep(1500); shot('nativa-buscar-youtube');
-    await BT('canciones');
-    const rbDown = !!bR && !(bR.radios > 0) && /error 5\d\d/.test(bR.rErr || '');
+    // (6.0 · y la pantalla lo enseña: ni buscando emisoras con la lista ya llegada, ni vacía)
+    if (bR.radios > 0) { const s = await js(NI).catch(() => null), g0 = await sitio9('genero-0'); check('«Buscar»: la hoja de un género enseña las emisoras que han llegado (no se queda buscándolas)', !!s && (s.wins || []).includes('genero') && seVe(g0), JSON.stringify({ wins: s && s.wins, g0, nombres: bR.rNames })); }
+    await U('winClose', { id: 'genero' }); await sleep(900);
+    const rbDown = !(bR.radios > 0) && /error 5\d\d/.test(bR.rErr || '');
     if (rbDown) log('  (el directorio de radios —radio-browser.info— no ha contestado en toda la prueba: error de su servidor; Órbita lo dice y sigue)');
-    check('«Buscar» hecho por Android: canciones de internet (muestras) y radios' + (rbDown ? ' (las radios, sin poder probar: su directorio daba error de servidor)' : ''), !!bOn && bOn.online > 0 && !!bR && (bR.radios > 0 || rbDown) && crashes() === 0, JSON.stringify({ canciones: bOn, radios: bR }));
+    check('«Buscar» hecho por Android: canciones de internet (avances) y radios' + (rbDown ? ' (las radios, sin poder probar: su directorio daba error de servidor)' : ''), bOn.online > 0 && (bR.radios > 0 || rbDown) && crashes() === 0, JSON.stringify({ canciones: bOn, radios: bR }));
     // «Tu voz», hecho por Android: una toma de prueba (medio segundo de silencio, un segundo de tono y otro medio) se guarda
     // recortada como en la web (sin el silencio de los lados) y suena como voz de DJ
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'tab', o: { view: 'voz' } }); return 1;`).catch(() => null); await sleep(1500); shot('nativa-voz');
@@ -825,8 +829,8 @@ try {
     // «Mi música» dice lo mismo que la de siempre (cuántas, cuánto duran, la música del móvil)
     const sm = await js(NI);
     // (si la 5.3 aún estaba buscando las canciones del móvil, lo que vale es lo de Android ya terminado)
-    const devOk = !!sm && (sm.devText === before.dev || (/^Buscando canciones/.test(before.dev || '') && /canciones conectadas/.test(sm.devText || '')));
-    check('«Mi música» dice lo mismo que la 5.3 (cuántas canciones y la música del móvil)', !!sm && sm.meta === before.meta && devOk, JSON.stringify({ antes: [before.meta, before.dev], android: sm && [sm.meta, sm.devText] }));
+    const mu = (sm || {}).musica || {}, devOk = mu.permiso === 'granted' && (mu.delMovil === numero(before.dev) || (/^Buscando canciones/.test(before.dev || '') && mu.delMovil > 0));
+    check('«Música» cuenta lo mismo que la 5.3 (cuántas canciones y las del móvil)', mu.n === numero(before.meta) && mu.n > 0 && devOk, JSON.stringify({ antes: [before.meta, before.dev], android: { n: mu.n, seg: mu.seg, delMovil: mu.delMovil, permiso: mu.permiso, buscando: mu.buscando } }));
     // el reproductor a pantalla completa: se abre tocando la canción de la barra, dice lo mismo y se cierra con «Cerrar»
     const trXY = at(await js(NI), 'bar-track'); if (trXY) tap(...trXY);
     const npUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('np') && s.npP > 0.99;`, 6000);
@@ -837,10 +841,10 @@ try {
       const moXY = at(await js(NI), 'np-more'); if (moXY) tap(...moXY);
       const moUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('more');`, 5000);
       await sleep(700); shot('nativa-menu-cancion');
-      const vzXY = at(await js(NI), 'menu-viz'); if (vzXY) tap(...vzXY);
+      const vzXY = await delMenu('menu-viz');
       const vzUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('miniviz') && !s.wins.includes('more');`, 5000);
       await sleep(900); shot('nativa-visualizador-estilos');
-      const onXY = at(await js(NI), 'miniviz-ondas'); if (onXY) tap(...onXY);
+      const onXY = await toca('miniviz-ondas');
       const vzOn = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.miniViz === 'ondas';`, 4000);
       await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'win-close', o: { id: 'miniviz' } }); return 1;`).catch(() => null);
       await sleep(900); shot('nativa-reproductor-ondas');
@@ -883,7 +887,7 @@ try {
     await U('np-open'); await sleep(2000); const slXY = await toca('np-dormir');
     const slUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('sleep');`, 5000);
     await sleep(800); shot('nativa-dormir');
-    const s15 = at(await js(NI), 'sleep-15'); if (s15) tap(...s15);
+    const s15 = await toca('sleep-15');
     const slOn = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.sleep === '15' && !s.wins.includes('sleep');`, 5000);
     await U('np-close'); await sleep(1200);
     await js(`await Capacitor.Plugins.OrbitaUi.natUi({ type: 'sleep', o: { v: 'off' } }); return 1;`).catch(() => null);
@@ -1216,7 +1220,7 @@ try {
     const moXY = at(await js(NI), 'np-more'); if (moXY) tap(...moXY);
     const moUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('more');`, 5000);
     await sleep(700); shot('remix-menu');
-    const rxXY = at(await js(NI), 'menu-remix'); if (rxXY) tap(...rxXY);
+    const rxXY = await delMenu('menu-remix');
     const rxUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
     // (9.0 beta 4 · se abre en las parejas de esa canción: las busca en ese momento)
     const duoUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); const d = (s.remix || {}).duo || {}; return d.buscando === false && (d.cartas || []).length > 0;`, 30000);
@@ -1409,7 +1413,7 @@ try {
       await U('remixAgain'); await U('remixPick', { titles: ['Pulso'], n: 1 }); const pulso = (((await R()) || {}).picked || [])[0];
       await U('remixAgain'); await U('remixClose'); await sleep(500);
       await U('remixMenu', { id: pulso }); await sleep(1300); shot('rx4-menu-nova');
-      const nvXY = at(await js(NI), 'menu-nova'); if (nvXY) tap(...nvXY);
+      const nvXY = await delMenu('menu-nova');
       const nvUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
       if (!nvUp) { await U('win-close', { id: 'more' }); await U('remixOpenNova', { id: pulso }); }
       await sleep(1100); shot('rx4-nova');
@@ -1429,7 +1433,7 @@ try {
       log('  Nova QC del productor: ' + (n1.qcCrea || ''));
       // (8.3 · con «menos es más» la banda no toca encima de su estribillo: con esta canción corta, «Intro → Estribillo»)
       check('8.2 beta 4: «Que lo haga Nova» (en el menú «⋮» de cada canción): con una canción y «para correr», lo hace todo ella: entiende la canción, elige un género de fiesta (con su banda), dibuja la línea del remix y lo hace',
-        !!nvXY && nvUp && n0.paso === 1 && n0.novaFoco === true && (n0.picked || []).length === 1 && n0.picked[0] === pulso && ndone && !!n1.result && !n1.err && n1.auto === true &&
+        nvXY && nvUp && n0.paso === 1 && n0.novaFoco === true && (n0.picked || []).length === 1 && n0.picked[0] === pulso && ndone && !!n1.result && !n1.err && n1.auto === true &&
         (nMid.entiendo || []).length >= 1 && /BPM/.test((nMid.entiendo || [])[0] || '') && ['festival', 'edm', 'house'].includes(n1.opts && n1.opts.perso) && !!n1.conv &&
         !!n1.linea && n1.linea.n >= 2 && !!n1.ficha && /^Intro/.test(n1.ficha.forma || '') && !!n1.ficha.genero && n1.ficha.puntos >= 0 &&
         !!n1.proyecto && n1.proyecto.auto === true && n1.proyecto.modo === 'qc' && n1.tieneProyecto === true,
@@ -1462,12 +1466,12 @@ try {
       const n3 = (await R()) || {};
       await U('remixClose'); await sleep(500);
       await U('remixMenu', { id: n2.result }); await sleep(1300); shot('rx4-menu-retocar');
-      const rtXY = at(await js(NI), 'menu-retocar'); if (rtXY) tap(...rtXY);
+      const rtXY = await delMenu('menu-retocar');
       const rtUp = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.wins.includes('remix') && !s.wins.includes('more');`, 5000);
       await sleep(1300); shot('rx4-proyecto');
       const n4 = (await R()) || {};
       check('8.2 beta 4: «Quitar el de antes» lo borra, y el remix retocado se vuelve a abrir desde su menú «⋮» («Retocar por secciones») con su línea y su proyecto',
-        n3.antes === '' && !!rtXY && rtUp && n4.result === n2.result && !!n4.proyecto && n4.proyecto.retoques === 1 && !!n4.linea && n4.linea.n === secs2.length && n4.paso === 3,
+        n3.antes === '' && rtXY && rtUp && n4.result === n2.result && !!n4.proyecto && n4.proyecto.retoques === 1 && !!n4.linea && n4.linea.n === secs2.length && n4.paso === 3,
         JSON.stringify({ antes: n3.antes, rtXY, rtUp, n4: { result: n4.result, proyecto: n4.proyecto, linea: n4.linea && n4.linea.n, paso: n4.paso } }));
       await U('remixAgain'); await U('remixClose'); await sleep(500);
     } catch (e) { check('la prueba de la 8.2 beta 4 terminó', false, e && e.stack || e); }
@@ -1478,7 +1482,7 @@ try {
       await U('remixAgain'); await U('remixPick', { titles: ['Pulso'], n: 2 }); const dos = (((await R()) || {}).picked || []).slice(0, 2);
       await U('remixAgain'); await U('remixClose'); await sleep(500);
       await U('remixMenu', { id: dos[0] }); await sleep(1300); shot('est83-menu');
-      const esXY = at(await js(NI), 'menu-estudio'); if (esXY) tap(...esXY); else { await U('win-close', { id: 'more' }); await U('cabOpen', { ids: [dos[0]] }); }
+      const esXY = await delMenu('menu-estudio'); if (!esXY) { await U('win-close', { id: 'more' }); await U('cabOpen', { ids: [dos[0]] }); }
       const up1 = await until(CAB, 90000);
       await sleep(1500); shot('est83-una');
       const c1 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
@@ -1493,7 +1497,7 @@ try {
       await sleep(1000); shot('est83-dos');
       const c2 = ((await js(NI).catch(() => ({}))) || {}).cabina || {};
       check('8.2 beta 5: «Abrir en el Estudio» en el menú «⋮» de una canción abre el Estudio con ella sola, y dentro se añaden más',
-        !!esXY && up1 && (c1.ids || []).length === 1 && c1.ids[0] === dos[0] && !c1.err && eli && !!rect(sA, 'cab-anadir-lista') && up2 && (c2.ids || []).length === 2 && c2.ids[1] === dos[1] && !c2.err,
+        esXY && up1 && (c1.ids || []).length === 1 && c1.ids[0] === dos[0] && !c1.err && eli && !!rect(sA, 'cab-anadir-lista') && up2 && (c2.ids || []).length === 2 && c2.ids[1] === dos[1] && !c2.err,
         JSON.stringify({ esXY, up1, c1: { ids: c1.ids, err: c1.err, total: c1.total }, eli, tE, tL, lista: rect(sA, 'cab-anadir-lista'), up2, c2: { ids: c2.ids, err: c2.err, total: c2.total } }));
       await U('cabClose'); await sleep(800);
       // «Que lo haga Nova» sin elegir ninguna canción: las elige ella y lo hace todo (con una entrada que no es la de antes y
@@ -2662,11 +2666,12 @@ try {
     await U('np-open'); await sleep(2200); shot('uso-info-reproductor');
     const s3 = await js(NI).catch(() => null);
     const nxt = rect(s3, 'np-next');
-    const txt = (() => { try { return ui().map(q => q.text).filter(Boolean); } catch { return []; } })();
-    await U('np-close'); await sleep(1000); shot('uso-info-barra');
-    const noTime = !txt.some(q => /^\d+:\d\d$/.test(q)); const hasNext = txt.some(q => /^DESPUÉS/.test(q));
+    const leeUi = () => { try { return ui().map(q => q.text).filter(Boolean); } catch { return []; } }, txt = leeUi();
+    await U('np-close'); await sleep(1500); shot('uso-info-barra');
+    // (9.0 beta 5 · en el reproductor la siguiente se ve siempre, asomando por abajo: la opción la pone también en la barra)
+    const enBarra = leeUi(), noTime = !txt.some(q => /^\d+:\d\d$/.test(q)), hasNext = !enBarra.length || enBarra.some(q => /^Después, /.test(q));
     log('  lo que se ve: ' + JSON.stringify({ info: s3 && s3.uso && s3.uso.info, nxt, noTime, hasNext, txt: txt.slice(0, 40) }));
-    check('«Información que se ve»: se quitan el tiempo, la calidad y de dónde viene, y sale la siguiente canción en el reproductor', !!s3 && !s3.uso.info.time && !s3.uso.info.qual && !s3.uso.info.src && s3.uso.info.next && !!nxt, JSON.stringify({ info: s3 && s3.uso && s3.uso.info, nxt, noTime, hasNext }));
+    check('«Información que se ve»: se quitan el tiempo, la calidad y de dónde viene, y la siguiente canción sale en la barra', !!s3 && noTime && hasNext && !s3.uso.info.time && !s3.uso.info.qual && !s3.uso.info.src && s3.uso.info.next && !!nxt, JSON.stringify({ info: s3 && s3.uso && s3.uso.info, nxt, noTime, hasNext }));
     for (const [k, on] of [['time', true], ['qual', true], ['src', true], ['next', false]]) await U('usoInfo', { k, on });
     // las animaciones: «Intensas» (con fotos: partículas y ondas), «Suaves» y «Ninguna»
     await U('usoAnim', { v: 'intense' }); await sleep(800);
@@ -4170,6 +4175,109 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     } catch (e) { check('9.0 beta 2: la escucha mientras carga termina sin errores', false, e && e.stack || e); }
     sh('dumpsys battery reset');
   };
+  // ================= 9.0 beta 5 · Música, Listas, el reproductor, la cola, Buscar y Tú, nuevos =================
+  // (con toques, arrastres y teclado de verdad. Al final entran cincuenta canciones más, cada una con su portada de 1400 puntos: al deslizar van saliendo y entre todas nunca ocupan más de lo suyo)
+  const apartados = async () => {
+    log('\n== 9.0 beta 5 · Música, Listas, el reproductor, la cola y Buscar');
+    const S = async () => (await js(NI).catch(() => null)) || {}, espera = (c, ms = 10000) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(${c});`, ms), atras = async () => { sh('input keyevent KEYCODE_BACK'); await sleep(1400); };
+    const va = async view => { await despeja(); await U('tab', { view }); const ok = await espera(`s.screen === '${view}'`); await sleep(1300); return ok; };
+    // (la coge por su asa, la lleva hasta pasar la otra y la suelta)
+    const arrastra = async (de, a, foto) => {
+      const x = medio(await sitio9(de)), y = medio(await sitio9(a)); if (!x || !y) return false;
+      const z = y[1] + (y[1] > x[1] ? 30 : -30), n = 8; sh(`input motionevent DOWN ${x[0]} ${x[1]}`); await sleep(350);
+      for (let k = 1; k <= n; k++) { sh(`input motionevent MOVE ${x[0]} ${Math.round(x[1] + (z - x[1]) * k / n)}`); await sleep(120); }
+      await sleep(900); shot(foto); sh(`input motionevent UP ${x[0]} ${z}`); await sleep(1800); return true;
+    };
+    const para = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 4000); } };
+    try {
+      const s0 = await S(), ids = (s0.nueve || {}).ids || {}, dn = s0.dens || 2.625, SEIS = songs.map(x => x[0]), de = l => l.map(t => ids[t]), nombres = q => (q || []).map(i => (Object.entries(ids).find(e => e[1] === i) || [i])[0]);
+      if (SEIS.some(t => !ids[t])) { check('9.0 beta 5: están las canciones de la prueba', false, JSON.stringify(ids)); return; }
+      await para();
+
+      // ---- Música: las canciones a la vista nada más entrar; quién las canta, sus discos, el orden y la lupa
+      await U('pref', { filter: 'all', sort: 'recent' }); await va('biblioteca'); await espera('s.covers >= 2', 8000); await sleep(1500); shot('ap-musica');
+      const m0 = await S(), R0 = m0.rects || {}, barra = (R0['bar-cancion'] || R0['bar-track'] || R0['tab-inicio'] || [0, 2300])[1], vistas = Object.keys(R0).filter(k => /^mus-\d+$/.test(k) && seVe(R0[k]) && R0[k][1] + R0[k][3] <= barra + 4);
+      check('9.0 beta 5: en «Música» las canciones están a la vista nada más entrar (seis por lo menos, sin deslizar), con sus portadas', vistas.length >= 6 && SEIS.every(t => (m0.musica.filas || []).slice(0, SEIS.length).includes(t)) && m0.covers >= 2, JSON.stringify({ vistas, barra, musica: m0.musica, covers: m0.covers }));
+      const a0 = await toca('mus-artists'); await espera(`s.musica.ver === 'artists' && s.musica.montones.includes('Kora')`); await sleep(1500); shot('ap-artistas'); const kora = ((await S()).musica.montones || []).indexOf('Kora');
+      const a1 = await toca('mus-a-' + kora); await espera(`s.musica.abierto.join() === 'artista:Kora'`); await sleep(1500); shot('ap-artista'); const mA = (await S()).musica;
+      const a2 = await toca('monton-disco'); await espera('s.musica.abierto.length === 2'); await sleep(1500); shot('ap-disco'); const mD = (await S()).musica;
+      await atras(); const mB = (await S()).musica, a3 = await toca('monton-toca'); await espera('s.playing'); await sleep(900); const sA = await S(); shot('ap-artista-suena');
+      check('9.0 beta 5: un artista enseña sus canciones y su disco, «atrás» vuelve del disco a él y sus canciones se ponen de una vez', a0 && a1 && a2 && a3 && mA.dentro.length === 2 && ['Luz de las siete', 'Pulso'].every(t => mA.dentro.includes(t)) && mD.abierto.join() === 'artista:Kora,disco:Amanecer' && mD.dentro.length === 2 && mB.abierto.join() === 'artista:Kora' && sA.playing === true && nombres(sA.queue).join() === mA.dentro.join(),
+        JSON.stringify({ toques: [a0, a1, a2, a3], mA, mD, atras: mB.abierto, cola: nombres(sA.queue) }));
+      await para(); await despeja(); await toca('mus-all'); await espera(`s.musica.ver === 'all'`); await sleep(1300);
+      const rO = await sitio9('mus-orden'), o1 = await toca('mus-orden'); await sleep(1200); shot('ap-orden'); if (rO) tap(rO[0] + rO[2] - 70 * dn, rO[1] + 126 * dn);
+      const o2 = await espera(`s.musica.orden === 'title'`, 5000); await sleep(1200); shot('ap-orden-titulo'); const porTitulo = ((await S()).musica.filas || []).filter(t => SEIS.includes(t));
+      check('9.0 beta 5: el orden se elige en su lista desplegable («Título»)', o1 && o2 && porTitulo.join() === [...SEIS].sort((a, b) => a.localeCompare(b, 'es')).join(), JSON.stringify({ rO, o1, o2, porTitulo })); await U('pref', { sort: 'recent' }); await sleep(900);
+      const u1 = await toca('mus-lupa'); await espera('s.musica.lupa === true', 5000); await sleep(1500); sh('input text fraos'); const u2 = await espera(`s.musica.q === 'fraos' && s.musica.filas.join() === 'Faros'`, 8000); await sleep(900); shot('ap-lupa'); const uM = (await S()).musica;
+      await sinTeclado('en la lupa de Música'); await atras(); const uF = (await S()); check('9.0 beta 5: la lupa de «Música» encuentra aunque se escriba mal («fraos»), y «atrás» la cierra', u1 && u2 && uF.musica.lupa === false && uF.screen === 'biblioteca', JSON.stringify({ u1, u2, q: uM.q, filas: uM.filas, lupa: uF.musica.lupa, pantalla: uF.screen }));
+
+      // ---- Listas: una nueva con sus canciones; cambiarla (mover, quitar y el nombre), ponerla desde su portada y borrarla
+      await va('listas'); shot('ap-listas'); const l0 = (await S()).listas, n1 = await toca('lis-mas'); await espera(`s.wins.includes('nuevalista')`); await sleep(1800); shot('ap-lista-nueva');
+      const n2 = await toca('nueva-idea-0'); await espera(`s.wins.includes('sumar')`); await sleep(1800); const el = []; for (const i of [0, 1, 2]) { el.push(await toca('sumar-' + i)); await sleep(600); } shot('ap-lista-elige');
+      const n3 = await toca('sumar-listo'); await espera(`!s.wins.includes('sumar') && s.musica.dentro.length === 3`); await sleep(1500); shot('ap-lista'); const sL = await S(), d = sL.musica.dentro || [], nombre = ((sL.musica.abierto || [])[0] || '').replace('lista:', '');
+      check('9.0 beta 5: una lista nueva se crea y se llena en tres toques', n1 && n2 && el.every(Boolean) && n3 && d.length === 3 && !!nombre && !(l0.tuyas || []).includes(nombre) && (sL.listas.tuyas || []).includes(nombre), JSON.stringify({ antes: l0, toques: [n1, n2, el, n3], abierta: sL.musica.abierto, dentro: d, tuyas: sL.listas.tuyas }));
+      const e1 = await toca('monton-edita'); await sleep(1200); const e2 = await arrastra('monton-asa-0', 'monton-asa-2', 'ap-lista-llevando'), dM = (await S()).musica.dentro, e3 = await toca('monton-quita-0'); await sleep(1500); const dQ = (await S()).musica.dentro;
+      const e4 = await toca('monton-nombre'); await sleep(1500); sh('input keyevent KEYCODE_MOVE_END'); sh('input text %sDos'); await sleep(900); shot('ap-lista-edita'); const e5 = await toca('monton-listo'); await sleep(1500); await sinTeclado('al cambiar el nombre'); const sE = await S(), otro = nombre + ' Dos';
+      check('9.0 beta 5: una lista se cambia ahí mismo: se mueve con el asa, se quita con la cruz y se le cambia el nombre', e1 && e2 && e3 && e4 && e5 && dM.join() === [d[1], d[2], d[0]].join() && dQ.join() === [d[2], d[0]].join() && (sE.listas.tuyas || []).includes(otro) && !(sE.listas.tuyas || []).includes(nombre), JSON.stringify({ toques: [e1, e2, e3, e4, e5], d, dM, dQ, tuyas: sE.listas.tuyas }));
+      await despeja(); await sleep(900); const k = ((await S()).listas.tuyas || []).indexOf(otro), g1 = await toca(`lis-${k}-pon`); await espera('s.playing'); await sleep(1500); shot('ap-listas-suena'); const sG = await S(); await para();
+      check('9.0 beta 5: una lista se pone desde su portada, sin abrirla', g1 && sG.playing === true && nombres(sG.queue).join() === dQ.join() && /^lista:/.test(sG.listas.suena || '') && !(sG.wins || []).includes('monton'), JSON.stringify({ k, g1, cola: nombres(sG.queue), suena: sG.listas.suena, wins: sG.wins }));
+      const b0 = await toca('lis-' + k); await espera('s.musica.abierto.length === 1'); await sleep(1300); await toca('monton-edita'); await sleep(900); const b1 = await toca('monton-borra'); await sleep(900); const aun = (await S()).listas.tuyas || [], b2 = await toca('monton-borra', 2000); await espera(`!s.wins.includes('monton')`, 6000); await sleep(900); const sB = await S();
+      check('9.0 beta 5: borrar una lista pide tocarlo dos veces', b0 && b1 && b2 && aun.includes(otro) && !(sB.listas.tuyas || []).includes(otro) && !(sB.wins || []).includes('monton'), JSON.stringify({ toques: [b0, b1, b2], aun, tuyas: sB.listas.tuyas, wins: sB.wins }));
+
+      // ---- el reproductor: todo a la vista sin deslizar; la cola, la letra en su sitio y la velocidad
+      await U('playIds', { ids: de(SEIS) }); await espera('s.playing'); await U('np-open'); await espera('s.npP > .99'); await sleep(2800); shot('ap-reproductor'); await para();
+      const sN = await S(), RN = sN.rects || {}, MANDOS = ['np-close', 'np-more', 'np-titulo', 'np-like', 'np-portada', 'np-seek', 'np-aleatorio', 'np-prev', 'np-toggle', 'np-next', 'np-repetir', 'np-letra', 'np-parecidas', 'np-dormir', 'np-cola'], fuera = MANDOS.filter(x => !seVe(RN[x]));
+      check('9.0 beta 5: el reproductor cabe entero sin deslizar: la portada, los mandos, sus botones con nombre y lo que viene', fuera.length === 0 && RN['np-portada'][3] > 500 && RN['np-toggle'][1] < RN['np-letra'][1] && RN['np-letra'][1] < RN['np-cola'][1], JSON.stringify({ fuera, rects: Object.fromEntries(MANDOS.map(x => [x, RN[x]])) }));
+      const c1 = await toca('np-cola'); await espera(`s.wins.includes('cola')`); await sleep(1800); shot('ap-cola'); const q0 = (await S()).queue || [], c2 = await arrastra('cola-asa-0', 'cola-asa-2', 'ap-cola-llevando'), q1 = (await S()).queue || [], c3 = await toca('cola-quita-0'); await sleep(1500); const sQ = await S(), q2 = sQ.queue || [];
+      check('9.0 beta 5: en la cola se mueve con el asa y se quita con la cruz, y la que suena sigue siendo la misma', c1 && c2 && c3 && q0.length === 6 && nombres(q1).join() === nombres([q0[0], q0[2], q0[3], q0[1], q0[4], q0[5]]).join() && nombres(q2).join() === nombres([q0[0], q0[3], q0[1], q0[4], q0[5]]).join() && sQ.now === q0[0] && sQ.qi === 0, JSON.stringify({ toques: [c1, c2, c3], q0: nombres(q0), q1: nombres(q1), q2: nombres(q2), now: nombres([sQ.now]) }));
+      const c4 = await toca('cola-guarda'); await espera(`s.wins.includes('monton') && !s.wins.includes('cola')`); await sleep(1800); shot('ap-cola-guardada'); const sC = await S(); await sinTeclado('al guardar la cola'); await toca('monton-borra'); await sleep(900); await toca('monton-borra', 2000); await espera(`!s.wins.includes('monton')`, 6000); await sleep(900);
+      const c5 = await toca('np-cola'); await espera(`s.wins.includes('cola')`); await sleep(1500); const c6 = await toca('cola-vacia'); await sleep(900); const aunQ = ((await S()).queue || []).length, c7 = await toca('cola-vacia', 2000); await sleep(1500); shot('ap-cola-vacia'); const sV = await S();
+      check('9.0 beta 5: la cola se guarda como lista tuya, y se vacía tocándolo dos veces', c4 && (sC.musica.abierto || []).length === 1 && /^lista:/.test(sC.musica.abierto[0]) && sC.musica.dentro.join() === nombres(q2).join() && c5 && c6 && c7 && aunQ === 5 && (sV.queue || []).length === 1 && sV.now === q0[0], JSON.stringify({ toques: [c4, c5, c6, c7], abierta: sC.musica.abierto, dentro: sC.musica.dentro, aunQ, queda: nombres(sV.queue) })); await despeja();
+      // (la línea que se canta, un poco por encima de la mitad de su sitio)
+      await U('playIds', { ids: de(['Faros', 'Pulso']) }); await espera('s.playing'); await U('lyTest'); await espera('s.ly.open && s.ly.synced'); await para(); await U('seek', { pos: 6.5 }); await espera('s.ly.idx === 3', 8000); await sleep(2500); shot('ap-letra'); const sY = await S(), cL = (sY.rects || {}).letra, vL = (sY.rects || {})['letra-va'], alto = cL && vL ? (vL[1] + vL[3] / 2 - cL[1]) / cL[3] : -1;
+      check('9.0 beta 5: la línea que se canta queda en medio de la letra, no abajo', sY.ly.idx === 3 && alto > .3 && alto < .56 && seVe(vL), JSON.stringify({ ly: sY.ly, cL, vL, alto: Math.round(alto * 100) / 100 })); await U('lyOff'); await sleep(900);
+      const v1 = await toca('np-more'); await espera(`s.wins.includes('more')`); await sleep(1300); shot('ap-menu'); const v2 = await delMenu('menu-speed'); await sleep(1200); shot('ap-menu-velocidad'); const v3 = await delMenu('speed-1.25'); await espera('s.speed === 1.25', 5000); const sp1 = (await S()).speed; await U('winClose', { id: 'more' }); await espera(`!s.wins.includes('more')`, 5000); await sleep(1300); shot('ap-reproductor-velocidad');
+      const v4 = await toca('np-velocidad'); await espera(`s.wins.includes('speed')`, 5000); await sleep(1300); shot('ap-velocidad'); const v5 = await toca('speed-1.0'); await espera('s.speed === 1', 5000); const sp2 = (await S()).speed;
+      check('9.0 beta 5: la velocidad se cambia en los tres puntos y, mientras no es la normal, se ve en el reproductor y se toca ahí', v1 && v2 && v3 && sp1 === 1.25 && v4 && v5 && sp2 === 1, JSON.stringify({ toques: [v1, v2, v3, v4, v5], sp1, sp2 })); await despeja();
+
+      // ---- Buscar: lo tuyo al momento, por su nombre, por quién la canta y por un trozo de su letra; los géneros de radio
+      await va('buscar'); shot('ap-buscar'); const f1 = await toca('busca-campo'); await sleep(1800); shot('ap-buscar-escribe'); sh('input text luz'); const f2 = await espera(`s.buscar.q === 'luz' && s.buscar.filas.includes('Luz de las siete')`, 8000); await sleep(1800); shot('ap-buscar-luz'); const bL = (await S()).buscar;
+      await U('buscarEscribe', { q: 'tercera' }); await espera('s.buscar.versos.length > 0', 10000); await sinTeclado('buscando'); await sleep(900); shot('ap-buscar-verso'); const bV = (await S()).buscar, f3 = await toca('busca-v-0'); await espera('s.playing', 6000); const sU = await S();
+      check('9.0 beta 5: «Buscar» encuentra lo tuyo mientras se escribe, también por un trozo de su letra, y la pone desde ese verso', f1 && f2 && (bV.versos || [])[0] === 'Tercera' && f3 && sU.playing === true && sU.now === ids.Faros && sU.barPos > 2.2 && sU.barPos < 20, JSON.stringify({ toques: [f1, f2, f3], luz: bL.filas, versos: bV.versos, now: nombres([sU.now]), pos: sU.barPos })); await para();
+      await despeja(); await U('tab', { view: 'buscar' }); await U('buscarEscribe', { q: 'kora' }); await espera(`s.buscar.montones[0] === 'artista:Kora'`, 8000); await sleep(1500); shot('ap-buscar-kora'); const f4 = await toca('busca-m-0'); await espera(`s.musica.abierto.join() === 'artista:Kora'`, 6000); const sK = await S(); await despeja();
+      const f5 = await toca('busca-borra'); await sleep(1200); await sinTeclado('al borrar'); await atras(); const sX = await S(); shot('ap-buscar-fuera'); const f6 = await toca('busca-g-rock'); await espera(`s.wins.includes('genero')`, 6000); await sleep(4000); shot('ap-buscar-genero'); const sR = await S(); await despeja();
+      check('9.0 beta 5: en «Buscar», quien canta va delante y abre todo lo suyo; borrar y «atrás» vuelven a las radios, y un género abre las suyas', f4 && (sK.musica.abierto || []).join() === 'artista:Kora' && f5 && sX.buscar.q === '' && sX.buscar.activa === false && sX.screen === 'buscar' && f6 && (sR.wins || []).includes('genero') && sR.buscar.rTag === 'rock', JSON.stringify({ toques: [f4, f5, f6], abierto: sK.musica.abierto, fuera: { q: sX.buscar.q, activa: sX.buscar.activa, pantalla: sX.screen }, genero: { wins: sR.wins, tag: sR.buscar.rTag, radios: sR.buscar.radios, err: sR.buscar.rErr } }));
+
+      // ---- un vídeo de YouTube con una hoja encima: la hoja lo tapa, y al cerrarla vuelve (sin internet no hay vídeo que mirar)
+      await va('buscar'); await U('buscarRun', { q: 'https://youtu.be/aqz-KE-bpKQ' }); const y0 = await espera(`s.mode === 3 && s.wins.includes('np') && s.npP > .99`, 15000); await sleep(9000); const fY = shot('ap-video'), sY0 = await S(); await U('buscarGenero', { id: '' }); await espera(`s.wins.includes('genero')`, 6000); await sleep(3500); const fH = shot('ap-video-hoja'), sY1 = await S(); await U('winClose', { id: 'genero' }); await espera(`!s.wins.includes('genero')`, 6000); await sleep(2000); const fZ = shot('ap-video-otra-vez'), sY2 = await S();
+      const nY = (sY0.rects || {})['np-portada'] || null; log('  el vídeo: ' + JSON.stringify({ y0, antes: sY0.yt, encima: sY1.yt, luego: sY2.yt, sitio: nY, fotos: [fY, fH, fZ].map(x => variaFranja(x, 260, 700)) }));
+      check('9.0 beta 5: con un vídeo de YouTube puesto, lo que se abre encima va por delante del vídeo, y al cerrarlo el vídeo vuelve', !y0 || ((sY0.yt || {}).debajo === false && (sY1.yt || {}).debajo === true && (sY2.yt || {}).debajo === false) , JSON.stringify({ y0, antes: sY0.yt, encima: sY1.yt, luego: sY2.yt }));
+      await U('playIds', { ids: de(['Faros']) }); await espera('s.mode !== 3', 6000); await para(); await despeja();
+
+      // ---- una discoteca de verdad: cincuenta más, cada una de un color y con una portada de 1400 puntos (casi 8 MB cada una si se guardaran enteras), y una canción que sí existe, para traer su letra
+      const N = 50, color = i => { const h = i * 137.5 % 360 / 60, x = 1 - Math.abs(h % 2 - 1), [r, g, b] = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][Math.floor(h)]; return [r, g, b].map(v => Math.round(40 + 190 * v)); }, dos = i => String(i).padStart(2, '0');
+      fs.rmSync('musica/muchas', { recursive: true, force: true }); fs.mkdirSync('musica/muchas', { recursive: true });
+      for (let i = 0; i < N; i++) execSync(`ffmpeg -loglevel error -y -i musica/c1.mp3 -f lavfi -i "color=c=0x${color(i).map(v => v.toString(16).padStart(2, '0')).join('')}:s=1400x1400" -map 0:a -map 1:v -frames:v 1 -c:a copy -c:v mjpeg -id3v2_version 3 -metadata title="Prueba ${dos(i)}" -metadata artist="Los Cincuenta" -metadata album="Color ${dos(i)}" -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" -disposition:v attached_pic musica/muchas/m${dos(i)}.mp3`);
+      execSync(`ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=330:duration=213" -ac 1 -ar 22050 -b:a 32k -metadata title="Never Gonna Give You Up" -metadata artist="Rick Astley" -metadata album="Whenever You Need Somebody" musica/muchas/mr.mp3`);
+      adb('push musica/muchas/. /sdcard/Music/', { timeout: 240000 }); sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(4000); await U('dev', { act: 'sync' });
+      let hay = false; for (let q = 0; q < 6 && !hay; q++) { hay = await espera(`!s.musica.buscando && s.musica.delMovil >= ${SEIS.length + N + 1}`, 15000); if (!hay) { sh('content call --uri content://media --method scan_volume --arg external_primary'); await sleep(3000); await U('dev', { act: 'sync' }); } }
+      await U('pref', { filter: 'all', sort: 'title' }); await va('biblioteca'); await sleep(2500); shot('ap-muchas'); sh(`dumpsys gfxinfo ${PKG} reset`); const cuanto = [];
+      for (let q = 0; q < 5; q++) { for (let j = 0; j < 3; j++) { sh('input swipe 540 1750 540 650 160'); await sleep(300); } const x = await S(); cuanto.push([x.covers, Math.round(x.coversMb * 10) / 10]); } log('  al deslizar por 57 canciones con portada: ' + gfx());
+      await sleep(5000); const fM = shot('ap-muchas-abajo'), sM = await S(), foto = pngLee(fM), filas = sM.musica.filas || [];
+      // (las que se ven, cada una con su color: el de su portada)
+      const RM = sM.rects || {}, todas = SEIS.concat(filas), pinta = Object.keys(RM).filter(x => /^mus-\d+$/.test(x) && seVe(RM[x]) && RM[x][1] > 420 && RM[x][1] + RM[x][3] <= barra).map(x => [x, foto.at(Math.round(RM[x][0] + 45 * dn), Math.round(RM[x][1] + RM[x][3] / 2))]), COLORES = [...Array(N)].map((_, i) => color(i));
+      const bien = pinta.filter(([, c]) => COLORES.some(z => z.every((v, i) => Math.abs(v - c[i]) < 26))), distintos = new Set(bien.map(([, c]) => c.map(v => v >> 3).join())).size;
+      check('9.0 beta 5: con cincuenta canciones más, al deslizar «Música» salen todas las portadas que se ven, sin pasar de la memoria que tienen', hay && pinta.length >= 4 && bien.length >= pinta.length - 1 && distintos >= bien.length - 1 && sM.coversMb > 0 && cuanto.every(([, mb]) => mb <= sM.coversTope + .1) && sM.coversMb <= sM.coversTope + .1, JSON.stringify({ hay, delMovil: sM.musica.delMovil, cuanto, covers: sM.covers, mb: sM.coversMb, tope: sM.coversTope, pinta, bien: bien.length, distintos, todas: todas.length }));
+      await sleep(300); const nueva = await toca((bien[0] || pinta[0] || ['mus-0'])[0]); await espera('s.playing', 6000); await U('np-open'); await espera('s.npP > .99'); await sleep(3500); const fP = shot('ap-portada-grande'), sP = await S(), rP = (sP.rects || {})['np-portada'], cP = rP ? pngLee(fP).at(...medio(rP)) : [0, 0, 0], quiere = (bien[0] || [0, [0, 0, 0]])[1]; await para(); await despeja();
+      check('9.0 beta 5: la portada grande del reproductor sale entera y es la de la canción', nueva && !!rP && cP.every((v, i) => Math.abs(v - quiere[i]) < 30), JSON.stringify({ rP, cP, quiere, now: sP.barTitle }));
+      // (las letras que faltan, de LRCLIB: la que existe llega con sus versos y luego se la encuentra por uno de ellos)
+      await U('playIds', { ids: de(['Faros']) }); await para(); await despeja(); await U('tab', { view: 'buscar' }); await U('buscarEscribe', { q: 'never gonna' }); await sleep(1500); await U('buscarTab', { tab: 'letras' }); await sleep(2500); shot('ap-letras-faltan'); const t1 = await toca('busca-cosecha'), l1 = (await S()).buscar.letras;
+      const fin = await espera(`/He traído|No he encontrado letras|No puedo conectar/.test(s.toast || '')`, 170000), sT = await S(); await sleep(1500); shot('ap-letras-traidas'); const l2 = await S(); log('  las letras: ' + JSON.stringify({ t1, l1, fin, dice: sT.toast, letras: l2.buscar.letras, versos: (l2.buscar.versos || []).length }));
+      if (/No puedo conectar/.test(sT.toast || '')) log('  (LRCLIB no contesta ahora: Órbita lo dice, y las letras se quedan para otro rato)'); else check('9.0 beta 5: «Traerlas ahora» busca las letras que faltan, y la canción aparece por uno de sus versos', t1 && fin && /He traído/.test(sT.toast || '') && l2.buscar.letras > l1 && (l2.buscar.versos || []).length > 0, JSON.stringify({ t1, fin, dice: sT.toast, antes: l1, letras: l2.buscar.letras, versos: (l2.buscar.versos || []).length }));
+      await U('buscarEscribe', { q: '' }); await U('pref', { sort: 'recent' }); await U('tab', { view: 'inicio' }); await sleep(900);
+      check('9.0 beta 5: sin cierres por error en los apartados nuevos', crashes() === 0, crashText().slice(0, 1500));
+    } catch (e) { check('9.0 beta 5: la prueba de los apartados nuevos termina sin errores', false, e && e.stack || e); }
+  };
   // 9.0 beta 3 · la memoria sin límite: tres años de escuchas puestos en su base con la app cerrada, como si la hubiera usado todo ese
   //  tiempo. Mil doscientas canciones que ya no están en el móvil, con gustos que van cambiando, y las ocho que sí, cada una con su
   //  historia: dos del coche, dos de julio y agosto, y cuatro que no paraba de poner hace un año y ha dejado.
@@ -4232,9 +4340,13 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       await U('memoriaMide'); await sleep(500); await U('memoriaMide'); await sleep(1200); const mt = ((await S()).memoria || {}).tardo || {}, pesa = ['apunta', 'mes', 'siempre', 'anio', 'racha', 'sabe', 'tu', 'inicio'];
       log('  en la pantalla (ms): ' + JSON.stringify(Object.fromEntries(pesa.map(k => [k, mt[k]]))));
       check('9.0 beta 3: apuntar una canción y volver a contar tres años no para la pantalla', pesa.every(k => mt[k] >= 0) && mt.apunta + mt.mes + mt.siempre + mt.inicio < 250 && mt.tu < 400, JSON.stringify(mt));
-      const tu = await js(`const p = await Capacitor.Plugins.OrbitaUi.natPage({ name: 'tu' }); const h = p.out.blocks.find(b => b.e === 'hero') || {}; return { meta: p.head.meta, sec: h.sec, stats: h.stats };`) || {};
-      check('9.0 beta 3: «Tú» lo cuenta todo, desde el primer día', tu.meta === `${String(N).replace(/\B(?=(\d{3})+$)/g, '.')} escuchas guardadas` && Math.abs(tu.sec - seg) < 2 && tu.stats && tu.stats[0].n === vale(ev) && tu.stats[2].n === 1095, JSON.stringify({ tu, seg, vale: vale(ev) }));
-      await U('tab', { view: 'tu' }); await sleep(2500); shot('memoria-tu'); await U('tab', { view: 'inicio' }); await sleep(1200);
+      // (9.0 beta 5 · «Tú» son tus meses: entra en el de ahora, y «Siempre», al final de la tira, lo junta todo)
+      const TU = c => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.screen === 'tu' && !!s.tu && ${c};`, 15000);
+      await U('tab', { view: 'tu' }); await TU(`s.tu.clave !== '?'`); await sleep(2000); shot('memoria-tu'); const esteMes = ((await S()).tu) || {};
+      const tocaSiempre = await toca('tu-siempre'); await TU(`s.tu.clave === ''`); await sleep(1500); shot('memoria-tu-siempre'); const tu = ((await S()).tu) || {}, primera = new Date(ev[0].ts + tz);
+      check('9.0 beta 5: «Tú» lo cuenta todo, desde el primer día (tus meses en la tira y «Siempre», al tocarlo)', tocaSiempre && tu.clave === '' && Math.abs(tu.sec - seg) < 2 && / en \*1\.?095\* días/.test(tu.frase || '') && (tu.tira || []).length >= 36 && (tu.compara || '').startsWith('Desde el ' + primera.getUTCDate() + ' de ') && (tu.compara || '').endsWith(' de ' + primera.getUTCFullYear()) && /^\d{4}-\d\d$/.test(esteMes.clave || '') && esteMes.sec > 0 && esteMes.sec < tu.sec,
+        JSON.stringify({ tu, esteMes: { clave: esteMes.clave, sec: esteMes.sec, frase: esteMes.frase }, seg, dias: 1095 }));
+      await U('tab', { view: 'inicio' }); await sleep(1200);
 
       // ---- preguntarle
       const q1 = await dile('¿qué escuchaba en verano?'), q2 = await dile('¿cuántas veces he escuchado Faros?'), q3 = await dile('¿cuál fue la primera canción que escuché contigo?'), q4 = await dile('¿con qué escucho música?'), q5 = await dile('¿cómo han cambiado mis gustos?'), q6 = await dile('¿cuál es mi mejor nota?');
@@ -4243,6 +4355,17 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       await U('tab', { view: 'chat' }); await sleep(1500); shot('memoria-chat'); await U('tab', { view: 'inicio' });
       const p1 = await dile('pon lo del coche'); await sleep(2500); const s1 = await S(); const p2 = await dile('pon lo que escuchaba en verano'); await sleep(2500); const s2 = await S();
       check('9.0 beta 3: «pon lo del coche» y «pon lo que escuchaba en verano» ponen lo que era', s1.playing === true && s1.queue.length === 2 && s1.queue.every(x => de(COCHE).includes(x)) && s1.source === 'recuerdo' && s2.playing === true && de(VERANO).every(x => s2.queue.includes(x)) && de(VERANO).includes(s2.now) && !de(ANIO).some(x => s2.queue.includes(x)), JSON.stringify({ p1: p1.t, cola1: s1.queue, p2: p2.t, cola2: s2.queue, now: s2.now }));
+
+      // ---- 9.0 beta 5 · «Tú»: «hace un año hoy», un mes de antes y uno de sus días, con lo que sonó de verdad
+      const calla = async () => { if ((await S()).playing) { await U('toggle'); await sleep(900); } }, dos = n => String(n).padStart(2, '0'), dia9 = at => { const d = new Date(at + tz); return `${d.getUTCFullYear()}-${dos(d.getUTCMonth() + 1)}-${d.getUTCDate()}`; }, quien9 = q => (q || []).map(i => (Object.entries(ids).find(e => e[1] === i) || [i])[0]);
+      const sonoEl = k => quien9([...new Set(ev.filter(e => dia9(e.ts) === k && (e.sec >= 30 || e.pct >= .5)).map(e => e.id))].filter(i => Object.values(ids).includes(i)));
+      const aLaVista = async id => { for (let k = 0; k < 9; k++) { const R = (await S()).rects || {}, r = R[id], b = (R['bar-cancion'] || R['bar-track'] || R['tab-inicio'] || [0, 2300])[1]; if (r && r[1] > 240 && r[1] + r[3] < b - 10) return true; const sube = r && r[1] <= 240; sh(`input swipe 1040 ${sube ? 1000 : 1700} 1040 ${sube ? 1500 : 1200} 700`); await sleep(1100); } return false; };
+      await calla(); await U('tab', { view: 'tu' }); await TU('true'); await sleep(1500); const w1 = await toca('tu-mes-' + esteMes.clave); await TU(`s.tu.clave === '${esteMes.clave}'`); await sleep(1500); const hoyTu = (await S()).tu || {}, w2 = await aLaVista('tu-vuelta-pon') && await toca('tu-vuelta-pon'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing;`, 8000); await sleep(900); shot('memoria-tu-vuelta'); const sW = await S(); await calla();
+      check('9.0 beta 5: «Hace un año hoy» enseña lo que sonó ese día, y se vuelve a poner desde ahí', w1 && w2 && hoyTu.vuelta === 'Hace un año hoy' && ANIO.every(t => (hoyTu.deVuelta || []).includes(t)) && sW.playing === true && quien9(sW.queue).join() === hoyTu.deVuelta.join(), JSON.stringify({ toques: [w1, w2], vuelta: hoyTu.vuelta, deVuelta: hoyTu.deVuelta, cola: quien9(sW.queue) }));
+      const mesA = (hoyTu.tira || []).slice(-2)[0] || '', [aA, mA] = mesA.split('-').map(Number), deMes = ev.filter(e => dia9(e.ts).startsWith(mesA + '-')).reduce((a, e) => a + e.sec, 0), nA = [8, 9, 10].find(n => { const w = new Date(Date.UTC(aA, mA - 1, n)).getUTCDay(); return w > 0 && w < 6; }) || 8;
+      await aLaVista('tu-mes-' + mesA); const w3 = await toca('tu-mes-' + mesA); await TU(`s.tu.clave === '${mesA}'`); await sleep(1800); shot('memoria-tu-mes'); const tuA = (await S()).tu || {}, w4 = await aLaVista('tu-d-' + nA) && await toca('tu-d-' + nA); await TU(`s.tu.dia === ${nA}`); await sleep(1800); const w5 = await aLaVista('tu-dia-pon'); shot('memoria-tu-dia'); const w6 = await toca('tu-dia-pon'); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing;`, 8000); await sleep(900); const sD = await S(), ese = sonoEl(`${mesA}-${nA}`); await calla();
+      check('9.0 beta 5: «Tú» enseña un mes de antes con su cuenta exacta, y al tocar un día, lo que sonó ese día', w3 && w4 && w5 && w6 && tuA.clave === mesA && Math.abs(tuA.sec - deMes) < 2 && tuA.dias === new Date(Date.UTC(aA, mA, 0)).getUTCDate() && ese.length >= 2 && sD.playing === true && quien9(sD.queue).join() === ese.join(),
+        JSON.stringify({ toques: [w3, w4, w5, w6], mes: mesA, sec: tuA.sec, deMes, dias: tuA.dias, frase: tuA.frase, compara: tuA.compara, dia: nA, ese, cola: quien9(sD.queue) })); await U('tab', { view: 'inicio' }); await sleep(900);
 
       // ---- lo que propone ella, y la funda de hace un año
       const i0 = (((await S()).libreta || {}).ideas || []).map(x => x.toLowerCase()); await U('finge', { v: 'bt8:MAZDA CX-5' }); await sleep(600); const i1 = (((await S()).libreta || {}).ideas || []).map(x => x.toLowerCase()); const fu = await js(`const h = await Capacitor.Plugins.OrbitaUi.natHome(); return h.fundas;`) || [], an = (((await S()).libreta || {}).antes) || {};
@@ -4417,9 +4540,9 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     await sinAvisoAnr('antes de las partes');
     // (9.0 · las canciones de verdad, como las que se quedan al probar encima de una versión publicada: algunas partes las ponen a sonar)
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
-    { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: (s0 || {}).meta || '', dev: (s0 || {}).devText || '' }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
+    { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
@@ -4457,6 +4580,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await nueve();
   await aperturas();
   await vozHD();
+  await apartados();
   check('sin cierres por error en toda la prueba de la 6.2', crashes() === 0, crashText().slice(0, 1500));
   await memoria();
   await memReal();

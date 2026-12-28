@@ -121,7 +121,7 @@ internal object Musica {
         val v = Biblio.visible(); val m = UiState.musica; val u = ultimo
         return JSONObject().put("n", v.size).put("seg", v.sumOf { it.duration }).put("delMovil", m.delMovil).put("permiso", m.permiso).put("buscando", m.buscando).put("malas", m.malas).put("aviso", aviso()?.clave ?: "")
             .put("ver", ver()).put("orden", orden(ver())).put("lupa", lupa.on).put("q", lupa.q).put("filas", JSONArray(u?.filas?.take(30)?.map { it.title } ?: emptyList<String>())).put("montones", JSONArray(u?.montones?.take(30)?.map { it.nombre } ?: emptyList<String>()))
-            .put("abierto", JSONArray(Montones.pila.map { it.tipo + ":" + it.nombre }))
+            .put("abierto", JSONArray(Montones.pila.map { it.tipo + ":" + it.nombre })).put("dentro", JSONArray(Montones.va?.let { Montones.fresco(it) }?.ids?.take(30)?.map { Lib.byId(it)?.title ?: "" } ?: emptyList<String>()))
     }
 }
 
