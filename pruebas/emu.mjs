@@ -1933,6 +1933,10 @@ try {
       await U('karaokeAbrir', { id: una[0] }); await sleep(800);
       const ok8 = await until(SUENA, 20000); const k8 = await K(); shot('kar83-guardada');
       check('8.3 beta 3: la segunda vez con la misma canción suena al momento (ya estaba sin voz)', ok8 && k8.deCache && k8.sonando, JSON.stringify({ deCache: k8.deCache, sonando: k8.sonando, estado: k8.estado }));
+      // 9.0 beta 5 · cada salto (y cada vuelta de «Practicar») estrena salida de sonido y suelta la vieja, donde otro hilo puede estar escribiendo
+      let saltos = 0; for (let v = 0; v < 4 && !crashText(); v++) saltos += Number(await js(`const P = Capacitor.Plugins.OrbitaUi; let n = 0; const t0 = Date.now(); for (; n < 60 && Date.now() - t0 < 8000; n++) { await P.natUi({ type: 'karaokeSeek', o: { s: 2 + (n * 7) % 24 } }); await new Promise(r => setTimeout(r, 10 + (n % 6) * 9)); } return n;`).catch(() => 0)) || 0;
+      await sleep(1500); const kS = await K(); await sleep(1500); const kS2 = await K(); const caidaS = crashText();
+      check('9.0 beta 5: ir de un lado a otro de la canción muchas veces seguidas no cierra la app, y sigue sonando desde el último sitio', saltos > 60 && !caidaS && kS.sonando && kS2.pos > kS.pos + .8, JSON.stringify({ saltos, sonando: kS.sonando, pos: kS.pos, pos2: kS2.pos, caida: String(caidaS || '').slice(0, 300) }));
       // 8.4 beta 7 · con nota (el micrófono de prueba «canta» la canción: el emulador no tiene a nadie cantando, y las
       // canciones de prueba no tienen voz que separar, así que el «cantante» es la música en mono y se la canta igual)
       // (si otra parte dejó «Con nota» puesto con el micrófono de verdad, primero se quita: el de prueba solo entra al ponerlo)
