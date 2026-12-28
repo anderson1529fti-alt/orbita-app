@@ -324,7 +324,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val nh = altoHost(UiState.screen, top, inset / dens, dens)
         val nx = if (Dos.on) Dos.padL else 0f
         val nw = if (Dos.on) Dos.leftW - Dos.padL else wv.width / dens
-        val ny = if (entera(UiState.screen)) 0f else top; if (UiState.techo != ny) UiState.techo = ny
+        val ny = if (entera(UiState.screen)) 0f else top
         if (y == ny && h == nh && w == nw && x == nx) return
         x = nx; y = ny; w = nw; h = nh
         place(); Nativo.barras()
@@ -619,6 +619,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     }
 
     private fun place() {
+        if (UiState.techo != y) UiState.techo = y
         val v = host ?: return
         val wv = stage
         val pw = maxOf(1, (w * dpr).roundToInt())

@@ -220,6 +220,8 @@ const pngLee = (file) => {
 const horaEntera = (file, y0, y1) => { try { const p = pngLee(file), g = []; let c = null; for (let x = 0; x < p.w; x++) { let a = -1, b = -1; for (let y = Math.round(y0); y < Math.min(p.h, y1); y++) { const [r, v, z] = p.at(x, y); if (Math.min(r, v, z) > 215) { if (a < 0) a = y; b = y; } } if (a >= 0) { if (!c) g.push(c = { x0: x, a, b }); c.x1 = x; c.a = Math.min(c.a, a); c.b = Math.max(c.b, b); } else c = null; } const alto = g.map(k => k.b - k.a + 1), mx = Math.max(...alto); return { ok: g.length >= 3 && alto[alto.length - 1] > mx * 0.75 && g[0].x0 > 20 && g[g.length - 1].x1 < p.w - 20, alto, de: g[0].x0, a: g[g.length - 1].x1 }; } catch (e) { return { ok: false, err: String(e.message || e) }; } };
 // (8.4 beta 15) lo que varía una franja de la pantalla (de y0 a y1, en px): un color liso da casi 0
 const variaFranja = (file, y0, y1) => { try { const p = pngLee(file); let n = 0, m = 0, m2 = 0; for (let y = Math.max(0, Math.round(y0)); y < Math.min(p.h, y1); y += 2) for (let x = 0; x < p.w; x += 2) { const [r, g, b] = p.at(x, y); const v = (r + g + b) / 3; n++; m += v; m2 += v * v; } if (!n) return -1; m /= n; return Math.round(Math.sqrt(Math.max(0, m2 / n - m * m)) * 10) / 10; } catch (e) { return -2; } };
+// (9.0 beta 5 · lo que cambia el color, de media, de un lado a otro de la raya y: deslizando una pestaña, si lo oscuro de su título empieza donde ella y no detrás de la hora, se ve el corte)
+const corteEn = (file, y) => { try { const p = pngLee(file); let s = 0, n = 0; for (let x = 20; x < p.w; x += 20) { const a = p.at(x, y - 4), b = p.at(x, y + 4); s += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); n++; } return Math.round(s / n * 10) / 10; } catch (e) { return -1; } };
 async function tapText(text, wait = 1200) { const n = find(ui(), text); if (!n) { log('  (no encuentro en pantalla: ' + text + ')'); return false; } tap(...center(n)); await sleep(wait); return true; }
 const titlesOnScreen = nodes => nodes.filter(n => SONGS.includes(n.text)).sort((a, b) => a.b[1] - b.b[1]).map(n => n.text);
 const SONGS = ['Luz de las siete', 'Faros', 'Pulso', 'Marea lenta', 'Viernes 23:59', 'Domingo', 'Andén 3', 'Lámpara de escritorio'];
@@ -3963,7 +3965,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     try {
       await despeja(); await U('mascota', { on: true }); await U('tab', { view: 'inicio' }); await U('playAny'); await sleep(3500);
       // Inicio, sonando y bajando hasta el final
-      shot('nueve-inicio'); sh('input swipe 540 1700 540 500 500'); await sleep(1800); shot('nueve-inicio-abajo'); sh('input swipe 540 600 540 2000 350'); await sleep(1500);
+      shot('nueve-inicio'); sh('input swipe 540 1700 540 500 500'); await sleep(1800); const fAbajo = shot('nueve-inicio-abajo'); const hora = Math.round((await S()).topCut || 0), corteI = corteEn(fAbajo, hora); sh('input swipe 540 600 540 2000 350'); await sleep(1500);
+      check('9.0 beta 5: al deslizar Inicio, lo oscuro del título sigue por detrás de la hora, sin una raya', hora > 0 && corteI >= 0 && corteI < 10, JSON.stringify({ hora, corte: corteI }));
       // las hojas
       const hojas = {};
       for (const [boton, id] of [['inicio-todo', 'parati'], ['', 'mas']]) {
@@ -4014,7 +4017,8 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   const ajustes9 = async () => {
     log('\n== Ajustes, entero');
     try {
-      await despeja(); await U('tab', { view: 'ajustes' }); await sleep(2500); shot('aj9-siete'); await bajaAj(99999); await sleep(1000); shot('aj9-siete-abajo'); await bajaAj(0); await sleep(700);
+      await despeja(); await U('tab', { view: 'ajustes' }); await sleep(2500); shot('aj9-siete'); await bajaAj(99999); await sleep(1000); const fAj = shot('aj9-siete-abajo'); const hora = Math.round(((await js(NI)) || {}).topCut || 0), corteA = corteEn(fAj, hora); await bajaAj(0); await sleep(700);
+      check('9.0 beta 5: al deslizar Ajustes, tampoco se ve una raya bajo la hora', hora > 0 && corteA >= 0 && corteA < 10, JSON.stringify({ hora, corte: corteA }));
       const toque = {};
       const v = await peli('aj9-abre', 16, async () => {
         for (const s of ['asp', 'son']) {
