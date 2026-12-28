@@ -115,7 +115,7 @@ internal object Pila {
     val GRANDES = setOf("karaoke", "cabina", "recap", "viz", "onb", "alarm")
     /** Las hojas que suben desde abajo: se van como vinieron, con lo suyo (y el reproductor, a la barra). */
     val HOJAS = setOf("mezcladj", "remix", "mas", "parati", "mezcla", "saber", "monton", "sumar", "nuevalista", "traer", "genero", "conseguir", "claveyt",
-        "cola", "noche", "more", "addlist", "speed", "sleep", "miniviz", "edit", "lyedit", "news")
+        "cola", "more", "addlist", "speed", "sleep", "miniviz", "edit", "lyedit", "news")
 
     // ---- las ventanas
     /** Se abre [id], encima de todas. Si ya estaba, se queda como estaba y donde estaba; si se estaba yendo, llega una nueva. */
@@ -263,8 +263,7 @@ internal object Pedido {
         val d = N[decena] ?: 0; return if (d in 30..90 && n in 1..9) d + n else n
     }
 
-    /** [tope]: los minutos de los que no pasa. */
-    fun cuanto(texto: String, tope: Int = 300): Cuanto {
+    fun cuanto(texto: String): Cuanto {
         val q = " " + Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim() + " "
         // (cada vez, la primera que de verdad lleva un número delante: «una canción» no es una mezcla de una)
         val canciones = CANCIONES.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }?.takeIf { it > 1 }
@@ -277,7 +276,7 @@ internal object Pedido {
         if (" hora y cuarto " in q && min == null) min = 75
         if (" cuartos de hora " in q) min = 45 else if (" cuarto de hora " in q) min = 15
         if (min == null) min = MINUTOS.findAll(q).firstNotNullOfOrNull { num(it.groupValues[1], it.groupValues[2]) }
-        return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(tope, it) })
+        return Cuanto(canciones?.let { min(60, it) }, min?.takeIf { it > 0 }?.let { min(300, it) })
     }
 }
 
@@ -464,14 +463,6 @@ internal class Malla(v: Int = 512) {
         fun tinta(y: Float) = ((alfa * ((suelo - y) / alto).coerceIn(0f, 1f)).roundToInt() shl 24) or c
         for (i in 0 until q) { val x = a[i * 4]; val y = a[i * 4 + 1]; val z = min(suelo, max(y + .5f, techo)); v(x, y - .5f, c); v(x, y + .5f, tinta(y + .5f)); v(x, z, tinta(z)); v(x, suelo, c) }
         for (i in 0 until q - 1) { val p = b + i * 4; val s = p + 4; for (j in 0..2) { t(p + j, p + j + 1, s + j + 1); t(p + j, s + j + 1, s + j) } }
-    }
-
-    /** Una cortina de luz que cuelga de la curva hasta el [suelo]: cada punto con su color y su fuerza (la transparencia que lleva), que se apaga deprisa al principio y despacio después. */
-    fun cortina(suelo: Float) {
-        val q = n; n = 0; if (q < 2) return
-        sitio(q * 3, (q - 1) * 12); val b = nv
-        for (i in 0 until q) { val x = a[i * 4]; val y = a[i * 4 + 1]; val c = k[i]; v(x, y, c); v(x, y + (suelo - y) * .4f, floja(c, .38f)); v(x, suelo, c and 0xFFFFFF) }
-        for (i in 0 until q - 1) { val p = b + i * 3; val s = p + 3; for (j in 0..1) { t(p + j, p + j + 1, s + j + 1); t(p + j, s + j + 1, s + j) } }
     }
 
     private fun floja(c: Int, x: Float): Int = (((c ushr 24) * x.coerceIn(0f, 1f)).roundToInt() shl 24) or (c and 0xFFFFFF)

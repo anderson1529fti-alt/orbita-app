@@ -212,11 +212,11 @@ object Cerebro {
     /** 9.0 beta 2 · Lo que se mira de una canción para ver si casa con otra ([Mezcla.casan]); se guarda mientras no cambie lo que se sabe de ella. */
     fun perfil(t: Track): Mezcla.Perfil {
         val a = Analizador.get(t); perfiles[t.id]?.let { if (it.ana === a && it.ver == genreVer) return it.p }
-        return Mezcla.Perfil(a, trackGenres(t), id = t.id).also { perfiles[t.id] = Sabido(a, genreVer, it) }
+        return Mezcla.Perfil(a, trackGenres(t)).also { perfiles[t.id] = Sabido(a, genreVer, it) }
     }
     fun pieza(t: Track, gusto: Double = 0.0) = Armonia.Pieza(t.id, perfil(t), Biblio.artistKey(t.artist), gusto)
-    /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más; y si le has dicho que algunas no pegaban, también). */
-    private val pega: Double get() = (if (Mezcla.Aud.long) 1.8 else 1.3) * (Mezcla.tuyo?.exige ?: 1.0)
+    /** Cuánto manda que cada canción case con la de antes (con «Mezclas largas», más). */
+    private val pega: Double get() = if (Mezcla.Aud.long) 1.8 else 1.3
     /** Lo que apetece t ahora, case o no con lo que suena: lo que te gusta a esta hora y con lo que estás oyendo ([ap]), lo que has pedido y la energía que toca ([target]). */
     private fun apetece(t: Track, c: Ctx, target: Double?, explore: Double, strength: Double, ap: Apego?): Double {
         var s = (1 - pSkip(t, c)) * 2 + prefBoost(t) + Random.nextDouble() * explore + (ap?.de(cual(t), c.con, c.hour, c.dow) ?: 0.0)
@@ -355,24 +355,19 @@ object Cerebro {
         return if (out.size == list.size) out else list
     }
 
-    /** De [pool], las que cumplen lo que se ha pedido: quién canta, de qué estilo, tus favoritas… ([sin]: de ese estilo no se conoce ninguna.) */
-    private fun cumplen(rq: Req, pool: List<Track>, sin: (String) -> Unit): List<Track> {
-        var sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }; val now = System.currentTimeMillis()
-        if (rq.artists.isNotEmpty()) sel = sel.filter { t -> Biblio.artistKey(t.artist) in rq.artists }
-        if (rq.genres.isNotEmpty()) { val g = sel.filter { t -> rq.genres.any { x -> x in trackGenres(t) } }; if (g.size >= 2) sel = g else sin(rq.genres[0]) }
-        if (rq.notGenres.isNotEmpty()) sel = sel.filter { t -> rq.notGenres.none { x -> x in trackGenres(t) } }
-        if (rq.liked) sel = sel.filter { Biblio.liked(it) }
-        if (rq.fresh) sel = sel.filter { Biblio.plays(it) <= 1 }
-        if (rq.forgotten) sel = sel.filter { t -> Biblio.plays(t) >= 2 && t.lastPlayed > 0 && now - t.lastPlayed > 14 * 864e5 }
-        return sel
-    }
-    /** 9.0 beta 6 · Lo mismo con sus palabras; si son muy pocas, todas. */
-    fun cumplen(text: String, pool: List<Track>): List<Track> { val l = cumplen(parseRequest(text, pool), pool) { }; return if (l.size >= 3) l else pool }
     fun intentMix(text: String, pool0: List<Track>, n: Int, m: Momento.Moment): Mix {
         var pool = pool0
         val free = pool(free = true); val rq = parseRequest(text, free)
         if (rq.artists.isNotEmpty() || rq.genres.isNotEmpty()) { val own = pool.all { !it.demo }; pool = if (own) free.filter { !it.demo } else free }
-        val now = System.currentTimeMillis(); var gNote = ""; var sel = cumplen(rq, pool) { gNote = "Aún no sé qué canciones tuyas son $it: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es $it»." }
+        val now = System.currentTimeMillis()
+        var sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }
+        if (rq.artists.isNotEmpty()) sel = sel.filter { t -> Biblio.artistKey(t.artist) in rq.artists }
+        var gNote = ""
+        if (rq.genres.isNotEmpty()) { val g = sel.filter { t -> rq.genres.any { x -> x in trackGenres(t) } }; if (g.size >= 2) sel = g else gNote = "Aún no sé qué canciones tuyas son ${rq.genres[0]}: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es ${rq.genres[0]}»." }
+        if (rq.notGenres.isNotEmpty()) sel = sel.filter { t -> rq.notGenres.none { x -> x in trackGenres(t) } }
+        if (rq.liked) sel = sel.filter { Biblio.liked(it) }
+        if (rq.fresh) sel = sel.filter { Biblio.plays(it) <= 1 }
+        if (rq.forgotten) sel = sel.filter { t -> Biblio.plays(t) >= 2 && t.lastPlayed > 0 && now - t.lastPlayed > 14 * 864e5 }
         var note = ""
         if (sel.size < 2) { sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }; note = "No había suficientes canciones con esos filtros, así que he ampliado un poco." }
         val target = rq.energy

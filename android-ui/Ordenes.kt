@@ -81,8 +81,6 @@ object Ordenes {
         if (q.isEmpty()) { if (Regex("^[\\s¡!,.]*(hola|buenas|buenos)", RegexOption.IGNORE_CASE).containsMatchIn(raw)) Charla.chat("c_saludo") else say("Dime, te escucho."); return }
         fun iss(re: String) = Regex(re).containsMatchIn(q)
         if (Alarma.command(q)) { Libreta.cumplido(); return }
-        // 9.0 beta 6 · «ese cambio ha sonado fatal», «me ha gustado cómo las has juntado», «esas dos no pegan»
-        if (QueTal.oye(q)) return
         // 9.0 beta 3 · lo que recuerda: «¿qué escuchaba en verano?», «pon lo de ayer», «¿cuántas veces he puesto esta?», «esto es el coche»…
         if (Libreta.command(q)) return
         // 7.0 beta 4 · tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «vivo en…»): «Lo que sé de ti»
@@ -94,8 +92,6 @@ object Ordenes {
         if (iss("^(sigue|continua|reanuda|play|dale|reproduce|pon (la )?musica|vuelve a poner(la)?)$")) { if (t != null) Player.resume() else { Libreta.cumplido(); Mezclas.create(surprise = true, autoplay = true) }; return }
         // 9.0 · «hazme una mezcla de DJ», «una sesión»: su hoja, con las que propone
         if (iss("^(hazme |haz |ponme |pon |prepara(me)? |quiero |abre )?(la |una )?((mezcla|sesion) (de|como) (un |una )?dj|mezcla dj|sesion)$")) { Libreta.cumplido(); say("Mira estas: creo que casan muy bien."); Ventanas.open("mezcladj"); return }
-        // 9.0 beta 6 · «dibuja mi noche», «dos horas de reguetón de menos a más»
-        Senda.deFrase(q, Calendar.getInstance(Memoria.tz).let { it.get(Calendar.HOUR_OF_DAY) + it.get(Calendar.MINUTE) / 60.0 })?.let { Libreta.cumplido(); Velada.pide(it, clean); return }
         if (iss("^(siguiente|la siguiente|pasa(la)?|salta(la)?|saltate (esta|esa)|saltatela|otra|otra cancion|cambia(la)?|cambia de cancion|next|no me gusta( esta| nada)?)$")) { if (t != null) { Nova.setBubble("Siguiente.", Nova.name()); Player.next(false) }; return }
         // 9.0 beta 2 · «salta al estribillo», «otra vez el coro», «ponme el estribillo de Bailando»
         Estribillo.pide(q)?.let { if (alEstribillo(it, iss("estribillo"))) return }
@@ -160,8 +156,6 @@ object Ordenes {
     }
 
     fun refineEnergy(dir: Int) {
-        // (en la noche que has dibujado se mueve la curva, y sigue siendo la noche)
-        if (Velada.viva) { Velada.mas(dir * .22); say(if (dir > 0) "Subo lo que queda de tu ${Velada.rato()}." else "Bajo lo que queda de tu ${Velada.rato()}."); return }
         val t = Player.current(); val v = Cerebro.vec(t)
         val base = Cerebro.target ?: (v?.get(0) ?: 0.5)
         Cerebro.target = max(0.05, min(0.95, base + dir * 0.22))

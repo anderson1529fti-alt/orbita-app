@@ -131,8 +131,6 @@ internal object Montones {
     fun suma(id: String, nuevas: List<String>) { val p = lista(id) ?: return; val l = idsDe(p); val n = nuevas.filter { it !in l }; if (n.isEmpty()) return; cambia(id, l + n); Nativo.toast(if (n.size == 1) "Añadida a «${Json.s(p["name"])}»" else "${n.size} añadidas a «${Json.s(p["name"])}»") }
     fun borra(m: Monton) { edita = false; Lib.playlists.removeAll { Json.s(it["id"]) == m.clave }; Store.delRec("playlists", m.clave); Nativo.onLists(); Nativo.toast("Lista borrada"); if (pila.size > 1) atras() else Hojas.fuera("monton") }
     /** Una lista nueva (vacía, o con unas canciones), y se abre. */
-    /** [n], o «n 2», «n 3»… si ya tienes una que se llama así. */
-    fun libre(n: String): String { val hay = Lib.playlists.mapTo(HashSet()) { Hallar.llana(Json.s(it["name"])) }; return if (Hallar.llana(n) !in hay) n else (2..999).map { "$n $it" }.first { Hallar.llana(it) !in hay } }
     fun crea(nombre: String, ids: List<String> = emptyList()): String {
         val n = nombre.trim().take(60).ifEmpty { "Lista nueva" }; val id = Listas.uid("p")
         Listas.put(linkedMapOf("id" to id, "name" to n, "description" to "", "trackIds" to ids, "createdAt" to System.currentTimeMillis(), "moment" to Momento.moment().label)); return id
@@ -293,7 +291,6 @@ internal fun NuevaListaHoja(sk: Skin) {
         val ideas = remember { val ya = Lib.playlists.mapTo(HashSet()) { Hallar.llana(Json.s(it["name"])) }; listOf("Para el coche", "Fiesta", "Para entrenar", "En la ducha", "Dormir").filter { Hallar.llana(it) !in ya } }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).sangra(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { for ((i, n) in ideas.withIndex()) BotonAj(n, sk, Modifier.spot("nueva-idea-$i")) { crea(n) } }
         RenglonAj(Dib.CHISPA, "Que la haga ${Nova.name()}", "Dile cómo la quieres y elige las canciones por ti", sk, Modifier.padding(top = 16.dp).spot("nueva-nova").semantics(mergeDescendants = true) { role = Role.Button }.press(.98f, feel = true) { Ventanas.gone("nuevalista"); Ventanas.open("mezcla") }) { Dibuja(Dib.SIGUE, 20f, sk.pal.muted) }
-        RenglonAj(Dib.OLA, "Dibuja tu noche", "Traza con el dedo cómo sube y baja, y se rellena con tus canciones", sk, Modifier.spot("nueva-noche").semantics(mergeDescendants = true) { role = Role.Button }.press(.98f, feel = true) { Ventanas.gone("nuevalista"); Ventanas.open(Velada.VENTANA) }) { Dibuja(Dib.SIGUE, 20f, sk.pal.muted) }
     }
 }
 

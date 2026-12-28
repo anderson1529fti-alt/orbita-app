@@ -127,7 +127,7 @@ internal object MezclaDj : Elector {
     }
     fun cancion(id: String): Sesion.Cancion? = Lib.byId(id)?.let { cancion(it) }
     /** De 0 a 1, cuánto te gusta: por su estilo, lo que la escuchas y si la tienes en favoritas; menos si la sueles saltar o acaba de sonar. */
-    fun gusta(t: Track, g: Cerebro.Gusto, ahora: Long): Double {
+    private fun gusta(t: Track, g: Cerebro.Gusto, ahora: Long): Double {
         val n = Biblio.plays(t); var v = .45 * g.of(t) + .35 * min(1.0, ln(1.0 + n) / ln(30.0)) + (if (Biblio.liked(t)) .2 else 0.0)
         if (n + t.skips >= 3) v -= .4 * t.skips / (n + t.skips)
         if (Memoria.skipProne(t)) v -= .3

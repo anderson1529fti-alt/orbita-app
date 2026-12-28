@@ -408,15 +408,7 @@ internal object Fundas {
         }
         Cerebro.regreso().let { deTuyas("redescubre", it.titulo, it.linea, it.dice, it.l) }
         deTuyas("nuevas", "Recién llegadas", "Las últimas que añadiste", "Lo último que has traído a Órbita.", Cerebro.newArrivals())
-        // 9.0 beta 6 · «Dibuja tu noche» (y, mientras suena, por dónde va)
-        val v = Velada; val hora = java.util.Calendar.getInstance(Memoria.tz).get(java.util.Calendar.HOUR_OF_DAY); val rato = if (v.viva) v.rato() else Senda.rato(hora)
-        if (v.viva || MezclaDj.tuyas().size >= 8) out.add(dondeNoche(out.map { it.id }, hora, v.viva), Funda(Velada.SRC, if (v.viva) "Tu $rato" else "Dibuja tu $rato", if (v.viva) "Hasta ${v.hasta()}" else "Traza la curva y pongo las canciones", emptyList(), 265f, v.viva && sigue, if (v.viva) v.va().toFloat() else -1f, false) { Ventanas.open(Velada.VENTANA) })
         return out
-    }
-    /** El sitio de «Dibuja tu noche» entre las fundas [ids]: desde que cae la tarde y mientras suena, la segunda (detrás de lo que se esté mezclando); el resto del día, tras la canción del día. */
-    fun dondeNoche(ids: List<String>, hora: Int, viva: Boolean): Int {
-        val haciendo = if (ids.firstOrNull() == "sesion" || ids.firstOrNull() == "remix") 1 else 0
-        return if (viva || hora >= 18 || hora < 3) min(ids.size, 1 + haciendo) else ids.indexOf("cancion").let { if (it < 0) ids.size else it + 1 }
     }
 
     /** «18 canciones, 1 h 4 min». */

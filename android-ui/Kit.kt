@@ -488,9 +488,6 @@ internal object Dib {
     val NUNCA = Dibujo("M6 6l12 12" + o(12f, 12f, 8.5f))
     val VINILO = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f), o(12f, 12f, 1.1f))
     val QUIEN = Dibujo("M5 20c.6-3.8 3.4-5.5 7-5.5s6.4 1.7 7 5.5" + o(12f, 8f, 4f))
-    // «¿Qué tal este cambio?»
-    val GUSTA = Dibujo("M7.2 10.6H5.4a1.2 1.2 0 0 0-1.2 1.2v6.6a1.2 1.2 0 0 0 1.2 1.2h1.8zM7.2 10.6l3.6-6.3a1.9 1.9 0 0 1 3.5 1.2l-.6 3.9h4.2a1.9 1.9 0 0 1 1.9 2.2l-1 6.2a2 2 0 0 1-2 1.8H7.2")
-    val NOGUSTA = Dibujo("M16.8 13.4h1.8a1.2 1.2 0 0 0 1.2-1.2V5.6a1.2 1.2 0 0 0-1.2-1.2h-1.8zM16.8 13.4l-3.6 6.3a1.9 1.9 0 0 1-3.5-1.2l.6-3.9H6.1a1.9 1.9 0 0 1-1.9-2.2l1-6.2a2 2 0 0 1 2-1.8h9.6")
     // el Karaoke
     val ESTRELLA = Dibujo("M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.5l-5.1 2.7L8 13.6 3.8 9.7l5.7-.7z")
     val NIVEL = Dibujo("M6 18v-4M12 18V10M18 18V5")

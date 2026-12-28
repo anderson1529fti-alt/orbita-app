@@ -70,7 +70,6 @@ object Nova {
     private var talkCount = 0
     fun shouldTalk(t: Track): Boolean {
         if (!intros() || freq() == "inicio") return false
-        if (Player.source == Velada.SRC) return t.id in Player.intros   // (la noche que has dibujado: solo dice por dónde va)
         if (Player.source !in listOf("mix", "radio", "daily", "online")) return false
         if (t.net && t.kind != "radio" && t.kind != "yt") return false
         talkCount++
@@ -78,7 +77,7 @@ object Nova {
     }
 
     /** (si Nova presentará esa canción, sin contarla: para prepararla antes) */
-    private fun shouldTalkSoon(t: Track): Boolean = intros() && freq() != "inicio" && (if (Player.source == Velada.SRC) t.id in Player.intros else Player.source in listOf("mix", "radio", "daily", "online")) && !t.net
+    private fun shouldTalkSoon(t: Track): Boolean = intros() && freq() != "inicio" && Player.source in listOf("mix", "radio", "daily", "online") && !t.net
 
     fun introFor(t: Track): String {
         Player.intros[t.id]?.let { return it }

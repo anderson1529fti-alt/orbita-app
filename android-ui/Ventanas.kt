@@ -304,7 +304,6 @@ private fun Ventana(id: String, sk: Skin) {
         "speed" -> VelHoja(sk)
         "miniviz" -> VisualHoja(sk)
         "cola" -> ColaHoja(sk)
-        Velada.VENTANA -> VeladaHoja(sk)
         // 7.0 b2 · la Cabina de DJ
         "cabina" -> EstudioVentana(sk)
         // 7.0 b4 · lo que Nova sabe de ti

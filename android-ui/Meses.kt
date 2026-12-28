@@ -183,7 +183,7 @@ class Detras {
 
 object Meses {
     /** De dónde viene lo que elige Nova. */
-    val DE_NOVA = setOf("daily", "mix", "ai", "nova", "radio", "noche")
+    val DE_NOVA = setOf("daily", "mix", "ai", "nova", "radio")
 
     /** El mes de un momento: «2026-07». */
     fun clave(ts: Long, tz: TimeZone = TimeZone.getDefault()): String { val c = Calendar.getInstance(tz); c.timeInMillis = ts; val m = c.get(Calendar.MONTH) + 1; return "${c.get(Calendar.YEAR)}-${if (m < 10) "0" else ""}$m" }

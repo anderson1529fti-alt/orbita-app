@@ -97,6 +97,7 @@ internal fun ColaHoja(sk: Skin) {
 /** La cola entera (la que suena, las de antes y las que vienen) pasa a ser una lista tuya, con el nombre del momento; se abre para que se lo cambies. */
 private fun guardaLaCola() {
     val ids = Player.queue.filter { Lib.byId(it)?.net == false }.distinct(); if (ids.isEmpty()) { Nativo.toast("Lo de internet no se puede guardar en una lista"); return }
-    val id = Montones.crea(Montones.libre(Cerebro.cap(Momento.moment().label)), ids); Nativo.toast("Guardada en tus listas"); Hojas.fuera("cola")
+    val n = Cerebro.cap(Momento.moment().label); val hay = Lib.playlists.mapTo(HashSet()) { Hallar.llana(Json.s(it["name"])) }; val libre = if (Hallar.llana(n) !in hay) n else (2..999).map { "$n $it" }.first { Hallar.llana(it) !in hay }
+    val id = Montones.crea(libre, ids); Nativo.toast("Guardada en tus listas"); Hojas.fuera("cola")
     Lib.playlists.firstOrNull { Json.s(it["id"]) == id }?.let { val m = Montones.de(it); Montones.abre(m); Montones.cambiala(m) }
 }
