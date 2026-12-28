@@ -315,7 +315,7 @@ jobs:
           { ls -la pruebas-antes; "$BT/apksigner" verify --print-certs "$NEW" | head -n 2; } 2>&1 | tee salida/versiones-antes.txt
       # Lo mismo que compila la versión que se publica (sin firmar): que no falle por algo que solo salga ahí
       - name: Compilar como la versión publicada
-        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
+        if: hashFiles('pruebas/solo-ventanas') == '' && hashFiles('pruebas/solo-viz') == '' && hashFiles('pruebas/solo-letra') == '' && hashFiles('pruebas/solo-voz') == '' && hashFiles('pruebas/solo-cerebro') == '' && hashFiles('pruebas/solo-base') == '' && hashFiles('pruebas/solo-datos') == '' && hashFiles('pruebas/solo-nativo') == '' && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima8') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
         run: |
           cd android
           set -o pipefail
@@ -328,7 +328,7 @@ jobs:
           [ $ok = 1 ]
       # La compilada como la que se publica, con la clave de las pruebas (solo para medir su memoria en el emulador)
       - name: Firmar la compilada como la que se publica
-        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
+        if: success() && (!inputs.secciones || contains(inputs.secciones, 'fluidez') || contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima8') || contains(inputs.secciones, 'cierre') || contains(inputs.secciones, 'memReal') || contains(inputs.secciones, 'memoria'))
         continue-on-error: true
         run: |
           set -e
@@ -352,7 +352,7 @@ jobs:
       #  piezas nativas —la publicada no las lleva para el emulador, y para esto no hacen falta—. 9.0 · y para poner la nueva
       #  encima de la última publicada, con sus cosas dentro)
       - name: La publicada y la nueva, para comparar lo que gastan
-        if: success() && (contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima84'))
+        if: success() && (contains(inputs.secciones, 'reposo') || contains(inputs.secciones, 'encima8'))
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -372,6 +372,13 @@ jobs:
           }
           gh release download "$ANTES" -R "${{ github.repository }}" -p '*.apk' -O "$RUNNER_TEMP/publicada.apk"
           HAZ "$RUNNER_TEMP/publicada.apk" "$GITHUB_WORKSPACE/pruebas-antes/reposo-antes.apk"
+          # (9.0 · y la última que salió para todo el mundo, sin contar las betas)
+          if echo "${{ inputs.secciones }}" | grep -q encima82; then
+            TODOS="$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)"
+            echo "la última para todos: $TODOS"
+            gh release download "$TODOS" -R "${{ github.repository }}" -p '*.apk' -O "$RUNNER_TEMP/todos.apk"
+            HAZ "$RUNNER_TEMP/todos.apk" "$GITHUB_WORKSPACE/pruebas-antes/todos-antes.apk"
+          fi
           HAZ "$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)" "$GITHUB_WORKSPACE/pruebas-antes/reposo-nueva.apk"
           ls -la "$GITHUB_WORKSPACE/pruebas-antes" "$RUNNER_TEMP/publicada.apk"
       - name: Errores de compilación

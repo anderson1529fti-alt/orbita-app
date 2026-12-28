@@ -3804,11 +3804,12 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       adb(`push ${f} /data/local/tmp/bd/nueva.db`, { timeout: 120000 }); return r + ' · ' + sh(`su 0 sh -c 'rm -f ${BD}-wal ${BD}-shm; cp /data/local/tmp/bd/nueva.db ${BD} && ls -laZ ${BD}*'`).trim();
     },
   };
-  const encima84 = async () => {
-    log('\n== 9.0 · encima de la última publicada, con sus cosas');
-    const A = 'pruebas-antes/reposo-antes.apk', N = 'pruebas-antes/reposo-nueva.apk', { pon, lee } = bd;
+  //  («encima82»: encima de la última que salió para todo el mundo; quien no prueba las betas pasa de esa a la nueva de un salto)
+  const encimaDe = (A, foto, cual) => async () => {
+    log(`\n== 9.0 · encima de ${cual}, con sus cosas`);
+    const N = 'pruebas-antes/reposo-nueva.apk', { pon, lee } = bd;
     try {
-      if (!fs.existsSync(A) || !fs.existsSync(N)) { check('9.0: está la última publicada para poner la nueva encima', false, 'no se pudo preparar'); return; }
+      if (!fs.existsSync(A) || !fs.existsSync(N)) { check(`9.0: está ${cual} para poner la nueva encima`, false, 'no se pudo preparar'); return; }
       const lista = `const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.ready === true;`;
       const para = async () => { sh(`am force-stop ${PKG}`); await sleep(1800); };
       const abre = async () => { startW(); await sleep(3000); await cdpConnect(); return until(lista, 120000); };
@@ -3817,7 +3818,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       const r0 = /Success/.test(i0) && await abre(); await U('winClose', { id: 'onb' }); await U('winClose', { id: 'news' });
       const r1 = r0 && await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.own >= ${songs.length};`, 60000); await sleep(2500); await para();
       const ids = Object.entries(lee().rec).filter(([k, v]) => k.startsWith('tracks/') && JSON.parse(v).dev).map(([k]) => k.slice(7));
-      if (ids.length < songs.length) { check('9.0: la última publicada tiene las canciones del móvil', false, JSON.stringify({ i0: i0.trim().split('\n').pop(), r0, r1, ids: ids.length, enElMovil: inStore() })); return; }
+      if (ids.length < songs.length) { check(`9.0: ${cual} tiene las canciones del móvil`, false, JSON.stringify({ i0: i0.trim().split('\n').pop(), r0, r1, ids: ids.length, enElMovil: inStore() })); return; }
       // lo suyo: el fundido quitado, el despertador puesto, otro tema, una Inicio de las de antes, una lista, lo que le ha contado a Nova y veinte mil escuchas
       const ya = Date.now();
       const puesto = { mixStyle: 'corte', xfade: 0, dsHome: 'clasico', dsNp: 'sangre', theme: 'cover', cvTint: 1, lkBg: 'portada', lkRound: 'redondo', lkTitles: 'orbita', lkGlow: 1.3, lkGlass: false, userName: 'Prueba', alarm: { on: true, h: 7, m: 45, days: [1, 2, 3, 4, 5], vol: 60, snooze: 10, music: 'suave', talk: true }, eq: 'reggaeton', lkText: 'l', shuffle: false,
@@ -3827,23 +3828,23 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       log('  lo puesto: ' + JSON.stringify({ i0: i0.trim().split('\n').pop(), r0, r1, ids: ids.length, bd: e0.slice(0, 400) }));
       // y la usa un rato: una que le gusta, una cola a medias y en pausa
       const r2 = await abre(); await U('winClose', { id: 'news' }); await U('like', { id: ids[1] }); await U('playIds', { ids: ids.slice(0, 5) }); await sleep(9000); await U('next'); await sleep(6000); if (((await S()) || {}).playing) await U('toggle'); await sleep(3500);
-      const a = await S() || {}; shot('encima84-antes'); await para(); const d0 = lee();
-      check('9.0: la última publicada funciona con lo que le hemos puesto', r2 && ids.length >= songs.length && a.own >= songs.length && a.likedN >= 1 && !!a.now && d0.ev >= 20000 && crashes() === 0, JSON.stringify({ own: a.own, gusta: a.likedN, now: a.now, cola: (a.queue || []).length, ev: d0.ev, kv: Object.keys(d0.kv).length, rec: Object.keys(d0.rec).length }));
+      const a = await S() || {}; shot(foto + '-antes'); await para(); const d0 = lee();
+      check(`9.0: ${cual} funciona con lo que le hemos puesto`, r2 && ids.length >= songs.length && a.own >= songs.length && a.likedN >= 1 && !!a.now && d0.ev >= 20000 && crashes() === 0, JSON.stringify({ own: a.own, gusta: a.likedN, now: a.now, cola: (a.queue || []).length, ev: d0.ev, kv: Object.keys(d0.kv).length, rec: Object.keys(d0.rec).length }));
       // ---- la nueva, encima
       const i1 = adb(`install -r -g ${N}`, { timeout: 240000 }); grants(); adb('logcat -b crash -c');
       const r3 = /Success/.test(i1) && await abre();
-      const nov = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return e.fase === '' && (s.wins || []).includes('news');`, 45000); shot('encima84-novedades');
-      await U('winClose', { id: 'news' }); await sleep(2500); const b = await S() || {}; shot('encima84-inicio');
-      check('9.0: la nueva se instala encima de la última publicada, abre y cuenta lo nuevo', r3 && nov && b.screen === 'inicio' && crashes() === 0, JSON.stringify({ i1: i1.trim().split('\n').pop(), r3, nov, screen: b.screen, log: (b.log || []).slice(-5) }));
-      check('9.0: encima de la última publicada, siguen tus canciones, tus favoritas y la canción por la que ibas', b.own === a.own && b.likedN === a.likedN && b.now === a.now && (b.queue || []).length === (a.queue || []).length, JSON.stringify({ own: [a.own, b.own], gusta: [a.likedN, b.likedN], now: [a.now, b.now], cola: [(a.queue || []).length, (b.queue || []).length], pos: [a.pos, b.pos] }));
+      const nov = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(), e = s.estreno || {}; return e.fase === '' && (s.wins || []).includes('news');`, 45000); shot(foto + '-novedades');
+      await U('winClose', { id: 'news' }); await sleep(2500); const b = await S() || {}; shot(foto + '-inicio');
+      check(`9.0: la nueva se instala encima de ${cual}, abre y cuenta lo nuevo`, r3 && nov && b.screen === 'inicio' && crashes() === 0, JSON.stringify({ i1: i1.trim().split('\n').pop(), r3, nov, screen: b.screen, log: (b.log || []).slice(-5) }));
+      check(`9.0: encima de ${cual}, siguen tus canciones, tus favoritas y la canción por la que ibas`, b.own === a.own && b.likedN === a.likedN && b.now === a.now && (b.queue || []).length === (a.queue || []).length, JSON.stringify({ own: [a.own, b.own], gusta: [a.likedN, b.likedN], now: [a.now, b.now], cola: [(a.queue || []).length, (b.queue || []).length], pos: [a.pos, b.pos] }));
       // sigue sonando por donde iba (la cola guardada por la de antes), y pasa a la siguiente
       await U('toggle'); const suena = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return s.playing === true && s.pos && s.pos.pos > 1;`, 20000); const c1 = await S() || {}; await sleep(2500); const c2 = await S() || {}; await U('next'); await sleep(5000); const c3 = await S() || {};
-      check('9.0: encima de la última publicada, la música sigue donde estaba y pasa a la siguiente', suena && c1.now === a.now && ((c2.pos || {}).pos || 0) > ((c1.pos || {}).pos || 0) && c3.playing === true && c3.now !== a.now, JSON.stringify({ c1: [c1.now, c1.pos], c2: c2.pos, c3: [c3.now, c3.playing, c3.pos] }));
+      check(`9.0: encima de ${cual}, la música sigue donde estaba y pasa a la siguiente`, suena && c1.now === a.now && ((c2.pos || {}).pos || 0) > ((c1.pos || {}).pos || 0) && c3.playing === true && c3.now !== a.now, JSON.stringify({ c1: [c1.now, c1.pos], c2: c2.pos, c3: [c3.now, c3.playing, c3.pos] }));
       // cada pantalla, con sus cosas
-      for (const v of ['biblioteca', 'buscar', 'karaoke', 'listas', 'tu', 'ajustes']) { await U('tab', { view: v }); await sleep(2600); shot('encima84-' + v); }
+      for (const v of ['biblioteca', 'buscar', 'karaoke', 'listas', 'tu', 'ajustes']) { await U('tab', { view: v }); await sleep(2600); shot(foto + '-' + v); }
       await U('tab', { view: 'inicio' }); await sleep(1500); if (((await S()) || {}).playing) await U('toggle'); await sleep(2500);
       const f = await S() || {}; log('  diseño y aspecto: ' + JSON.stringify({ diseno: f.diseno, look: f.look }));
-      check('9.0: encima de la última publicada, ninguna pantalla se cierra', crashes() === 0, crashText().slice(0, 1500));
+      check(`9.0: encima de ${cual}, ninguna pantalla se cierra`, crashes() === 0, crashText().slice(0, 1500));
       // ---- lo guardado: cada ajuste, cada lista, cada canción y cada escucha, como estaban
       await para(); const d1 = lee(), malo = [], movido = []; const CUENTA = new Set(['plays', 'lastPlayed', 'prevPlayed', 'listenSec', 'hours', 'skips', 'pista', 'size', 'artChecked', 'genre']);
       const igual = (x, y) => { try { const g = z => { const o = JSON.parse(z); for (const q of Object.keys(o)) if (o[q] === null || CUENTA.has(q)) delete o[q]; return JSON.stringify(o); }; return g(x) === g(y); } catch { return x === y; } };
@@ -3854,9 +3855,10 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       for (const k of Object.keys(d0.rec)) if (!(k in d1.rec)) malo.push('falta ' + k); else if (!igual(d0.rec[k], d1.rec[k])) (/^(playlists|lyrics|tracks)\//.test(k) ? malo : movido).push(k + ': ' + d0.rec[k].slice(0, 90) + ' → ' + d1.rec[k].slice(0, 90));
       if (d1.ev < d0.ev) malo.push('escuchas: ' + d0.ev + ' → ' + d1.ev);
       log('  lo que ha cambiado al abrirla: ' + movido.join(' · ').slice(0, 2500)); log('  lo nuevo que guarda: ' + Object.keys(d1.kv).filter(k => !(k in d0.kv)).join(', '));
-      check('9.0: encima de la última publicada, todo lo guardado sigue igual (cada ajuste, lista, letra, canción y escucha)', malo.length === 0 && Object.keys(d0.kv).length > 10, malo.slice(0, 10).join(' · ').slice(0, 1500) || JSON.stringify({ ajustes: Object.keys(d0.kv).length, registros: Object.keys(d0.rec).length, escuchas: [d0.ev, d1.ev] }));
-    } catch (e) { check('la prueba de ponerla encima de la última publicada terminó', false, e && e.stack || e); }
+      check(`9.0: encima de ${cual}, todo lo guardado sigue igual (cada ajuste, lista, letra, canción y escucha)`, malo.length === 0 && Object.keys(d0.kv).length > 10, malo.slice(0, 10).join(' · ').slice(0, 1500) || JSON.stringify({ ajustes: Object.keys(d0.kv).length, registros: Object.keys(d0.rec).length, escuchas: [d0.ev, d1.ev] }));
+    } catch (e) { check(`la prueba de ponerla encima de ${cual} terminó`, false, e && e.stack || e); }
   };
+  const encima84 = encimaDe('pruebas-antes/reposo-antes.apk', 'encima84', 'la última publicada'), encima82 = encimaDe('pruebas-antes/todos-antes.apk', 'encima82', 'la última para todos');
 
   // (8.4 beta 16 · abrir Órbita, cerrarla con «atrás» y volver a abrirla desde su icono, compilada como la que se publica y
   //  sin la página de las pruebas: con la mascota y sin ella. Lo que tarda y, si se atasca, dónde está parado cada hilo)
@@ -4410,6 +4412,51 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
       check('9.0 repaso: sin cierres por error', crashes() === 0, crashText().slice(0, 1500));
     } catch (e) { check('9.0 repaso: la prueba termina sin errores', false, e && e.stack || e); }
   };
+  // 9.0 · aguantar lo que nadie hace a propósito: la letra y la pantalla del móvil más grandes, tumbada, sin internet, sin memoria, con Android
+  //  cerrándola por detrás y, al final, un buen rato de toques al azar (cada semilla, los mismos). Con fotos de cada pantalla: lo que no cabe, se ve.
+  const resiste = async () => {
+    log('\n== 9.0 · aguantar');
+    const S = async () => (await js(NI).catch(() => null)) || {}, espera = (c, ms = 10000) => until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return !!(${c});`, ms);
+    const TODAS = ['inicio', 'buscar', 'biblioteca', 'karaoke', 'listas', 'tu', 'ajustes', 'chat'], recorre = async (n, l = TODAS) => { for (const v of l) { await U('tab', { view: v }); await espera(`s.screen === '${v}'`, 8000); await sleep(2300); shot(`res-${n}-${v}`); } };
+    const vuelve = async () => { await sleep(3500); startW(); await cdpConnect(); const ok = await espera('s.ready === true', 90000); await sleep(3000); await U('winClose', { id: 'news' }); await sleep(900); return ok; }, calla = async () => { if ((await S()).playing) { await U('toggle'); await espera('!s.playing', 4000); } };
+    // (las ventanas que ocupan la pantalla entera, una detrás de otra)
+    const ventanas = async (n, l) => { for (const id of l) { if (id === 'onb') { await ajusta('app', 'ver.bienvenida'); await toca('ver.bienvenida'); } else await U('hojaAbre', { id }); if (!await espera(`s.wins.includes('${id}')`, 7000)) { log(`  (no se ha abierto «${id}»)`); continue; } await sleep(2600); shot(`res-${n}-${id}`); await U('winClose', { id }); await espera(`!s.wins.includes('${id}')`, 5000); await sleep(700); } };
+    const HOJAS = ['parati', 'mezcla', 'mezcladj', 'remix', 'more', 'cola', 'sleep', 'speed', 'nuevalista', 'traer', 'saber', 'onb'], accel = sh('settings get system accelerometer_rotation').trim();
+    try {
+      const ids = Object.values(((await S()).nueve || {}).ids || {}).slice(0, 6), mal = [];
+      const suena = async n => { await U('playIds', { ids }); await espera('s.playing'); await U('np-open'); await espera('s.npP > .99', 8000); await sleep(3000); shot(`res-${n}-reproductor`); await U('np-close'); await espera('s.npP < .01', 6000); await calla(); };
+      for (const [n, pon, quita] of [['letra', 'settings put system font_scale 1.3', 'settings put system font_scale 1.0'], ['grande', 'wm density 500', 'wm density reset'], ['tumbado', 'settings put system accelerometer_rotation 0; settings put system user_rotation 1', 'settings put system user_rotation 0']]) {
+        await despeja(); sh(pon); const ok = await vuelve(); await recorre(n); await suena(n); await ventanas(n, HOJAS); const c = crashes(); if (!ok || c) mal.push(n); sh(quita); await vuelve(); if (c) break;
+      }
+      if (/^[01]$/.test(accel)) sh('settings put system accelerometer_rotation ' + accel);
+      check('9.0 aguantar: con la letra del móvil grande, la pantalla ampliada y tumbada, todas las pantallas se abren sin cerrarse', mal.length === 0 && crashes() === 0, JSON.stringify(mal) + ' ' + crashText().slice(0, 1200));
+
+      // ---- sin internet: Inicio, Buscar (también buscando) y un género de radio lo dicen y siguen
+      await despeja(); sh('svc wifi disable; svc data disable'); await sleep(4000); await recorre('sinred', ['inicio', 'buscar']); await U('buscarRun', { q: 'rosalia' }); await sleep(5000); shot('res-sinred-buscando'); await U('buscarEscribe', { q: '' }); await U('buscarGenero', { id: '' }); await sleep(5000); shot('res-sinred-genero'); await despeja(); await U('hojaAbre', { id: 'parati' }); await sleep(2500); shot('res-sinred-parati'); await despeja();
+      sh('svc wifi enable; svc data enable'); await sleep(6000); check('9.0 aguantar: sin internet no se cierra nada', crashes() === 0 && (await S()).ready === true, crashText().slice(0, 1200));
+
+      // ---- Android la cierra por detrás (o le pide memoria): al volver, la misma canción y la misma cola, y sigue por donde iba
+      await U('playIds', { ids }); await espera('s.playing'); await U('next'); await espera(`s.now === ${JSON.stringify(ids[1])}`); await sleep(12000); await calla(); await sleep(2500); const a = await S(); sh('input keyevent KEYCODE_HOME'); await sleep(2500);
+      for (const x of ['RUNNING_CRITICAL', 'UI_HIDDEN', 'COMPLETE']) { sh(`am send-trim-memory ${PKG} ${x}`); await sleep(700); }
+      const pid0 = sh(`pidof ${PKG}`).trim(); startW(); await sleep(3500); const t1 = await S(); shot('res-memoria'); sh('input keyevent KEYCODE_HOME'); await sleep(2000); sh(`su 0 kill -9 ${pid0}`); await sleep(2500); const murio = sh(`pidof ${PKG}`).trim() !== pid0; await vuelve(); const b = await S(); shot('res-revive'); await U('toggle'); const sigue = await espera(`s.playing && s.barPos >= ${Math.max(0, (a.barPos || 0) - 4)}`, 12000), c = await S(); await calla();
+      check('9.0 aguantar: si Android la cierra por detrás, al volver están la misma canción y la misma cola, y sigue por donde iba', t1.now === a.now && murio && b.now === a.now && JSON.stringify(b.queue) === JSON.stringify(a.queue) && sigue && c.now === a.now && c.barPos < (a.barPos || 0) + 20, JSON.stringify({ murio, now: [a.now, t1.now, b.now, c.now], cola: [(a.queue || []).length, (b.queue || []).length], pos: [a.barPos, b.barPos, c.barPos] }));
+
+      // ---- de noche y de día (el sistema cambia de claro a oscuro con ella abierta), y los tres modos de Órbita
+      for (const m of ['yes', 'no']) { sh('cmd uimode night ' + m); await sleep(2500); } for (const m of ['claro', 'negro']) { await U('pref', { key: 'lkMode', v: m }); await sleep(2000); await recorre(m, ['inicio', 'chat', 'listas']); await ventanas(m, ['parati', 'mezcla', 'saber']); } await U('pref', { key: 'lkMode', v: 'oscuro' }); await sleep(1500);
+      check('9.0 aguantar: cambiar de claro a oscuro con ella abierta no la cierra', crashes() === 0, crashText().slice(0, 1200));
+
+      // ---- toques al azar
+      const monos = [];
+      for (const semilla of [11, 23, 37, 58]) {
+        await despeja(); await U('tab', { view: 'inicio' }); await sleep(1500); const t0 = Date.now();
+        const out = adb(`shell monkey -p ${PKG} -s ${semilla} --throttle 80 --pct-touch 60 --pct-motion 28 --pct-majornav 4 --pct-appswitch 3 --pct-rotation 2 --pct-pinchzoom 3 --pct-syskeys 0 --pct-nav 0 --pct-trackball 0 --pct-anyevent 0 --pct-flip 0 --ignore-security-exceptions --ignore-timeouts --monitor-native-crashes -v 1200`, { timeout: 560000 });
+        fs.writeFileSync(`${OUT}/mono-${semilla}.txt`, out); shot('res-mono-' + semilla); const cayo = crashes(), ev = +((out.match(/Events injected: (\d+)/) || [])[1] || -1); sh('settings put system user_rotation 0'); await vuelve(); const s = await S();
+        monos.push({ semilla, ev, s: Math.round((Date.now() - t0) / 1000), cayo, viva: s.ready === true, mb: pss(), pantalla: s.screen, wins: s.wins, anr: (adb('logcat -d -v brief').match(/ANR in io\.github\.orbita/g) || []).length }); log('  al azar: ' + JSON.stringify(monos[monos.length - 1])); if (cayo) break;
+      }
+      check('9.0 aguantar: cuatro mil toques al azar no la cierran', monos.length === 4 && monos.every(m => !m.cayo && m.viva && m.ev >= 1000), JSON.stringify(monos) + ' ' + crashText().slice(0, 2500));
+    } catch (e) { check('9.0 aguantar: la prueba termina sin errores', false, e && e.stack || e); }
+    sh('settings put system font_scale 1.0; wm density reset; settings put system user_rotation 0; svc wifi enable; svc data enable; cmd uimode night no');
+  };
   // 9.0 beta 3 · la memoria sin límite: tres años de escuchas puestos en su base con la app cerrada, como si la hubiera usado todo ese
   //  tiempo. Mil doscientas canciones que ya no están en el móvil, con gustos que van cambiando, y las ocho que sí, cada una con su
   //  historia: dos del coche, dos de julio y agosto, y cuatro que no paraba de poner hace un año y ha dejado.
@@ -4674,7 +4721,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
     const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
-      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso };
+      base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso, resiste, encima82 };
     let conVoces = false;
     for (const x of SECCIONES) {
       if (['karaoke', 'mashup', 'pistas'].includes(x) && !SECCIONES.includes('voces') && !conVoces) { conVoces = true; await separador(); }
