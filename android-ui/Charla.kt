@@ -398,6 +398,9 @@ object Charla {
     private fun say(t: String) = Ordenes.say(t)
     private fun pick(l: List<String>) = Cerebro.pickFresh(l)
     fun quick(q: String): String? = QUICK.firstOrNull { it.first.containsMatchIn(q) }?.second
+    /** Un sí o un no, sin más. */
+    fun siONo(q: String): Boolean = YES.containsMatchIn(q) || NO.containsMatchIn(q)
+    private fun noTeEntiendo() = pick(listOf("No te he entendido bien. ¿Me lo dices de otra forma? Por ejemplo: «pon algo tranquilo» o «sáltate esta».", "Uy, eso no lo he pillado. Prueba con otras palabras, o di «ayuda» para ver ideas."))
     private fun dontKnow() = pick(listOf("Eso todavía no lo sé. Puedo ponerte música, cambiar lo que suena o contarte cosas de un artista. Di «ayuda» para ver ideas.", "Uy, eso se me escapa. Pídeme música o pregúntame por lo que suena, que de eso sé mucho."))
 
     /** Lo que se acaba de pedir como mezcla (para «hazme otra»). */
@@ -427,7 +430,8 @@ object Charla {
     }
     /** Le pide música («pon», «quiero oír», «algo para…»). */
     fun pide(q: String): Boolean = MUSIC_RE.containsMatchIn(q)
-    fun looksMusic(q: String): Boolean = MUSIC_RE.containsMatchIn(q) || Cerebro.genreOf(q) != null || libArtist(q) != null || Cerebro.anyIntent(q)
+    /** 9.0 · Pide que elija ella la música: «pon algo tranquilo», «rock y pop», «una hora de fiesta», «lo mejor de Queen». Lo demás no se convierte en una mezcla: antes, «mi perro se llama Toby» ponía veinte canciones. */
+    private fun quiereMusica(q: String): Boolean = Entiende.pide(q) != null || Entiende.musica(q, Cerebro::esEstilo) || q.split(" ").size <= 5 && libArtist(q) != null
 
     // ---------------------------------------------------------------- ofertas: «¿te pongo algo tranquilo?» → «vale»
     fun offer(q: String): Boolean {
@@ -444,12 +448,14 @@ object Charla {
         // (9.0 beta 3 · lo que ofrece su memoria: «ponlas», «bórralas»; y «olvídalo», cuando pregunta si lo olvida, puede ser las dos cosas)
         val rec = (o["recuerdo"] as? Recordar.R)?.let { Recordar.responde(q, it) } ?: 0
         if (rec == 2) { offer = o + ("until" to now() + 60000); say("¿Lo borro de mi memoria o lo dejamos como está? Dime «bórralo» o «déjalo»."); return true }
-        if (rec == 1 || YES.containsMatchIn(q)) { offer = null; doOffer(o); return true }
+        if (rec == 1 || YES.containsMatchIn(q) || o["busca"] != null && BUSCALA.containsMatchIn(q)) { offer = null; doOffer(o); return true }
         if (NO.containsMatchIn(q)) { offer = null; say(if (o["confirm"] != null) pick(listOf("Vale. ¿Me lo dices de otra forma?", "Entendido, no era eso. Prueba a decírmelo con otras palabras.")) else pick(listOf("Vale, como quieras.", "Sin problema.", "De acuerdo, aquí sigo."))); return true }
         return false   // otra cosa: la oferta se queda un minuto, por si el cerebro oye un «sí» con otras palabras
     }
+    private val BUSCALA = Regex("^(si )?(busca(la|lo|los|las|mela|melo|lo ahi)?|mira(lo|la)?)( (en|por) (internet|la red|youtube))?$")
     private fun doOffer(o: Map<String, Any?>) {
         (o["recuerdo"] as? Recordar.R)?.let { Libreta.acepta(it); return }
+        (o["busca"] as? String)?.let { Buscar.otraVez(it); return }
         val rec = o["rec"] as? String
         if (rec != null) { val i = Recos.list().indexOfFirst { Json.s(it["id"]) == rec }; if (i >= 0) { if (o["now"] == true) Recos.play(i, false) else Recos.offerDo(rec) }; return }
         val confirm = o["confirm"] as? String
@@ -493,7 +499,7 @@ object Charla {
             else say(pick(listOf("¡Vamos a montar un remix! Te propongo parejas que casan: elige una, o las que tú quieras.", "¡Me encanta! Mira las parejas que te propongo, o elige tú hasta quince canciones.", "¡Hecho! Elige la pareja que más te guste y yo me encargo del resto.")))
             // (9.0 beta 4 · «conviértela en…»: ella sola, ya en «¿Cómo lo quieres?»; sin ninguna sonando, a elegirla. Lo demás, con las parejas que propone)
             val ella = if (gen.isNotEmpty()) t?.takeIf { Remix.usable(it) }?.id else null
-            Libreta.cumplido(); main.postDelayed({ Remix.open(ella, nova = ella != null); if (pd.algo()) Remix.ponPide(q); if (ella != null) Remix.irPaso(2) else if (gen.isNotEmpty()) RemixDuo.eligeTu() }, 600)
+            Libreta.cumplido(); main.postDelayed({ if (Remix.mashup) Remix.pickModo("remix"); Remix.open(ella, nova = ella != null); if (pd.algo()) Remix.ponPide(q); if (ella != null) Remix.irPaso(2) else if (gen.isNotEmpty()) RemixDuo.eligeTu() }, 600)
             return true
         }
         if (c != null && c["kind"] == "mix" && Regex("^(hazme |ponme |pon )?otra( mezcla)?( (igual|parecida|asi|como esa|del mismo estilo|distinta|diferente))$|^(hazme|ponme) otra( mezcla)?$|^otra mezcla$|^(mas de lo mismo|repite la mezcla)$").containsMatchIn(q)) {
@@ -515,12 +521,7 @@ object Charla {
             val n = NbDatos.NUM[sk.groupValues[3]] ?: (sk.groupValues[3].toIntOrNull() ?: 1)
             val k = minOf(n, Player.queue.size - Player.qi - 1)
             if (k < 1) { Player.next(false); return true }
-            Player.skipAhead(k); Nova.setBubble("Me salto ${if (k == 1) "una" else k.toString()}.", Nova.name()); return true
-        }
-        val vm = Regex("^(pon |sube |baja |deja )?(el )?volumen (al?|en) (\\d{1,3})( ?%| por ciento)?$|^(pon |sube |baja )?(el )?volumen (a tope|al maximo|al minimo)$").find(q)
-        if (vm != null) {
-            val p = if (vm.groupValues[4].isNotEmpty()) vm.groupValues[4].toInt().coerceIn(0, 100) else if (Regex("tope|maximo").containsMatchIn(vm.groupValues[8])) 100 else 10
-            Nativo.volumeSet(p); return true
+            Player.skipAhead(k); Ordenes.corto("Me salto ${if (k == 1) "una" else k.toString()}."); return true
         }
         return false
     }
@@ -530,8 +531,9 @@ object Charla {
     fun route(raw: String, q: String, clean: String): Boolean {
         if (!Comprension.usable() && !Ia.ready() && !CerebroGrande.usable()) {
             quick(q)?.let { chat(it); return true }
-            if (ENDS_Q.containsMatchIn(raw) && !looksMusic(q)) { say(dontKnow()); return true }
-            return false
+            if (siONo(q)) { chat(if (YES.containsMatchIn(q)) "c_si" else "c_no"); return true }
+            if (quiereMusica(q)) return false
+            say(if (ENDS_Q.containsMatchIn(raw)) dontKnow() else noTeEntiendo()); return true
         }
         think(raw, q, clean)
         return true
@@ -573,10 +575,8 @@ object Charla {
                 if (r != null && ask(r, raw, q)) { end(); return@post }
                 val rest = {
                     if (g == gen) {
-                        if (ENDS_Q.containsMatchIn(raw) && !looksMusic(q)) say(dontKnow())
                         // 3.4: solo lo que suena a música se convierte en una mezcla; lo demás, dice que no lo ha entendido
-                        else if (looksMusic(q) || q.split(" ").size <= 3 && Cerebro.genreOf(q) != null) Ordenes.mixFromChat(clean)
-                        else say(pick(listOf("No te he entendido bien. ¿Me lo dices de otra forma? Por ejemplo: «pon algo tranquilo» o «sáltate esta».", "Uy, eso no lo he pillado. Prueba con otras palabras, o di «ayuda» para ver ideas.")))
+                        if (quiereMusica(q)) Ordenes.mixFromChat(clean) else say(if (ENDS_Q.containsMatchIn(raw)) dontKnow() else noTeEntiendo())
                     }
                     end()
                 }
@@ -614,7 +614,7 @@ object Charla {
         if (it.startsWith("c_")) { chat(it); return }
         offer = null
         when (it) {
-            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Player.seek(0.0, false); if (!Player.playing) Player.resume(); Nova.setBubble("Otra vez desde el principio.", Nova.name()); return }
+            "repetir" -> { if (t == null) { say("Ahora mismo no suena nada."); return }; Cumple.orden(Entiende.Dicho(Entiende.Que.PRINCIPIO), clean); return }
             "artista" -> { Ordenes.aboutArtist(artistIn(raw, q) ?: (if (t != null && !t.net) t.artist else null)); return }
             "recuerdos" -> { Saber.show(); return }
             // 7.0 beta 4 · un remix, la Cabina y «recuerda que…» dichos con tus palabras
@@ -643,15 +643,15 @@ object Charla {
         val t = Player.current(); val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); val p = Nova.persona(); val name = Nova.name()
         fun by(o: Map<String, List<String>>) = o[p] ?: o["cercana"]!!
         fun sayO(opts: List<String>, of: Map<String, Any?>? = null) { say(pick(opts)); offer = of?.let { LinkedHashMap(it).apply { put("until", now() + 60000) } } }
-        val franja = if (h < 6) "noches" else if (h < 13) "días" else if (h < 21) "tardes" else "noches"
+        val buenas = if (h < 6) "Buenas noches" else if (h < 13) "Buenos días" else if (h < 21) "Buenas tardes" else "Buenas noches"
         val top = try { Memoria.stats(30).artists.firstOrNull()?.name } catch (e: Throwable) { null }
         val yo = Saber.name().let { n -> if (n.isNotEmpty()) ", ${n.split(" ").first()}" else "" }
         Mascota.siente(it)
         when (it) {
             "c_saludo" -> return sayO(by(mapOf(
-                "cercana" to listOf("¡Hola$yo! Buenas $franja. ¿Qué te apetece escuchar?", "¡Hola$yo! Aquí estoy. ¿Te pongo algo?", "¡Buenas $franja$yo! ¿Qué tal todo?"),
-                "energica" to listOf("¡Hola, hola! ¿Subimos el volumen?", "¡Buenas $franja! ¿Lo damos todo?"), "tranquila" to listOf("Hola. Buenas $franja.", "Hola, aquí estoy. Con calma."),
-                "graciosa" to listOf("¡Hola! Pensaba que no me ibas a hablar nunca.", "¡Buenas $franja! Tu DJ favorita al aparato."), "breve" to listOf("Hola.", "¡Buenas!"))))
+                "cercana" to listOf("¡Hola$yo! $buenas. ¿Qué te apetece escuchar?", "¡Hola$yo! Aquí estoy. ¿Te pongo algo?", "¡$buenas$yo! ¿Qué tal todo?"),
+                "energica" to listOf("¡Hola, hola! ¿Subimos el volumen?", "¡$buenas! ¿Lo damos todo?"), "tranquila" to listOf("Hola. $buenas.", "Hola, aquí estoy. Con calma."),
+                "graciosa" to listOf("¡Hola! Pensaba que no me ibas a hablar nunca.", "¡$buenas! Tu DJ favorita al aparato."), "breve" to listOf("Hola.", "¡Buenas!"))))
             "c_como_estas" -> return sayO(by(mapOf("cercana" to listOf("¡Muy bien! Con música todo va mejor. ¿Y tú?", "Genial, pinchando para ti. ¿Qué tal tú?"), "energica" to listOf("¡A tope! ¿Y tú qué tal?"), "tranquila" to listOf("Muy bien, tranquila. ¿Y tú?"), "graciosa" to listOf("Pues aquí, rodeada de canciones. Podría ser peor: podría ser una tostadora."), "breve" to listOf("Bien. ¿Y tú?"))))
             "c_gracias" -> return sayO(by(mapOf("cercana" to listOf("¡A ti!", "Para eso estoy.", "¡Un placer!"), "energica" to listOf("¡A ti, máquina!"), "tranquila" to listOf("De nada.", "Un placer."), "graciosa" to listOf("De nada. Acepto propinas en forma de canciones nuevas."), "breve" to listOf("De nada."))))
             "c_despedida" -> return sayO(by(mapOf("cercana" to listOf("¡Hasta luego! Aquí te espero con música.", "¡Nos vemos! Que vaya bien."), "energica" to listOf("¡Hasta la próxima! ¡Sigue con energía!"), "tranquila" to listOf("Hasta luego. Cuídate."), "graciosa" to listOf("¡Adiós! No me cambies por otra DJ."), "breve" to listOf("¡Hasta luego!"))))

@@ -292,6 +292,21 @@ internal object Pedido {
         return min?.takeIf { it > 0 }
     }
 
+    private const val DIA = "(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?"; private val SEMANA = DIA.substringBefore(')').drop(1).split('|')
+    private val DEL_AL = Regex(" (?:del?|desde)(?: el)? $DIA (?:al?|hasta)(?: el)? $DIA(?= )"); private val UN_DIA = Regex(" $DIA(?= )"); private val QUITA_DIAS = Regex(" (?:menos|excepto|salvo) ")
+    /** Qué días se dicen («entre semana», «de lunes a jueves», «los sábados y domingos», «todos menos el lunes»): 0, domingo… 6, sábado. [q], como en [hora]. */
+    fun dias(q: String): List<Int> {
+        fun de(s: String): LinkedHashSet<Int> {
+            val o = LinkedHashSet<Int>(); val x = " $s "
+            if (Regex(" (?:todos los dias|cada dia|siempre|a diario|diariamente) ").containsMatchIn(x)) o.addAll(0..6)
+            if (Regex(" (?:entre semana|(?:los )?dias de diario|(?:los )?(?:dias )?laborables) ").containsMatchIn(x)) o.addAll(1..5)
+            if (Regex(" (?:fin(?:es)? de semana|findes?) ").containsMatchIn(x)) { o.add(6); o.add(0) }
+            for (m in DEL_AL.findAll(x)) { var d = SEMANA.indexOf(m.groupValues[1]); val z = SEMANA.indexOf(m.groupValues[2]); while (true) { o.add(d); if (d == z) break; d = (d + 1) % 7 } }
+            for (m in UN_DIA.findAll(x)) o.add(SEMANA.indexOf(m.groupValues[1])); return o
+        }
+        val p = q.split(QUITA_DIAS, 2); val no = if (p.size > 1) de(p[1]) else emptySet<Int>(); return de(p[0]).filter { it !in no }
+    }
+
     private val CERCA = setOf("a", "para", "sobre", "hacia")
     /**
      * A qué hora: «a las siete y media», «a las 8 menos cuarto de la tarde», «a las doce de la noche». En minutos desde la medianoche; null si no dice

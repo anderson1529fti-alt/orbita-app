@@ -4648,6 +4648,58 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   };
   // 9.0 beta 2 · «salta al estribillo»: con una canción inventada (pruebas/mezcla/PruebaCoro.java) que se canta de verdad: los suyos, del
   //  segundo 30 al 50 y del 70 al 90
+  // ================= 9.0 · lo de todos los días, dicho como lo dice cualquiera (sin el cerebro descargado) =================
+  const ordenes = async () => {
+    log('\n== Lo que se le pide a Nova todos los días');
+    const S = async () => (await js(NI).catch(() => null)) || {};
+    // (se lo dice y espera a que se cumpla [cond], con s = natInfo y r = lo que ha contestado; devuelve si se ha cumplido, lo contestado y cómo queda)
+    const DICE = t => `const c = s.chat || []; const i = c.map(m => m.who + ':' + m.text).lastIndexOf(${JSON.stringify('me:' + t)}); const r = i < 0 ? '' : c.slice(i + 1).filter(m => m.who === 'nova').map(m => m.text).join(' ');`;
+    const dile = async (text, cond, ms = 9000) => {
+      await U('chatSend', { text }); const ok = await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); ${DICE(text)} return i >= 0 && !!(${cond});`, ms);
+      const s = await S(); const c = s.chat || [], i = c.map(m => m.who + ':' + m.text).lastIndexOf('me:' + text);
+      return { ok, r: i < 0 ? null : c.slice(i + 1).filter(m => m.who === 'nova').map(m => m.text).join(' '), s };
+    };
+    const mira = (name, l) => check('9.0 · ' + name, l.every(([, x]) => x.ok), JSON.stringify(l.map(([t, x]) => ({ t, ok: x.ok, r: x.r, ...(x.ok ? {} : { now: x.s.now, playing: x.s.playing, qi: x.s.qi, wins: x.s.wins, screen: x.s.screen }) }))));
+    try {
+      await despeja(); await U('tab', { view: 'inicio' }); await sleep(800);
+      let ids = {}; for (let k = 0; k < 8 && !(ids['Faros'] && ids['Pulso'] && ids['Marea lenta'] && ids['Domingo']); k++) { if (k) { await U('dev', { act: 'sync' }); await sleep(4000); } ids = ((await S()).nueve || {}).ids || {}; }
+      const q = t => JSON.stringify(ids[t]); const suena = t => `s.now === ${q(t)} && s.playing`;
+      await U('playIds', { ids: [ids['Domingo'], ids['Luz de las siete']] }); await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return ${suena('Domingo')};`, 20000);
+      const a = [];
+      a.push(['pon X', await dile('pon Faros', suena('Faros'), 15000)]);
+      a.push(['lo que venía sigue detrás', { ...a[0][1], ok: (a[0][1].s.queue || []).indexOf(ids['Luz de las siete']) > a[0][1].s.qi }]);
+      a.push(['después X', await dile('después pon Pulso', `s.queue[s.qi + 1] === ${q('Pulso')}`)]);
+      a.push(['qué viene', await dile('¿qué viene después?', `/Pulso/.test(r)`)]);
+      a.push(['siguiente', await dile('sáltate esta', suena('Pulso'), 15000)]);
+      a.push(['la de antes', await dile('pon la anterior', suena('Faros'), 15000)]);
+      mira('«pon Faros», «después pon Pulso», «¿qué viene después?», «sáltate esta» y «pon la anterior» hacen eso mismo, sin perder lo que venía', a);
+      const b = [];
+      await sleep(6000); const antes = ((await S()).pos || {}).pos;
+      b.push(['desde el principio', await dile('ponla otra vez desde el principio', `s.pos && s.pos.pos < ${Math.max(1, (antes || 6) - 2)} && ${suena('Faros')}`)]);
+      b.push(['para', await dile('para la música', `!s.playing`)]);
+      b.push(['sigue', await dile('dale al play', `s.playing && s.now === ${q('Faros')}`)]);
+      b.push(['se apaga', await dile('apágate en media hora', `s.sleep !== '' && /media hora/.test(r)`)]);
+      b.push(['no se apaga', await dile('ya no te apagues', `s.sleep === ''`)]);
+      b.push(['quién canta', await dile('¿quién canta esta?', `/Banda Sur/.test(r)`)]);
+      b.push(['cuántas', await dile('¿cuántas canciones tengo?', `/\\d+ canciones|una canción|[a-z]+ canciones/.test(r)`)]);
+      mira('lo de todos los días («ponla otra vez desde el principio», «para la música», «dale al play», «apágate en media hora», «¿quién canta esta?»…)', b);
+      const c = [];
+      c.push(['no la tienes', await dile('pon Despacito', `/No tengo «Despacito»/.test(r)`)]);
+      c.push(['no', await dile('no', `r !== ''`)]);
+      c.push(['como X', await dile('pon canciones como Marea lenta', `s.source === 'mix' && s.playing && s.now !== ${q('Marea lenta')} && /Marea lenta/.test(r)`, 20000)]);
+      c.push(['una mezcla con X', await dile('hazme una mezcla con Domingo', `s.source === 'mix' && ${suena('Domingo')}`, 20000)]);
+      mira('lo que no tienes lo dice, y «canciones como Marea lenta» y «una mezcla con Domingo» parten de esa canción', c);
+      const d = [];
+      d.push(['mezcla X con Y', await dile('mezcla Faros con Pulso', `s.wins.includes('mezcladj') && JSON.stringify(s.nueve.dj.ses) === ${JSON.stringify(JSON.stringify([ids['Faros'], ids['Pulso']]))}`)]); await sleep(1500); shot('ordenes-mezcla'); await U('winClose', { id: 'mezcladj' }); await sleep(900);
+      d.push(['remix de X', await dile('hazme un remix de Pulso y Domingo', `s.wins.includes('remix')`)]); await sleep(1500); shot('ordenes-remix'); await U('winClose', { id: 'remix' }); await sleep(900);
+      d.push(['una que falta', await dile('mezcla Faros con Despacito', `s.wins.includes('mezcladj') && /No tengo «Despacito»/.test(r)`)]); await sleep(1500); shot('ordenes-mezcla-falta'); await U('winClose', { id: 'mezcladj' }); await sleep(900);
+      d.push(['abre un sitio', await dile('abre mi música', `s.screen === 'biblioteca'`)]);
+      mira('«mezcla Faros con Pulso» y «un remix de Pulso y Domingo» abren su hoja con esas puestas; si falta una, lo dice', d);
+      const e = []; await U('tab', { view: 'chat' }); await sleep(900);
+      e.push(['no lo pilla', await dile('el gato de mi vecina es naranja', `r !== ''`)]); await sleep(900); shot('ordenes-chat');
+      check('9.0 · lo que no entiende no lo toma por una petición: ni cambia la música ni busca nada', e[0][1].ok && e[0][1].s.now === d[3][1].s.now && !/No tengo/.test(e[0][1].r || ''), JSON.stringify({ r: e[0][1].r, now: e[0][1].s.now, antes: d[3][1].s.now }));
+    } catch (e) { check('9.0: la prueba de lo que se le pide todos los días termina sin errores', false, e && e.stack || e); }
+  };
   const estribillo = async () => {
     log('\n== «Salta al estribillo»');
     const S = async () => (await js(NI).catch(() => null)) || {}; const T = 'Vuelve a cantar';
@@ -4779,7 +4831,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
     // (9.0 · las canciones de verdad, como las que se quedan al probar encima de una versión publicada: algunas partes las ponen a sonar)
     await until(`const s = await Capacitor.Plugins.OrbitaUi.natInfo(); return Object.keys((s.nueve || {}).ids || {}).length >= ${songs.length};`, 60000);
     { const s0 = await js(NI).catch(() => null), m = ((s0 || {}).nueve || {}).ids || {}, l = Object.entries(m); before = { songs: l.length, ids: l.slice(0, 6).map(x => x[1]), titles: l.slice(0, 6).map(x => x[0]), all: l.map(x => x[1]), arts: 1, liked: 0, meta: `${((s0 || {}).musica || {}).n || 0} canciones`, dev: `${((s0 || {}).musica || {}).delMovil || 0} canciones conectadas` }; log('  las canciones del móvil: ' + JSON.stringify(before.titles)); }
-    const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
+    const partes = { fluidez, reposo, encima84, cierre, noche, estribillo, ordenes, memoria, mascota, conversacion, karaoke, voces, remix, remix9, cabina, mezcla, mashup, pistas, estudio, copia, claro, columnas, disenos, uso, temas, vozHD,
       base, memReal, vozPropia, vozEstudio, saber, pulido, aperturas, nueve, aj9: ajustes9, canta, sesion, motor, visual, apartados, repaso, ausentes, resiste, encima82 };
     let conVoces = false;
     for (const x of SECCIONES) {
@@ -4815,6 +4867,7 @@ d.commit(); d.execute('PRAGMA wal_checkpoint(TRUNCATE)'); print(d.execute('PRAGM
   await claro();
   await mascota();
   await conversacion();
+  await ordenes();
   await nueve();
   await aperturas();
   await vozHD();

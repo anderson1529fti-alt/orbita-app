@@ -84,9 +84,11 @@ object Pregunta {
     fun esUn(q: String): String? = ES_UN.find(q)?.let { cosa(it.groupValues[1]) }
     private fun cosa(s: String): String = when (s) { "coche", "carro", "auto", "furgoneta", "camion" -> Con.COCHE; "auriculares", "cascos", "audifonos" -> Con.AURICULARES; else -> Con.ALTAVOZ }
 
+    /** «Una mezcla de lo que escuchaba en verano» es «pon lo que escuchaba en verano». */
+    private val UNA_MEZCLA = Regex("^(?:(?:hazme|haz|preparame|prepara|creame|crea|ponme|pon|quiero|dame) )?una (?:mezcla|lista|playlist|sesion) (?:de|con) (?=(?:lo|la|las|los|mis?) )")
     /** Lo que se pone de la memoria: tiene que nombrar lo que escuchabas («lo que…», «lo de…», «mis canciones de…»), no un tipo de música. */
-    private fun pon(q: String, cuando: (String) -> Cuando.Hallado?): P? {
-        val m = Regex("^(?:$PON )?(.+)$").find(q) ?: return null; val manda = Regex("^$PON ").containsMatchIn(q); val x = m.groupValues[1]
+    private fun pon(q0: String, cuando: (String) -> Cuando.Hallado?): P? {
+        val q = UNA_MEZCLA.replace(q0, "pon "); val m = Regex("^(?:$PON )?(.+)$").find(q) ?: return null; val manda = Regex("^$PON ").containsMatchIn(q); val x = m.groupValues[1]
         if (Regex("^(?:lo|la musica|las canciones|mis canciones|mi musica|las) de siempre$").matches(x)) return P(Que.PON, extra = "siempre")
         if (!manda && !x.startsWith("lo de ") && !x.startsWith("lo del ")) return null
         if (Regex("^(?:lo ultimo que (?:escuche|puse|he escuchado|he puesto|sono|oi)|lo que estaba (?:escuchando|sonando|oyendo|puesto)(?: antes)?|lo que (?:escuchaba|sonaba|ponia) antes de cerrar|lo de antes)$").matches(x)) return P(Que.PON, extra = "ultimo")
@@ -115,7 +117,7 @@ object Pregunta {
         Regex("^(?:que (?:artistas?|cantantes?|grupos?)|a (?:quien|quienes|que artistas?|que cantantes?|que grupos?)) (?:mas )?$OIR( .*)?$").find(q)?.let { return fin(Que.ARTISTAS, it.groupValues[1], sola = mas) }
         Regex("^(?:(?:te acuerdas de |que es |que fue )?lo que|que(?: (?:musica|canciones|cancion|temas|cosas))?) (?:yo )?(?:mas )?$OIR(?: yo)?( .*)?$").find(q)?.let { r ->
             // («qué suena», «qué pongo hoy»: eso no pregunta por lo de antes)
-            if (Regex("^que (?:suena|pongo|oigo)(?: hoy| ahora| esta (?:noche|tarde|manana)| yo)?$").matches(q) || q == "que escucho" || q == "que escucho hoy" || q == "que escucho ahora") return null
+            if (Regex("^que (?:(?:cancion|tema|musica) )?(?:suena|pongo|oigo)(?: hoy| ahora(?: mismo)?| despues| luego| a continuacion| esta (?:noche|tarde|manana)| yo)?$").matches(q) || q == "que escucho" || q == "que escucho hoy" || q == "que escucho ahora") return null
             return fin(Que.QUE, r.groupValues[1], sola = mas)
         }
         return null

@@ -190,6 +190,7 @@ internal object MezclaDj : Elector {
         elige = false; if (fase != "propone") return
         val faltan = ses.isEmpty() || ses.any { Lib.byId(it) == null } || hecha.isNotEmpty()
         if (faltan) otras() else Remix.mide(ses.mapNotNull { Lib.byId(it) })
+        esta?.let { esta = null; eligeTu(); mias.clear(); if (Lib.byId(it) != null) marca(it) }
     }
 
     // ---------------------------------------------------------------- «Elegir yo»
@@ -224,6 +225,11 @@ internal object MezclaDj : Elector {
     override fun listo() {
         val l = mias.mapNotNull { cancion(it) }; if (l.size < Sesion.MIN) return
         hecha = ""; pon(Sesion.ordena(l, Pistas.canUi()).map { it.id }, true); elige = false
+    }
+    private var esta: String? = null
+    /** 9.0 · Estas, en ese orden: las que le has nombrado a Nova («mezcla Gasolina con Levels»). De una sola, a elegir con cuáles va. */
+    fun con(ids: List<String>) {
+        if (ids.size < Sesion.MIN) { esta = ids.firstOrNull(); if ("mezcladj" in Ventanas.stack) entra() } else { elige = false; hecha = ""; pon(ids.take(Sesion.MAX), true) }
     }
     /** «Atrás» eligiendo: a la propuesta. Devuelve si estaba eligiendo. */
     override fun atras(): Boolean { if (!elige) return false; elige = false; return true }

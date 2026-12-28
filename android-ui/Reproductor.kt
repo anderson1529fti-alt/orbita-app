@@ -487,12 +487,13 @@ object Player {
     /** «salta dos canciones»: se salta «k» de lo que viene. */
     fun skipAhead(k: Int) { if (queue.isEmpty()) return; if (k > 1) qi = minOf(qi + k - 1, queue.size - 2).coerceAtLeast(qi); next(false) }
 
-    fun prev() {
-        if (Previa.manda()) { MezclaDj.salta(-1); return }
+    /** La de antes; si esta ya lleva un poco, primero a su principio (menos con [ya]: «pon la anterior»). */
+    fun prev(ya: Boolean = false) {
+        if (Previa.manda()) { if (ya) MezclaDj.aLa(MezclaDj.va - 1) else MezclaDj.salta(-1); return }
         if (queue.isEmpty()) return
         val pos = if (mode == 2) Calle.pos() else if (mode == 3) Tubo.pos() else try { NovaCore.position(slot).optDouble("pos", 0.0) } catch (t: Throwable) { 0.0 }
         val live = mode == 2 && Calle.dur() <= 0
-        if (pos > 3 && !live) { seek(0.0, false); return }
+        if (!ya && pos > 3 && !live) { seek(0.0, false); return }
         markManual(); Mascota.saltada()
         Bar.dir = -1
         qi = if (qi > 0) qi - 1 else if (Prefs.str("repeat", "off") == "all") queue.size - 1 else 0
@@ -535,8 +536,9 @@ object Player {
         Nativo.toast(if (on) "Aleatorio activado" else "Aleatorio desactivado")
     }
 
-    fun cycleRepeat() {
-        val r = when (Prefs.str("repeat", "off")) { "off" -> "all"; "all" -> "one"; else -> "off" }
+    fun cycleRepeat() = setRepeat(when (Prefs.str("repeat", "off")) { "off" -> "all"; "all" -> "one"; else -> "off" })
+    /** «off», «all» (la lista) o «one» (esta). */
+    fun setRepeat(r: String) {
         Prefs.set("repeat", r)
         plKey = ""; syncPlaylist()
         barSync()
@@ -723,8 +725,7 @@ object Player {
             sleepEnd = System.currentTimeMillis() + (max(5.0, Bar.dur - Bar.pos) * 1000).toLong(); sleepFade = 12000
         } else { val m = v.toDoubleOrNull() ?: return; sleepEnd = System.currentTimeMillis() + (m * 60000).toLong(); sleepFade = 30000 }
         NovaCore.setSleep(sleepEnd, sleepFade); plKey = ""; syncPlaylist(); barSync()
-        val m = v.toDoubleOrNull() ?: 0.0
-        Nativo.toast(if (v == "track") "Me paro al terminar esta canción" else "Me paro dentro de " + (if (m >= 60) { val h = (m / 60); if (h % 1.0 == 0.5) "${h.toInt()} h 30" else "${h.toInt()} h" } else "${m.toInt()} min"))
+        Nativo.toast(if (v == "track") "Me paro al terminar esta canción" else "Me paro dentro de ${EnPalabras.rato(max(1, Math.round(v.toDouble()).toInt()))}")
         Nativo.onSleep(); Mascota.pasa(Suceso.BUENAS_NOCHES)
     }
 

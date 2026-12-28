@@ -71,7 +71,9 @@ object Buscar {
     internal fun firma(): Int = Lib.playlists.sumOf { Json.s(it["id"]).hashCode() + Json.s(it["name"]).hashCode() + (Json.list(it["trackIds"])?.size ?: 0) }
     private class De(val l: List<UiTrack>, val firma: Int, val listas: List<Monton>) {
         val por = l.associateBy { it.id }
-        val fondo = Rebusca.Fondo(l.map { Buscada(it.id, it.title, it.artist, it.album, it.plays.toFloat()) }, Musica.artistas(l), Musica.discos(l), listas)
+        private val canciones = l.map { Buscada(it.id, it.title, it.artist, it.album, it.plays.toFloat()) }
+        val fondo = Rebusca.Fondo(canciones, Musica.artistas(l), Musica.discos(l), listas)
+        val catalogo by lazy { Entiende.Catalogo(canciones, Musica.artistas(l), Musica.discos(l), listas) }
         val llaves by lazy { l.flatMapTo(HashSet()) { Rebusca.llaves(it.title, it.artist) } }
     }
     @Volatile private var de: De? = null
@@ -81,6 +83,8 @@ object Buscar {
         val listas = if (x != null && x.firma == firma) x.listas else try { Montones.suyas() + Listados.deNova() } catch (e: RuntimeException) { emptyList() }
         return De(l, firma, listas).also { de = it }
     }
+    /** Lo mismo, para lo que se le nombra a Nova: «pon Gasolina» (no en el hilo de la pantalla). */
+    internal fun catalogo(l: List<UiTrack>, firma: Int): Entiende.Catalogo = fondo(l, firma).catalogo
     /** (no en el hilo de la pantalla) */
     internal fun entre(q: String, l: List<UiTrack>, firma: Int): Mio { val d = fondo(l, firma); val t = d.fondo.busca(q, letras); return Mio(q, t, t.canciones.mapNotNull { d.por[it] }) }
 
@@ -192,9 +196,10 @@ object Buscar {
 
     // ---------------------------------------------------------------- lo que se toca
     /** «net-play»: una tuya (desde [desde], si se sabe) y, después, la radio. */
-    fun playLib(id: String, desde: Double = 0.0) {
-        if (Lib.byId(id) == null) return
-        Player.playQueue(listOf(id) + Cerebro.radioBatch(listOf(id)), 0, "radio", at = desde, suya = true)
+    fun playLib(id: String, desde: Double = 0.0) = playLas(listOf(id), desde)
+    fun playLas(ids: List<String>, desde: Double = 0.0) {
+        val l = ids.filter { Lib.byId(it) != null }; if (l.isEmpty()) return
+        Player.playQueue(l + Cerebro.radioBatch(l), 0, "radio", at = desde, suya = true)
         Radio.set(true, true)
     }
     fun playOnline(i: Int) { val l = oir.l; if (i in l.indices) Player.playQueue(l.map { it.id }, i, "online") }

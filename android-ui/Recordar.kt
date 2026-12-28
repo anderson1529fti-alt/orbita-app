@@ -320,7 +320,7 @@ object Recordar {
     }
     private fun dato(p: Pregunta.P, f: Fuente): R {
         val k = p.extra.substringBefore(' '); val algo = p.extra.substringAfter(' ', ""); val x = f.datos().lastOrNull { Json.s(it["k"]) == k && (algo.isEmpty() || f.norma(Json.s(it["t"])).contains(algo)) }
-        return if (x != null) R(Json.s(x["t"]).trimEnd('.') + ".") else R("Eso todavía no me lo has contado. Dímelo («" + (when (k) { "cumple" -> "mi cumpleaños es el…"; "vive" -> "vivo en…"; "de" -> "soy de…"; "trabajo" -> "trabajo de…"; "estudia" -> "estudio…"; "edad" -> "tengo… años"; else -> "mi ${algo.ifEmpty { "canción" }} favorita es…" }) + "») y no se me olvida.")
+        return if (x != null) R(Json.s(x["t"]).trimEnd('.') + ".") else R("Eso todavía no me lo has contado. Dímelo («" + (when (k) { "cumple" -> "mi cumpleaños es el…"; "vive" -> "vivo en…"; "de" -> "soy de…"; "trabajo" -> "trabajo de…"; "estudia" -> "estudio…"; "edad" -> "tengo… años"; else -> "mi " + (when (algo) { "", "cancion" -> "canción favorita"; "banda" -> "banda favorita"; "genero" -> "género favorito"; else -> "$algo favorito" }) + " es…" }) + "») y no se me olvida.")
     }
 
     // ---------------------------------------------------------------- olvida

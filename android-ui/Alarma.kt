@@ -345,11 +345,13 @@ object Alarma {
             val n = next(c); say(if (c.on && n > 0) "Te despierto ${whenText(n)}. ${daysText(c.days)}." else "No tienes ningún despertador puesto. Dime, por ejemplo, «despiértame a las siete y media»."); return true
         }
         if (!Regex("(despiertame|despiertanos|despertador|alarma|levantame)").containsMatchIn(q)) return false
-        val hora = Pedido.hora(q)
+        // 9.0 · «despiértame en media hora», «dentro de 8 horas»: una sola vez, a la que toque
+        val rato = if (Pedido.hora(q) == null) Regex("(?:^| )(?:en|dentro de|de aqui a) .+$").find(q)?.value?.let { Pedido.minutos(it) } else null
+        if (rato != null && rato > 1440) { say("Con tanta antelación no puedo. Dime la hora: por ejemplo, «despiértame a las siete y media»."); return true }
+        val hora = rato?.let { val d = Calendar.getInstance(); (d.get(Calendar.HOUR_OF_DAY) * 60 + d.get(Calendar.MINUTE) + it) % 1440 } ?: Pedido.hora(q)
         if (hora == null) { if (Regex("(despiertame|pon(me)? (el|un|una) (despertador|alarma))").containsMatchIn(q)) { say("¿A qué hora? Dime, por ejemplo, «despiértame a las siete y media»."); return true }; return false }
         if (hora < 0) { say("Esa hora no la entiendo. Prueba con «a las siete y media»."); return true }
-        val days = if (Regex("todos los dias|cada dia|siempre").containsMatchIn(q)) listOf(0, 1, 2, 3, 4, 5, 6) else if (Regex("entre semana|de lunes a viernes|los dias de diario|los laborables").containsMatchIn(q)) listOf(1, 2, 3, 4, 5)
-            else if (Regex("fin(es)? de semana|el finde|los findes").containsMatchIn(q)) listOf(6, 0) else emptyList()
+        val days = if (rato != null) emptyList() else Pedido.dias(q)
         c.on = true; c.h = hora / 60; c.m = hora % 60; c.days = days.toMutableList()
         save(c, false)
         val n = next(c)

@@ -28,6 +28,8 @@ object Ordenes {
 
     /** «novaSay»: lo dice con su voz (no con tus grabaciones) y queda en la conversación. */
     fun say(text: String) { val a = aparte; if (a != null) { a(text); return }; chatAdd("nova", text); Nova.djTalk(text, "test", forceTTS = true) }
+    /** Lo que ya se nota solo («Siguiente.», «Pausa.»): lo contesta escrito, sin decirlo en voz alta. */
+    fun corto(text: String) { val a = aparte; if (a != null) { a(text); return }; chatAdd("nova", text); Nova.setBubble(text, Nova.name()) }
     /** Quien se queda con lo que contesta, en vez de la conversación (lo que se le cuenta desde «Lo que sé de ti»). */
     var aparte: ((String) -> Unit)? = null
 
@@ -44,7 +46,7 @@ object Ordenes {
 
     private val main = Handler(Looper.getMainLooper())
     private fun afterIdle(text: String, tries: Int) {
-        main.postDelayed({ if (Charla.idle() && Libreta.idle() || tries >= 20) go(text, false) else afterIdle(text, tries + 1) }, if (tries == 0) 1400L else 500L)
+        main.postDelayed({ if (Charla.idle() && Libreta.idle() && Cumple.idle() || tries >= 20) go(text, false) else afterIdle(text, tries + 1) }, if (tries == 0) 1400L else 500L)
     }
     /** Lo que empieza como una orden («pon», «sube», «salta»…). */
     private val VERB = Regex("^(pon|ponme|ponnos|pones|sube|subele|subelo|baja|bajale|bajalo|salta|saltate|saltala|pasa|pasala|pasale|para|parala|pausa|pausala|quita|quitala|apaga|apagate|duermete|dime|cuentame|hazme|haz|abre|guarda|guardala|repite|repitela|vuelve|recuerda|recuerdame|avisame|despiertame|cambia|cambiala|siguiente|anterior|dale|reproduce|activa|ensename|muestrame|enseña|busca|añade|anade|olvida|no me pongas)( |$)")
@@ -77,14 +79,21 @@ object Ordenes {
     /** 9.0 beta 3 · Lo que le pediste otro día, otra vez (sin apuntarlo de nuevo: lo de ahora fue «pon lo que te pedí»). */
     fun repite(texto: String) = go(texto, false)
 
-    private fun go(raw: String, viaBrain: Boolean) {
-        val t = Player.oye(); val playing = t != null && Player.oyendo()
+    /** [viaBrain]: lo manda su cerebro. [otra]: ya se ha mirado si nombraba canciones para juntarlas, y no. */
+    private fun go(raw: String, viaBrain: Boolean, otra: Boolean = false) {
+        val t = Player.oye()
         var q = Biblio.norm(raw)
         val me = Biblio.norm(Nova.name())
         q = q.replace(Regex("^(oye |hey |ey |hola |venga )?(" + (if (me.isNotEmpty()) Regex.escape(me) + "|" else "") + "nova|dj)( |$)"), "").replace(Regex("^(por favor |porfa )|( por favor| porfa)$"), "").trim()
         val clean = raw.replace(Regex("^\\s*((oye|hey|ey|hola|venga)[\\s,]+)?(" + Regex.escape(Nova.name()) + "|nova|dj)[\\s,:]+", RegexOption.IGNORE_CASE), "").trim().ifEmpty { raw }
-        if (!viaBrain && Charla.offer(q)) return
-        if (!viaBrain) Libreta.oye(q, clean)
+        if (!viaBrain && !otra) {
+            if (Charla.offer(q)) return
+            Libreta.oye(q, clean)
+            // 9.0 · «haz un remix de Gasolina», «un mashup de X y Y», «mezcla X con Y»: con esas ya puestas
+            Entiende.junta(q)?.let { if (Cumple.junta(it, clean) { go(raw, false, true) }) return }
+            // («canciones como Gasolina», «más como esta», «una mezcla con Gasolina»)
+            Entiende.parecido(q)?.let { Cumple.parecido(it, clean, q) { go(raw, false, true) }; return }
+        }
         if (!viaBrain && Charla.follow(q)) return
         if (q.isEmpty()) { if (Regex("^[\\s¡!,.]*(hola|buenas|buenos)", RegexOption.IGNORE_CASE).containsMatchIn(raw)) Charla.chat("c_saludo") else say("Dime, te escucho."); return }
         fun iss(re: String) = Regex(re).containsMatchIn(q)
@@ -93,64 +102,37 @@ object Ordenes {
         if (Libreta.command(q)) return
         // 7.0 beta 4 · tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «vivo en…»): «Lo que sé de ti»
         if (Saber.command(q, raw)) return
-        if (iss("^(ayuda|que puedes hacer|que sabes hacer|que te puedo pedir)$")) { say("Puedes pedirme cosas como: más movida, más tranquila, sáltate esta, salta al estribillo, ¿por qué esta?, más como esta, ¿quién canta?, háblame del artista, apágate en treinta minutos, o una mezcla: algo para entrenar. Y enseñarme lo que te gusta: no me pongas reguetón por la mañana, me encanta el rap, cada noche ponme algo tranquilo, ¿qué recuerdas de mí?" + if (Charla.usable()) " Y con mi cerebro nuevo entiendo también lo que me digas con tus palabras." else ""); return }
-        if (iss("(resumen|como ha ido|que tal ha ido) (de )?(mi|la|esta) semana")) { say(Recuerdos.weekSummary().ifEmpty { "Esta semana aún has escuchado poco para hacer un resumen." }); return }
-        if (iss("^(que hora es|dime la hora)$")) { val c = Calendar.getInstance(); say("Son las ${c.get(Calendar.HOUR_OF_DAY)} y ${Momento.pad(c.get(Calendar.MINUTE))}."); return }
-        if (iss("^(pausa|pausala|para(la)?|deten(la|te)?|stop|silencio|calla(te)?|pon pausa|quita la musica)$")) { if (playing) Player.fadePause(); Nova.setBubble("Pausa.", Nova.name()); return }
-        if (iss("^(sigue|continua|reanuda|play|dale|reproduce|pon (la )?musica|vuelve a poner(la)?)$")) { if (t != null) Player.resume() else { Libreta.cumplido(); Mezclas.create(surprise = true, autoplay = true) }; return }
-        // 9.0 · «hazme una mezcla de DJ», «una sesión»: su hoja, con las que propone
-        if (iss("^(hazme |haz |ponme |pon |prepara(me)? |quiero |abre )?(la |una )?((mezcla|sesion) (de|como) (un |una )?dj|mezcla dj|sesion)$")) { Libreta.cumplido(); say("Mira estas: creo que casan muy bien."); Ventanas.open("mezcladj"); return }
-        if (iss("^(siguiente|la siguiente|pasa(la)?|salta(la)?|saltate (esta|esa)|saltatela|otra|otra cancion|cambia(la)?|cambia de cancion|next|no me gusta( esta| nada)?)$")) { if (t != null) { Nova.setBubble("Siguiente.", Nova.name()); Player.next(false) }; return }
         // 9.0 beta 2 · «salta al estribillo», «otra vez el coro», «ponme el estribillo de Bailando»
         Estribillo.pide(q)?.let { if (alEstribillo(it, iss("estribillo"))) return }
-        if (iss("^(anterior|la anterior|atras|vuelve atras|la de antes|pon la (de antes|anterior))$")) { if (t != null) Player.prev(); return }
-        if (iss("^(sube( el)? volumen|subele|mas alto|mas volumen|sube)$")) { Nativo.volumeStep(+1); return }
-        if (iss("^(baja( el)? volumen|bajale|mas bajo|mas flojo|menos volumen|baja)$")) { Nativo.volumeStep(-1); return }
-        if (iss("^(me gusta( esta| mucho)?|me encanta( esta)?|guarda(la)?( en favoritas)?|a favoritas|favorita|like)$")) { if (t != null && !t.net) { if (!Biblio.liked(t)) Biblio.like(t.id); say(Cerebro.pickFresh(listOf("Guardada en tus favoritas.", "Apuntada: favorita.", "Hecho, a favoritas."))) }; return }
-        if (iss("(no me (la )?pongas mas|no (la )?quiero (volver a )?oir( mas)?|odio esta|quita(la)? para siempre|no la pongas mas)")) { if (t != null) Cerebro.banTrack(t); return }
+        // 9.0 · las órdenes de todos los días, dichas como las dice cualquiera (Entiende las lee; Cumple las hace)
+        Entiende.lee(q)?.let { Cumple.orden(it, clean); return }
+        if (iss("(resumen|como ha ido|que tal ha ido) (de )?(mi|la|esta) semana")) { say(Recuerdos.weekSummary().ifEmpty { "Esta semana aún has escuchado poco para hacer un resumen." }); return }
+        // 9.0 · «hazme una mezcla de DJ», «una sesión»: su hoja, con las que propone
+        if (iss("^(hazme |haz |ponme |pon |prepara(me)? |quiero |abre )?(la |una )?((mezcla|sesion) (de|como) (un |una )?dj|mezcla dj|sesion)$")) { Libreta.cumplido(); say("Mira estas: creo que casan muy bien."); Ventanas.open("mezcladj"); return }
         if (iss("(mas (como|parecidas a|parecido a) esta|algo parecido|parecidas a esta|mas de este (estilo|rollo|tipo))")) { Cerebro.moreLikeThis(); return }
         if (t != null && iss("^(un poco |algo )?mas (movida|movido|animada|animado|marcha|ritmo|energia|cana|canera|fuerte|rapida|rapido)$|^sube (el|ese) ritmo$|^venga arriba$")) { refineEnergy(+1); return }
         if (t != null && iss("^(un poco |algo )?mas (tranquila|tranquilo|suave|calmada|lenta|lento|relajada|relajado|chill)$|^baja (el|ese) ritmo$|^relaja(nos|te)?$")) { refineEnergy(-1); return }
-        if (iss("(que (cancion )?(suena|es esta|esta sonando|estoy escuchando)|como se llama (esta|la cancion)|quien canta( esta)?)")) {
-            if (t == null) { say("Ahora mismo no suena nada."); return }
-            val f = if (!t.net) Cerebro.cachedFact(t.artist) else null
-            say("Suena ${Cerebro.nameOf(t)}." + (if (f != null) " " + Online.shortFact(f) else "")); return
-        }
         if (iss("por ?que (has puesto|pusiste|me pones|suena|elegiste|esta)") || iss("^por ?que$")) { explainPick(t); return }
         val ab = Regex("^(quien es|quienes son|hablame (de|del artista|sobre)|cuentame (algo )?(de|del artista|sobre)|que sabes de|dime algo (de|del artista|sobre))( (.+))?$").find(q)
         if (ab != null || iss("^(hablame del artista|quien es el artista|cuentame algo del artista)$")) {
             val who = ab?.groupValues?.getOrNull(7)?.takeIf { it.isNotEmpty() && !Regex("^(este|esta|ese|esa|el|ella|el artista|la artista|el cantante|la cantante|el grupo|la banda|este (grupo|artista|cantante)|esta (banda|artista|cantante)|quien canta)$").matches(it) }
             Libreta.cumplido(); aboutArtist(who ?: t?.artist); return
         }
-        if (iss("^(pon |activa |quiero )?(el )?modo radio$|^(pon )?(la )?radio$")) { Libreta.cumplido(); if (!Radio.on) Nova.radioButton(); return }
         if (iss("(^| )(que tiempo hace|que tal (hace|el tiempo)|va a llover|esta lloviendo|como esta el tiempo|que clima hace)")) { Libreta.cumplido(); tellWeather(); return }
-        val sl = Regex("(apaga(te)?|duerme(te)?|parate|temporizador|me voy a dormir|a dormir).*?(\\d+|media|una|dos) ?(min|minutos|hora|horas)").find(q)
-        if (sl != null) {
-            val g4 = sl.groupValues[4]; val g5 = sl.groupValues[5]
-            val n = when (g4) { "media" -> 30; "una" -> 1; "dos" -> 2; else -> g4.toIntOrNull() ?: 0 }
-            val mins = if (g5.contains("hora")) (if (g4 == "media") 30 else n * 60) else n
-            if (mins in 1..600) { Libreta.cumplido(); Player.setSleep(mins.toString()); say("Vale, me apago en ${if (mins >= 60) (if (mins / 60.0 == 1.0) "una hora" else "${trimNum(mins / 60.0)} horas") else "$mins minutos"}.") }
-            return
-        }
-        if (iss("(al (acabar|terminar)|cuando (acabe|termine)) (esta|la cancion)")) { Player.setSleep("track"); return }
-        if (iss("^(pon |ensename |muestrame |abre )?(la )?letra$")) { if (t != null) { Ventanas.open("np"); Ventanas.lyOn = true }; return }
         // 9.0 · «quiero cantar esta»: a cantarla; «karaoke», a su apartado, con la que suena ya en el escenario (antes, las dos abrían la letra)
         if (iss("^((quiero|voy a|vamos a|dejame) cantar(la)?( esta| la que suena)?|(pon |ponme )?(esta |la que suena )(en |con )?(el )?karaoke|(el )?karaoke (de|con) (esta|la que suena))( cancion)?$")) { Libreta.cumplido(); if (t != null && Karaoke.usable(t)) Karaoke.open(t) else Nativo.go("karaoke"); return }
         if (iss("(^| )karaoke( |$)")) { Libreta.cumplido(); Nativo.go("karaoke"); return }
         if (iss("visualizador|^(pon )?(el )?visual$")) { VizCtl.openFull(); return }
         if (iss("(resumen|repaso) (de mi|del|de este|de tu|de todo el) ano|(mi|tu) ano en orbita|(^| )wrapped$|que (he|e) escuchado este ano")) { Libreta.cumplido(); Recap.open(0); return }
-        if (iss("^(pon |ponme |reproduce |quiero (oir|escuchar) )?(todas (mis|las) canciones|toda mi (musica|biblioteca)|todo mi orbita|todo orbita)( sin repetir)?$|^(ponlas|ponmelas|reproducelas) todas$|^(pon|reproduce|ponme) todas( sin repetir)?$")) { Libreta.cumplido(); Todo.startAll(); return }
         if (iss("(recomienda(me|s)?|que me recomiendas|alguna recomendacion|sugiereme|descubreme (algo|canciones|musica)|(canciones?|algo) nuev[oa]s? (de internet )?que me (puedan? )?gust)")) { Libreta.cumplido(); Recos.ask(); return }
         if (Recuerdos.command(q, raw)) return
-        val qn = Regex("^(despues|luego|a continuacion) pon (.+)$|^pon (.+) (despues|luego|a continuacion|la siguiente)$").find(q)
-        if (qn != null && t != null) { queueNextByName(qn.groupValues[2].ifEmpty { qn.groupValues[3] }); return }
-        val less = Regex("^(nada (mas )?de|sin|menos|quita(me)?) (.+)$").find(q)
-        if (less != null && t != null && removeArtistFromQueue(less.groupValues[4])) return
-        if (!viaBrain && Charla.route(raw, q, clean)) return
-        mixFromChat(clean)
+        val sin = Regex("^(?:no quiero )?(?:nada (?:mas )?de|sin|menos|quita(?:me)?) (.+)$").find(q)
+        if (sin != null && t != null && fuera(Entiende.comoLoDijo(clean, sin.groupValues[1]))) return
+        // 9.0 · «pon Gasolina», «quiero oír a Queen», «mi lista del gimnasio»: lo que nombra, si lo tienes; y si no nombra nada, una mezcla o la charla
+        fun loDemas() { if (viaBrain || !Charla.route(raw, q, clean)) mixFromChat(clean) }
+        if (viaBrain || !Cumple.nombra(raw, q, clean, ::loDemas)) loDemas()
     }
 
-    private fun trimNum(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 
     /** Lo que el cerebro entendió y manda hacer como si se hubiera pedido así. */
     fun runAsBrain(text: String) = go(text, true)
@@ -232,7 +214,7 @@ object Ordenes {
             val suena = Player.current()?.id == t.id; val s = a?.coro?.let { Estribillo.momento(it, if (suena) Player.position() else -1.0, p.otra) }
             if (s == null) { say(Cerebro.pickFresh(listOf("En «${Remix.spokenTitle(t.title)}» no encuentro un estribillo claro.", "No me sale un estribillo que se repita en «${Remix.spokenTitle(t.title)}».", "Esta no tiene un estribillo claro: no sé adónde saltar."))); return }
             if (suena) { Player.seek(s, p.otra); if (!Player.playing) Player.resume() } else if (Player.current() == null) Player.playQueue(listOf(t.id), at = s) else { Player.playNext(t.id); Player.jumpTo(Player.qi + 1, s) }
-            Nova.setBubble(if (p.otra) "Otra vez el estribillo." else "Al estribillo.", Nova.name())
+            corto(if (p.otra) "Otra vez el estribillo." else "Al estribillo.")
         }
         val a = Analizador.get(t); if (a?.coro != null) { ve(a, p); return true }
         if (espera?.first == t.id) { espera = t.id to p; say("Ya casi: la estoy escuchando."); return true }
@@ -242,23 +224,20 @@ object Ordenes {
         return true
     }
 
-    fun queueNextByName(name: String) {
-        val tr = porNombre(name)
-        if (tr == null) { say("No encuentro «$name» en tu música."); return }
-        Player.playNext(tr.id)
-        say("Hecho: después suena ${tr.title}.")
-    }
-
-    fun removeArtistFromQueue(name: String): Boolean {
-        val k = Biblio.norm(name); if (k.length < 3) return false
-        val up = Player.queue.drop(Player.qi + 1)
-        val hit = up.filter { id -> val x = Lib.byId(id); x != null && Biblio.artistKey(x.artist).isNotEmpty() && (Biblio.artistKey(x.artist) == k || Biblio.artistKey(x.artist).contains(k)) }
-        if (hit.isEmpty()) return false
-        val artist = Lib.byId(hit[0])!!.artist
+    /** «Sin Estopa», «nada de reguetón», «quita la salsa»: fuera de lo que viene. false: no es nadie ni ningún estilo de los que conoce, o no viene nada más. */
+    private fun fuera(name: String): Boolean {
+        val k = Biblio.norm(name).replace(Regex("^(el|la|los|las) "), ""); val up = Player.queue.drop(Player.qi + 1); if (k.length < 3 || up.isEmpty() || Previa.manda()) return false
+        val deEl = up.filter { id -> val x = Lib.byId(id); x != null && Biblio.artistKey(x.artist).let { it.isNotEmpty() && (it == k || it.contains(k)) } }
+        val g = Cerebro.genreOf(k); val suyas = Cerebro.estilosTuyos()[Hallar.llana(k)]; if (deEl.isEmpty() && g == null && suyas == null) return false
+        // (cómo se llama: el artista, como está escrito; el estilo, como lo ha dicho)
+        val de = if (deEl.isNotEmpty()) Lib.byId(deEl[0])!!.artist else name; val clave = if (deEl.isNotEmpty()) Biblio.artistKey(de) else ""
+        fun es(id: String): Boolean = Lib.byId(id)?.let { t -> if (clave.isNotEmpty()) Biblio.artistKey(t.artist).let { it == clave || it.contains(k) } else g != null && g in Cerebro.trackGenres(t) || suyas?.contains(id) == true } == true
+        val hit = up.filter { es(it) }; if (hit.isEmpty()) { say("De lo que viene, nada es de $de."); return true }
         var rest = up.filter { it !in hit }
-        if (Player.source == "radio" && rest.size < 4) rest = rest + Cerebro.radioNext(Player.current(), 6).filter { id -> Lib.byId(id)?.let { Biblio.artistKey(it.artist) != Biblio.artistKey(artist) } == true }
+        if (Player.source == "radio" && rest.size < 4) rest = rest + Cerebro.radioNext(Player.current(), 12).filter { it !in up && !es(it) }.take(6)
+        if (rest.isEmpty()) return false
+        say("Quito ${if (hit.size == 1) "la canción" else "las ${hit.size} canciones"} de $de que ${if (hit.size == 1) "venía" else "venían"}.")
         Player.replaceAhead(rest)
-        say("Quito ${if (hit.size == 1) "la canción" else "las ${hit.size} canciones"} de $artist que ${if (hit.size == 1) "venía" else "venían"}.")
         return true
     }
 }

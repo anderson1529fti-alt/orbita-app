@@ -13,7 +13,7 @@ internal object Entiende {
         PAUSA, SIGUE, MUSICA, SIGUIENTE, NO_GUSTA, ANTERIOR, PRINCIPIO, EN_BUCLE, TODO_EN_BUCLE, SIN_BUCLE, AL_AZAR, SIN_AZAR,
         SUBE, BAJA, VOLUMEN, GUSTA, YA_NO_GUSTA, NUNCA, SALTA, MINUTO, DUERME, DUERME_A, DUERME_FIN, NO_DUERME, CUANTO_DUERME,
         ABRE, SIN_LETRA, MODO, RADIO, SIN_RADIO, EMISORA, GUARDA, BUSCA, YOUTUBE,
-        QUE_SUENA, DISCO, CUANTAS, CUANTAS_DE, QUE_VIENE, CUANTO_FALTA, DIA, HORA, ANIO, AYUDA
+        TODAS, SORPRESA, QUE_SUENA, DISCO, CUANTAS, CUANTAS_DE, QUE_VIENE, CUANTO_FALTA, DIA, HORA, ANIO, AYUDA
     }
     /**
      * Lo pedido. [n]: el volumen (0 a 100), los segundos (SALTA, con su signo; MINUTO, desde el principio), los minutos (DUERME) o la hora, en
@@ -51,6 +51,7 @@ internal object Entiende {
     private const val SIN_PARAR = "(?:todo el (?:rato|tiempo|dia)|sin parar|siempre|una y otra vez|infinitamente|sin fin|hasta que (?:te diga|me canse|yo diga))"
     private const val BUCLE = "(?:bucle|repeticion|repetir|loop)"
     private const val AZAR = "(?:aleatorio|aleatoria|shuffle|azar|random|reproduccion aleatoria|orden aleatorio)"
+    private const val MEZCLADAS = "(?: sin repetir(?:las)?(?: ninguna)?| (?:en |al )?(?:modo )?$AZAR| mezcladas| barajadas| revueltas| desordenadas)*"
     private const val FAV = "favorit[oa]s?"
     private const val GUSTA = "(?:gusta|encanta|flipa|mola|chifla|fascina|gusto|encanto)"
     /** «Apágate», «para la música», «se apague»… cuando lleva detrás (o delante) cuándo. */
@@ -74,6 +75,10 @@ internal object Entiende {
         r(Que.CUANTO_DUERME, "cuanto (?:queda|falta)(?: de temporizador| para que (?:te apagues|te pares|se apague|se pare)(?: la musica)?)", "cuanto (?:le )?queda al temporizador", "(?:cuando|en cuanto|a que hora) (?:te|se) (?:apagas|paras|apaga|para)(?: la musica)?"),
         r(Que.DUERME_FIN, "(?:$PARA )?(?:al (?:acabar|terminar)|cuando (?:se )?(?:acabe|termine))(?: $ESTA)?", "(?:al (?:acabar|terminar)|cuando (?:se )?(?:acabe|termine))(?: $ESTA)? $PARA",
             "$PARA (?:despues de|al final de|tras) $ESTA", "(?:despues de|al final de|tras) $ESTA $PARA"),
+        // (todo lo suyo, sin repetir; y «lo que quieras», que elija ella)
+        r(Que.TODAS, "(?:(?:$PON|reproduce|quiero(?: oir| escuchar)?|escuchar) )?(?:todas (?:mis|las) canciones|toda (?:mi|la) (?:musica|biblioteca)|todo (?:(?:mi )?orbita|lo que tengo))$MEZCLADAS", "(?:$PON|reproduce) (?:todas|todo)$MEZCLADAS", "(?:ponlas|ponmelas|reproducelas) todas$MEZCLADAS"),
+        r(Que.SORPRESA, "sorprende(?:me|nos)", "(?:(?:$PON|dame|quiero) )?(?:una )?sorpresa", "(?:$PON )?(?:(?:lo|la|el) que (?:(?:tu )?(?:quieras|prefieras|veas|elijas)(?: tu)?|sea|te (?:apetezca|parezca|guste|de la gana|venga en gana))|cualquier cosa)",
+            "(?:elige|eligela|eligelo|escoge|escogela|escogelo|decide|decidelo) tu(?: misma)?", "tu (?:eliges|escoges|decides|mandas|misma)", "$PON algo", "(?:(?:$PON|quiero(?: oir| escuchar)?|dame) )?algo (?:diferente|distinto)", "cambia(?:me)? de (?:estilo|rollo|onda|genero|tercio)"),
         // la música y el volumen
         r(Que.PAUSA, "(?:pausa|pausala|pausalo|pausar|pausarla|pauses?|para|parala|paralo|parar|pararla|pares?|cierra|deten|detenla|detenlo|detente|detener|detengas|frena|frenala|corta|cortala|calla|callate|callala|calles|se calle|stop|silencio|silencia|silenciala|mute|apaga|apagala|apagalo|apagate|apagues|apagar|apagarla|espera|esperate|basta)(?: $M)?",
             "(?:para|pausa|deten) (?:esta|esa|este|ese)(?: $C)?", "(?:dale|pon|ponle|prende|activa)(?: a| al| el| la)? (?:pausa|stop)(?: a $M)?", "(?:quita|quitame|quitar|quitale) (?:la musica|el sonido|el audio|el volumen)",
@@ -238,6 +243,8 @@ internal object Entiende {
     private val COMO = listOf("azar" to Regex(" (?:en (?:modo )?$AZAR|al azar|(?:bien )?(?:mezclad|barajad|desordenad)[oa]s?)$"), "bucle" to Regex(" (?:en (?:modo )?$BUCLE|$SIN_PARAR)$"))
     private val ES_CANCION = Regex("^(?:(?:la|una|el|un|esa|ese) )?(?:cancion|tema|rola|temazo)(?: que se (?:llama|titula)| llamad[ao]| titulad[ao])? (?!de )(.+)$"); private val ES_DISCO = Regex("^(?:(?:el|un|su|ese) )?(?:disco|album|cd)(?: que se llama| llamado| de)? (.+)$"); private val ES_LISTA = Regex("^(?:(?:la|mi|una|esa) )?(?:lista(?: de reproduccion)?|playlist)(?: que se llama| llamada)? (.+)$")
     private val ES_ARTISTA = Regex("^(?:(?:algo|un poco|cosas|canciones|temas|musica|rolas|exitos|lo (?:mejor|ultimo|nuevo|mas nuevo)|(?:una|alguna|otra|un|algun|otro|la ultima|la nueva|el ultimo|el nuevo)(?: cancion| tema| disco| album)?|unas(?: cuantas)?(?: canciones)?|unos(?: cuantos)?(?: temas)?|mas(?: cosas| canciones)?|todo(?: lo)?|todas las(?: canciones)?|las(?: canciones)?|los(?: temas)?) (?:de|del)|a|al) (.+)$")
+    /** «Las canciones Gasolina y Levels». */
+    private val LAS_DOS = Regex("^l[ao]s (?:canciones|temas) (?!de |del |que |mas )(.+ y .+)$")
     private val LA_DE = Regex("^(?:la|esa|el|ese)(?: cancion| tema)? de (.+)$")
     /** null: no pide que suene nada. */
     fun pide(q: String): Pide? {
@@ -247,7 +254,7 @@ internal object Entiende {
         for ((k, re) in COMO) re.find(n)?.let { if (it.range.first > 0) { n = n.substring(0, it.range.first); como = k } }
         // (un título puede empezar como una petición: «Algo de mí», «A Dios le pido»; [halla] lo mira primero entero)
         ES_CANCION.find(n)?.let { n = it.groupValues[1]; tipo = "cancion" } ?: ES_DISCO.find(n)?.let { n = it.groupValues[1]; tipo = "disco" } ?: ES_LISTA.find(n)?.let { n = it.groupValues[1]; tipo = "lista" } ?: run { while (true) { val a = ES_ARTISTA.find(n) ?: break; n = a.groupValues[1]; tipo = "artista" } }
-        if (tipo.isEmpty()) LA_DE.find(n)?.let { n = it.groupValues[1] }
+        if (tipo.isEmpty()) (LA_DE.find(n) ?: LAS_DOS.find(n))?.let { n = it.groupValues[1] }
         return Pide(n, tipo, luego, como)
     }
     /** Ese nombre tal como se escribió («Don't Stop Me Now»), para enseñarlo y para buscarlo. */
@@ -271,10 +278,10 @@ internal object Entiende {
             quien = Hallar.llana(b.artista) + if (p.size == 2) " " + Hallar.llana(p[0]) else ""
         }
     }
-    /** Lo encontrado: [tipo] «cancion», «artista», «disco» o «lista»; vacío si no hay nada con ese nombre ([nombre], lo que se buscaba). */
-    class Hallado(val tipo: String, val ids: List<String>, val nombre: String, val quien: String = "")
+    /** Lo encontrado: [tipo] «cancion», «artista», «disco» o «lista» (y [m], ese montón); vacío si no hay nada con ese nombre ([nombre], lo que se buscaba). */
+    class Hallado(val tipo: String, val ids: List<String>, val nombre: String, val quien: String = "", val m: Monton? = null)
     private fun una(u: Una) = Hallado("cancion", listOf(u.b.id), u.b.titulo, u.b.artista)
-    private fun de(tipo: String, m: Monton) = Hallado(tipo, m.ids, m.nombre, if (tipo == "disco") m.sub else "")
+    private fun de(tipo: String, m: Monton) = Hallado(tipo, m.ids, m.nombre, if (tipo == "disco") m.sub else "", m)
 
     private val ARTICULO = Regex("^(?:el|la|los|las|un|una|the|a) ")
     private fun sinArt(s: String): String = ARTICULO.replace(s, "").ifEmpty { s }
@@ -358,13 +365,20 @@ internal object Entiende {
     private val ALGO = Regex("^(?:$DAME )?(?:(?:una?|otr[oa]|alguna?|unos|unas|mas|buena|un poco de|algo de) )*(?:algo(?! (?:pasa|va|suena|falla|se|no|anda|ha|esta|huele|le|me|te|ocurre) ?)|musica|canciones|temas|temazos?|exitos|mezcla|lista|playlist|sesion|seleccion|hits|novedades)(?: |$)")
     private val SITUACION = Regex("^(?:hoy |ahora )?(?:me |nos )?(?:voy|vamos|estoy|estamos|toca|hay que|es hora de|hora de|es momento de|momento de|tengo que|tenemos que|quiero|queremos|apetece|necesito|necesitamos|tengo ganas de|tenemos ganas de|tenemos|dame|danos|salgo|salimos|empiezo|empezamos|echo de menos|tienes)(?: |$)")
     private val OTRO_DIA = Regex("(?:^| )(?:ayer|anoche|anteayer|manana|cuando|no|ya|porque|aunque|si|hambre|sed|frio|calor)(?: |$)"); private val SORPRESA = Regex("^(?:sorprendeme|sorpresa|lo que (?:quieras|sea)|cualquier cosa|lo de siempre)$")
+    private val SIN = Regex("^(?:(?:no quiero |sin )?nada (?:mas )?de|sin|(?:que )?no sean?|menos|quita(?:me)?(?: el| la)?) (.+)$")
+    private val COMO_SI = Regex("^como (?:si (?:fuera|fuese|estuviera|estuviese|estuvieramos)|en|para|de|cuando) ")
+    private val IDIOMA = Regex("(?:^| )en (ingles|espanol|castellano|frances|italiano|portugues|aleman|catalan|gallego|euskera|vasco|japones|coreano)(?: |$)")
+    /** El idioma que se pide («canciones en inglés»), bien escrito; vacío, ninguno. En cuál está cada canción no se sabe. */
+    fun idioma(q: String): String = when (val x = IDIOMA.find(q)?.groupValues?.get(1) ?: "") { "ingles" -> "inglés"; "espanol" -> "español"; "frances" -> "francés"; "portugues" -> "portugués"; "aleman" -> "alemán"; "catalan" -> "catalán"; "japones" -> "japonés"; else -> x }
     /**
      * Sin «pon» ni nada nombrado: ¿pide música? «Algo tranquilo», «rock y pop», «una hora de fiesta», «hazme una lista para correr», «voy a
      * cocinar». Si no lo parece («esta canción es muy larga», «ayer fui a una fiesta»), no. [estilo], como en [halla].
      */
     fun musica(q: String, estilo: (String) -> Boolean): Boolean {
         val x = pela(q, CORTESIA); val w = x.split(' '); if (x.isEmpty()) return false
+        SIN.find(x)?.let { m -> val y = m.groupValues[1]; return estilo(y) && y.split(' ').all { it == "ni" || it in RELLENO || estilo(it) } }   // («sin reguetón ni trap»)
         if (ALGO.containsMatchIn(x) || SORPRESA.matches(x)) return true
+        if (COMO_SI.containsMatchIn(x) && estilo(x)) return true   // («como si fuera viernes»)
         if (OTRO_DIA.containsMatchIn(x)) return false
         if (SITUACION.containsMatchIn(x)) return estilo(x)
         if (SIN_NOMBRE.containsMatchIn(x) && w[0] !in listOf("algo", "eso", "esto", "esta", "esa")) return true
@@ -373,11 +387,126 @@ internal object Entiende {
         return estilo(x) && (otras == 0 || otras == 1 && w.size <= 3 && estilo(w[0]))
     }
 
+    // ================================================================ una mezcla: cómo, de cuáles y sin qué
+    private class Animo(p: String, val energia: Double, val brillo: Double?, val nombre: String) { val re = Regex(p) }
+    /** El ánimo o el momento que se nombra (el primero de estos que se diga manda). */
+    private val ANIMOS = listOf(
+        Animo("d(?:o|ue)rm|\\bsueno\\b|siesta|relaj|calm|tranquil|suav|chill|lluvia|\\bleer\\b|lectura|medita|\\bpaz\\b|\\blent[oa]s?\\b|despacio|\\bbalad|\\byoga\\b|masaje|\\bspa\\b|\\bbebe\\b|\\bnana\\b|descans|desconect|\\bsofa\\b", .18, null, "Para bajar revoluciones"),
+        Animo("estudi|concentr|trabaj|\\bfoco\\b|\\bprogram(?:ar|ando)|oficina|deberes|\\bexamen|centrarme|distrai", .35, null, "Para concentrarte"),
+        Animo("trist|\\bllor|melanc|\\bbajon|desamor|nostalg|\\bgris(?:es)?\\b|\\b(?:estoy|siento|sentirme|encuentro|tan|muy) sol[oa]\\b|soledad|despecho|\\bruptura", .3, .35, "Para los días grises"),
+        Animo("romant|enamor|en pareja|\\bmi (?:pareja|novi[oa]|mujer|marido|espos[oa])\\b|con velas|san valentin|\\bamor\\b|\\bcita\\b", .4, .6, "Para dos"),
+        Animo("feli[zc]|alegr|\\banim(?!al|es?\\b)|buen (?:rollo|humor)|positiv|\\bcontent[oa]s?\\b|\\bverano|sonre|happy|\\bplaya|piscina|barbacoa|terraza|optimis", .7, .7, "Para venirse arriba"),
+        Animo("fiesta|\\bbail|perre|\\bviernes\\b|discotec|\\bparty\\b|\\bfinde|de marcha\\b|botellon", .85, null, "Modo fiesta"),
+        Animo("\\bgym|gimnas|entren|\\bcorrer\\b|\\bcorriendo\\b|cardio|\\bpesas\\b|\\bmotiv|deport|running|\\bbici|ejercicio|crossfit|zumba|spinning", .92, null, "Para entrenar"),
+        Animo("movid|\\britmo|energ|\\bsubir|\\bcan(?:a|er[oa]s?)\\b|potent|fuerte|\\bdur[oa]s?\\b|a tope|\\brapid|acelerad", .8, null, "Con energía"),
+        Animo("\\bcoche|\\bcarro\\b|conduc|\\bviaj|carretera|\\bmanejar\\b", .6, null, "Para la carretera"),
+        Animo("\\bcocin|limpi|\\bcasa\\b|\\bducha|\\bfregar\\b|planchar|\\borden(?:ar|ando)\\b", .6, null, "Para casa"),
+        Animo("\\bcen(?:a|as|ar|ando|amos)\\b|velada|sobremesa", .4, null, "Para la cena"), Animo("desayun|\\bdespertar|empezar el dia|madrug", .5, .6, "Para empezar el día"),
+        Animo("\\bpase(?:o|ar|ando)\\b|caminar|caminata", .5, null, "Para pasear"), Animo("\\bjug(?:ar|ando)\\b|videojueg|\\bpartida\\b", .7, null, "Para jugar"))
+    private val FAVORITAS = Regex("favorit|preferid|que (?:mas )?me (?:gust|encant|mol)"); private val OLVIDADAS = Regex("olvid|antigu|hace (?:mucho|tiempo|siglos|meses|anos)|\\bviej[oa]s?\\b|clasicos mios|redescubr")
+    private val NUEVAS = Regex("\\bnuev[oa]s?\\b|\\b(?:no|nunca|sin|apenas) (?:la |las |lo |los )?(?:he |haya )?(?:escuch|oid|oir|conoc|conozc)|descubr|\\brecien|\\bultim[oa]s? que|sin estrenar")
+    /** Lo que se quita: «sin…», «nada de…», «que no sea…», «menos…», «no me pongas…», justo delante de lo nombrado. */
+    private val NIEGA = Regex("(?:^| )(?:sin|nada|menos|excepto|salvo|quitando|quita|quitame|aparte|fuera|no|ni|tampoco|odio|en vez|en lugar)(?: (?:del?|el|la|los|las|mas|muy|tan|tant[oa]s?|demasiad[oa]s?|much[oa]s?|nada|algo|a|al|me|nos|que|en plan|estilo|rollo|sean?|suenen?|tengan?|haya|lleven?|pongas|metas|quiero|queremos|oir|escuchar|gustan?|apetecen?|musica|canciones|temas|cosas|para))* $")
+    /** … salvo que sea otra forma de pedirlo («no quiero más que rock», «¿no hay nada de rock?»). */
+    private val NO_NIEGA = Regex("(?: (?:mas|otra cosa) que| (?:hay|tienes|tengo|tenemos) (?:algo|nada) del?| mas o menos)(?: (?:el|la|los|las))? $")
+    private val SIGUE_NEGANDO = Regex("(?:y|e|o|u|ni)?(?: ?(?:del?|el|la|los|las|a|tampoco))*")
+    private fun niega(antes: String): Boolean = NIEGA.containsMatchIn(antes) && !NO_NIEGA.containsMatchIn(antes)
+
+    /**
+     * Cómo se pide una mezcla: con qué [energia] y [brillo] (de 0 a 1; null, da igual) y su [nombre]; y si solo de tus favoritas, de las que casi no
+     * has oído o de las que tenías olvidadas. De un ánimo que no se quiere («que no sea triste»), lo contrario, sin nombre.
+     */
+    class Peticion(val energia: Double?, val brillo: Double?, val nombre: String, val favoritas: Boolean, val nuevas: Boolean, val olvidadas: Boolean)
+    /** [q], como la deja [Hallar.llana]. */
+    fun peticion(q: String): Peticion {
+        val x = " $q "; var si: Animo? = null; var no: Animo? = null; val viejas = OLVIDADAS.containsMatchIn(x)
+        for (a in ANIMOS) { val m = a.re.findAll(x).toList(); if (m.isEmpty()) continue; if (m.none { niega(x.substring(0, it.range.first)) }) { si = a; break } else if (no == null) no = a }
+        val n = if (si == null) no else null
+        return Peticion(si?.energia ?: n?.let { (1 - it.energia).coerceIn(.3, .7) }, if (si != null) si.brillo else n?.brillo?.let { 1 - it }, si?.nombre ?: "", FAVORITAS.containsMatchIn(x), !viejas && NUEVAS.containsMatchIn(x), viejas)
+    }
+    private val COMUNES = "cancion hora horas media noche noches dia dias tarde tardes manana todo todos todas nada hoy ayer lunes martes miercoles jueves viernes sabado domingo mejor nuevo nueva viejo vieja rato minutos solo sola siempre gente ahora luego sol luz mar cielo".split(' ').toSet()
+    /** Una palabra de todos los días, aunque sea también el nombre de un artista («Noche», «Calma»): sola en mitad de una frase, no es de quien se habla. */
+    fun corriente(nombre: String): Boolean = ' ' !in nombre && (nombre in RELLENO || nombre in DUDOSAS || nombre in COMUNES || esAnimo(nombre))
+    /** Si nombra un ánimo o un momento de los que saben hacer las mezclas. */
+    fun esAnimo(q: String): Boolean { val x = " $q "; return ANIMOS.any { it.re.containsMatchIn(x) } }
+
+    /** Algo nombrado en una frase (un artista, un género): dónde empieza y dónde acaba. */
+    class Mencion(val que: String, val de: Int, val a: Int)
+    /** De lo nombrado en [q], lo que se quiere y lo que no («rock pero sin pop ni trap»). Un nombre dentro de otro más largo no cuenta. */
+    fun quiere(q: String, m: List<Mencion>): Pair<List<String>, List<String>> {
+        val si = LinkedHashSet<String>(); val no = LinkedHashSet<String>(); var fin = -1
+        for (x in m.filter { x -> m.none { it !== x && it.de <= x.de && it.a >= x.a && it.a - it.de > x.a - x.de } }.sortedBy { it.de }) {
+            val sigue = fin in 0..x.de && SIGUE_NEGANDO.matches(q.substring(fin, x.de).trim())
+            if (sigue || niega(q.substring(0, x.de).trimEnd() + " ")) { no.add(x.que); fin = x.a } else { si.add(x.que); fin = -1 }
+        }
+        return si.toList() to no.filter { it !in si }
+    }
+
     private val JUNTA = Regex("\\s*,\\s*(?:y\\s+)?(?:luego\\s+|despu[eé]s\\s+)?|\\s+y\\s+(?:luego\\s+|despu[eé]s\\s+)?|\\s+(?:luego|despu[eé]s)\\s+", RegexOption.IGNORE_CASE)
-    /** «Gasolina y luego Levels», «Karol G y Bad Bunny»: cada una, si todas son tuyas, con ese nombre y de la misma clase. Vacío: es una sola cosa. */
-    fun varias(dicho: String, c: Catalogo): List<Hallado> {
-        val p = dicho.split(JUNTA).filter { it.isNotBlank() }; if (p.size < 2 || tal(dicho, c) != null) return emptyList()
-        for (t in listOf("cancion", "artista")) { val l = p.map { tal(it, c, t) }; if (l.all { it != null }) return l.filterNotNull() }
+    /** «Gasolina y luego Levels», «Karol G y Bad Bunny»: cada una, si todas son tuyas, con ese nombre y de la misma clase. Si ha dicho que son artistas («pon a…»), basta con que tengas alguno: los demás van sin [Hallado.tipo]. Vacío: es una sola cosa. */
+    fun varias(dicho: String, c: Catalogo, tipo: String = ""): List<Hallado> {
+        if (tipo == "disco" || tipo == "lista") return emptyList()
+        val p = dicho.split(JUNTA).map { A_QUIEN.replace(it, "").trim() }.filter { it.isNotEmpty() }; if (p.size < 2 || tal(dicho, c, tipo) != null) return emptyList()
+        for (t in if (tipo.isEmpty()) listOf("cancion", "artista") else listOf(tipo)) {
+            val l = p.map { tal(it, c, t) }; if (l.all { it != null } || tipo == "artista" && l.any { it != null }) return l.mapIndexed { i, h -> h ?: Hallado("", emptyList(), p[i]) }
+        }
         return emptyList()
+    }
+    private val A_QUIEN = Regex("^\\s*(?:a|al|de|del)\\s+", RegexOption.IGNORE_CASE)
+
+    // ---------------------------------------------------------------- parecidas a una
+    /** A qué se tienen que parecer ([a]; vacío, a la que suena). [mezcla]: una mezcla que empiece por ella. */
+    class Parecido(val a: String, val mezcla: Boolean)
+    private const val COSAS = "(?:algo|canciones|cancion|musica|temas?|cosas|mezclas?|lista|sesion)"; private const val UNAS = "(?:una?|unas|unos|otr[oa]s?|mas|algun[oa]?s?)"
+    private const val A_ESTA = "(?:(?:de )?est[aeo]s?|(?:de )?es[aeo]s?|la que (?:suena|esta sonando)|lo que (?:suena|esta sonando))(?: cancion(?:es)?| temas?| musica)?"
+    private const val COMO_A = "(?:muy |bien |asi )?(?:(?:que )?(?:se parezcan?|suenen?) (?:mucho )?a|(?:(?:que )?(?:suenen?|sean?) )?(?:parecid[oa]s? a|similar(?:es)? a|como|al estilo de|del (?:estilo|rollo|palo|tipo) de|en la (?:onda|linea) de|con el (?:estilo|rollo) de|tipo))"
+    private val COMO_X = Regex("^(?:(?:$PONV|$DAME) )?(?:(?:$UNAS )*$COSAS|$UNAS) $COMO_A(?: (?:la|las|lo|los|el) del?)?(?: la cancion| el tema)? (.+)$")
+    private val COMO_ESTA = Regex("^(?:(?:$PONV|$DAME) )?(?:(?:(?:$UNAS )*$COSAS|$UNAS) $COMO_A $A_ESTA|(?:(?:$UNAS )*$COSAS|mas) (?:(?:de )?(?:est[ea]|es[ea]) (?:mismo )?(?:estilo|rollo|tipo|palo|genero)|del mismo (?:estilo|rollo|tipo|palo|genero)|asi)|$COSAS parecid[oa]s?|mas de (?:esto|lo mismo))$")
+    private val DESDE = Regex("^$HAZ(?:una |la |otra )?(?:mezcla|mezclame|sesion)(?: (?:de|con|a partir de|desde|que empiece (?:por|con)|empezando (?:por|con)))?(?: la cancion| el tema)? (.+)$")
+    /** «Canciones como Gasolina», «algo parecido a esto», «una mezcla con Gasolina». null: no lo pide. */
+    fun parecido(q: String): Parecido? {
+        val x = pela(q, CORTESIA); if (COMO_ESTA.matches(x)) return Parecido("", false)
+        COMO_X.find(x)?.let { return Parecido(it.groupValues[1], false) }
+        return DESDE.find(x)?.let { Parecido(it.groupValues[1], true) }
+    }
+
+    // ---------------------------------------------------------------- juntar canciones
+    /** Lo que se quiere hacer con unas canciones ([modo]: «remix», «mashup» o «mezcla»), cuáles se nombran (vacío: ninguna, o solo la que suena) y, si se ha dicho antes, [como] («un remix techno de…»). */
+    class Junta(val modo: String, val nombres: String, val como: String = "")
+    private const val HAZ = "(?:(?:$DAME|hacer|hacerme|hazle|hacerle|haznos|quiero hacer|quiero que hagas) )?"
+    private val REMIX_DE = Regex("^$HAZ(?:un |una |otro |otra |el |la )?(remix|remezcla|mashup)(?: (?:de|con|a|entre) (.+))?$"); private val REMIX_ASI = Regex("^$HAZ(?:un |una |otro |otra )?(remix|remezcla|mashup) ((?!(?:de|con|a|entre|y|o) )[a-z0-9]+(?: [a-z0-9]+){0,2}?) (?:de|con) (.+)$")
+    private val MEZCLA_DE = Regex("^$HAZ(?:una |la )?(?:mezcla|mezclame|mezclar|une|uneme|unir|juntame|combina)(?: de dj)?(?: de| con| entre)? (.+ (?:con|y|e) .+)$")
+    private val LA_CANCION = Regex("^(?:la|las|el|los) (?:cancion|canciones|tema|temas)(?: de)? (?=.)"); private val LA_QUE_SUENA = Regex("^(?:(?:esta|esa|este|ese|la)(?: cancion| tema)?(?: que (?:suena|esta sonando|tengo puesta))?|esto)$")
+    /** «Haz un remix de Gasolina», «un mashup de X y Y», «mezcla X con Y». */
+    fun junta(q: String): Junta? {
+        val x = pela(q, CORTESIA)
+        REMIX_DE.find(x)?.let { m -> val n = LA_CANCION.replace(m.groupValues[2], ""); return Junta(if (m.groupValues[1] == "mashup") "mashup" else "remix", if (LA_QUE_SUENA.matches(n)) "" else n) }
+        REMIX_ASI.find(x)?.let { m -> return Junta(if (m.groupValues[1] == "mashup") "mashup" else "remix", LA_CANCION.replace(m.groupValues[3], ""), m.groupValues[2]) }
+        return MEZCLA_DE.find(x)?.let { Junta("mezcla", LA_CANCION.replace(it.groupValues[1], "")) }
+    }
+    private val CON = Regex("\\s+con\\s+", RegexOption.IGNORE_CASE)
+    /** Lo que se nombra para juntarlo: las que tienes ([las], en ese orden; de un artista, él), los nombres que no ([faltan]) y lo que no es ningún nombre, sino cómo se quiere ([como]: «más ritmo», «otra»). */
+    class Juntas(val las: List<Hallado>, val faltan: List<String> = emptyList(), val como: List<String> = emptyList())
+    private val MANERA = Regex("^(?:(?:mas|menos|much[oa]s?|un poco|poc[oa]s?|algo|algun[oa]?s?|cualquier|cualquiera|un toque|toques|sin|buen[oa]?s?|un buen|una buena|otr[oa]s?|(?:la|las|el|los|lo|una|unas|uno|unos|un tema|una cancion) que|canciones|temas|musica|varias|dos|tres|cuatro|cinco)(?: .*)?|(?:el |la |los |las |un |una |unos |unas |tu |mi )?(?:voz|voces|bajos?|bombos?|eco|ecos|efectos?|drops?|entradas?|intro|final|subidas?|cortes?|estribillos?|melodias?|bateria|banda|percusion|sintes?|fuerza|marcha|ganas|estilo|rollo)(?: .*)?)$")
+    private val ASI = Regex("\\s(?=(?:en|estilo|al|a lo|versi[oó]n|tipo|m[aá]s|muy|que|sin|para) \\S)", RegexOption.IGNORE_CASE)
+    private val SU_VOZ = Regex("^(?:la )?(?:voz|letra) (?:del? )?(?=.)", RegexOption.IGNORE_CASE); private val SU_MUSICA = Regex("^(?:la |el )?(?:m[uú]sica|base|instrumental|ritmo|melod[ií]a) (?:del? )?(?=.)", RegexOption.IGNORE_CASE)
+    /** Las canciones que se nombran para juntarlas («Gasolina con Levels», «esta y Rosas»); si solo se tiene alguna, también cuáles faltan. De ninguna, vacío. [esta]: la que suena. [estilo], como en [halla]. */
+    fun canciones(dicho: String, c: Catalogo, esta: Hallado?, estilo: (String) -> Boolean = { false }): Juntas {
+        fun tal1(x: String): Hallado? = if (LA_QUE_SUENA.matches(Hallar.llana(x))) esta else tal(x, c, "cancion") ?: tal(x, c, "artista")
+        fun casi(x: String): Hallado? = tal1(x) ?: Hallar.llana(x).let { n -> if (n.isEmpty() || esEstilo(n, estilo)) null else halla(Pide(n, "cancion", false), x, c, estilo)?.takeIf { it.ids.isNotEmpty() } }
+        tal(dicho, c, "cancion")?.let { return Juntas(listOf(it)) }
+        // (el nombre de una canción también puede llevar «y» o «con»: primero, como cuadren todas tal cual)
+        val con = dicho.split(CON); val y = dicho.split(JUNTA); val las = con.flatMap { it.split(JUNTA) }
+        for (p in listOf(con, y, las)) if (p.size > 1) { val l = p.map { tal1(it) }; if (l.all { it != null }) return Juntas(l.filterNotNull()) }
+        // («Gasolina en techno», «Levels más larga»: ella, y cómo se quiere)
+        fun asi(x: String): Pair<Hallado, String>? { if (!MANERA.matches(Hallar.llana(x))) for (m in ASI.findAll(x).toList().asReversed()) if (m.range.first > 0) tal1(x.substring(0, m.range.first))?.let { return it to x.substring(m.range.first).trim() }; return null }
+        val asi = las.map { asi(it) }; if (asi.any { it != null } && las.indices.all { asi[it] != null || tal1(las[it]) != null }) return Juntas(las.indices.map { asi[it]?.first ?: tal1(las[it])!! }, como = asi.mapNotNull { it?.second })
+        if (las.size == 1) return Juntas(listOfNotNull(casi(dicho)))
+        // («la voz de Gasolina con la música de Levels»: la de la voz, primero)
+        val suya = las.map { x -> val v = SU_VOZ.replace(x, ""); val m = SU_MUSICA.replace(x, ""); if (v != x) v to 0 else if (m != x) m to 1 else x to 0 }
+        suya.map { casi(it.first) }.let { l -> if (suya.any { it.second == 1 } && l.all { it != null }) return Juntas(suya.indices.sortedBy { suya[it].second }.map { l[it]!! }) }
+        val l = las.map { casi(it) }; if (l.all { it == null }) return Juntas(emptyList())
+        val no = las.indices.filter { l[it] == null }.map { las[it].trim() }.partition { x -> val n = Hallar.llana(x); MANERA.matches(n) || LA_QUE_SUENA.matches(n) || esEstilo(n, estilo) || esAnimo(n) }
+        return Juntas(l.filterNotNull(), no.second, no.first)
     }
 }

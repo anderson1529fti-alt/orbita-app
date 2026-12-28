@@ -904,6 +904,167 @@ fun preguntas() {
     son(Que.ANIO, "mi año\nenséñame mi año\nresumen del año\nresumen de mi año\nmi año en Órbita\nver mi año\ncómo ha sido mi año\nqué he escuchado este año\nel resumen de este año")
     son(Que.AYUDA, "ayuda\nayúdame\nqué puedes hacer\n¿qué sabes hacer?\n¿qué te puedo pedir?\n¿qué cosas puedes hacer?\n¿qué puedo decirte?\n¿qué puedo pedirte?\n¿cómo funcionas?\n¿para qué sirves?\n¿qué más puedes hacer?")
 }
+/** Todo lo suyo, y «lo que quieras»: elige ella. */
+fun todas() {
+    son(Que.TODAS, """todas mis canciones
+        pon todas mis canciones
+        ponme todas mis canciones
+        reproduce todas las canciones
+        quiero escuchar todas mis canciones
+        toda mi música
+        pon toda mi música
+        pon toda la música
+        pon toda mi biblioteca
+        pon todas
+        pon todas sin repetir
+        ponlas todas
+        reprodúcelas todas
+        pon todo
+        pon todo lo que tengo
+        pon todas las canciones en aleatorio
+        pon todas mis canciones al azar
+        pon toda mi música en aleatorio
+        pon todas las canciones en modo aleatorio
+        pon todas mis canciones mezcladas
+        pon todas mis canciones sin repetir ninguna
+        ¿puedes poner todas mis canciones?""")
+    son(Que.SORPRESA, """sorpréndeme
+        sorpresa
+        dame una sorpresa
+        pon una sorpresa
+        lo que quieras
+        lo que sea
+        pon lo que quieras
+        ponme lo que quieras
+        pon lo que tú quieras
+        pon lo que sea
+        pon lo que te apetezca
+        pon lo que te dé la gana
+        pon la que quieras
+        pon cualquier cosa
+        cualquier cosa
+        elige tú
+        elígela tú
+        escoge tú
+        decide tú
+        tú eliges
+        tú decides
+        tú misma
+        pon algo
+        ponme algo
+        pon algo diferente
+        pon algo distinto
+        quiero algo diferente
+        algo diferente
+        cambia de estilo""")
+    no("todas las noches salgo\ntodo bien\nqué sorpresa\nelige una canción tranquila\npon algo de lo que quieras\npon todas las de rock\npon todas mis favoritas\npon todo lo de Queen\nlo que me gusta es el mar")
+}
+/** «Haz un remix de…», «un mashup de… y…», «mezcla… con…»: qué se hace y con cuáles. */
+/** «Canciones como X», «algo parecido a X», «una mezcla con X»: a qué se tienen que parecer. */
+fun parecidas() {
+    fun k(x: String, frases: String) { for (f in frases.trim().lines().map { it.trim() }.filter { it.isNotEmpty() }) es(f, Entiende.parecido(norm(f))?.let { (if (it.mezcla) "empezando por " else "como ") + it.a.ifEmpty { "esta" } } ?: "nada", x) }
+    k("como gasolina", """pon canciones como Gasolina
+        ponme algo como Gasolina
+        algo parecido a Gasolina
+        pon algo parecido a Gasolina
+        canciones parecidas a Gasolina
+        ponme música parecida a Gasolina
+        quiero oír algo parecido a Gasolina
+        canciones del estilo de Gasolina
+        algo del rollo de Gasolina
+        música que suene como Gasolina
+        canciones que se parezcan a Gasolina
+        ponme una canción como Gasolina
+        algo en la onda de Gasolina
+        canciones similares a Gasolina
+        algo tipo Gasolina
+        más canciones como Gasolina
+        dame canciones como Gasolina
+        otra como Gasolina
+        pon algo parecido a la canción Gasolina
+        pon una parecida a Gasolina""")
+    k("como queen", """música como la de Queen
+        canciones como las de Queen
+        algo parecido a lo de Queen
+        algo al estilo de Queen
+        algo parecido a Queen
+        más música como Queen""")
+    k("como esta", """más como esta
+        más canciones como esta
+        ponme más como esta
+        pon más música como esta
+        canciones parecidas a esta
+        algo parecido a esta
+        algo parecido a esta canción
+        música como la que suena
+        más de este estilo
+        más música de este estilo
+        pon canciones de este tipo
+        canciones del mismo estilo
+        algo del mismo rollo
+        una parecida a esta
+        pon canciones parecidas
+        algo parecido
+        más música así
+        ponme más así
+        pon más canciones así
+        más de esto
+        quiero más como esta""")
+    k("empezando por gasolina", """hazme una mezcla de Gasolina
+        hazme una mezcla con Gasolina
+        mezcla Gasolina
+        una mezcla que empiece por Gasolina
+        una mezcla a partir de Gasolina
+        hazme una sesión con Gasolina
+        una mezcla con la canción Gasolina""")
+    // (lo que no pide parecidas: preguntas, comentarios y títulos que llevan «como»)
+    k("nada", """cómo se llama esta canción
+        cómo estás
+        como te va
+        qué tal
+        pon Gasolina
+        pon a Queen
+        me gusta como suena
+        suena como Gasolina
+        esta se parece a Gasolina
+        pon Como el agua
+        como el agua
+        pon Como Camarón
+        como si fuera viernes
+        otra parecida
+        otra
+        más
+        esta canción es muy parecida a Gasolina
+        hazme una mezcla
+        una mezcla
+        mezcla
+        así me gusta
+        hazme un remix de Gasolina
+        no me gusta como canta""")
+}
+
+fun juntas() {
+    fun j(f: String, x: String) = es(f, Entiende.junta(norm(f))?.let { it.modo + it.nombres.let { n -> if (n.isEmpty()) "" else ": $n" } + it.como.let { n -> if (n.isEmpty()) "" else " [$n]" } } ?: "nada", x)
+    j("hazme un remix techno de Gasolina", "remix: gasolina [techno]"); j("haz un remix chill de Gasolina y Levels", "remix: gasolina y levels [chill]"); j("haz un remix en plan fiesta de Gasolina", "remix: gasolina [en plan fiesta]"); j("un remix más largo de Gasolina", "remix: gasolina [mas largo]"); j("hazme un remix techno", "nada")
+    for (f in listOf("hazme un remix", "haz un remix", "quiero un remix", "remix", "un remix", "haz un remix de esta", "hazle un remix a esta canción", "hazme un remix con la que suena")) j(f, "remix")
+    j("haz un remix de Gasolina", "remix: gasolina"); j("hazme un remix de Gasolina y Levels", "remix: gasolina y levels"); j("quiero un remix de la canción Rosas", "remix: rosas"); j("hazme un remix con Gasolina y Levels", "remix: gasolina y levels"); j("remix de Yellow", "remix: yellow"); j("¿puedes hacerme un remix de Gasolina?", "remix: gasolina"); j("haz una remezcla de Gasolina", "remix: gasolina")
+    j("haz un mashup", "mashup"); j("hazme un mashup", "mashup"); j("quiero hacer un mashup", "mashup"); j("mashup", "mashup"); j("haz un mashup de Gasolina y Levels", "mashup: gasolina y levels"); j("un mashup entre Gasolina y Levels", "mashup: gasolina y levels"); j("hazme un mashup de Gasolina con Levels", "mashup: gasolina con levels")
+    j("mezcla Gasolina con Levels", "mezcla: gasolina con levels"); j("mézclame Gasolina y Levels", "mezcla: gasolina y levels"); j("mezcla Gasolina, Levels y Yellow", "mezcla: gasolina levels y yellow"); j("une Gasolina con Levels", "mezcla: gasolina con levels"); j("haz una mezcla de Gasolina con Levels", "mezcla: gasolina con levels"); j("hazme una mezcla de DJ con Gasolina y Levels", "mezcla: gasolina y levels"); j("mezcla esta con Levels", "mezcla: esta con levels")
+    for (f in listOf("pon el remix de Gasolina", "pon Gasolina remix", "hazme una mezcla", "hazme una mezcla de rock", "una mezcla tranquila", "la mezcla suena bien", "qué es un remix", "cuántos remixes he hecho", "me gusta el remix", "mezcla de rock", "repite la mezcla", "hola")) j(f, "nada")
+    // … y cuáles son
+    val esta = Entiende.tal("Rosas", TUYO, "cancion")
+    fun c(f: String, x: String) { val n = Entiende.junta(norm(f))?.nombres ?: ""; val r = Entiende.canciones(Entiende.comoLoDijo(f, n), TUYO, esta) { ESTILO.containsMatchIn(it) }
+        es("con cuáles: $f", (r.las.map { if (it.tipo == "artista") "de ${it.nombre}" else it.nombre } + r.faltan.map { "¿$it?" }).joinToString(" + ").ifEmpty { "ninguna" } + if (r.como.isEmpty()) "" else " [${r.como.joinToString(", ")}]", x) }
+    c("haz un remix de Gasolina", "Gasolina"); c("mezcla Gasolina con Levels", "Gasolina + Levels"); c("haz un mashup de Gasolina y Levels", "Gasolina + Levels"); c("mezcla Gasolina, Levels y Yellow", "Gasolina + Levels + Yellow"); c("mezcla esta con Levels", "Rosas + Levels"); c("haz un remix de Levels y la que suena", "Levels + Rosas")
+    c("haz un remix de Rosas y espinas", "Rosas y espinas"); c("mezcla Rosas y espinas con Levels", "Rosas y espinas + Levels"); c("haz un remix de gasolna", "Gasolina"); c("haz un remix de Queen y Estopa", "de Queen + de Estopa"); c("haz un remix de Despacito", "ninguna"); c("mezcla Gasolina con Despacito", "Gasolina + ¿Despacito?"); c("haz un remix de Despacito y Gasolina", "Gasolina + ¿Despacito?"); c("mezcla Despacito con Thriller", "ninguna"); c("mezcla Gasolina, Despacito y Thriller", "Gasolina + ¿Despacito? + ¿Thriller?"); c("mezcla Despacito con Shakira", "de Shakira + ¿Despacito?")
+    // (cómo la quieres no es el nombre de otra canción; ni «otra», «la que quieras»…)
+    c("haz un remix de Gasolina con más ritmo", "Gasolina [más ritmo]"); c("haz un remix de Gasolina con mucho eco y más bajo", "Gasolina [mucho eco, más bajo]"); c("haz un remix de Gasolina y Levels con energía", "Gasolina + Levels [energía]"); c("haz un remix de Gasolina con un drop", "Gasolina [un drop]"); c("haz un remix de Gasolina con salsa", "Gasolina [salsa]")
+    c("haz un remix de Gasolina con otra", "Gasolina [otra]"); c("mezcla Gasolina con la que quieras", "Gasolina [la que quieras]"); c("mezcla Gasolina con alguna que case", "Gasolina [alguna que case]"); c("haz un remix de Gasolina con otra canción", "Gasolina [otra canción]")
+    c("haz un remix de Gasolina en techno", "Gasolina [en techno]"); c("haz un remix de Gasolina y Levels en plan chill", "Gasolina + Levels [en plan chill]"); c("haz un remix de Gasolina más largo", "Gasolina [más largo]"); c("haz un remix de Gasolina estilo house", "Gasolina [estilo house]"); c("haz un remix de Gasolina que dure diez minutos", "Gasolina [que dure diez minutos]")
+    // (de cuál es la voz y de cuál la música: primero, la de la voz)
+    c("haz un mashup con la voz de Gasolina y la música de Levels", "Gasolina + Levels"); c("haz un mashup de la música de Levels con la voz de Gasolina", "Gasolina + Levels"); c("haz un mashup de la voz de Gasolina con la base de Levels", "Gasolina + Levels")
+    run { val r = Entiende.canciones("esta con Levels", TUYO, null); es("con cuáles, sin que suene nada: mezcla esta con Levels", r.las.joinToString { it.nombre } + r.faltan.size, "Levels0") }; c("mezcla rock con pop", "ninguna"); c("mezcla salsa y bachata", "ninguna")
+}
 fun otras() {
     // lo que ya entendía antes, dicho igual, sigue siendo lo mismo (también lo que manda su cerebro: «mas movida»…)
     no("""mas movida
@@ -915,12 +1076,10 @@ fun otras() {
         por qué has puesto esta
         qué tiempo hace
         resumen de mi semana
-        todas mis canciones
         recomiéndame algo
         nuevas sin escuchar
         mis favoritas
         pon mis favoritas
-        sorpréndeme
         sube el ritmo
         baja el ritmo
         salta al estribillo
@@ -1202,7 +1361,6 @@ fun nombradas() {
         pon algo de reguetón
         pon reguetón
         pon salsa
-        pon lo que quieras
         pon lo que más escucho
         pon lo más escuchado
         pon mis favoritas
@@ -1210,7 +1368,6 @@ fun nombradas() {
         pon algo que no conozca
         pon canciones que nunca he escuchado
         pon algo bonito
-        pon algo diferente
         pon una hora de rock
         pon 20 canciones
         pon unas canciones
@@ -1220,7 +1377,6 @@ fun nombradas() {
         pon para la cena con velas
         pon las últimas canciones
         pon las más nuevas
-        pon todas mis canciones
         pon temazos""")
     // «Fiesta» es una canción y también un ánimo: si se dice tal cual, es la canción
     pon("cancion Fiesta (Raffaella Carrà)", "pon Fiesta\npon la canción Fiesta\npon Fiesta de Raffaella Carrà")
@@ -1231,6 +1387,8 @@ fun sinVerbo() {
     fun h(x: String) = Entiende.tal(x, TUYO)?.let { "${it.tipo} ${it.nombre}" } ?: "nada"
     es("Gasolina", h("Gasolina"), "cancion Gasolina"); es("gasolina de daddy yankee", h("gasolina de daddy yankee"), "cancion Gasolina"); es("Bad Bunny", h("Bad Bunny"), "artista Bad Bunny"); es("El mal querer", h("El mal querer"), "disco El mal querer")
     es("Verano 2025", h("Verano 2025"), "lista Verano 2025"); es("una lista vacía no se pone", h("Vacía"), "nada"); es("Bohemian Rhapsody", h("Bohemian Rhapsody"), "cancion Bohemian Rhapsody - Remastered 2011")
+    // (una palabra de todos los días que también es un artista, sola en una frase, no es de quien se habla)
+    es("de todos los días", listOf("noche", "calma", "solo", "luz", "queen", "la oreja", "estopa").filter { Entiende.corriente(it) }, listOf("noche", "calma", "solo", "luz"))
     es("un trozo no basta", h("bohemian"), "nada"); es("ni algo que se le parece", h("gasolna"), "nada"); es("ni otra cosa", h("me duele la cabeza"), "nada"); es("ni nada", h(""), "nada")
 }
 fun comoSeDijo() {
@@ -1239,16 +1397,24 @@ fun comoSeDijo() {
     es("si no se encuentra, como llega", Entiende.comoLoDijo("otra cosa", "yellow"), "yellow"); es("con signos dentro", Entiende.comoLoDijo("pon Quevedo: Bzrp Music Sessions, Vol. 52", "quevedo bzrp music sessions vol 52"), "Quevedo: Bzrp Music Sessions, Vol. 52")
 }
 fun varias() {
-    fun v(f: String): String { val p = Entiende.pide(norm(f)) ?: return "no"; return Entiende.varias(Entiende.comoLoDijo(f, p.nombre), TUYO).joinToString(" + ") { it.nombre }.ifEmpty { "una" } }
+    fun v(f: String): String { val p = Entiende.pide(norm(f)) ?: return "no"; return Entiende.varias(Entiende.comoLoDijo(f, p.nombre), TUYO, p.tipo).joinToString(" + ") { (if (it.tipo.isEmpty()) "¿" else "") + it.nombre + (if (it.tipo.isEmpty()) "?" else "") }.ifEmpty { "una" } }
     es("una y luego otra", v("pon Gasolina y luego Levels"), "Gasolina + Levels"); es("una y otra", v("pon Gasolina y Levels"), "Gasolina + Levels"); es("tres", v("pon Gasolina, Levels y Yellow"), "Gasolina + Levels + Yellow")
     es("una que lleva «y» no son dos", v("pon Rosas y espinas"), "una"); es("si una de las dos no la tienes, no", v("pon Gasolina y Despacito"), "una"); es("dos estilos no son dos canciones", v("pon rock y pop"), "una")
-    es("dos artistas", v("pon a Karol G y Bad Bunny"), "Karol G + Bad Bunny")
+    es("dos artistas", v("pon a Karol G y Bad Bunny"), "Karol G + Bad Bunny"); es("… sin «a»", v("pon Karol G y Bad Bunny"), "Karol G + Bad Bunny"); es("… con «a» en los dos", v("pon a Karol G y a Bad Bunny"), "Karol G + Bad Bunny"); es("… y canciones suyas", v("pon canciones de Karol G y de Bad Bunny"), "Karol G + Bad Bunny"); es("… o algo", v("ponme algo de Queen y Coldplay"), "Queen + Coldplay")
+    es("de tres, uno que no tienes", v("pon a Karol G, Aitana y Queen"), "Karol G + ¿Aitana? + Queen"); es("ninguno de los dos: es uno que se llama así", v("pon a Zion y Lennox"), "una"); es("dos canciones por su nombre", v("pon las canciones Gasolina y Levels"), "Gasolina + Levels")
+    es("un disco es uno", v("pon el disco Gasolina y Levels"), "una")
 }
 /** Lo que no es una orden ni un nombre: ¿pide música (una mezcla) o es otra cosa? Si no lo parece, no se cambia lo que suena. */
 fun pideMusica() {
-    val estilo = Regex("reguet|\\brock\\b|\\bpop\\b|salsa|bachata|fiesta|tranquil|alegr|dormir|bailar|triste|flamenc|gimnas|entren|estudi|trabaj|cocinar|ducha|limpiar|viaje|coche|cena con velas|cana\\b|movid|romant|\\bsolo\\b|\\bcasa\\b")
+    // («en inglés»: en qué idioma está cada una no se sabe, y se dice)
+    for ((f, x) in listOf("canciones en inglés" to "inglés", "pon música en español" to "español", "rock en castellano" to "castellano", "algo en francés para la cena" to "francés", "pop en catalán" to "catalán", "música en portugués" to "portugués", "canciones en coreano" to "coreano",
+        "canciones que no sean en inglés" to "inglés", "canciones" to "", "música en directo" to "", "algo en casa" to "", "inglés" to "")) es("idioma de «$f»", Entiende.idioma(norm(f)), x)
+    val estilo = Regex("reguet|\\brock\\b|\\bpop\\b|salsa|bachata|fiesta|tranquil|alegr|dormir|bailar|triste|flamenc|gimnas|entren|estudi|trabaj|cocinar|ducha|limpiar|viaje|coche|cena con velas|cana\\b|movid|romant|\\bsolo\\b|\\bcasa\\b|\\bviernes\\b|\\bplaya\\b")
     fun va(si: Boolean, frases: String) { for (f in frases.trim().lines().map { it.trim() }.filter { it.isNotEmpty() }) es((if (si) "pide música: " else "no pide música: ") + f, Entiende.musica(norm(f)) { estilo.containsMatchIn(it) }, si) }
     va(true, """algo tranquilo
+        como si fuera viernes
+        como en la playa
+        como para una fiesta
         algo para dormir
         algo bonito
         algo
@@ -1303,10 +1469,18 @@ fun pideMusica() {
         estamos de fiesta
         toca limpiar la casa
         hoy toca entrenar
-        sorpréndeme
         ¿algo tranquilo?
         ¿tienes algo de salsa?
-        ¿tienes música tranquila?""")
+        ¿tienes música tranquila?
+        sin reguetón
+        sin nada de reguetón
+        sin salsa ni bachata
+        nada de rock
+        nada de música triste
+        que no sea reguetón
+        que no sean tristes
+        menos reguetón
+        no quiero nada de salsa""")
     va(false, """esta canción es muy larga
         la música está rara
         la canción se oye con ruido
@@ -1323,6 +1497,11 @@ fun pideMusica() {
         cierra la puerta
         no quiero bailar
         no me apetece salsa
+        sin ti no soy nada
+        nada de nada
+        menos mal
+        sin más
+        sin problema
         ya no estoy triste
         cuando estoy triste
         mi prima trabaja en una tienda
@@ -1335,7 +1514,78 @@ fun pideMusica() {
         no
         """)
 }
+// ================================================================ cómo se pide una mezcla
+fun animos() {
+    fun a(frase: String, nombre: String) { val p = Entiende.peticion(Hallar.llana(frase)); mira("ánimo de «$frase»", p.nombre == nombre, "«${p.nombre}» (tenía que ser «$nombre»)") }
+    /** Pide justo lo contrario: con menos energía ([baja]) o con más. */
+    fun no(frase: String, baja: Boolean) { val p = Entiende.peticion(Hallar.llana(frase)); mira("al revés: «$frase»", p.nombre == "" && p.energia != null && (if (baja) p.energia!! <= .45 else p.energia!! >= .55), "«${p.nombre}», ${p.energia}") }
+    val calma = "Para bajar revoluciones"; val gris = "Para los días grises"; val cana = "Con energía"; val fiesta = "Modo fiesta"; val gym = "Para entrenar"; val casa = "Para casa"; val arriba = "Para venirse arriba"; val foco = "Para concentrarte"; val dos = "Para dos"; val carretera = "Para la carretera"
+    for (f in listOf("algo tranquilo", "música para dormir", "tengo sueño", "que me dé sueño", "algo para la siesta", "música relajante", "algo suave", "canciones lentas", "algo lento", "pon baladas", "música para hacer yoga", "algo para leer", "para dormir al bebé", "música para meditar", "algo calmado", "un rato de paz")) a(f, calma)
+    for (f in listOf("música triste", "algo para llorar", "estoy de bajón", "me siento sola", "estoy solo", "canciones de desamor", "qué nostalgia")) a(f, gris)
+    for (f in listOf("dame caña", "algo con más caña", "algo cañero", "algo movido", "algo con ritmo", "algo potente", "música a tope", "algo rápido", "canciones rápidas", "algo duro", "rock duro")) a(f, cana)
+    for (f in listOf("música de fiesta", "algo para bailar", "es viernes", "ponme perreo")) a(f, fiesta)
+    for (f in listOf("música para entrenar", "algo para correr", "voy al gimnasio", "algo para el gym", "música para la bici", "para hacer deporte", "algo para hacer ejercicio", "algo motivador")) a(f, gym)
+    for (f in listOf("música para cocinar", "algo para limpiar", "para la ducha", "música para casa", "para fregar los platos", "estoy ordenando mi cuarto")) a(f, casa)
+    for (f in listOf("algo alegre", "música feliz", "anímame", "algo animado", "sube el ánimo", "algo de buen rollo", "música de verano", "para la playa", "algo para la piscina", "para una barbacoa", "algo que me haga sonreír", "algo para estar contento", "estoy contenta")) a(f, arriba)
+    for (f in listOf("para estudiar", "algo para concentrarme", "voy a trabajar", "para programar", "para hacer los deberes")) a(f, foco)
+    for (f in listOf("algo romántico", "para una cena con velas", "estoy enamorado", "canciones de amor", "música para una cita")) a(f, dos)
+    for (f in listOf("para el coche", "nos vamos de viaje", "música para conducir", "para la carretera")) a(f, carretera)
+    a("música para cenar", "Para la cena"); a("algo para la cena", "Para la cena"); a("para desayunar", "Para empezar el día"); a("algo para despertarme", "Para empezar el día"); a("música para pasear", "Para pasear"); a("algo para jugar", "Para jugar")
+    // (palabras que solo se parecen)
+    for (f in listOf("solo rock", "solo canciones de Kora", "ponme solo pop", "algo maduro", "rock y pop", "canciones de Kora", "una hora de rock", "algo de los animales", "nueve canciones", "algo casero", "el recorrido")) a(f, "")
+    no("algo que no sea triste", false); no("nada triste", false); no("que no sean lentas", false); no("algo no muy tranquilo", false); no("sin música triste", false); no("algo menos tranquilo", false)
+    no("algo no muy movido", true); no("algo que no sea muy fuerte", true); no("nada de fiesta", true); no("sin caña", true); no("algo menos movido", true); no("no quiero nada de fiesta", true)
+    // (uno que sí y otro que no: el que sí)
+    a("algo tranquilo pero no triste", calma); a("movido pero sin fiesta", cana)
+    fun de(frase: String, fav: Boolean = false, nuevas: Boolean = false, olvidadas: Boolean = false) { val p = Entiende.peticion(Hallar.llana(frase)); mira("de cuáles: «$frase»", p.favoritas == fav && p.nuevas == nuevas && p.olvidadas == olvidadas, "favoritas ${p.favoritas}, nuevas ${p.nuevas}, olvidadas ${p.olvidadas}") }
+    de("mis favoritas", fav = true); de("las que más me gustan", fav = true); de("mis canciones preferidas", fav = true); de("algo que me guste", fav = true)
+    de("algo nuevo", nuevas = true); de("canciones que nunca he escuchado", nuevas = true); de("algo que no haya escuchado", nuevas = true); de("algo que no conozca", nuevas = true); de("lo último que he añadido", nuevas = true); de("canciones recientes", nuevas = true); de("las que casi no escucho", nuevas = true)
+    de("nueve canciones de rock"); de("una hora de pop"); de("canciones que me suenen")
+    de("canciones que tenía olvidadas", olvidadas = true); de("algo que hace mucho que no escucho", olvidadas = true); de("canciones viejas", olvidadas = true); de("algo que no escucho hace tiempo", olvidadas = true); de("algo antiguo", olvidadas = true)
+}
+
+fun quieren() {
+    val artistas = listOf("Kora", "Banda Sur", "La Oreja", "La Oreja de Van Gogh", "Rock Bottom", "Los Rayos", "Sin Bandera"); val generos = listOf("rock" to "\\brock\\b", "pop" to "\\bpop\\b", "reguetón" to "reguet", "trap" to "\\btrap\\b", "bachata" to "bachata", "jazz" to "\\bjazz\\b")
+    fun q(frase: String, si: String, no: String) {
+        val x = " " + Hallar.llana(frase) + " "; val m = ArrayList<Entiende.Mencion>()
+        for (a in artistas) { val k = " " + Hallar.llana(a) + " "; var i = x.indexOf(k); while (i >= 0) { m.add(Entiende.Mencion(a, i, i + k.length)); i = x.indexOf(k, i + 1) } }
+        for ((g, re) in generos) for (r in Regex(re).findAll(x)) m.add(Entiende.Mencion(g, r.range.first, r.range.last + 1))
+        val (s, n) = Entiende.quiere(x, m); es("quiere «$frase»", s.sorted().joinToString(", ") + " / " + n.sorted().joinToString(", "), "$si / $no")
+    }
+    q("algo de rock", "rock", ""); q("rock y pop", "pop, rock", ""); q("rock pero sin pop", "rock", "pop"); q("algo que no sea reguetón", "", "reguetón"); q("música que no sea reguetón ni trap", "", "reguetón, trap")
+    q("sin reguetón ni trap", "", "reguetón, trap"); q("sin rock y pop", "", "pop, rock"); q("nada de rock o pop", "", "pop, rock"); q("sin rock y con pop", "pop", "rock"); q("sin rock pero con pop", "pop", "rock"); q("no quiero oír reguetón", "", "reguetón"); q("no quiero reguetón, pon rock", "rock", "reguetón")
+    q("cualquier cosa menos Kora", "", "Kora"); q("todo excepto el trap", "", "trap"); q("todas salvo las de Kora", "", "Kora"); q("no pongas nada de Kora", "", "Kora"); q("no me pongas bachata", "", "bachata"); q("pon Kora, no Banda Sur", "Kora", "Banda Sur"); q("canciones de Kora y Banda Sur", "Banda Sur, Kora", "")
+    q("en vez de rock pon jazz", "jazz", "rock"); q("no me gusta el rock, pon pop", "pop", "rock"); q("quitando el trap", "", "trap"); q("que no tenga nada de trap", "", "trap"); q("jazz que no suene a pop", "jazz", "pop"); q("no muy rock", "", "rock")
+    // (un nombre dentro de otro es el largo; y «Sin Bandera» no es quitar nada)
+    q("algo de La Oreja de Van Gogh", "La Oreja de Van Gogh", ""); q("algo de La Oreja", "La Oreja", ""); q("pon Rock Bottom", "Rock Bottom", ""); q("pon Sin Bandera", "Sin Bandera", ""); q("Sin Bandera y Kora", "Kora, Sin Bandera", "")
+    q("¿por qué no pones rock?", "rock", ""); q("rock, rock y más rock", "rock", ""); q("algo", "", "")
+}
+
+// ================================================================ lo que contesta
+fun palabras() {
+    fun r(min: Int, x: String) = es("$min min, dicho", EnPalabras.rato(min), x)
+    r(1, "un minuto"); r(5, "5 minutos"); r(20, "20 minutos"); r(30, "media hora"); r(45, "45 minutos"); r(60, "una hora"); r(61, "una hora y un minuto"); r(75, "una hora y cuarto"); r(80, "una hora y 20 minutos"); r(90, "una hora y media"); r(100, "una hora y 40 minutos")
+    r(120, "2 horas"); r(121, "2 horas y un minuto"); r(135, "2 horas y cuarto"); r(150, "2 horas y media"); r(600, "10 horas"); r(1440, "24 horas")
+    fun s(seg: Int, x: String) = es("$seg s, dicho", EnPalabras.dura(seg), x)
+    s(0, "nada"); s(1, "un segundo"); s(12, "12 segundos"); s(60, "un minuto"); s(61, "un minuto y un segundo"); s(90, "un minuto y medio"); s(150, "2 minutos y medio"); s(200, "3 minutos y 20 segundos"); s(240, "4 minutos"); s(3600, "una hora"); s(3700, "una hora y 2 minutos"); s(5400, "una hora y media")
+    fun h(min: Int, x: String) = es("${min / 60}:${min % 60}, dicho", EnPalabras.hora(min), x)
+    h(0, "las doce"); h(5, "las doce y cinco"); h(65, "la una y cinco"); h(60, "la una"); h(13 * 60 + 5, "la una y cinco"); h(12 * 60 + 50, "la una menos diez"); h(12 * 60 + 45, "la una menos cuarto"); h(22 * 60 + 15, "las diez y cuarto"); h(7 * 60 + 30, "las siete y media"); h(19 * 60 + 45, "las ocho menos cuarto")
+    h(8 * 60 + 35, "las nueve menos veinticinco"); h(8 * 60 + 25, "las ocho y veinticinco"); h(23 * 60 + 58, "las once y cincuenta y ocho"); h(16 * 60 + 1, "las cuatro y uno"); h(16 * 60 + 33, "las cuatro y treinta y tres"); h(16 * 60 + 21, "las cuatro y veintiuno"); h(16 * 60 + 40, "las cinco menos veinte"); h(16 * 60 + 44, "las cuatro y cuarenta y cuatro"); h(11 * 60 + 31, "las once y treinta y uno")
+    fun p(min: Int, x: String) = es("${min / 60}:${min % 60}, con su parte del día", EnPalabras.hora(min, true), x)
+    p(0, "las doce de la noche"); p(30, "las doce y media de la noche"); p(60, "la una de la madrugada"); p(6 * 60, "las seis de la mañana"); p(11 * 60 + 45, "las doce menos cuarto de la mañana"); p(12 * 60, "las doce del mediodía"); p(13 * 60 + 30, "la una y media de la tarde"); p(20 * 60 + 30, "las ocho y media de la tarde"); p(23 * 60, "las once de la noche"); p(23 * 60 + 50, "las doce menos diez de la noche")
+    // cuánto falta para una hora: la que venga; si no se dice de la mañana o de la tarde, la que antes llegue
+    fun f(ahora: Int, hora: Int, clara: Boolean, x: Int) = es("a las ${ahora / 60}:${ahora % 60}, hasta las ${hora / 60}:${hora % 60}${if (clara) ", clara" else ""}", EnPalabras.faltan(ahora, hora, clara), x)
+    f(22 * 60, 23 * 60, true, 60); f(22 * 60, 11 * 60, false, 60); f(22 * 60, 7 * 60, true, 540); f(22 * 60, 7 * 60, false, 540); f(22 * 60, 10 * 60, false, 720); f(23 * 60 + 50, 12 * 60, false, 10); f(10, 1 * 60, false, 50); f(15 * 60, 4 * 60 + 30, false, 90); f(15 * 60, 15 * 60, true, 1440); f(15 * 60, 3 * 60, true, 720); f(15 * 60 + 1, 3 * 60, false, 719)
+}
+
+fun dias() {
+    fun d(frase: String, x: String) = es("días de «$frase»", Pedido.dias(norm(frase)).joinToString(""), x)
+    d("despiértame a las siete", ""); d("despiértame todos los días a las siete", "0123456"); d("cada día a las 8", "0123456"); d("despiértame siempre a las 8", "0123456"); d("entre semana a las 7", "12345"); d("de lunes a viernes a las 7", "12345"); d("los días de diario", "12345"); d("los fines de semana a las 10", "60"); d("los findes a las 10", "60"); d("el fin de semana a las 10", "60")
+    d("los lunes a las 7", "1"); d("el lunes a las 7", "1"); d("los lunes y los miércoles a las 7", "13"); d("lunes, miércoles y viernes a las 7", "135"); d("de lunes a jueves a las 7", "1234"); d("de martes a sábado", "23456"); d("de viernes a domingo a las 10", "560"); d("los sábados y domingos a las 11", "60"); d("cada martes a las 6", "2"); d("de lunes a miércoles y el viernes", "1235"); d("todos los jueves a las 7", "4")
+    d("despiértame mañana a las 7", ""); d("todos los días menos el domingo a las 8", "123456"); d("entre semana menos los miércoles", "1245")
+}
+
 fun main() {
-    suena(); cambia(); volumen(); gustos(); deCalle(); minutos(); duerme(); sitios(); busca(); preguntas(); otras(); nombradas(); sinVerbo(); comoSeDijo(); varias(); pideMusica()
+    suena(); cambia(); volumen(); gustos(); deCalle(); minutos(); duerme(); sitios(); busca(); preguntas(); todas(); parecidas(); juntas(); otras(); nombradas(); sinVerbo(); comoSeDijo(); varias(); pideMusica(); animos(); quieren(); palabras(); dias()
     println("\n${van - fallos} de $van bien"); if (fallos > 0) { println("FALLAN $fallos"); exitProcess(1) }
 }

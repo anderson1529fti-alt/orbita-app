@@ -108,6 +108,9 @@ fun pruebaRecordar() {
     run {
         val f = F(); f.datos.addAll(listOf(mapOf("id" to "1", "k" to "dato", "t" to "Mi hermana se casa en junio", "ts" to ms(2026, 5, 3)), mapOf("id" to "2", "k" to "cumple", "t" to "Tu cumpleaños es el 3 de mayo", "v" to "3 de mayo", "ts" to ms(2026, 5, 3)), mapOf("id" to "3", "k" to "dato", "t" to "Mañana tengo un examen de física", "ts" to ms(2026, 12, 1))))
         dice("que sabes de mi hermana", "«Mi hermana se casa en junio»", f = f); dice("te acuerdas de lo que te dije del examen", "examen de física", f = f); dice("que sabes de mi perro", "recuerda que", f = f); dice("cuando es mi cumpleanos", "3 de mayo", f = f); dice("donde vivo", "no me lo has", f = f)
+        // (lo que aún no sabe, dicho como se dice)
+        for ((que, como) in listOf("cancion" to "canción favorita", "artista" to "artista favorito", "grupo" to "grupo favorito", "cantante" to "cantante favorito", "banda" to "banda favorita", "disco" to "disco favorito", "estilo" to "estilo favorito", "genero" to "género favorito"))
+            dice("cual es mi $que ${if (que == "cancion" || que == "banda") "favorita" else "favorito"}", "«mi $como es…»", f = f)
     }
     // ---- olvida
     dice("olvida lo que escuche ayer", "ayer", "4 escuchas", "¿").also { mira("pide permiso antes de borrar", it.olvida == "escuchas" && it.rato != null && !it.ya, it.olvida) }

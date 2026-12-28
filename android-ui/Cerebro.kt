@@ -57,7 +57,7 @@ object Cerebro {
     val GENRES: List<Pair<String, Regex>> = listOf(
         "reguetón" to Regex("reguet|reggaet|dembow|perreo"), "trap" to Regex("\\btrap\\b"), "rap" to Regex("\\brap\\b|hip hop|rapero|rapera|\\bmc\\b"),
         "pop" to Regex("\\bpop\\b"), "rock" to Regex("\\brock\\b"), "indie" to Regex("\\bindie\\b"), "electrónica" to Regex("electronic|techno|\\bhouse\\b|\\bedm\\b|\\bdance\\b"),
-        "flamenco" to Regex("flamenc|rumba"), "salsa" to Regex("\\bsalsa\\b"), "bachata" to Regex("bachata"), "cumbia" to Regex("cumbia"), "corridos" to Regex("corrido|regional mexican"),
+        "flamenco" to Regex("flamenc|rumba"), "salsa" to Regex("\\bsalsa\\b"), "bachata" to Regex("bachata"), "cumbia" to Regex("cumbia"), "corridos" to Regex("\\bcorrido|regional mexican"),
         "r&b" to Regex("\\br b\\b|rhythm and blues|\\bsoul\\b|\\brnb\\b"), "metal" to Regex("\\bmetal\\b"), "jazz" to Regex("\\bjazz\\b"), "clásica" to Regex("clasica|classical|orquesta|sinfoni"),
         "k-pop" to Regex("\\bk pop\\b|\\bkpop\\b"), "lo-fi" to Regex("\\blo fi\\b|\\blofi\\b"), "punk" to Regex("\\bpunk\\b"), "folk" to Regex("\\bfolk\\b|cantautor")
     )
@@ -293,42 +293,42 @@ object Cerebro {
     }
 
     // ---------------------------------------------------------------- lo que se pide con palabras (sin IA)
-    class Intent(val re: Regex, val energy: Double, val bright: Double?, val name: String)
     /** Si la frase pide algo de lo que saben hacer las mezclas («para entrenar», «para dormir»…). */
-    fun anyIntent(q: String): Boolean = INTENTS.any { it.re.containsMatchIn(" $q ") }
-    private val INTENTS = listOf(
-        Intent(Regex("dormir|sueño|siesta|relaj|calm|tranquil|suave|chill|lluvia|leer|meditar|paz"), 0.18, null, "Para bajar revoluciones"),
-        Intent(Regex("estudi|concentr|trabaj|foco|programar|oficina|deberes"), 0.35, null, "Para concentrarte"),
-        Intent(Regex("triste|llorar|melanc|bajón|bajon|desamor|nostalg|gris|solo|sola"), 0.3, 0.35, "Para los días grises"),
-        Intent(Regex("romant|enamorad|en pareja|con mi pareja|cena con velas|san valentin"), 0.4, 0.6, "Para dos"),
-        Intent(Regex("feliz|alegr|anim|buen rollo|positiv|verano|sonreír|sonreir|happy"), 0.7, 0.7, "Para venirse arriba"),
-        Intent(Regex("fiesta|bailar|baile|perreo|viernes|discoteca|party|finde"), 0.85, null, "Modo fiesta"),
-        Intent(Regex("gym|gimnas|entren|correr|cardio|pesas|motiva|deporte|running"), 0.92, null, "Para entrenar"),
-        Intent(Regex("movid|ritmo|energ|subir|caña|potente|fuerte|duro|a tope"), 0.8, null, "Con energía"),
-        Intent(Regex("coche|conducir|viaje|carretera"), 0.6, null, "Para la carretera"),
-        Intent(Regex("cocinar|limpiar|casa|ducha"), 0.6, null, "Para casa")
-    )
+    fun anyIntent(q: String): Boolean = Entiende.esAnimo(q)
+    // (lo que pone el móvil cuando no lo sabe, y lo que Órbita les pone a sus remixes y a tus grabaciones)
+    private val SIN_ESTILO = setOf("", "unknown", "desconocido", "other", "otro", "otros", "others", "music", "musica", "misc", "varios", "various", "genre", "genero", "none", "default", "blues 0", "karaoke", "remix")
+    private class Suyos(val l: List<Track>, val m: Map<String, Set<String>>)
+    @Volatile private var suyos: Suyos? = null
+    /** 9.0 · Los estilos que tus canciones llevan escritos y no están entre los de siempre («merengue», «bolero»), con sus canciones. */
+    fun estilosTuyos(): Map<String, Set<String>> {
+        val l = Lib.tracks; suyos?.let { if (it.l === l) return it.m }
+        val m = HashMap<String, HashSet<String>>()
+        for (t in l) if (!t.net && t.genre.isNotBlank()) for (x in t.genre.split('/', ',', ';', '|', '&', '\u0000')) { val k = Hallar.llana(x); if (k.length > 2 && k !in SIN_ESTILO && k.any { it.isLetter() } && genreOf(k) == null) m.getOrPut(k) { HashSet() }.add(t.id) }
+        return m.also { suyos = Suyos(l, it) }
+    }
+    /** 9.0 · Si nombra un estilo (de los de siempre o de los tuyos), un ánimo o un momento. */
+    fun esEstilo(q: String): Boolean = genreOf(q) != null || Entiende.esAnimo(q) || estilosTuyos().keys.any { " $q ".contains(" $it ") }
     class Req { var energy: Double? = null; var bright: Double? = null; var name = ""; var liked = false; var fresh = false; var forgotten = false
         val artists = ArrayList<String>(); val notArtists = ArrayList<String>(); var count: Int? = null; var minutes: Int? = null
-        val genres = ArrayList<String>(); val notGenres = ArrayList<String>() }
-    private val NEG = Regex("(sin|nada de|menos|excepto|no pongas|ni)\\s*$")
-    fun parseRequest(text: String, pool: List<Track>): Req {
-        val q = " " + Biblio.norm(text) + " "; val o = Req()
-        for (it in INTENTS) if (it.re.containsMatchIn(q)) { o.energy = it.energy; if (it.bright != null) o.bright = it.bright; o.name = it.name; break }
-        if (Regex("(mas|muy) (tranquil|suave|lent)").containsMatchIn(q) && o.energy == null) o.energy = 0.2
-        if (Regex("rapid|acelerad").containsMatchIn(q)) o.energy = max(o.energy ?: 0.0, 0.8)
-        if (Regex("favorit|las que me gustan|mis preferidas").containsMatchIn(q)) o.liked = true
-        if (Regex("nuev|no he escuchado|descubr|sin escuchar|recien").containsMatchIn(q)) o.fresh = true
-        if (Regex("olvidad|antigu|hace tiempo|viejas|clasicos mios|redescubr").containsMatchIn(q)) o.forgotten = true
+        val genres = ArrayList<String>(); val notGenres = ArrayList<String>(); /** «los 80»: de qué año es cada una no se sabe. */ var decade = ""; /** «en inglés»: ni en qué idioma. */ var idioma = "" }
+    private val DECADA = Regex(" (?:los|anos|decada de los|los anos) (sesenta|setenta|ochenta|noventa|dos ?mil|[6-9]0|2000) ")
+    private fun tusArtistas(): List<Monton> = Musica.artistas(UiState.tracks.ifEmpty { Lib.tracks.map { Player.uiTrack(it) } })
+    fun parseRequest(text: String): Req {
+        val q = " " + Hallar.llana(text) + " "; val o = Req()
+        val p = Entiende.peticion(q.trim()); o.energy = p.energia; o.bright = p.brillo; o.name = p.nombre; o.liked = p.favoritas; o.fresh = p.nuevas; o.forgotten = p.olvidadas
         // 9.0 · «una hora», «20 canciones», «veinte temas», «hora y media»… (Pedido, en Cuentas.kt)
         Pedido.cuanto(text).let { o.count = it.canciones; o.minutes = it.minutos }
-        val artists = pool.map { it.artist }.filter { Biblio.artistKey(it).length >= 3 }.distinct()
-        for (a in artists) {
-            val k = Biblio.artistKey(a); val i = q.indexOf(" $k "); if (i < 0) continue
-            val before = q.substring(max(0, i - 14), i)
-            if (NEG.containsMatchIn(before)) o.notArtists.add(k) else o.artists.add(k)
+        DECADA.find(q)?.let { o.decade = it.groupValues[1] }; o.idioma = Entiende.idioma(q.trim())
+        // 9.0 · quién y qué estilo, y cuáles no: cada artista por su nombre, también si canta con otros («Quevedo, Bizarrap»)
+        val m = ArrayList<Entiende.Mencion>()
+        for (a in tusArtistas()) {
+            if (a.clave.length < 3) continue; val k = " ${a.clave} "; var i = q.indexOf(k)
+            while (i >= 0) { if (!Entiende.corriente(a.clave) || q.trim() == a.clave || Regex(" (?:de|a|con|sin|menos|salvo|excepto) $").containsMatchIn(q.substring(0, i + 1))) m.add(Entiende.Mencion("a:" + a.clave, i, i + k.length)); i = q.indexOf(k, i + 1) }
         }
-        for ((g, re) in GENRES) { val mm = re.find(q) ?: continue; val before = q.substring(max(0, mm.range.first - 14), mm.range.first); if (NEG.containsMatchIn(before)) o.notGenres.add(g) else o.genres.add(g) }
+        for ((g, re) in GENRES) for (x in re.findAll(q)) m.add(Entiende.Mencion("g:$g", x.range.first, x.range.last + 1))
+        for (g in estilosTuyos().keys) { val i = q.indexOf(" $g "); if (i >= 0) m.add(Entiende.Mencion("g:$g", i, i + g.length + 2)) }
+        val (si, no) = Entiende.quiere(q, m)
+        for (x in si) (if (x[0] == 'a') o.artists else o.genres).add(x.drop(2)); for (x in no) (if (x[0] == 'a') o.notArtists else o.notGenres).add(x.drop(2))
         return o
     }
 
@@ -353,19 +353,29 @@ object Cerebro {
 
     fun intentMix(text: String, pool0: List<Track>, n: Int, m: Momento.Moment): Mix {
         var pool = pool0
-        val free = pool(free = true); val rq = parseRequest(text, free)
+        val free = pool(free = true); val rq = parseRequest(text)
         if (rq.artists.isNotEmpty() || rq.genres.isNotEmpty()) { val own = pool.all { !it.demo }; pool = if (own) free.filter { !it.demo } else free }
-        val now = System.currentTimeMillis()
-        var sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }
-        if (rq.artists.isNotEmpty()) sel = sel.filter { t -> Biblio.artistKey(t.artist) in rq.artists }
-        var gNote = ""
-        if (rq.genres.isNotEmpty()) { val g = sel.filter { t -> rq.genres.any { x -> x in trackGenres(t) } }; if (g.size >= 2) sel = g else gNote = "Aún no sé qué canciones tuyas son ${rq.genres[0]}: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es ${rq.genres[0]}»." }
-        if (rq.notGenres.isNotEmpty()) sel = sel.filter { t -> rq.notGenres.none { x -> x in trackGenres(t) } }
+        val now = System.currentTimeMillis(); val suyas = (rq.artists + rq.notArtists).let { l -> if (l.isEmpty()) emptyMap() else tusArtistas().filter { it.clave in l }.associateBy { it.clave } }
+        val mias = rq.artists.flatMapTo(HashSet()) { suyas[it]?.ids ?: emptyList() }; val fuera = rq.notArtists.flatMapTo(HashSet()) { suyas[it]?.ids ?: emptyList() }; val tuyos = estilosTuyos()
+        fun de(t: Track, g: String) = g in trackGenres(t) || tuyos[g]?.contains(t.id) == true
+        var sel = pool.filter { it.id !in fuera }
+        if (rq.artists.isNotEmpty()) sel = sel.filter { it.id in mias }
+        var gNote = ""; var unica: Track? = null
+        if (rq.genres.isNotEmpty()) {
+            val g = sel.filter { t -> rq.genres.any { x -> de(t, x) } }; val gen = listES(rq.genres)
+            if (g.size >= 2) sel = g else if (g.size == 1) { unica = g[0]; gNote = "De $gen solo tienes una: es la primera." }
+            else gNote = "Aún no sé qué canciones tuyas son de $gen: lo voy aprendiendo, y puedes enseñarme diciendo «tal artista es ${rq.genres[0]}»."
+        }
+        if (rq.notGenres.isNotEmpty()) sel = sel.filter { t -> rq.notGenres.none { x -> de(t, x) } }
+        val limpias = sel
         if (rq.liked) sel = sel.filter { Biblio.liked(it) }
         if (rq.fresh) sel = sel.filter { Biblio.plays(it) <= 1 }
         if (rq.forgotten) sel = sel.filter { t -> Biblio.plays(t) >= 2 && t.lastPlayed > 0 && now - t.lastPlayed > 14 * 864e5 }
         var note = ""
-        if (sel.size < 2) { sel = pool.filter { Biblio.artistKey(it.artist) !in rq.notArtists }; note = "No había suficientes canciones con esos filtros, así que he ampliado un poco." }
+        // (9.0 · al ampliar, primero sin lo de «favoritas», «nuevas»… y nunca con lo que has dicho que no)
+        if (sel.size < 2) { sel = limpias; if (sel.size < 2) sel = pool.filter { t -> t.id !in fuera && rq.notGenres.none { x -> de(t, x) } }; if (sel.size < 2) sel = pool; note = "No había suficientes canciones con esos filtros, así que he ampliado un poco." }
+        if (rq.decade.isNotEmpty()) note = (if (note.isNotEmpty()) "$note " else "") + "De qué año es cada canción no lo sé, así que lo de los ${rq.decade} no lo he podido mirar."
+        if (rq.idioma.isNotEmpty()) note = (if (note.isNotEmpty()) "$note " else "") + "En qué idioma está cada canción no lo sé, así que lo del ${rq.idioma} no lo he podido mirar."
         val target = rq.energy
         val bright = rq.bright
         if (bright != null) sel = sel.map { t -> t to (vec(t)?.get(1) ?: 0.5) }.sortedBy { abs(it.second - bright) }.take(max(n * 2, 12)).map { it.first }
@@ -377,10 +387,10 @@ object Cerebro {
         val mins = rq.minutes
         if (mins != null) { val l = ArrayList<Track>(); var tot = 0.0; for (t in ranked) { if (tot >= mins * 60) break; l.add(t); tot += if (t.duration > 0) t.duration else 200.0 }; picked = l }
         else picked = ranked.take(want)
-        val ids = arrangeArc(picked, "req$now", if (target != null && target <= 0.35) "baja" else if (target != null && target >= 0.75) "sube" else "arco").map { it.id }
-        val artistName = if (rq.artists.size == 1) pool.firstOrNull { t -> Biblio.artistKey(t.artist) == rq.artists[0] }?.artist ?: "" else ""
+        val ids = arrangeArc(picked, "req$now", if (target != null && target <= 0.35) "baja" else if (target != null && target >= 0.75) "sube" else "arco").map { it.id }.let { l -> unica?.let { u -> (listOf(u.id) + l).distinct().take(max(2, l.size)) } ?: l }
+        val artistName = if (rq.artists.size in 1..3) listES(rq.artists.mapNotNull { suyas[it]?.nombre }) else ""
         if (gNote.isNotEmpty()) note = (if (note.isNotEmpty()) "$note " else "") + gNote
-        val name = if (artistName.isNotEmpty()) "Solo $artistName" else if (rq.genres.isNotEmpty() && gNote.isEmpty()) "Solo ${rq.genres[0]}" else if (rq.liked) "Tus favoritas"
+        val name = if (artistName.isNotEmpty()) "Solo $artistName" else if (rq.genres.isNotEmpty() && gNote.isEmpty()) "Solo ${listES(rq.genres.take(3))}" else if (rq.liked) "Tus favoritas"
             else if (rq.fresh) "Por descubrir" else if (rq.forgotten) "Las que tenías olvidadas" else rq.name.ifEmpty { "Tu petición de ${m.day}" }
         val first = ids.firstOrNull()?.let { Lib.byId(it) }
         val mix = Mix("local", name, "Elegida por ${Nova.name()} con lo que ha aprendido de ti.",
