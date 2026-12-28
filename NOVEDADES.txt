@@ -31,6 +31,9 @@ El reproductor
 Portadas
 - Salen antes, no se aplastan si no son cuadradas y gastan menos memoria.
 
+Karaoke
+- Arreglado un fallo que a veces cerraba Órbita al saltar por la canción o al practicar un verso.
+
 Órbita 9.0 beta 4: el remix. Va encima de la 9.0 beta 3.
 
 Nova te propone parejas
