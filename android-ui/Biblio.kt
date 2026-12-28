@@ -91,32 +91,12 @@ object Biblio {
         }
     }
 
-    // ---------------------------------------------------------------- lo que dice la pantalla
-    fun dropText(): String = "**Pulsa «Añadir canciones» y selecciona muchas a la vez**: en el selector del móvil, mantén pulsada una canción y ve tocando las demás (o usa «Seleccionar todo»). Se guardan tal cual, sin recomprimir, con su título, artista y portada."
-
-    /** «renderLibrary» + «renderDevice»: el resumen, el aviso de calidad, la caja de la música del móvil, la ayuda y las de prueba. */
-    fun boxes() {
-        val all = visible(); val own = Lib.tracks.filter { !it.demo }
-        val total = all.sumOf { it.duration }
-        UiState.meta = "${all.size} ${if (all.size == 1) "canción" else "canciones"} · " + (if (total >= 3600) String.format(java.util.Locale.US, "%.1f", total / 3600) + " h" else "${Math.round(total / 60)} min")
-        val granted = devState() == "granted"
-        UiState.drop = if (own.size > 6 || granted) "" else dropText()
-        val low = own.count { quality(it)?.tier == "baja" }
-        if (low > 0) {
-            UiState.warn = "$low ${if (low == 1) "canción tiene" else "canciones tienen"} poca calidad de origen."
-            UiState.warnText = "Están marcadas en rojo. Esa pérdida viene del propio archivo (suele pasar con conversores de YouTube) y la app no puede recuperarla. Para que suenen bien, consíguelas en MP3 a 256–320 kbps, M4A a 256 kbps o FLAC."
-        } else { UiState.warn = ""; UiState.warnText = "" }
-        val n = Lib.tracks.count { it.dev }
-        UiState.dev = if (granted) UiBox("Música del móvil",
-            if (scanning) "Buscando canciones…" else "$n ${if (n == 1) "canción" else "canciones"} conectadas. Se reproducen directamente desde tu almacenamiento, sin copiarlas. Las nuevas aparecen solas.",
-            if (scanning) "Buscando…" else "Actualizar", "sync", false, !scanning)
-        else UiBox("Conecta la música de tu móvil",
-            if (devState() == "denied") "Has denegado el permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Órbita puede reproducir todas las canciones que ya tienes en el móvil, sin copiarlas ni ocupar espacio extra.",
-            "Conectar", "connect", true, true)
-        val hide = Prefs.bool("hideDemos", false)
-        UiState.demos = UiBox("", if (hide) "Las pistas demo están ocultas." else "Las pistas demo se generan en tu móvil para que puedas probar la app.", if (hide) "Mostrar demos" else "Ocultar demos", "demos", false, true)
-        UiState.showDev = true
-    }
+    // ---------------------------------------------------------------- cómo está
+    /** Cómo está la música: el permiso para leer la del móvil, si se está buscando, cuántas son de él, cuántas suenan mal y si se ven las de prueba. */
+    data class Estado(val permiso: String = "prompt", val buscando: Boolean = false, val delMovil: Int = 0, val malas: Int = 0, val prueba: Boolean = true)
+    /** Se vuelve a mirar (las pantallas solo cambian si algo es distinto). */
+    fun mira() { UiState.musica = Estado(devState(), scanning, Lib.tracks.count { it.dev }, Lib.tracks.count { mala(it) }, !Prefs.bool("hideDemos", false)) }
+    fun mala(t: Track): Boolean = !t.demo && quality(t)?.tier == "baja"
 
     // ---------------------------------------------------------------- la música del móvil (sin copiarla)
     @Volatile var scanning = false; private set
@@ -139,7 +119,7 @@ object Biblio {
             lastState = if (ok) "granted" else "denied"
             if (ok) syncDevice(true)
             else Nativo.toast(if (lastState == "denied") "Sin permiso. Actívalo en Ajustes del móvil › Apps › Órbita › Permisos › Música y audio." else "Necesito permiso para ver tu música.", 4800)
-            boxes()
+            mira()
         }
     }
 
@@ -162,8 +142,8 @@ object Biblio {
     fun syncDevice(manual: Boolean) {
         val a = Nativo.act ?: return
         if (scanning) return
-        if (devState() != "granted") { boxes(); return }
-        scanning = true; boxes()
+        if (devState() != "granted") { mira(); return }
+        scanning = true; mira()
         io.execute {
             var msg: String? = null; var msg2: String? = null
             try {
@@ -207,7 +187,8 @@ object Biblio {
                                 if (genre != null && t.genre != genre) { t.genre = genre; changed = true }
                             }
                             if (t.pista != f.pista) { t.pista = f.pista; changed = true }
-                            if (t.uri != f.uri || t.size != f.size) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; changed = true }
+                            // (el archivo es otro, o antes se estaba copiando y aún no se sabía cuánto dura: eso y su portada, otra vez)
+                            if (t.uri != f.uri || t.size != f.size || t.duration <= 0 && f.dur > 0) { t.uri = f.uri; t.size = f.size; if (f.dur > 0) t.duration = f.dur; if (!t.edited) t.artChecked = false; changed = true }
                             if (changed) dirty.add(t)
                         } else {
                             val nt = Track(id)
@@ -283,8 +264,8 @@ object Biblio {
     /** «fetchArt»: la portada de una canción del móvil (la de dentro del archivo o la que tenga Android). */
     fun fetchArt(t: Track, after: (() -> Unit)? = null) {
         if (!t.dev || t.artChecked) return
+        val a = Store.app ?: return   // (9.0 beta 5 · no la pantalla: con la música sonando y la app cerrada, esa canción se quedaba sin portada para siempre)
         t.artChecked = true
-        val a = Nativo.act ?: return
         io.execute {
             var bytes: ByteArray? = null
             try {
@@ -298,13 +279,12 @@ object Biblio {
                 Lib.save(t)
                 main.post {
                     if (out != null) {
-                        UiState.covers.remove(t.id); UiState.asked.remove(t.id); UiState.covers.remove(t.id + "|L"); UiState.asked.remove(t.id + "|L")
-                        Nativo.pushLibrary()
+                        olvidaPortada(t.id); Nativo.pushPronto()
                         if (Player.oye() === t) { Player.barSync(); Nativo.look(true); Nativo.bgSync() }
                     }
                     after?.invoke()
                 }
-            } catch (e: Throwable) { t.artChecked = false; main.post { after?.invoke() } }
+            } catch (e: Throwable) { main.post { after?.invoke() } }   // (la que revienta, por enorme o por estropeada, se deja para otro día: insistir con ella sin parar solo gastaría batería)
         }
     }
 
@@ -319,6 +299,8 @@ object Biblio {
     /** «crawlArtwork»: las portadas de las canciones del móvil, de una en una y sin prisa (la que suena, primero). */
     fun crawlArt() {
         if (crawling) return
+        // (9.0 beta 5 · una sola vez: las que se dieron por miradas sin mirarlas, por empezar a sonar con la app cerrada)
+        if (Prefs.num("artRepaso", 0.0) < 1) { Prefs.set("artRepaso", 1); for (t in Lib.tracks) if (t.dev && t.cover == null && !t.edited) t.artChecked = false }
         val cur = Player.current()
         val t = if (cur != null && cur.dev && !cur.artChecked) cur else Lib.tracks.firstOrNull { it.dev && !it.artChecked } ?: return
         crawling = true

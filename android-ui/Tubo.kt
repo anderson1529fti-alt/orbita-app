@@ -128,6 +128,8 @@ object Tubo {
     class Search(val q: String) { var loading = true; var results: List<V>? = null; var err = "" }
     var search by mutableStateOf<Search?>(null); private set
 
+    /** Lo mismo no se busca dos veces: cada búsqueda gasta de las cien del día. */
+    fun busca(q: String) { val s = search; if (s == null || s.q != q || !s.loading && s.err.isNotEmpty()) doSearch(q) }
     fun doSearch(q: String, then: ((Search) -> Unit)? = null) {
         val k = key()
         val s = Search(q)
@@ -169,7 +171,7 @@ object Tubo {
     /** «ytFind»: busca y pone el primero (con clave); si no, la búsqueda en YouTube. */
     fun find(q: String) {
         if (Online.on() && key().isNotEmpty()) {
-            Buscar.tab = "youtube"; Buscar.ytQ = q; Nativo.go("buscar")
+            Buscar.enYouTube(q)
             doSearch(q) { s -> s.results?.firstOrNull()?.let { v -> playV(v, "now"); Ventanas.open("np") } }
         } else Nativo.openExternal("https://www.youtube.com/results?search_query=" + Online.enc(q))
     }
@@ -280,7 +282,7 @@ object Tubo {
         // (encima de las ventanas nativas; lo que no es el vídeo deja pasar los toques)
         val parent = (Nativo.ui?.stage?.parent as? ViewGroup) ?: a.findViewById(android.R.id.content) ?: return null
         val layer = FrameLayout(a)
-        layer.translationZ = 55f
+        layer.translationZ = 55f; debajo = false
         parent.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val w = WebView(a)
         w.settings.javaScriptEnabled = true
@@ -459,8 +461,15 @@ object Tubo {
     var docked by mutableStateOf(false); private set
     fun viewBottom(): androidx.compose.ui.unit.Dp = if (docked) 300.dp else 48.dp
 
+    /** 9.0 beta 5 · Hay una ventana encima (la cola, un menú…): el vídeo se queda por debajo de ella, y en el reproductor se ve por su hueco. */
+    var debajo by mutableStateOf(false); private set
+    fun capa() {
+        val l = layer ?: return; val d = src.isNotEmpty() && Player.mode == 3 && Ventanas.puestas.any { it.id != "np" && it.id != "imp" }
+        if (d != debajo) { debajo = d; l.translationZ = if (d) 47f else 55f; Nativo.ui?.calado(d) }
+    }
     fun place() {
         val fl = box ?: return
+        capa()
         val a = Nativo.act ?: return
         val on = src.isNotEmpty() && Player.mode == 3
         // (6.2 beta 7 · con dos columnas el reproductor se ve siempre, a la derecha: el vídeo va en él)

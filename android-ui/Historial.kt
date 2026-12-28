@@ -26,6 +26,8 @@ interface Archivo {
     fun quita(ts: List<Long>): Int = ts.sumOf { quita(it, it + 1) }
     /** Los resúmenes guardados: su mes y lo que dicen. */
     fun resumenes(): List<Pair<String, String>>
+    /** El de un solo mes (son largos: para uno no hace falta leerlos todos). */
+    fun resumenDe(k: String): String? = resumenes().firstOrNull { it.first == k }?.second
     /** Guarda el resumen de un mes (o lo borra, con null). */
     fun resumen(k: String, v: String?)
 }
@@ -220,9 +222,15 @@ class Historial(private val db: Archivo, private val tz: TimeZone, private val a
     /** La primera canción tuya que sonó. */
     @Synchronized fun estreno(): Escucha? = (cerrados.anios.values + abiertos.values).mapNotNull { it.estreno }.minByOrNull { it.ts }
     /** Un mes suelto, «2026-07» (null: no hay nada de ese mes). */
-    fun mes(c: String): Mes? { synchronized(this) { abiertos[c]?.let { return it } }; return db.resumenes().firstOrNull { it.first == c }?.let { Mes.lee(Json.obj(Json.parseOr(it.second, null)) ?: emptyMap(), tz) }?.takeIf { it.n > 0 } }
+    fun mes(c: String): Mes? { synchronized(this) { abiertos[c]?.let { return it } }; return db.resumenDe(c)?.let { Mes.lee(Json.obj(Json.parseOr(it, null)) ?: emptyMap(), tz) }?.takeIf { it.n > 0 } }
+    /** Las cuentas de un mes suelto (null: no hay nada de ese mes). */
+    fun delMes(c: String): Cuenta? { val m = mes(c) ?: return null; return synchronized(this) { Meses.cuenta(listOf(m), clave) } }
+    /** Los segundos de música de un día, por su número ([Meses.dia]). */
+    @Synchronized fun segDia(k: Long): Double = abiertos.values.sumOf { it.dias[k]?.sec ?: 0.0 } + cerrados.anios.values.sumOf { it.dias[k]?.sec ?: 0.0 }
     /** Los meses con escuchas, del primero al último. */
     @Synchronized fun meses(): List<String> = (cerrados.segs.keys + abiertos.keys).toList()
+    /** Los segundos de música de cada uno. */
+    @Synchronized fun segs(): Map<String, Double> = TreeMap(cerrados.segs).also { for ((c, x) in abiertos) it[c] = (it[c] ?: 0.0) + x.sec }
 
     // ---------------------------------------------------------------- lo que pones detrás de qué
     /** Lo bien que va [b] detrás de [a]: suma uno cada vez que la escuchaste entera, y resta cuando la saltaste. */

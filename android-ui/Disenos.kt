@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -157,12 +156,7 @@ internal fun entrante(t: UiTrack?): Entrante {
 
 /** La portada grande de lo que suena (o, sin ella, su degradado), lista para dibujar. */
 @Composable
-private fun bigArt(t: UiTrack?): ImageBitmap? {
-    val dens = LocalDensity.current.density
-    val big = if (t != null && t.cover) UiState.covers[t.id + "|L"] else null
-    if (t != null && t.cover && big == null) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
-    return big
-}
+private fun bigArt(t: UiTrack?): ImageBitmap? = portadaDe(if (t?.cover == true) t.id else "", 400)
 
 // ================================================================ el reproductor · Vinilo
 /**
@@ -272,6 +266,8 @@ internal fun Modifier.bleed(sideDp: Float, upPx: () -> Int, aspect: Float, under
 private val blurCache = object : java.util.LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 6
 }
+/** Ha cambiado la portada de [key]: la desenfocada se vuelve a hacer. */
+internal fun olvidaBorrosa(key: String) { blurCache.keys.removeAll { it.startsWith("$key|") } }
 internal fun blurredCover(key: String, src: ImageBitmap, wPx: Float, hPx: Float, blurPx: Float): ImageBitmap? {
     if (wPx < 2f || hPx < 2f || src.width < 2 || src.height < 2) return null
     val f = max(2f, blurPx * 0.75f)

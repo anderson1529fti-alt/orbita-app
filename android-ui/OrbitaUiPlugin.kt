@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.ComposeView
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import org.json.JSONObject
-import java.text.Normalizer
 import kotlin.math.roundToInt
 
 /** 4.3 · Una canción de «Mi música», tal como la manda la app. */
@@ -24,14 +23,7 @@ class UiTrack(
     val id: String, val title: String, val artist: String, val album: String, val folder: String,
     val dur: Double, val added: Double, val plays: Int, val last: Double,
     val liked: Boolean, val demo: Boolean, val mine: Boolean, val dev: Boolean, val cover: Boolean, val hue: Float
-) {
-    /** Lo que se busca (igual que en la app: sin acentos, en minúsculas, solo letras y números). */
-    val key: String = UiState.norm("$title $artist $album $folder")
-    val sub: String = artist + (if (album.isNotEmpty()) " · $album" else "") + (if (dev && folder.isNotEmpty()) " · 📁 $folder" else "")
-}
-
-/** Un recuadro con texto y un botón (la música del móvil, las pistas de demostración). */
-class UiBox(val title: String, val text: String, val button: String, val act: String, val primary: Boolean, val enabled: Boolean)
+)
 
 /** Un mensaje de la conversación: de quien usa la app, o de Nova. */
 class UiMsg(val me: Boolean, val text: String, val id: String)
@@ -44,15 +36,9 @@ object UiState {
     var tracks by mutableStateOf<List<UiTrack>>(emptyList())
     var filter by mutableStateOf("all")
     var sort by mutableStateOf("recent")
-    var search by mutableStateOf("")
     var nowId by mutableStateOf("")
-    var meta by mutableStateOf("")
-    var warn by mutableStateOf("")          // «N canciones tienen poca calidad…» (la parte en negrita)
-    var warnText by mutableStateOf("")
-    var dev by mutableStateOf<UiBox?>(null)
-    var drop by mutableStateOf("")
-    var demos by mutableStateOf<UiBox?>(null)
-    var showDev by mutableStateOf(false)     // el filtro «Del móvil»
+    /** 9.0 beta 5 · Cómo está la música (el permiso del móvil, si se está buscando, cuántas suenan mal…). */
+    internal var musica by mutableStateOf(Biblio.Estado())
     var toast by mutableStateOf("")
     var toastN by mutableStateOf(0)
     var toastMs = 2600L
@@ -81,9 +67,8 @@ object UiState {
     var hOut by mutableStateOf<JSONObject?>(null)
     /** Lo que se le está escribiendo a Nova en «Ahora» (se conserva al cambiar de pantalla). */
     var homeDraft by mutableStateOf("")
-    // ---- 4.6 · las pantallas que siguen («Mis listas»…): cada parte de cada una, con la clave «pantalla.parte»
-    val PAGES = setOf("listas", "tu")
-    val pages = mutableStateMapOf<String, JSONObject>()
+    /** 9.0 beta 5 · Cuántas colas se han puesto (cambia al poner otra). */
+    var cola by mutableStateOf(0)
     private val pageScrolls = HashMap<String, ScrollState>()
     fun pageScroll(name: String): ScrollState = pageScrolls.getOrPut(name) { ScrollState(0) }
     /** Cada vez que la pantalla nativa se aparta (para que no se quede a la vista nada suyo: una lista desplegada). */
@@ -96,16 +81,14 @@ object UiState {
     var teclado by mutableStateOf(false)
     /** 9.0 · El alto de la pantalla sin contar el teclado, en dp. */
     var hostLleno by mutableFloatStateOf(0f)
+    /** 9.0 beta 5 · Lo que queda por encima de la pantalla de ahora (la franja de la hora), en dp: ella empieza debajo ([tapaArriba]). */
+    var techo by mutableFloatStateOf(0f)
 
     /** Por dónde va la lista (fuera de la pantalla, para que la app pueda subirla al entrar en «Mi música»). */
     val list = LazyListState()
     val covers = mutableStateMapOf<String, ImageBitmap>()
-    val asked = HashSet<String>()
-    /** Las portadas guardadas, de la más antigua a la más nueva: al pasar de COVERS_MAX se sueltan las más antiguas. */
-    val coverOrder = ArrayDeque<String>()
-    const val COVERS_MAX = 250
-
-    fun dropCover(id: String) { covers.remove(id); asked.remove(id); coverOrder.remove(id) }
+    /** Cuáles se piden y cuáles se quedan (cuánto caben, según el móvil: Nativo.begin). Quien las trae: Fotos.kt. */
+    internal val portadas = Portadas(48L shl 20)
 
     /** Avisos a la app: qué ha tocado el usuario. */
     var emit: (String, JSObject) -> Unit = { _, _ -> }
@@ -115,34 +98,6 @@ object UiState {
         o.put("type", type)
         fill(o)
         emit(type, o)
-    }
-
-    private val MARKS = Regex("[\\u0300-\\u036f]")
-    private val OTHER = Regex("[^a-z0-9 ]")
-    private val SPACES = Regex("\\s+")
-    fun norm(s: String): String = SPACES.replace(OTHER.replace(MARKS.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), ""), " "), " ").trim()
-
-    /** La lista que se ve: el mismo filtro, la misma búsqueda y el mismo orden que la pantalla de siempre. */
-    fun filtered(all: List<UiTrack>, filter: String, sort: String, search: String): List<UiTrack> {
-        val q = norm(search)
-        val out = all.filter { t ->
-            (filter != "liked" || t.liked) && (filter != "mine" || t.mine) && (filter != "dev" || t.dev) && (q.isEmpty() || t.key.contains(q))
-        }
-        val coll = android.icu.text.Collator.getInstance(java.util.Locale.forLanguageTag("es"))
-        coll.strength = android.icu.text.Collator.PRIMARY
-        (coll as? android.icu.text.RuleBasedCollator)?.numericCollation = true
-        val cmp: Comparator<UiTrack> = when (sort) {
-            "title" -> Comparator { a, b -> coll.compare(a.title, b.title) }
-            "artist" -> Comparator { a, b ->
-                var c = coll.compare(a.artist, b.artist)
-                if (c == 0) c = coll.compare(a.album, b.album)
-                if (c == 0) c = coll.compare(a.title, b.title)
-                c
-            }
-            "plays" -> Comparator { a, b -> if (b.plays != a.plays) b.plays.compareTo(a.plays) else b.last.compareTo(a.last) }
-            else -> Comparator { a, b -> if (a.demo != b.demo) (if (a.demo) 1 else 0) - (if (b.demo) 1 else 0) else b.added.compareTo(a.added) }
-        }
-        return out.sortedWith(cmp)   // estable, como en la app
     }
 }
 
@@ -221,19 +176,6 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         }
     }
 
-    /** Para las pruebas: «Mis listas» o «Tú» tal como los prepara Android (las mismas piezas que mandaba la web). */
-    fun natPage(call: Llamada) {
-        val name = call.getString("name", "") ?: ""
-        activity.runOnUiThread {
-            try {
-                Paginas.sync(name, true)
-                val r = JSObject()
-                for ((k, v) in UiState.pages) if (k.startsWith("$name.")) r.put(k.substring(name.length + 1), v)
-                call.resolve(r)
-            } catch (t: Throwable) { call.reject(t.message ?: "error") }
-        }
-    }
-
     /** Para las pruebas: mueve una pantalla nativa hasta «y» (en puntos), para sacar sus capturas. */
     fun natScroll(call: Llamada) {
         val name = call.getString("name", "") ?: ""
@@ -267,10 +209,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("intro", introState); r.put("introT", Intro.times()); r.put("estreno", Estreno.info()); r.put("introBanco", Intro.banco ?: JSONObject()); r.put("host", "propio"); r.put("topCut", try { topCut() } catch (t: Throwable) { -1 })
         r.put("own", Lib.tracks.count { !it.demo }); r.put("demos", Lib.tracks.count { it.demo })
         try {
-            val b = JSObject(); val c = Buscar.cur
-            b.put("online", if (c == null) -1 else if (c.onLoading) -2 else c.online?.size ?: -3); b.put("onErr", c?.onErr ?: "")
-            b.put("radios", if (Buscar.radio.loading) -2 else Buscar.radio.list?.size ?: -1); b.put("rErr", Buscar.radio.err); b.put("rNames", JSArray(Buscar.radio.list?.take(3)?.map { it.title.take(24) } ?: emptyList<String>())); b.put("tab", Buscar.tab)
-            r.put("buscar", b)
+            r.put("buscar", Buscar.natInfo()); r.put("listas", Listados.natInfo()); r.put("tu", Vivido.natInfo())
             val tk = TuVoz.takes(); val last = tk.maxByOrNull { it.addedAt }
             val vz = JSObject(); vz.put("n", tk.size); vz.put("rec", TuVoz.rec != null)
             if (last != null) { val l = JSObject(); l.put("start", last.start); l.put("end", last.end); l.put("duration", last.duration); l.put("peaks", last.peaks.size); l.put("label", last.label); vz.put("last", l) }
@@ -306,7 +245,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
             val cur = Player.current(); r.put("liked", cur != null && Biblio.liked(cur)); r.put("mixReq", Mezclas.mix?.request ?: "")
             r.put("home", JSONObject().put("ms", Inicio.syncMs).put("max", Inicio.syncMax).put("n", Inicio.syncN))
         } catch (ignored: Throwable) { }
-        r.put("covers", UiState.covers.size); r.put("screen", UiState.screen); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
+        r.put("covers", UiState.covers.size); r.put("coversMb", UiState.portadas.bytes / 1048576.0); r.put("coversTope", UiState.portadas.tope / 1048576); r.put("screen", UiState.screen); r.put("teclado", UiState.teclado); r.put("shown", host?.let { it.visibility != View.GONE } == true); r.put("tapada", tapado); r.put("tapadaVeces", Tapa.veces)
         r.put("now", UiState.nowId); r.put("qi", Player.qi); r.put("queue", JSArray(Player.queue.take(50))); r.put("playing", Player.playing)
         r.put("pos", try { NovaCore.position(Player.slot) } catch (t: Throwable) { JSObject() })
         r.put("hue", Muda.va().h.toDouble()); r.put("muda", Muda.info()); r.put("toast", UiState.toast); r.put("toastN", UiState.toastN)
@@ -316,8 +255,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         r.put("shuffle", Bar.shuffle); r.put("repeat", Bar.repeat); r.put("baseLive", Base.live); r.put("baseOn", Base.on); r.put("granoMs", Base.noiseMs)
         r.put("inset", Bar.inset); r.put("dens", activity.resources.displayMetrics.density.toDouble()); r.put("webH", stage.height); r.put("webY", stage.y.toDouble())
         val rs = JSObject(); for ((k, v) in Bar.rects) rs.put(k, JSArray(listOf(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), v[3].toDouble()))); r.put("rects", rs)
-        r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("meta", UiState.meta); r.put("drop", UiState.drop.isNotEmpty())
-        r.put("devBox", UiState.dev?.title ?: ""); r.put("devText", UiState.dev?.text ?: ""); r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode)
+        r.put("wins", JSArray(Ventanas.stack)); r.put("npP", Ventanas.npP.value.toDouble()); r.put("musica", try { Musica.natInfo() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
+        r.put("sleep", Bar.sleep); r.put("source", Player.source); r.put("mode", Player.mode); r.put("yt", JSONObject().put("debajo", Tubo.debajo).put("docked", Tubo.docked))
         r.put("miniViz", if (MiniVisual.on()) MiniVisual.style() else ""); r.put("speed", MenuCancion.speed.toDouble()); r.put("speedReal", NovaAudioIO.AndroidOutput.real.toDouble()); r.put("speedErr", NovaAudioIO.AndroidOutput.speedErr)
         r.put("look", try { Estilos.info() } catch (t: Throwable) { JSONObject().put("err", t.toString()) })
         r.put("bgBase", Base.bg.base.toLong() and 0xFFFFFFFFL)
@@ -462,6 +401,8 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         natWinHost?.visibility = if (show || Ventanas.puestas.isNotEmpty()) View.VISIBLE else View.GONE
         if (teclado) try { (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(natWinHost?.windowToken, 0) } catch (ignored: Throwable) { }
     }
+    /** 9.0 beta 5 · Con el vídeo por debajo de las ventanas, el reproductor le deja un hueco ([Tubo.capa]): para poder calarla, la capa se pinta aparte. */
+    internal fun calado(on: Boolean) { natWinHost?.setLayerType(if (on) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null) }
     private fun placeNatWin() {
         val v = natWinHost ?: return
         if (Ventanas.stack.isEmpty() && Ventanas.puestas.isNotEmpty()) return   // (la que se va no da un salto cuando baja el teclado)
@@ -515,7 +456,6 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val start = { if (warm) Intro.whenCalm { go() } else go() }
         val lp = { ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }; val sitio = stage.parent as ViewGroup
         // (lo que va por delante de todo, encima de la pantalla nativa, el fondo, la barra y las ventanas; y encima, la capa que tapa)
-        sitio.clipChildren = false   // (Nova salta por encima de la hora, y tu Inicio llega hasta la barra, que aún está subiendo)
         val t = Telon(activity); t.translationZ = 290f; sitio.addView(t, lp()); telon = t
         val v = IntroView(activity, start); v.translationZ = 300f; sitio.addView(v, lp()); introView = v
         Estreno.pon(v, t); Estreno.anda()
@@ -534,7 +474,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         // (8.2 · cómo ha ido, en el registro de Android: así se puede medir también sin la página de las pruebas)
         try { android.util.Log.i("Orbita", "entrada " + Intro.times() + " " + Estreno.info()) } catch (ignored: Throwable) { }
         val v = introView; introView = null; val t = telon; telon = null
-        try { (stage.parent as? ViewGroup)?.clipChildren = true; v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
+        try { v?.stop(); (v?.parent as? ViewGroup)?.removeView(v); (t?.parent as? ViewGroup)?.removeView(t) } catch (ignored: Throwable) { }
         Intro.down(); Estreno.acaba()
     }
 
@@ -679,6 +619,7 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
     }
 
     private fun place() {
+        if (UiState.techo != y) UiState.techo = y
         val v = host ?: return
         val wv = stage
         val pw = maxOf(1, (w * dpr).roundToInt())
@@ -721,7 +662,10 @@ class OrbitaUiPlugin(val activity: androidx.appcompat.app.AppCompatActivity, int
         val v = ComposeView(activity)
         v.setContent { OrbitaScreens() }
         v.visibility = View.GONE
-        (stage.parent as ViewGroup).addView(v, ViewGroup.LayoutParams(1, 1))
+        val sitio = stage.parent as ViewGroup; sitio.addView(v, ViewGroup.LayoutParams(1, 1))
+        // (se puede pintar fuera de su hueco: al abrir Órbita, Nova salta por encima de la hora y tu Inicio llega hasta la barra, que aún está subiendo;
+        //  y siempre, lo oscuro de detrás del título sigue por detrás de la hora)
+        sitio.clipChildren = false
         host = v
     }
 

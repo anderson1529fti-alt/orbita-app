@@ -88,8 +88,8 @@ object Recuerdos {
         else if (Regex("(movid|animad|marcha|energ|fiesta|ritmo|cana|potente|perreo)").containsMatchIn(q)) 0.82 else null
 
     fun routines(): List<Map<String, Any?>> = Json.list(Prefs.get("routines"))?.mapNotNull { Json.obj(it) } ?: emptyList()
-    fun saveRoutines(l: List<Map<String, Any?>>) { Prefs.set("routines", l); Paginas.mark("tu") }
-    private fun savePrefs(l: List<Map<String, Any?>>) { Cerebro.savePrefs(l); Paginas.mark("tu") }
+    fun saveRoutines(l: List<Map<String, Any?>>) { Prefs.set("routines", l) }
+    private fun savePrefs(l: List<Map<String, Any?>>) { Cerebro.savePrefs(l) }
     private fun say(s: String) = Ordenes.say(s)
     private fun ahead(keep: (Track) -> Boolean) {
         val q = Player.queue; val qi = Player.qi; if (qi < 0) return

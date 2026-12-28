@@ -105,6 +105,8 @@ object Libreta {
     }
     fun olvidaPedido(k: String) { pide.olvida(k); cambia() }
     fun olvidaBusqueda(k: String) { busca.olvida(k); cambia() }
+    /** Lo último que has buscado, de lo más nuevo a lo más antiguo. */
+    fun buscadas(n: Int): List<Apunte> = if (Memoria.on()) busca.ultimas(n) else emptyList()
     private var buscada = "" to 0L
     fun busco(texto: String) {
         val t = texto.trim().take(120); val k = Biblio.norm(t); val ts = ya(); if (k.length < 2 || !Memoria.on() || k == buscada.first && ts - buscada.second < 60_000) return

@@ -366,10 +366,10 @@ private fun LaSesion(sk: Skin, lv: Int) {
         if (Remix.err.isNotEmpty() && Remix.mezcla && fase == "propone") T(Remix.err, 14f * sk.tk, p.bad, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold)
         if (m.pocas) { Spacer(Modifier.height(18.dp)); return@Column }
         Platos(sk, lv, ids, cols, fase)
-        val va = vaPor(fase)
+        val va = vaPor(fase); val entra = entrando(fase)
         for (k in 0 until n) key(k) {
             Fila(sk, lv, ts[k], k, fase, va == k)
-            if (k < n - 1) Une(sk, lv, une.getOrNull(k), k, cols[k], cols[k + 1], fase != "propone" && entrando(fase) == k + 1)
+            if (k < n - 1) Une(sk, lv, une.getOrNull(k), k, cols[k], cols[k + 1], fase != "propone" && entra == k + 1)
         }
         if (n == 0) Spacer(Modifier.height((50 * 5 + 25 * 4).dp))
     }
@@ -530,9 +530,9 @@ private fun Pie(sk: Skin, lv: Int) {
 internal fun BotonPie(sk: Skin, texto: String, sitio: String, modifier: Modifier = Modifier, principal: Boolean = false, enabled: Boolean = true, van: () -> Float = { 1f }, toca: () -> Unit) {
     val p = sk.pal; val tam = 16f * min(sk.tk, 1.2f)
     Box(modifier.spot(sitio).semantics { contentDescription = texto; role = Role.Button; if (!enabled) disabled() }.press(.97f, enabled, feel = true, onClick = toca).height(54.dp).clip(CircleShape).background(ink(.08f)), contentAlignment = Alignment.Center) {
-        T(texto, tam, p.fg, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+        T(texto, tam, p.fg, Modifier.padding(horizontal = 20.dp).cabe(), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
         if (principal) Box(Modifier.matchParentSize().drawWithContent { val v = van(); if (v > 0f) clipRect(right = size.width * v) { this@drawWithContent.drawContent() } }.aColor(p), contentAlignment = Alignment.Center) {
-            T(texto, tam, p.onAccent, Modifier.padding(horizontal = 20.dp), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
+            T(texto, tam, p.onAccent, Modifier.padding(horizontal = 20.dp).cabe(), weight = FontWeight.Bold, lh = 1.25f, maxLines = 1)
         }
     }
 }

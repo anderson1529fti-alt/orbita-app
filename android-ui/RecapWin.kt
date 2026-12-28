@@ -196,7 +196,7 @@ object RcWin {
         paused = on; val now = SystemClock.uptimeMillis()
         if (on) pausedAt = now else { t0 += now - (if (pausedAt > 0) pausedAt else now); pausedAt = 0 }
     }
-    fun close() { if ("recap" !in Ventanas.stack) return; gen++; Voz.stop(); Ventanas.gone("recap"); Paginas.mark("tu") }
+    fun close() { if ("recap" !in Ventanas.stack) return; gen++; Voz.stop(); Ventanas.gone("recap") }
     fun tap(x: Float) { pause(false); val ni = i + (if (x < 0.3f) -1 else 1); if (ni < slides.size) show(ni) }
 
     // lo que se toca dentro
@@ -588,9 +588,7 @@ private fun fmtLongPub(s0: Double): String { val s = Math.round(s0); if (s < 60)
 @Composable
 private fun RcCover(r: DeCancion, sk: Skin, side: Float, rad: Float, big: Boolean = false) {
     val t = Lib.byId(r.id)
-    val dens = androidx.compose.ui.platform.LocalDensity.current.density
-    val bigBmp = if (big && t != null) UiState.covers["${t.id}|L"] else null
-    if (big && t != null && bigBmp == null && Player.uiTrack(t).cover) LaunchedEffect(t.id) { needArt(t.id, 400, dens) }
+    val bigBmp = portadaDe(if (big && t != null && Player.uiTrack(t).cover) t.id else "", side.roundToInt())
     if (bigBmp != null) Image(bigBmp, null, Modifier.size(side.dp).clip(sk.r(rad)), contentScale = ContentScale.Crop)
     else if (t != null) Cover(Player.uiTrack(t), sk, side, rad)
     else Box(Modifier.size(side.dp).clip(sk.r(rad)).background(Color(0xFF1A1426)), contentAlignment = Alignment.Center) {

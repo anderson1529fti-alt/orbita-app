@@ -520,7 +520,8 @@ internal object Karaoke {
                 if (gL > mediaG * 1.35f && gL > 0.01f && tc - ultG > 0.26) { ultG = tc; golpesT[ng % golpesT.size] = tc; ng++ }
                 mediaG += (gL - mediaG) * 0.08f
                 escritas += k
-                a.write(buf, 0, k * 2, AudioTrack.WRITE_BLOCKING)
+                // (9.0 beta 5 · si justo ahora se ha ido a otro sitio de la canción, o se ha cerrado, esta salida ya la ha soltado otro hilo: se acaba aquí)
+                try { a.write(buf, 0, k * 2, AudioTrack.WRITE_BLOCKING) } catch (e: IllegalStateException) { break }
             }
         }, "nova-karaoke-suena").start()
     }

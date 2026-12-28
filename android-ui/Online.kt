@@ -62,9 +62,9 @@ object Online {
             try {
                 c.connectTimeout = 8000; c.readTimeout = 9000; c.setRequestProperty("User-Agent", UA)
                 if (c.responseCode !in 200..299) return null
-                val tmp = java.io.File(dir, f.name + ".tmp")
+                val tmp = java.io.File.createTempFile("img", ".tmp", dir)   // (cada descarga, en el suyo: la misma puede estar bajando para dos tamaños)
                 c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
-                if (tmp.length() > 0) tmp.renameTo(f)
+                if (tmp.length() == 0L || !tmp.renameTo(f)) tmp.delete()
                 // (no más de 300 imágenes guardadas)
                 dir.listFiles()?.let { all -> if (all.size > 300) all.sortedBy { it.lastModified() }.take(all.size - 300).forEach { it.delete() } }
                 if (f.isFile) f else null

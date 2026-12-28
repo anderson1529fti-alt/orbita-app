@@ -125,7 +125,7 @@ object Pruebas {
         val h = Memoria.historial; val ya = System.currentTimeMillis()
         Memoria.mide("apunta") { h.suma(Memoria.makeEvent("prueba", 40.0, false, "Prueba", "Prueba", 40.0, false, "library", ya)) }
         Memoria.mide("mes") { Memoria.stats(30) }; Memoria.mide("siempre") { Memoria.stats(0) }; Memoria.mide("anio") { Recap.stats(Recap.year()) }; Memoria.mide("racha") { Memoria.streakDays() }
-        Memoria.mide("sabe") { Cerebro.memFacts() }; Memoria.mide("tu") { Paginas.sync("tu", true) }; Memoria.mide("inicio") { Inicio.sync(false) }
+        Memoria.mide("sabe") { Cerebro.memFacts() }; Memoria.mide("tu") { Vivido.prueba() }; Memoria.mide("inicio") { Inicio.sync(false) }
         h.olvida(ya, ya + 1)
     }
     @Volatile private var grabado: JSONObject? = null

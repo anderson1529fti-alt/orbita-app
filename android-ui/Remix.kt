@@ -1745,7 +1745,7 @@ internal object Remix {
         val t = Lib.byId(result) ?: return org.json.JSONObject()
         fun w(f: File?): Int { if (f == null) return -1; val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o); return o.outWidth }
         return org.json.JSONObject().put("ui", Player.uiTrack(t).cover).put("bar", Bar.track?.let { it.id == t.id && it.cover }).put("cached", UiState.covers.containsKey(t.id)).put("cachedL", UiState.covers.containsKey(t.id + "|L"))
-            .put("asked", UiState.asked.contains(t.id)).put("askedL", UiState.asked.contains(t.id + "|L")).put("w", w(Lib.coverFile(t))).put("wL", w(Lib.bigCoverFile(t)))
+            .put("ocupan", UiState.portadas.bytes).put("w", w(Lib.coverFile(t))).put("wL", w(Lib.bigCoverFile(t)))
             .put("thumb", t.thumb?.toString() ?: "").put("big", t.cover?.toString() ?: "")
     }
 }

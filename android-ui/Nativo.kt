@@ -1,10 +1,8 @@
 package __PACKAGE__
 
 import android.app.Activity
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -62,6 +60,8 @@ object Nativo {
         if (Alarma.active) return true
         if (Ventanas.back()) return true
         if (UiState.screen == "ajustes" && Aj.atras()) return true
+        if (UiState.screen == "biblioteca" && Musica.lupa.cierra()) return true
+        if (UiState.screen == "buscar" && Buscar.cierra()) return true
         if (UiState.screen == "chat") { val v = hist.removeLastOrNull() ?: "inicio"; show(v); return true }
         val v = hist.removeLastOrNull() ?: return false
         show(v)
@@ -106,12 +106,24 @@ object Nativo {
     private fun begin(act: Activity) {
         Store.init(act)
         // (lo que la parte web dejó puesto en esta misma sesión no vale: aquí manda Android)
-        UiState.covers.clear(); UiState.asked.clear(); UiState.coverOrder.clear()
+        vaciaPortadas(); porMemoria(act)
         prevEmit = UiState.emit; prevSink = NovaCore.sink
         UiState.emit = emitFn
         try { (act as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.addCallback(act as androidx.activity.ComponentActivity, back); back.isEnabled = true } catch (ignored: Throwable) { }
         if (!Migra.done()) { note("traspaso de los datos"); Migra.run(act, false) { ok, msg -> note("traspaso: $ok $msg"); boot() } }
         else boot()
+    }
+
+    /** 9.0 beta 5 · Cuánto pueden ocupar las portadas en este móvil. Y si Android va justo de memoria, o la app deja de verse (la música sigue), se sueltan las que no están en la pantalla. */
+    private fun porMemoria(act: Activity) {
+        try { UiState.portadas.tope = ((act.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass / 4).coerceIn(16, 64).toLong() shl 20 } catch (t: Throwable) { note("memoria del móvil: ${t.message}") }
+        Store.app?.let { it.unregisterComponentCallbacks(aprieto); it.registerComponentCallbacks(aprieto) }
+    }
+    @Suppress("DEPRECATION")
+    private val aprieto = object : android.content.ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) sueltaPortadas() }
+        @Deprecated("") override fun onLowMemory() { sueltaPortadas() }
+        override fun onConfigurationChanged(c: android.content.res.Configuration) { }
     }
 
     private fun boot() {
@@ -126,7 +138,7 @@ object Nativo {
             Intro.whenCalm {
                 look()
                 pushLibrary()
-                Biblio.boxes()
+                Biblio.mira()
                 Player.init()
                 // (si el motor seguía sonando con la app cerrada, se sigue con eso; si no, lo último, en pausa)
                 if (!Player.adopt()) Player.resumeSession(false)
@@ -239,37 +251,14 @@ object Nativo {
         UiState.sort = Prefs.str("sort", "recent")
         UiState.nowId = Player.oye()?.id ?: ""
     }
-
-    /** Las portadas que pide la pantalla: del archivo, al tamaño al que se ven (las grandes, de la portada grande). */
-    private fun covers(ids: List<String>, sideDp: Int = 46, tag: String = "") {
-        val d = act?.resources?.displayMetrics?.density ?: 2.6f
-        val side = maxOf(32, Math.ceil(sideDp * d.toDouble()).toInt())
-        bg.execute {
-            val got = ArrayList<Pair<String, androidx.compose.ui.graphics.ImageBitmap>>()
-            for (id in ids) {
-                val t = Lib.byId(id) ?: continue
-                val f = (if (t.net) Online.cachedImage(if (sideDp > 100) t.artBig.ifEmpty { t.art } else t.art.ifEmpty { t.artBig }) else if (sideDp > 100) Lib.bigCoverFile(t) else Lib.coverFile(t)) ?: continue
-                try {
-                    val o = BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.absolutePath, o)
-                    var s = 1; while (o.outWidth / (s * 2) >= side && o.outHeight / (s * 2) >= side) s *= 2
-                    val o2 = BitmapFactory.Options(); o2.inSampleSize = s
-                    val b = BitmapFactory.decodeFile(f.absolutePath, o2) ?: continue
-                    val sc = if (b.width > side * 2 || b.height > side * 2) android.graphics.Bitmap.createScaledBitmap(b, side, side, true) else b
-                    got.add(id + tag to sc.asImageBitmap())
-                } catch (ignored: Throwable) { }
-            }
-            main.post {
-                for ((id, bmp) in got) { if (!UiState.covers.containsKey(id)) UiState.coverOrder.addLast(id); UiState.covers[id] = bmp }
-                while (UiState.coverOrder.size > UiState.COVERS_MAX) { val old = UiState.coverOrder.removeFirst(); UiState.covers.remove(old); UiState.asked.remove(old) }
-            }
-        }
-    }
+    private var pronto = false
+    /** Lo mismo, pero una vez por segundo como mucho: al buscar las portadas de las canciones del móvil llega una cada poco, y cada vez se repasan todas. */
+    fun pushPronto() { if (!pronto) { pronto = true; main.postDelayed({ pronto = false; pushLibrary() }, 1000) } }
 
     // ---------------------------------------------------------------- lo que se toca (lo que antes iba a la web)
     fun onUi(type: String, o: JSONObject) {
         when (type) {
-            "needCovers" -> { val a = o.optJSONArray("ids"); if (a != null) covers(List(a.length()) { a.optString(it) }) }
-            "needArt" -> { val a = o.optJSONArray("urls"); if (a != null) covers(List(a.length()) { a.optString(it) }, o.optInt("side", 46), o.optString("tag", "")) }
+            "needCovers" -> { val d = act?.resources?.displayMetrics?.density ?: 2.6f; o.optJSONArray("ids")?.let { a -> for (i in 0 until a.length()) needArt(a.optString(i), 46, d) } }   // (las pruebas)
             "baseLive" -> {}
             // ---- «Mi música»
             "play" -> {
@@ -289,7 +278,7 @@ object Nativo {
                 if (o.optString("key") in listOf("lkTicker", "lkForYou", "animSys")) Ajustes.set(o.optString("key"), o.optBoolean("v", true))
             }
             // ---- «Ahora»
-            "hTap" -> { val kv = o.opt("k"); if (kv is Number && Paginas.owns(kv.toInt())) Paginas.onTap(o) else Inicio.onTap(o) }
+            "hTap" -> Inicio.onTap(o)
             "hAsk" -> Ordenes.run(o.optString("text"))
             // (al ir a escribirle a Nova, sus cerebros se van preparando: la primera respuesta ya no espera por ellos)
             "hFocus", "chatFocus" -> { Comprension.warm(); CerebroGrande.warm() }
@@ -315,8 +304,10 @@ object Nativo {
             // ---- (pruebas)
             "anaOlvida" -> bg.execute { Analizador.olvida(); Store.app?.let { Noche.pide(it) } }
             "test-seek" -> NovaCore.eng().seek(Player.slot, o.optDouble("pos", 0.0))
-            "buscarRun" -> { Buscar.q = o.optString("q"); Buscar.run(Buscar.q) }
-            "buscarTab" -> Buscar.pickTab(o.optString("tab"))
+            "buscarRun" -> { Buscar.escribe(o.optString("q")); Buscar.ya() }
+            "buscarEscribe" -> Buscar.escribe(o.optString("q"))
+            "buscarGenero" -> Buscar.abreGenero(o.optString("id"))
+            "buscarTab" -> Buscar.mira(o.optString("tab"))
             // («Tu voz»: una toma de prueba hecha aquí: medio segundo de silencio, un segundo de tono y otro medio de silencio)
             "vozTest" -> {
                 val sr = 44100; val n = sr * 2
@@ -367,7 +358,7 @@ object Nativo {
     }
 
     /** Todo otra vez desde los datos (tras restaurar una copia). */
-    fun restart() { if (!on) return; ready = false; UiState.covers.clear(); UiState.asked.clear(); boot() }
+    fun restart() { if (!on) return; ready = false; vaciaPortadas(); boot() }
 
     /** Las pantallas que ya hace Android. */
     val VIEWS = listOf("biblioteca", "inicio", "listas", "tu", "ajustes", "buscar", "voz", "chat", "karaoke")
@@ -387,7 +378,6 @@ object Nativo {
         if (v != "karaoke" && Canta.enTab && "karaoke" in Ventanas.stack) Ventanas.close("karaoke")
         if (v == "inicio") Inicio.sync(true)
         if (v == "chat") chatSync()
-        if (v in Paginas.NAMES) { UiState.screen = v; Paginas.sync(v, true) }
         Prefs.set("lastView", v)
         Ver.bump()
         ui?.nativoShow(v)
@@ -407,12 +397,12 @@ object Nativo {
         if (ready) { look(); bgSync(); Alarma.changed(); Ver.bump() }   // (9.0 · y los colores de la hora, si mientras tanto se ha hecho de noche)
     }
 
-    fun libraryChanged() { pushLibrary(); Biblio.boxes(); if (Player.has()) Player.barSync() }
-    fun onTrack(t: Track) { UiState.nowId = t.id; Paginas.mark("tu") }
+    fun libraryChanged() { pushLibrary(); Biblio.mira(); if (Player.has()) Player.barSync() }
+    fun onTrack(t: Track) { UiState.nowId = t.id }
     fun onQueue() { Ventanas.refresh("np") }
     fun onSleep() { Player.barSync(); Ventanas.refresh("sleep") }
     fun onImport() { Ventanas.refresh("imp") }
-    fun onMemory() { Paginas.mark("tu"); Inicio.mark() }
+    fun onMemory() { Vivido.mark(); Inicio.mark() }
     fun onHome() { Inicio.mark() }
     /** Algo nuevo en la conversación: si se está viendo, se enseña. */
     fun onChat() { if (on) main.post { if (UiState.screen == "chat") chatSync() } }
@@ -430,7 +420,7 @@ object Nativo {
         UiState.chatChips = Ordenes.chips.ifEmpty { Libreta.ideas(7, if (Analizador.get(t)?.coro?.isNotEmpty() == true) CHAT_ESTRIBILLO else CHAT_IDEAS) }
         UiState.chatMic = Oido.available()
     }
-    fun onLists() { Paginas.mark("listas") }
+    fun onLists() { Ver.bump() }
 
     /** Animaciones reducidas (las del móvil quitadas, salvo que en Ajustes se pida animar Órbita igualmente: [Escala]). */
     fun reduceMotion(): Boolean = Escala.quitadas()

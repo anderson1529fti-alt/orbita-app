@@ -1,5 +1,9 @@
 package __PACKAGE__
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
@@ -135,6 +139,11 @@ internal fun Titular(texto: String, sk: Skin, modifier: Modifier = Modifier, tam
 internal fun tamQueCabe(texto: String, st: TextStyle, ancho: Float, tam: Float): Float {
     val tm = rememberTextMeasurer(1); val d = LocalDensity.current; val an = remember(texto, st, d) { tm.measure(texto, st, softWrap = false, maxLines = 1).size.width / d.density }
     return min(tam, ancho / max(1f, an) * 39.4f)
+}
+/** Lo de un renglón que tiene que caber en su sitio sin cortarse (el texto de un botón): si no cabe, un poco más pequeño. Al revés que [tamQueCabe], no mide aparte: vale en cualquier sitio. */
+internal fun Modifier.cabe(): Modifier = layout { m, c ->
+    val q = m.measure(Constraints()); val k = if (c.hasBoundedWidth && q.width > c.maxWidth) c.maxWidth / q.width.toFloat() else 1f
+    layout((q.width * k).roundToInt(), (q.height * k).roundToInt()) { if (k == 1f) q.place(0, 0) else q.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) } }
 }
 /** La letra de los títulos, a 40: para medirlos ([tamQueCabe]). */
 @Composable

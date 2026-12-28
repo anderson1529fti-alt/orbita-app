@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -164,9 +163,9 @@ private fun Aprendido(texto: String, sk: Skin, pon: (() -> Unit)? = null) {
 private fun Pon(dice: String, sk: Skin, toca: () -> Unit) = Redondo(Dib.PLAY, dice, sk.pal.accent, "saber-pon", 21f, toca)
 /** La ✕ de un renglón: al tocarla pregunta, y con el segundo toque se borra (a los tres segundos se queda como estaba). */
 @Composable
-private fun Quitar(que: String, sk: Skin, borra: () -> Unit) {
+internal fun Quitar(que: String, sk: Skin, sitio: String = "saber-quita", borra: () -> Unit) {
     val p = sk.pal; var seguro by remember { mutableStateOf(false) }; LaunchedEffect(seguro) { if (seguro) { delay(3000); seguro = false } }
-    if (!seguro) Redondo(Dib.QUITA, "Borrar $que", p.muted, "saber-quita", 18f) { seguro = true }
+    if (!seguro) Redondo(Dib.QUITA, "Borrar $que", p.muted, sitio, 18f) { seguro = true }
     else Box(Modifier.asoma(1f, .5f).padding(end = 12.dp).height(44.dp).semantics { contentDescription = "Borrar $que: toca otra vez"; role = Role.Button }.press(.94f, feel = true) { seguro = false; borra() }, contentAlignment = Alignment.Center) {
         Box(Modifier.height(36.dp).background(p.bad.copy(alpha = .18f), CircleShape).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) { T("¿Borrar?", 14f * sk.tk, p.bad, weight = FontWeight.Bold, maxLines = 1) }
     }
@@ -228,12 +227,12 @@ private fun Gustos(sk: Skin, s: Sabido?) {
     Rotulo("Lo que me has dicho que te gusta", sk)
     if (ps.isEmpty()) Parrafo("Dime «me encanta el rap» o «no me pongas reguetón por la mañana».", sk)
     Lista(ps, { Json.s(it["id"]) }, sk) { i, x -> val id = Json.s(x["id"]); val dicho = Json.s(x["said"])
-        Apuntado(Recuerdos.describePref(x), if (dicho.isEmpty()) "" else "«$dicho»", sk, i == 0) { Quitar("esto", sk) { Cerebro.savePrefs(Cerebro.prefList().filter { Json.s(it["id"]) != id }); Ver.bump(); Paginas.mark("tu") } }
+        Apuntado(Recuerdos.describePref(x), if (dicho.isEmpty()) "" else "«$dicho»", sk, i == 0) { Quitar("esto", sk) { Cerebro.savePrefs(Cerebro.prefList().filter { Json.s(it["id"]) != id }); Ver.bump() } }
     }
     if (rs.isNotEmpty()) { Rotulo("Al abrir Órbita", sk); Lista(rs, { Json.s(it["id"]) }, sk) { i, r -> val id = Json.s(r["id"])
         Apuntado(Json.s(r["request"]).replaceFirstChar { it.uppercase() }, Cerebro.cap(Recuerdos.whenText(Json.obj(r["when"]))), sk, i == 0) { Quitar("la rutina", sk) { Recuerdos.saveRoutines(Recuerdos.routines().filter { Json.s(it["id"]) != id }); Ver.bump() } } } }
     if (tg.isNotEmpty()) { Rotulo("Estilos que me enseñaste", sk); Lista(tg, { it.first }, sk) { i, (k, t) -> Apuntado(t, "", sk, i == 0) { Quitar("el estilo", sk) { Saber.forgetTaught(k) } } } }
-    if (no.isNotEmpty()) { Rotulo("No me las pongas más", sk); Lista(no, { it.id }, sk) { i, t -> Apuntado(t.title, t.artist, sk, i == 0) { BotonAj("Que vuelva", sk, justo = true) { Cerebro.unban(t.id); Ver.bump(); Paginas.mark("tu") } } } }
+    if (no.isNotEmpty()) { Rotulo("No me las pongas más", sk); Lista(no, { it.id }, sk) { i, t -> Apuntado(t.title, t.artist, sk, i == 0) { BotonAj("Que vuelva", sk, justo = true) { Cerebro.unban(t.id); Ver.bump() } } } }
 }
 private fun suena(id: String) { if (Player.current()?.id == id) { if (!Player.playing) Player.resume() } else Buscar.playLib(id) }
 
@@ -301,7 +300,7 @@ private fun Charlas(sk: Skin, dias: List<Map<String, Any?>>) {
 @Composable
 private fun AlFinal(sk: Skin) {
     Ver.mira(); val on = Memoria.on()
-    Tecla("Recordar lo que escucho", on, sk, Modifier.spot("saber-recuerda"), "Con eso hago «Para ti hoy», la radio y tus mezclas.", ancla = "saber.recuerda") { Paginas.toggleMem() }
+    Tecla("Recordar lo que escucho", on, sk, Modifier.spot("saber-recuerda"), "Con eso hago «Para ti hoy», la radio y tus mezclas.", ancla = "saber.recuerda") { Vivido.recuerda() }
     Parrafo("Todo esto se queda en tu móvil y va en la copia de seguridad que tú guardes." + (if (Ia.ready()) " Si contesta Claude, le llega solo lo que haga falta para responderte." else "") + " Al borrarlo, tus canciones, tus favoritas y tus listas no se tocan.", sk, Modifier.padding(start = 4.dp, end = 4.dp, top = 13.dp, bottom = 14.dp))
     BotonSeguro("Borrar todo lo que sé de ti", sk, Modifier.fillMaxWidth().spot("saber-borrar"), ancla = "saber.borrar") { Saber.clearAll() }
 }

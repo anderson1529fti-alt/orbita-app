@@ -391,7 +391,7 @@ internal fun BigAvatar(sk: Skin, side: Float) {
 internal fun EqBarras(sk: Skin, modifier: Modifier = Modifier.size(41.dp, 28.dp)) {
     val p = sk.pal
     // (8.4 beta 15 · y tapadas del todo por una ventana, también: no se ven)
-    val quieto = Mov.nivel() == 0 || Tapa.on && !LocalEncima.current; val s = pulso(!quieto)
+    val encima = LocalEncima.current; val quieto = Mov.nivel() == 0 || Tapa.on && !encima; val s = pulso(!quieto)
     Canvas(modifier) {
         val f = if (quieto) null else s()
         val dl = floatArrayOf(0f, 0.3f, 0.6f, 0.15f, 0.45f)
@@ -434,6 +434,17 @@ internal object Dib {
     val MEZCLA = Dibujo("M6 4v6M6 15v5M12 4v2M12 11v9M18 4v9M18 18v2M3.5 12.5h5M9.5 8.5h5M15.5 15.5h5")
     val REMIX = Dibujo("M20.5 12A8.5 8.5 0 1 1 12 3.5M17 3v7.5" + o(12f, 12f, 2.5f), o(15.3f, 10.5f, 1.9f))
     val RELOJ = Dibujo("M12 8.5V13l3 2M5 4.5L3 6.5M19 4.5l2 2" + o(12f, 13f, 7.5f))
+    /** Un reloj de aguja: lo de antes. */
+    /** Vuelta atrás: lo que hace tiempo que no suena. */
+    val VUELVE = Dibujo("M4.4 4.6v4.6H9M4.8 9.2A8.1 8.1 0 1 1 3.9 12.6M12 7.8v4.6l3 1.9")
+    // las listas de Nova
+    val SOL = Dibujo("M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7" + o(12f, 12f, 4.1f))
+    val LUNA = Dibujo("M20 14.3A8.4 8.4 0 0 1 9.7 4a8.4 8.4 0 1 0 10.3 10.3z")
+    val RAYO = Dibujo("M13.2 3L5.4 13.4h5.4L10 21l8.4-10.6h-5.8z")
+    val OLA = Dibujo("M3 9.2c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0M3 15.4c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0")
+    val COCHE = Dibujo("M3.8 16v-3.1l1.9-4.8a2 2 0 0 1 1.9-1.3h8.8a2 2 0 0 1 1.9 1.3l1.9 4.8V16a1 1 0 0 1-1 1H4.8a1 1 0 0 1-1-1zM4.2 12.6h15.6M6.6 17.2v1.6M17.4 17.2v1.6M7.4 14.9h.2M16.4 14.9h.2")
+    val COPA = Dibujo("M4.4 5h15.2L12 13.2zM12 13.2v6.3M8.2 19.5h7.6M7.5 8.3h9")
+    val ANTES = Dibujo("M12 7.5V12l3 2" + o(12f, 12f, 8.2f))
     // las pestañas
     val AHORA = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f))
     val BUSCAR = Dibujo("M20 20l-4.5-4.5" + o(11f, 11f, 6.5f))
@@ -461,6 +472,22 @@ internal object Dib {
     val ESCUDO = Dibujo("M12 3.5l7 2.7v5.3c0 4.3-2.9 7.3-7 9-4.1-1.7-7-4.7-7-9V6.2zM8.8 12l2.3 2.3 4.2-4.4")
     val LLAVE = Dibujo("M11 13l8.5-8.5M16 8l2.5 2.5" + o(8f, 16f, 4f))
     val CEREBRO = Dibujo("M12 5.5c-2-2-6-1.3-6.3 1.8-2.5 1-2.7 4.6-.7 6-.4 3 2.5 4.9 4.7 3.7.9 1.3 2.3 1.3 2.3 0zM12 5.5c2-2 6-1.3 6.3 1.8 2.5 1 2.7 4.6.7 6 .4 3-2.5 4.9-4.7 3.7-.9 1.3-2.3 1.3-2.3 0")
+    // el reproductor y el menú de una canción
+    val LETRA = Dibujo("M4.5 6h15M7 10.5h10M4.5 15h15M8.5 19.5h7")
+    val VIDEO = Dibujo("M4.5 6.5H14A1.8 1.8 0 0 1 15.8 8.3v7.4A1.8 1.8 0 0 1 14 17.5H4.5a1.8 1.8 0 0 1-1.8-1.8V8.3a1.8 1.8 0 0 1 1.8-1.8zM15.8 11l5.5-3v8l-5.5-3")
+    val LUEGO = Dibujo("M4 6h15M4 11.5h8M4 17h6", "M14.5 12.6v7.8a.6.6 0 0 0 .92.5l6.1-3.9a.6.6 0 0 0 0-1l-6.1-3.9a.6.6 0 0 0-.92.5z")
+    val ALFINAL = Dibujo("M4 6h16M4 11.5h16M4 17h7M17.5 14.2v6M14.5 17.2h6")
+    val ALISTA = Dibujo("M4 6h12M4 12h12M4 18h7M18 13v7M14.5 16.5h7")
+    val FUERA = Dibujo("M13.5 4.5h6V10.5M19.5 4.5L11 13M17.5 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4")
+    val APUNTA = Dibujo("M7.5 4h9a1 1 0 0 1 1 1v15l-5.5-4-5.5 4V5a1 1 0 0 1 1-1z")
+    val COMPARTE = Dibujo("M4.5 13v5A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-5M12 3.8V15M7.5 8L12 3.5 16.5 8")
+    val VELOZ = Dibujo("M12 14l4.5-4.5M4.6 18.5a9 9 0 1 1 14.8 0")
+    val CAMPANA = Dibujo("M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0")
+    val OCULTA = Dibujo("M4 4l16 16M10.6 6.6A9 9 0 0 1 12 6.5c5 0 8.5 5.5 8.5 5.5a15 15 0 0 1-2.4 2.9M7 8.2A15 15 0 0 0 3.5 12s3.5 5.5 8.5 5.5c1.4 0 2.7-.4 3.8-1")
+    val BORRA = Dibujo("M4.5 7h15M9 7V4.5h6V7M6.5 7l.9 12.5h9.2L17.5 7M10.3 10.8v5.2M13.7 10.8v5.2")
+    val NUNCA = Dibujo("M6 6l12 12" + o(12f, 12f, 8.5f))
+    val VINILO = Dibujo(o(12f, 12f, 8.5f) + o(12f, 12f, 3f), o(12f, 12f, 1.1f))
+    val QUIEN = Dibujo("M5 20c.6-3.8 3.4-5.5 7-5.5s6.4 1.7 7 5.5" + o(12f, 8f, 4f))
     // el Karaoke
     val ESTRELLA = Dibujo("M12 3.8l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.5l-5.1 2.7L8 13.6 3.8 9.7l5.7-.7z")
     val NIVEL = Dibujo("M6 18v-4M12 18V10M18 18V5")

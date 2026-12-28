@@ -131,7 +131,7 @@ object Player {
             val first = q[i]; q = listOf(first) + q.filterIndexed { k, _ -> k != i }.shuffled(); i = 0
         }
         markManual(); MezclaDj.otraCosa(); if (suya) elige(q[i])
-        queue = q; qi = i; source = src; mixEndless = null
+        queue = q; qi = i; source = src; mixEndless = null; UiState.cola++
         this.intros = intros; pendingTalk = talk
         loadCurrent(true, if (playing) MANUAL_XF else 0.0, at)
     }
@@ -477,16 +477,20 @@ object Player {
     /** Ir a una canción de la cola (desde «A continuación»), por el segundo [at]. */
     fun jumpTo(i: Int, at: Double = 0.0) { if (i !in queue.indices) return; markManual(); elige(queue[i]); Bar.dir = if (i > qi) 1 else -1; qi = i; loadCurrent(true, if (playing) MANUAL_XF else 0.0, at) }
 
-    /** Subir una canción de la cola un puesto, o quitarla. */
-    fun queueUp(i: Int) { if (i <= qi + 1 || i >= queue.size) return; val q = queue.toMutableList(); val x = q.removeAt(i); q.add(i - 1, x); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
-    fun queueDel(i: Int) { if (i <= qi || i >= queue.size) return; val q = queue.toMutableList(); q.removeAt(i); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
+    /** La cola pasa a ser esta (la que suena, donde estaba): el motor la recibe entera y se vuelve a dibujar. */
+    private fun ahora(q: List<String>) { if (q == queue) return; queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
+    /** Mover una de las que vienen a otro puesto, subirla uno, quitarla, o quitarlas todas ([Cola]). */
+    fun queueMove(a: Int, b: Int) = ahora(Cola.mueve(queue, qi, a, b))
+    fun queueUp(i: Int) = ahora(Cola.mueve(queue, qi, i, i - 1))
+    fun queueDel(i: Int) = ahora(Cola.quita(queue, qi, i))
+    fun queueClear() { mixEndless = null; if (Radio.on) Radio.set(false, true); ahora(Cola.vacia(queue, qi)) }
     /** Que suene después de la de ahora, o al final de la cola. */
     fun playNext(id: String) { if (current() == null) { playQueue(listOf(id)); return }; elige(id); val q = queue.toMutableList(); q.add(qi + 1, id); queue = q; plKey = ""; syncPlaylist(); Nativo.onQueue() }
     /** Cambia lo que viene después de la de ahora (la radio, Nova…). */
     fun replaceAhead(ids: List<String>) { if (qi < 0) return; queue = queue.take(qi + 1) + ids; plKey = ""; syncPlaylist(); Nativo.onQueue() }
-    fun append(ids: List<String>) { queue = queue + ids; plKey = ""; syncPlaylist() }
+    fun append(ids: List<String>) = ahora(queue + ids)
     /** Quita una canción de lo que viene. */
-    fun dropAhead(id: String) { queue = queue.filterIndexed { i, x -> i <= qi || x != id }; plKey = ""; syncPlaylist() }
+    fun dropAhead(id: String) = ahora(queue.filterIndexed { i, x -> i <= qi || x != id })
     /** Los ajustes de las mezclas cambiaron: el motor recibe la cola otra vez, con las mezclas nuevas. */
     fun resync() { plKey = ""; syncPlaylist() }
     fun setSource(s: String) { source = s }

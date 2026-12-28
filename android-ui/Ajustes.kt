@@ -167,7 +167,7 @@ object Ajustes {
     /** Cómo se llama desde ahora (devuelve el nombre que se queda: si no hay ninguno, Nova). */
     fun setDjName(v0: String): String {
         val v = v0.replace(Regex("[<>]"), "").trim().take(20).ifEmpty { "Nova" }
-        Prefs.set("djName", v); Ver.bump(); Inicio.mark(); Paginas.mark(); return v
+        Prefs.set("djName", v); Ver.bump(); Inicio.mark(); return v
     }
     fun setPersona(id: String) { Prefs.set("djPersona", id); Ver.bump(); Inicio.mark() }
 

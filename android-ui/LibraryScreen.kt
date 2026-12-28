@@ -1,8 +1,6 @@
 package __PACKAGE__
 
 import android.graphics.BlurMaskFilter
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -14,39 +12,27 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -59,7 +45,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -72,37 +57,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.window.Popup
-import com.getcapacitor.JSArray
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.floor
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -379,29 +351,10 @@ internal fun Btn(text: String, sk: Skin, modifier: Modifier = Modifier, primary:
 }
 
 // ---------------------------------------------------------------- portadas
-private val needQueue = ArrayList<String>()
-private val needHandler = Handler(Looper.getMainLooper())
-private val needFlush = Runnable {
-    if (needQueue.isEmpty()) return@Runnable
-    val a = JSArray()
-    for (id in needQueue) a.put(id)
-    needQueue.clear()
-    UiState.send("needCovers") { it.put("ids", a) }
-}
-
-/** La portada de una canción la guarda la app: se pide una vez, junto con las de las filas vecinas. */
-private fun needCover(id: String) {
-    if (!UiState.asked.add(id)) return
-    needQueue.add(id)
-    needHandler.removeCallbacks(needFlush)
-    needHandler.postDelayed(needFlush, 40)
-}
-
 @Composable
 internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
     val shape = sk.r(rad)
-    val bmp = if (t.cover) UiState.covers[t.id] else null
-    if (t.cover && bmp == null) LaunchedEffect(t.id) { needCover(t.id) }
+    val bmp = portadaDe(if (t.cover) t.id else "", 46)
     val luz = revela(t.id, bmp != null)
     Box(Modifier.size(side.dp).clip(shape), contentAlignment = Alignment.Center) {
         if (bmp == null || luz.falta) {
@@ -418,97 +371,6 @@ internal fun Cover(t: UiTrack, sk: Skin, side: Float = 46f, rad: Float = 10f) {
         }
         if (bmp != null) Image(bmp, null, Modifier.fillMaxSize().revelado(luz), contentScale = ContentScale.Crop)
     }
-}
-
-// ---------------------------------------------------------------- una fila
-@Composable
-private fun TrackRow(t: UiTrack, playing: Boolean, sk: Skin, onPlay: () -> Unit) {
-    val p = sk.pal
-    val shape = sk.r(12f)
-    var armed by remember(t.id) { mutableStateOf(false) }; val pregunto = remember(t.id) { booleanArrayOf(false) }
-    if (armed) { pregunto[0] = true; LaunchedEffect(t.id) { delay(3000); armed = false } }
-    // (9.0 · la que suena se enciende poco a poco, y al pasar a otra se apaga)
-    val luz = remember(t.id) { Animatable(if (playing) 1f else 0f) }; val viva by remember(t.id) { derivedStateOf { luz.value > 0f } }
-    if (playing || viva) LaunchedEffect(playing) { luz.animateTo(if (playing) 1f else 0f, tween(Mov.ms(Mov.nivel(), 380), easing = CURVA)) }
-    var m = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(shape)
-    if (viva) m = m.drawBehind {
-        val k = luz.value; val w = sk.b.toPx()
-        drawRect(Brush.horizontalGradient(0f to p.wash, 0.7f to Color.Transparent), alpha = k)
-        drawRoundRect(p.accent.copy(alpha = 0.25f * k), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((12f * sk.round).dp.toPx() - w / 2), style = Stroke(w))
-    }
-    Row(m.padding(horizontal = 6.dp + sk.b, vertical = 5.dp + sk.b), verticalAlignment = Alignment.CenterVertically) {
-        // la canción (tocar = ponerla)
-        Row(Modifier.weight(1f).press(0.98f, onClick = onPlay).padding(horizontal = 2.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                Cover(t, sk)
-                if (viva) Box(Modifier.matchParentSize().graphicsLayer { alpha = luz.value }.clip(sk.r(10f)).background(Color(0x80000000)), contentAlignment = Alignment.Center) { Sonando(Color.White, Bar.playing, Modifier.size(21.dp, 18.dp)) }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                TitleLine({ T(t.title, 15f * sk.tk, if (playing) p.accent else p.fg, weight = FontWeight.ExtraBold, maxLines = 1) }) {
-                    if (t.demo) Pill("Demo", p.muted, p.line2, sk)
-                    if (t.mine) Pill("Mi voz", p.good, p.good, sk)
-                }
-                T(t.sub, 13.44f * sk.tk, p.muted, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        T(fmt(t.dur), 12.8f * sk.tk, p.muted, Modifier.width(46.dp), family = Mono, align = TextAlign.End, maxLines = 1)
-        Spacer(Modifier.width(10.dp))
-        if (armed && !t.demo) {
-            // segundo toque para confirmar (como en la app). Ocupa el sitio del corazón y los dos botones: nada se mueve
-            Box(Modifier.width(84.dp).height(34.dp).asoma(1f), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.height(34.dp).press { armed = false; UiState.send("del") { it.put("id", t.id) } }.clip(sk.r(10f)).border(sk.b, p.bad, sk.r(10f)).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                    T("¿Borrar?", 12.8f * sk.tk, p.bad, weight = FontWeight.ExtraBold, maxLines = 1)
-                }
-            }
-        } else {
-            Box(Modifier.size(34.dp).asoma(nuevo = pregunto[0]).semantics { contentDescription = if (t.liked) "Quitar de favoritas" else "Favorita" }.press(0.85f, feel = true) { UiState.send("like") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) {
-                HeartIco(I_HEART, t.liked, t.id, 18f, p.accent, p.muted)
-            }
-            Spacer(Modifier.width(10.dp))
-            if (t.demo) Spacer(Modifier.width(40.dp))
-            else Row(Modifier.width(40.dp).asoma(nuevo = pregunto[0])) {
-                Box(Modifier.width(20.dp).height(34.dp).semantics { contentDescription = "Editar canción y portada" }.press(0.85f) { UiState.send("edit") { it.put("id", t.id) } }, contentAlignment = Alignment.Center) { Ico(I_EDIT, 16f, p.muted) }
-                Box(Modifier.width(20.dp).height(34.dp).semantics { contentDescription = if (t.dev) "Quitar de Órbita (no borra el archivo)" else "Borrar" }.press(0.85f) { armed = true }, contentAlignment = Alignment.Center) { Ico(I_TRASH, 16f, p.muted) }
-            }
-        }
-    }
-}
-
-/**
- * El título y sus etiquetas («Demo», «Mi voz»), como en la web: primero cabe el título; las etiquetas se quedan con
- * lo que sobre (y si no sobra sitio para que se lean, no salen).
- */
-@Composable
-private fun TitleLine(title: @Composable () -> Unit, tags: @Composable () -> Unit) {
-    Layout(content = {
-        Box { title() }
-        Row(verticalAlignment = Alignment.CenterVertically) { tags() }
-    }) { measurables, constraints ->
-        val max = constraints.maxWidth
-        val t = measurables[0].measure(Constraints(0, max, 0, constraints.maxHeight))
-        val rest = if (max == Constraints.Infinity) Constraints.Infinity else max - t.width
-        val g = if (rest >= 36.dp.roundToPx()) measurables[1].measure(Constraints(0, rest, 0, constraints.maxHeight)) else null
-        val h = maxOf(t.height, g?.height ?: 0)
-        layout(t.width + (g?.width ?: 0), h) {
-            t.place(0, (h - t.height) / 2)
-            g?.place(t.width, (h - g.height) / 2)
-        }
-    }
-}
-
-@Composable
-private fun Pill(text: String, color: Color, border: Color, sk: Skin) {
-    Box(Modifier.padding(start = 7.dp).border(sk.b, border, RoundedCornerShape(999.dp)).padding(horizontal = 7.dp + sk.b, vertical = 2.dp + sk.b)) {
-        T(text.uppercase(), 9.92f * sk.tk, color, family = Mono, weight = FontWeight.SemiBold, ls = 0.1f, lh = 1.3f, maxLines = 1)
-    }
-}
-
-private fun fmt(s: Double): String {
-    if (s.isNaN() || s.isInfinite() || s <= 0) return "0:00"
-    val r = Math.round(s)
-    return (r / 60).toString() + ":" + (r % 60).toString().padStart(2, '0')
 }
 
 // ---------------------------------------------------------------- la pantalla
@@ -543,7 +405,7 @@ fun OrbitaScreens() {
     val foco = LocalFocusManager.current; DisposableEffect(scr) { if (q.son.size > 1) foco.clearFocus(true); onDispose { } }
     for (h in q.son) key(h.n) {
         remember { if (!Intro.up) Cascada.enter(); 0 }
-        Box(Modifier.fillMaxSize().pasoDePantalla({ t.value }, lv, r, h.va, sola).then(if (h.va) Modifier.yaNo() else Modifier)) { OrbitaScreen(h.id) }
+        Box(Modifier.fillMaxSize().masAlta(Modifier.pasoDePantalla({ t.value }, lv, r, h.va, sola)).then(if (h.va) Modifier.yaNo() else Modifier)) { OrbitaScreen(h.id) }
     }
 }
 
@@ -566,152 +428,7 @@ private class Traslado {
 }
 @Composable
 private fun OrbitaScreen(scr: String) {
-    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr == "karaoke" -> CantaScreen(); scr in UiState.PAGES -> PageScreen(scr); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> LibraryScreen() }
-}
-
-private val SORTS = listOf("recent" to "Recientes", "title" to "Título", "artist" to "Artista", "plays" to "Más escuchadas")
-
-@Composable
-fun LibraryScreen() {
-    val sk = rememberSkin(); val pal = sk.pal
-    val all = UiState.tracks
-    val filter = UiState.filter
-    val sort = UiState.sort
-    val search = UiState.search
-    val rows = remember(all, filter, sort, search) { UiState.filtered(all, filter, sort, search) }
-    val now = UiState.nowId; val lv = Mov.nivel()
-    val focus = LocalFocusManager.current
-    val listState = UiState.list
-    val toolsIndex = 1 + (if (UiState.warn.isNotEmpty()) 1 else 0) + (if (UiState.dev != null) 1 else 0) + (if (UiState.drop.isNotEmpty()) 1 else 0)
-
-    // al buscar, la caja sube arriba del todo para que se vean los resultados con el teclado abierto (se repite cuando
-    // el teclado termina de abrirse y la pantalla encoge)
-    var searching by remember { mutableStateOf(false) }
-    val toolsUp = with(LocalDensity.current) { 18.dp.roundToPx() }
-    LaunchedEffect(searching, toolsIndex) {
-        if (!searching) return@LaunchedEffect
-        snapshotFlow { listState.layoutInfo.viewportSize.height }.collectLatest {
-            delay(140)
-            listState.animateScrollToItem(toolsIndex, toolsUp)
-        }
-    }
-
-    fun play(index: Int) {
-        focus.clearFocus()
-        val ids = JSArray()
-        for (t in rows) ids.put(t.id)
-        UiState.send("play") { it.put("ids", ids); it.put("index", index) }
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 26.dp, bottom = Tubo.viewBottom())) {
-            // ---- título, cuántas hay y «Añadir canciones»
-            item(key = "#head") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // (la caja mide lo que en la web: el interlineado de 0,95 es menor que la letra)
-                    Box(Modifier.height((33.6f * 0.95f * sk.tk).dp), contentAlignment = Alignment.CenterStart) {
-                        T("BIBLIOTECA", 33.6f * sk.tk, pal.fg, Modifier.wrapContentHeight(unbounded = true), family = sk.display, weight = sk.displayWeight, lh = 1.2f, ls = -0.045f, maxLines = 1,
-                            brush = Brush.horizontalGradient(0.2f to pal.hi, 0.8f to pal.accent))
-                    }
-                    T(UiState.meta, 14.4f * sk.tk, pal.muted, family = Mono, maxLines = 1)
-                    Btn("Añadir canciones", sk, primary = true, icon = I_PLUS) { UiState.send("add") }
-                }
-                Spacer(Modifier.height(26.dp))
-            }
-            // ---- aviso de canciones con poca calidad
-            if (UiState.warn.isNotEmpty()) item(key = "#warn") {
-                val shape = sk.r(14f)
-                Box(Modifier.fillMaxWidth().clip(shape).background(hsl(350f, 1f, 0.60f, 0.08f)).border(sk.b, hsl(350f, 1f, 0.70f, 0.35f), shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b)) {
-                    BasicText(buildAnnotatedString {
-                        withStyle(SpanStyle(color = pal.bad, fontWeight = FontWeight.Bold)) { append(UiState.warn) }
-                        append(" " + UiState.warnText)
-                    }, Modifier.lines(14.08f * sk.tk * 1.45f), style = style(14.08f * sk.tk, pal.fg))
-                }
-                Spacer(Modifier.height(26.dp))
-            }
-            // ---- la música del móvil
-            UiState.dev?.let { b ->
-                item(key = "#dev") {
-                    val shape = sk.r(16f)
-                    Row(Modifier.fillMaxWidth().glow(pal.glow, (16f * sk.round).dp, 30.dp, 0.dp, (-12).dp).clip(shape)
-                        .background(Brush.horizontalGradient(listOf(pal.wash, hole(0.35f)))).border(sk.b, pal.accent, shape).padding(horizontal = 16.dp + sk.b, vertical = 14.dp + sk.b),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            T(b.title, 15f * sk.tk, pal.fg, family = sk.display, weight = sk.displayWeight, ls = -0.01f)
-                            T(b.text, 13.12f * sk.tk, pal.muted)
-                        }
-                        Btn(b.button, sk, small = true, primary = b.primary, enabled = b.enabled) { UiState.send("dev") { it.put("act", b.act) } }
-                    }
-                    Spacer(Modifier.height(26.dp))
-                }
-            }
-            // ---- cómo añadir música (bibliotecas pequeñas)
-            if (UiState.drop.isNotEmpty()) item(key = "#drop") {
-                val r = (20f * sk.round)
-                Box(Modifier.fillMaxWidth().background(hole(0.25f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.5.dp).padding(22.dp)) {
-                    BasicText(dropText(UiState.drop, pal.fg), Modifier.lines(15f * sk.tk * 1.45f), style = style(15f * sk.tk, pal.muted))
-                }
-                Spacer(Modifier.height(26.dp))
-            }
-            // ---- buscar, filtrar, ordenar
-            item(key = "#tools") {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchBox(sk) { searching = it }
-                    Seg(sk)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SortSelect(sk)
-                        Btn("Reproducir todo", sk, small = true) { if (rows.isNotEmpty()) play(0) }
-                    }
-                }
-                Spacer(Modifier.height(26.dp))
-                // la cabecera de la tabla
-                Row(Modifier.fillMaxWidth().drawBehind { drawLine(pal.line, Offset(0f, size.height - sk.b.toPx() / 2), Offset(size.width, size.height - sk.b.toPx() / 2), sk.b.toPx()) }.padding(start = 6.dp, end = 6.dp, bottom = 8.dp + sk.b)) {
-                    T("CANCIÓN", 10.88f * sk.tk, pal.faint, Modifier.weight(1f), family = Mono, ls = 0.12f, maxLines = 1)
-                    Spacer(Modifier.width(10.dp))
-                    T("DUR.", 10.88f * sk.tk, pal.faint, Modifier.width(46.dp), family = Mono, ls = 0.12f, align = TextAlign.End, maxLines = 1)
-                    Spacer(Modifier.width(94.dp))
-                }
-            }
-            // ---- las canciones
-            if (rows.isEmpty()) item(key = "#empty") {
-                val r = 20f * sk.round
-                Box(Modifier.padding(top = 10.dp).fillMaxWidth().background(hole(0.2f), RoundedCornerShape(r.dp)).dashed(pal.line2, r.dp, 1.dp).padding(26.dp)) {
-                    T(if (search.isNotBlank()) "Nada coincide con tu búsqueda." else when (filter) {
-                        "liked" -> "Aún no tienes favoritas. Pulsa el corazón en cualquier canción."
-                        "mine" -> "Aún no has subido canciones cantadas por ti. Hazlo en «Tu voz»."
-                        else -> "Tu biblioteca está vacía."
-                    }, 15f * sk.tk, pal.muted)
-                }
-            }
-            items(rows.size, key = { "t:" + rows[it].id }) { i ->
-                val t = rows[i]
-                // (6.2 · las que se ven al entrar llegan en cascada; 9.0 · y al ordenar, filtrar o borrar, cada una va a su nuevo sitio)
-                val mueve = if (lv == 0) Modifier else Modifier.animateItem(tween(Mov.ms(lv, 220)), if (lv == 1) null else tween(Mov.ms(lv, 320), easing = CURVA), tween(Mov.ms(lv, 160)))
-                Box(mueve.cascade(i)) { TrackRow(t, t.id == now, sk) { play(i) } }
-            }
-            // ---- las pistas de demostración
-            UiState.demos?.let { b ->
-                item(key = "#demos") {
-                    Spacer(Modifier.height(26.dp))
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T(b.text, 13.44f * sk.tk, pal.muted)
-                        Btn(b.button, sk, small = true) { UiState.send("demos") }
-                    }
-                }
-            }
-        }
-        ToastHost(sk, Modifier.align(Alignment.BottomCenter))
-    }
-}
-
-private fun dropText(s: String, strong: Color): AnnotatedString = buildAnnotatedString {
-    // «**negrita** resto»: la app manda el texto con la parte fuerte entre dos asteriscos
-    val a = s.indexOf("**")
-    val b = if (a >= 0) s.indexOf("**", a + 2) else -1
-    if (a < 0 || b < 0) { append(s); return@buildAnnotatedString }
-    append(s.substring(0, a))
-    withStyle(SpanStyle(color = strong, fontWeight = FontWeight.Bold)) { append(s.substring(a + 2, b)) }
-    append(s.substring(b + 2))
+    when { scr == "chat" -> ChatScreen(); scr == "inicio" -> HomeScreen(); scr == "karaoke" -> CantaScreen(); scr == "listas" && Nativo.on -> ListasScreen(); scr == "tu" && Nativo.on -> TuScreen(); scr == "ajustes" && Nativo.on -> AjustesScreen(); scr == "buscar" && Nativo.on -> BuscarScreen(); scr == "voz" && Nativo.on -> VozScreen(); scr == "buscar" || scr == "ajustes" || scr == "voz" -> Box(Modifier.fillMaxSize()); else -> MusicaScreen() }
 }
 
 /** Borde de rayas (los recuadros «vacíos» de la app). */
@@ -721,73 +438,6 @@ internal fun Modifier.dashed(color: Color, radius: Dp, width: Dp): Modifier = dr
         style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 3, w * 3))))
 }
 
-@Composable
-private fun SearchBox(sk: Skin, onFocus: (Boolean) -> Unit) {
-    val p = sk.pal; var foco by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    Row(Modifier.fillMaxWidth().height(20.dp + sk.b * 2 + (23.75f * sk.tk).dp).caja(foco, sk, 13f, hole(0.35f)).padding(horizontal = 14.dp + sk.b),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Ico(I_SEARCH, 16f, p.muted, sw = 2.2f)
-        BasicTextField(
-            value = UiState.search, onValueChange = { UiState.search = it.take(80) }, modifier = Modifier.weight(1f).onFocusChanged { foco = it.isFocused; onFocus(it.isFocused) }, singleLine = true,
-            textStyle = style(15f * sk.tk, p.fg), cursorBrush = SolidColor(p.accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-            decorationBox = { inner ->
-                Box(Modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
-                    if (UiState.search.isEmpty()) T("Filtrar por título, artista o álbum", 15f * sk.tk, Color(0xFF757575), maxLines = 1)
-                    inner()
-                }
-            }
-        )
-        if (UiState.search.isNotEmpty()) Box(Modifier.size(22.dp).asoma().semantics { contentDescription = "Borrar la búsqueda" }.press { UiState.search = "" }, contentAlignment = Alignment.Center) { Ico("M6 6l12 12M18 6L6 18", 14f, p.muted, sw = 2.4f) }
-    }
-}
-
-@Composable
-private fun Seg(sk: Skin) {
-    val opts = ArrayList<Pair<String, String>>()
-    opts.add("all" to "Todas"); opts.add("liked" to "Favoritas"); opts.add("mine" to "Mi voz")
-    if (UiState.showDev) opts.add("dev" to "Del móvil")
-    // 8.1 · como las demás opciones pegadas de la app ([SegPill]): redondeada y con la marcada que se desliza
-    SegPill(opts.size, opts.indexOfFirst { it.first == UiState.filter }, sk, label = { opts[it].second }) {
-        val id = opts[it].first
-        UiState.filter = id
-        UiState.send("pref") { o -> o.put("filter", id) }
-    }
-}
-
-@Composable
-private fun SortSelect(sk: Skin) {
-    val p = sk.pal
-    val shape = sk.r(10f)
-    var open by remember { mutableStateOf(false) }
-    val hidden = UiState.hideN
-    LaunchedEffect(hidden) { open = false }   // (si la pantalla se aparta con la lista desplegada, se cierra)
-    val label = SORTS.firstOrNull { it.first == UiState.sort }?.second ?: SORTS[0].second
-    Box {
-        Row(Modifier.width(138.1.dp).press(0.96f) { open = true }.clip(shape).background(p.panelSolid).border(sk.b, p.line2, shape).padding(start = 14.7.dp, end = 1.3.dp, top = 7.dp + sk.b, bottom = 7.dp + sk.b),
-            verticalAlignment = Alignment.CenterVertically) {
-            T(label, 13.12f * sk.tk, p.fg, Modifier.weight(1f), lh = 1.335f, maxLines = 1)
-            Ico(I_DOWN, 14f, p.fg, sw = 2f)
-        }
-        if (open) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, with(LocalDensity.current) { 36.dp.roundToPx() }), onDismissRequest = { open = false }) {
-            val ps = sk.r(12f)
-            Column(Modifier.width(200.dp).glow(shadow(0.6f), 12.dp, 30.dp, 10.dp, 0.dp).clip(ps).background(p.panelSolid).border(sk.b, p.line2, ps).padding(vertical = 6.dp)) {
-                for ((id, name) in SORTS) {
-                    val on = id == UiState.sort
-                    Box(Modifier.fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {
-                        UiState.sort = id; open = false
-                        UiState.send("pref") { it.put("sort", id) }
-                    }.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                        T(name, 15f * sk.tk, if (on) p.accent else p.fg, weight = if (on) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Los avisos cortos de la app, encima de la lista (los de la web quedarían tapados). [arriba]: bajan del borde de arriba en vez de subir. */
 @Composable
 internal fun ToastHost(sk: Skin, modifier: Modifier, arriba: Boolean = false) {
     val n = UiState.toastN

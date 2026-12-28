@@ -20,6 +20,7 @@ object Memoria {
         override fun quita(a: Long, b: Long): Int = if (a == Long.MIN_VALUE && b == Long.MAX_VALUE) { Store.clearEvents(); cuantas } else Store.evQuita(a, b)
         override fun quita(ts: List<Long>): Int = Store.evQuita(ts)
         override fun resumenes() = Store.recs("mes")
+        override fun resumenDe(k: String) = Store.rec("mes", k)
         override fun resumen(k: String, v: String?) { if (v == null) Store.delRec("mes", k) else Store.putRec("mes", k, v) }
     }
     /** (hasta que se carga, sin nada) */
@@ -143,6 +144,9 @@ object Memoria {
     fun anio(y: Int): Anual = h.anio(y)
     fun mes(c: String): Mes? = h.mes(c)
     fun meses(): List<String> = h.meses()
+    fun segs(): Map<String, Double> = h.segs()
+    fun delMes(c: String): Cuenta? = h.delMes(c)
+    fun segDia(dia: Long): Double = h.segDia(dia)
     fun streakDays(): Int = h.racha()
     /** La primera canción tuya que sonó. */
     fun estreno(): Escucha? = h.estreno()

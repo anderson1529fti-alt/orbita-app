@@ -1,3 +1,40 @@
+Órbita 9.0 beta 5: Buscar, Música, Listas, Tú y el reproductor. Va encima de la 9.0 beta 4.
+
+Buscar
+- Una sola búsqueda: escribes y salen juntas tus canciones, tus artistas, discos y listas, las canciones de internet, las radios y los vídeos de YouTube. Un enlace de YouTube también vale.
+- Te entiende aunque te equivoques al escribir.
+- Encuentra una canción por un trozo de su letra, y la pone desde ese verso.
+- Las letras que faltan se buscan solas por la noche, con el móvil cargando y wifi. Para traerlas ya: busca algo, toca «Letras» y luego «Traerlas ahora». Ahí mismo se puede quitar.
+
+Música
+- Tus canciones están a la vista nada más entrar. Con el «+» traes más, con la lupa buscas entre ellas y con el orden eliges cómo salen.
+- Los artistas y los discos se abren con todo lo suyo dentro.
+- Los avisos (canciones con poca calidad, permiso para ver las del móvil…) son ahora una sola línea que se puede quitar.
+
+Listas
+- Todas en cuadrícula: las tuyas y las que te hace Nova. Se ponen desde su portada, sin abrirlas.
+- Una lista nueva, en tres toques. Dentro, sus canciones se ordenan con el dedo, se quitan y se añaden.
+
+Tú
+- Mes a mes: cuánto has escuchado cada día, a quién y a qué hora. Y «Siempre», con todo junto.
+- Toca un día y vuelve a poner lo que sonó.
+- Qué escuchabas tal día como hoy, hace un mes, medio año o un año.
+
+El reproductor
+- Cabe entero, sin deslizar, y sus botones llevan el nombre debajo.
+- Lo que viene después asoma abajo. Tócalo y sale la cola: se ordena con el dedo, se quita lo que no quieras, se guarda como lista y se vacía.
+- Los tres puntos de una canción, en orden: ponerla o guardarla, lo que puedes crear con ella y sus datos. Desde ahí llegas también a su artista y a su disco.
+- Si cambias la velocidad, se ve en el reproductor y se quita tocándola.
+- Con la letra puesta, el verso que se canta queda en el centro. Antes se quedaba abajo.
+- Con un vídeo de YouTube puesto, lo que abras encima ya no queda tapado por el vídeo.
+
+Portadas
+- Salen antes, no se aplastan si no son cuadradas y gastan menos memoria.
+- Una canción que empezaba a sonar con Órbita cerrada podía quedarse sin su portada. Arreglado: la primera vez que abras esta versión, vuelve a mirar las que no la tienen.
+
+Karaoke
+- Arreglado un fallo que a veces cerraba Órbita al saltar por la canción o al practicar un verso.
+
 Órbita 9.0 beta 4: el remix. Va encima de la 9.0 beta 3.
 
 Nova te propone parejas
