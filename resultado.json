@@ -1,0 +1,172 @@
+[
+ {
+  "name": "la 6.2 se instala (recién, sin nada de antes)",
+  "ok": true,
+  "info": "Success"
+ },
+ {
+  "name": "recién instalada: arranca Android solo (sin Capacitor ni vista web), no hay nada que pasar y sale la bienvenida",
+  "ok": true,
+  "info": "{\"tt\":2765,\"host\":\"propio\",\"migra\":[\"hecho\",\"\"],\"wins\":[\"onb\"],\"page\":{\"url\":\"https://localhost/index.html?pruebas\",\"web\":\"undefined\"},\"log\":[\"traspaso de los datos\",\"traspaso: true \",\"listo: 4 canciones\"]}"
+ },
+ {
+  "name": "recién instalada: sale una de las ocho animaciones de entrada (hecha por Android) y se va sola",
+  "ok": true,
+  "info": "{\"intro\":\"hecho\",\"tiempos\":{\"start\":1047,\"leave\":14206,\"gone\":14877,\"fast\":false,\"frames\":38,\"gap\":1099,\"f1\":2,\"ready\":13037,\"begun\":851,\"drawn\":12757,\"calm\":2400,\"warm\":false,\"how\":\"cpu\",\"grano\":13165,\"nova\":4,\"coste\":{\"n\":37,\"tarde\":3.2,\"tardeMax\":16.7,\"cpu\":35.5,\"cpuMax\":116,\"dibujo\":125,\"dibujoMax\":469.4,\"pide\":157,\"pideMax\":1033.8,\"entrega\":18.9,\"entregaMax\":130.1}},\"estreno\":{\"id\":\"planeta\",\"como\":\"velo\",\"fase\":\"\",\"t\":0,\"v\":0,\"lista\":8.03,\"corre\":13.15,\"cuadros\":0,\"peor\":0,\"peorEnsayo\":0,\"vistos\":7,\"nova\":true,\"bolsa\":\"\"},\"topCut\":128}"
+ },
+ {
+  "name": "recién instalada: la animación de entrada se dibuja en su propio hilo y lo pesado de debajo espera a que haya empezado",
+  "ok": true,
+  "info": "{\"start\":1047,\"leave\":14206,\"gone\":14877,\"fast\":false,\"frames\":38,\"gap\":1099,\"f1\":2,\"ready\":13037,\"begun\":851,\"drawn\":12757,\"calm\":2400,\"warm\":false,\"how\":\"cpu\",\"grano\":13165,\"nova\":4,\"coste\":{\"n\":37,\"tarde\":3.2,\"tardeMax\":16.7,\"cpu\":35.5,\"cpuMax\":116,\"dibujo\":125,\"dibujoMax\":469.4,\"pide\":157,\"pideMax\":1033.8,\"entrega\":18.9,\"entregaMax\":130.1}}"
+ },
+ {
+  "name": "dibujar cada fotograma de las ocho animaciones de entrada le cuesta al procesador menos de 16 ms de media (sin la pantalla del emulador)",
+  "ok": true,
+  "info": "{\"n\":39,\"cpu\":7,\"cpuMax\":12.7,\"pared\":49.1,\"mp\":0.56,\"cual\":\"onda\",\"w\":1080,\"h\":2400,\"por\":{\"gota\":{\"n\":39,\"cpu\":0.6,\"cpuMax\":1.1,\"pared\":0.7,\"mp\":1.14},\"luz\":{\"n\":39,\"cpu\":0.7,\"cpuMax\":1.3,\"pared\":2.7,\"mp\":0.13},\"funda\":{\"n\":39,\"cpu\":6.1,\"cpuMax\":8.4,\"pared\":74.1,\"mp\":0.98},\"letras\":{\"n\":39,\"cpu\":2.6,\"cpuMax\":7.2,\"pared\":20.2,\"mp\":0.79},\"planeta\":{\"n\":39,\"cpu\":4.1,\"cpuMax\":6.6,\"pared\":92.3,\"mp\":2.59},\"onda\":{\"n\":39,\"cpu\":7,\"cpuMax\":12.7,\"pared\":49.1,\"mp\":0.56},\"barras\":{\"n\":39,\"cpu\":3,\"cpuMax\":6.1,\"pared\":8.8,\"mp\":1.56},\"amanecer\":{\"n\":39,\"cpu\":4.1,\"cpuMax\":7.2,\"pared\":16.9,\"mp\":1.07}}}"
+ },
+ {
+  "name": "sin cierres por error al estrenarla",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "9.0 beta 3: los nombres con acentos que Android lee mal, en Órbita salen bien",
+  "ok": true,
+  "info": "{\"rotas\":[\"LÃ¡mpara de escritorio\"],\"ids\":{\"Andén 3\":\"dev:1000000024\",\"Lámpara de escritorio\":\"dev:1000000025\",\"Viernes 23:59\":\"dev:1000000020\",\"Domingo\":\"dev:1000000021\",\"Faros\":\"dev:1000000017\",\"Pulso\":\"dev:1000000018\",\"Marea lenta\":\"dev:1000000019\",\"Luz de las siete\":\"dev:1000000016\"}}"
+ },
+ {
+  "name": "9.0 beta 3: con 60062 escuchas de tres años, Órbita abre igual de rápido que recién estrenada",
+  "ok": true,
+  "info": "{\"vacia\":8785,\"llena\":8040,\"otra\":7573,\"abrir\":[37,714.67,862.31]}"
+ },
+ {
+  "name": "9.0 beta 3: los meses de antes se resumen solos una vez, y al abrir otra vez ya están hechos",
+  "ok": true,
+  "info": "{\"m2\":{\"cuantas\":60062,\"completo\":true,\"desde\":1785542400000,\"meses\":37,\"alias\":0,\"tz\":\"Etc/UTC\",\"tardo\":{\"propone\":71.2,\"piensa\":13.53,\"meses\":3234.41,\"abrir\":714.67}},\"m3\":{\"cuantas\":60062,\"completo\":true,\"desde\":1785542400000,\"meses\":37,\"alias\":0,\"tz\":\"Etc/UTC\",\"tardo\":{\"propone\":57.37,\"piensa\":18.87,\"meses\":181.9,\"abrir\":862.31}}}"
+ },
+ {
+  "name": "9.0 beta 3: apuntar una canción y volver a contar tres años no para la pantalla",
+  "ok": true,
+  "info": "{\"tu\":4.05,\"sabe\":11.54,\"piensa\":18.87,\"meses\":181.9,\"inicio\":2.24,\"propone\":57.37,\"apunta\":0.28,\"racha\":0.62,\"mes\":16.09,\"siempre\":22.09,\"anio\":13.37,\"abrir\":862.31}"
+ },
+ {
+  "name": "9.0 beta 5: «Tú» lo cuenta todo, desde el primer día (tus meses en la tira y «Siempre», al tocarlo)",
+  "ok": true,
+  "info": "{\"tu\":{\"clave\":\"\",\"tira\":[\"2023-12\",\"2024-01\",\"2024-02\",\"2024-03\",\"2024-04\",\"2024-05\",\"2024-06\",\"2024-07\",\"2024-08\",\"2024-09\",\"2024-10\",\"2024-11\",\"2024-12\",\"2025-01\",\"2025-02\",\"2025-03\",\"2025-04\",\"2025-05\",\"2025-06\",\"2025-07\",\"2025-08\",\"2025-09\",\"2025-10\",\"2025-11\",\"2025-12\",\"2026-01\",\"2026-02\",\"2026-03\",\"2026-04\",\"2026-05\",\"2026-06\",\"2026-07\",\"2026-08\",\"2026-09\",\"2026-10\",\"2026-11\",\"2026-12\"],\"nombre\":\"\",\"sec\":10383409,\"compara\":\"Desde el 29 de diciembre de 2023\",\"frase\":\"*1198* canciones de *166* artistas, en *1095* días. Llevas *1095* días seguidos.\",\"dias\":0,\"temas\":[\"Faros\",\"Pulso\",\"Luz d"
+ },
+ {
+  "name": "9.0 beta 3: contesta de hace meses y de hace años (el verano, cuántas veces, la primera, con qué, tus gustos, tu nota)",
+  "ok": true,
+  "info": "[\"En verano escuchabas sobre todo «Luz de las siete» (186 veces), «Marea lenta» (186) y «Faros» (67). ¿Te las pongo?\",\"«Faros» ha sonado 781 veces conmigo. La primera, el 29 de diciembre de 2023; la última, hace 3 días.\",\"La primera que sonó conmigo fue «Lámpara de escritorio», de Nadia Vela: el viernes 29 de diciembre de 2023, por la mañana. ¿Te la pongo, por los viejos tiempos?\",\"Sobre todo con auriculares (5 de cada 10 veces), y también con el altavoz del móvil, en un altavoz y en el coche.\",\"Hace un año escuchabas sobre todo a Artista 18 y a Banda Sur; en invierno, a Artista 56 y a Artista"
+ },
+ {
+  "name": "9.0 beta 3: «pon lo del coche» y «pon lo que escuchaba en verano» ponen lo que era",
+  "ok": true,
+  "info": "{\"p1\":\"¡Marchando! Lo que sueles escuchar en el coche: «Faros» y «Pulso».\",\"cola1\":[\"dev:1000000017\",\"dev:1000000018\"],\"p2\":\"¡Va! Lo que escuchabas en verano: «Marea lenta», «Luz de las siete» y más.\",\"cola2\":[\"dev:1000000019\",\"dev:1000000016\",\"dev:1000000017\",\"dev:1000000018\"],\"now\":\"dev:1000000019\"}"
+ },
+ {
+  "name": "9.0 beta 5: «Hace un año hoy» enseña lo que sonó ese día, y se vuelve a poner desde ahí",
+  "ok": true,
+  "info": "{\"toques\":[true,true],\"vuelta\":\"Hace un año hoy\",\"deVuelta\":[\"Viernes 23:59\",\"Domingo\",\"Andén 3\",\"Lámpara de escritorio\"],\"cola\":[\"Viernes 23:59\",\"Domingo\",\"Andén 3\",\"Lámpara de escritorio\"]}"
+ },
+ {
+  "name": "9.0 beta 5: «Tú» enseña un mes de antes con su cuenta exacta, y al tocar un día, lo que sonó ese día",
+  "ok": true,
+  "info": "{\"toques\":[true,true,true,true],\"mes\":\"2026-11\",\"sec\":279358,\"deMes\":279358,\"dias\":30,\"frase\":\"*399* canciones de *152* artistas, *21* por primera vez, en *30* días.\",\"compara\":\"Casi lo mismo que en octubre\",\"dia\":9,\"ese\":[\"Faros\",\"Pulso\"],\"cola\":[\"Faros\",\"Pulso\"]}"
+ },
+ {
+  "name": "9.0 beta 3: propone lo que sueles pedir a esta hora, lo del coche si estás en él y lo de hace un año",
+  "ok": true,
+  "info": "{\"i0\":[\"pon la radio de neón norte\",\"pon lo que escuchaba hace un año\"],\"i1\":[\"pon la radio de neón norte\",\"pon lo del coche\"]}"
+ },
+ {
+  "name": "9.0 beta 3: en «Para ti hoy» está la funda «Hace un año», con lo que no parabas de poner entonces",
+  "ok": true,
+  "info": "{\"an\":{\"titulo\":\"Hace un año\",\"n\":4},\"fu\":[\"Mezcla del día\",\"Canción del día\",\"Todas las tuyas\",\"Descubre\",\"Hace un año\",\"Recién llegadas\"]}"
+ },
+ {
+  "name": "9.0 beta 3: de un Bluetooth que no conoce pregunta qué es (con tres respuestas a mano) y se lo apunta",
+  "ok": true,
+  "info": "{\"chat\":[{\"who\":\"nova\",\"text\":\"Estás escuchando con «AKQ-55». ¿Qué es? Así me acuerdo de lo que pones ahí.\"}],\"ideas\":[\"Es el coche\",\"Son mis auriculares\",\"Es un altavoz\"],\"r3\":\"Apuntado: «AKQ-55» es el coche. Me acordaré de lo que escuchas ahí: luego puedes pedirme «pon lo que escucho en el coche».\",\"a3\":{\"nombre\":\"AKQ-55\",\"clase\":\"coche\",\"dicho\":\"coche\",\"n\":3}}"
+ },
+ {
+  "name": "9.0 beta 3: sabe qué parte repites de una canción",
+  "ok": true,
+  "info": "De «Domingo» repites sobre todo del 0:20 al 0:33. ¿Te la pongo?"
+ },
+ {
+  "name": "9.0 beta 3: el día de tu cumpleaños, al abrir, te felicita",
+  "ok": true,
+  "info": "{\"c1\":\"¡Apuntado! Tu cumpleaños es el 28 de diciembre.\",\"chat\":[{\"who\":\"nova\",\"text\":\"Uy, eso no lo he pillado. Prueba con otras palabras, o di «ayuda» para ver ideas.\"},{\"who\":\"nova\",\"text\":\"¡Feliz cumpleaños!\"}]}"
+ },
+ {
+  "name": "9.0 beta 3: «Borrar todo lo que sé de ti» lo borra todo, y la copia de seguridad lo devuelve entero",
+  "ok": true,
+  "info": "{\"antes\":\"{\\\"n\\\":60068,\\\"pide\\\":[\\\"pon la radio de Neón Norte\\\"],\\\"busca\\\":[\\\"neon norte\\\"],\\\"partes\\\":1,\\\"hecho\\\":[\\\"karaoke: Faros\\\"],\\\"aparatos\\\":[\\\"AKQ-55coche\\\"],\\\"datos\\\":[\\\"Tu cumpleaños es el 28 de diciembre\\\"],\\\"dias\\\":1}\",\"nada\":\"{\\\"n\\\":0,\\\"pide\\\":[],\\\"busca\\\":[],\\\"partes\\\":0,\\\"hecho\\\":[],\\\"aparatos\\\":[],\\\"datos\\\":[],\\\"dias\\\":0}\",\"vuelta\":\"{\\\"n\\\":60068,\\\"pide\\\":[\\\"pon la radio de Neón Norte\\\"],\\\"busca\\\":[\\\"neon norte\\\"],\\\"partes\\\":1,\\\"hecho\\\":[\\\"karaoke: Faros\\\"],\\\"aparatos\\\":[\\\"AKQ-55coche\\\"],\\\"datos\\\":[\\\"Tu cumpleaños es el 28 de diciembre\\\"],\\\"dias\\\":1}\"}"
+ },
+ {
+  "name": "9.0 beta 3: una canción que cambia de carpeta conserva lo que has escuchado de ella",
+  "ok": true,
+  "info": "{\"ida\":\"dev:1000000024\",\"idn\":\"dev:1000000027\",\"alias\":1,\"v0\":\"«Andén 3» ha sonado 23 veces conmigo. La primera, el 17 de diciembre de 2025; la última, hace un año.\",\"v1\":\"«Andén 3» ha sonado 23 veces conmigo. La primera, el 17 de diciembre de 2025; la última, hace un año.\"}"
+ },
+ {
+  "name": "9.0 beta 3: «olvida lo del coche» pregunta antes, y luego borra solo eso",
+  "ok": true,
+  "info": "{\"o1\":\"¿Olvido lo que has escuchado en el coche? Son 1564 escuchas, y no se puede deshacer.\",\"son\":1564,\"coche\":1562,\"n1\":60068,\"n2\":58504,\"o2\":\"No te he oído nada en el coche todavía. Cuando suene ahí, si ves que no me doy cuenta, dímelo: «esto es el coche».\"}"
+ },
+ {
+  "name": "9.0 beta 3: con toda esa memoria, Órbita no se cierra",
+  "ok": true,
+  "info": ""
+ },
+ {
+  "name": "Nova recuerda tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «trabajo de…», «vivo en…»)",
+  "ok": true,
+  "info": "{\"sb\":{\"name\":\"Anderson\",\"facts\":[{\"id\":\"s1798476433091\",\"k\":\"cumple\",\"t\":\"Tu cumpleaños es el 28 de diciembre\",\"dia\":0,\"cl\":\"\"},{\"id\":\"s1798476577036\",\"k\":\"dato\",\"t\":\"Tengo un examen de mates\",\"dia\":1798502400000,\"cl\":\"suerte\"},{\"id\":\"s1798476580422\",\"k\":\"trabajo\",\"t\":\"Trabajas de enfermero\",\"dia\":0,\"cl\":\"\"},{\"id\":\"s1798476583654\",\"k\":\"vive\",\"t\":\"Vives en Lima\",\"dia\":0,\"cl\":\"\"}],\"diary\":[{\"d\":\"2026-12-28\",\"n\":21,\"t\":[\"viajes\",\"coche\",\"Domingo\",\"fiesta\",\"diciembre\",\"cosas de ti\",\"estudios\",\"mates\",\"trabajo\",\"enfermero\"]}],\"cuantos\":4,\"dias\":1,\"diaryOn\":true,\"ctx\":\"Se llama Anderson. Su cumplea"
+ },
+ {
+  "name": "el diario de hoy apunta cuántas veces y de qué habéis hablado (no las frases)",
+  "ok": true,
+  "info": "[{\"d\":\"2026-12-28\",\"n\":21,\"t\":[\"viajes\",\"coche\",\"Domingo\",\"fiesta\",\"diciembre\",\"cosas de ti\",\"estudios\",\"mates\",\"trabajo\",\"enfermero\"]}]"
+ },
+ {
+  "name": "lo que sabe de ti, en corto, para el cerebro grande",
+  "ok": true,
+  "info": "Se llama Anderson. Su cumpleaños es el 28 de diciembre; te contó: «Tengo un examen de mates» (mañana); trabaja de enfermero; vive en Lima. Lo que más escucha este mes: Artista 106, Artista 116 y Artista 121. Habéis hablado de: hoy, viajes, coche, Domingo, fiesta."
+ },
+ {
+  "name": "«¿cómo me llamo?» → lo sabe",
+  "ok": true,
+  "info": "[{\"who\":\"me\",\"text\":\"¿cómo me llamo?\"},{\"who\":\"nova\",\"text\":\"Te llamas Anderson. ¿Cómo iba a olvidarlo?\"}]"
+ },
+ {
+  "name": "dos cosas a la vez: «sáltate esta y luego pon pausa» pasa a la siguiente y luego para",
+  "ok": true,
+  "info": "{\"antes\":[0,true,\"dev:1000000019\"],\"despues\":[1,false,\"dev:1000000016\"],\"chat\":[{\"who\":\"me\",\"text\":\"sáltate esta y luego pon pausa\"},{\"who\":\"nova\",\"text\":\"Siguiente.\"},{\"who\":\"nova\",\"text\":\"Pausa.\"}]}"
+ },
+ {
+  "name": "«¿qué sabes de mí?» → lo cuenta y abre «Lo que sé de ti»",
+  "ok": true,
+  "info": "{\"wins\":[\"saber\"],\"chat\":[{\"who\":\"nova\",\"text\":\"Te llamas Anderson. Me has contado 4 cosas, entre ellas «Tengo un examen de mates» (es mañana), que vives en Lima y que trabajas de enfermero. Este mes lo que más escuchas es Artista 106. Hace 189 días que no pones a Artista 18, tu artista de siempre.\"}]}"
+ },
+ {
+  "name": "en «Lo que sé de ti» se cambia, se borra y se añade",
+  "ok": true,
+  "info": "[{\"id\":\"s1798476433091\",\"k\":\"cumple\",\"t\":\"Tu cumpleaños es el 28 de diciembre\",\"dia\":0,\"cl\":\"\"},{\"id\":\"s1798476577036\",\"k\":\"dato\",\"t\":\"Tengo un examen de mates\",\"dia\":1798502400000,\"cl\":\"suerte\"},{\"id\":\"s1798476583654\",\"k\":\"dato\",\"t\":\"Vivo en Lima, en Miraflores\",\"dia\":0,\"cl\":\"\"},{\"id\":\"s1798476624747\",\"k\":\"dato\",\"t\":\"Mi perro se llama Toby\",\"dia\":0,\"cl\":\"\"}]"
+ },
+ {
+  "name": "«olvida todo lo que te he contado» → borra tu nombre, lo que le contaste y el diario",
+  "ok": true,
+  "info": "{\"name\":\"\",\"facts\":[],\"diary\":[],\"cuantos\":0,\"dias\":0,\"diaryOn\":true,\"ctx\":\"Lo que más escucha este mes: Artista 106, Artista 116 y Artista 121.\",\"open\":false}"
+ },
+ {
+  "name": "con «Recordar de qué hablamos» apagado no apunta nada",
+  "ok": true,
+  "info": "{\"name\":\"\",\"facts\":[],\"diary\":[],\"cuantos\":0,\"dias\":0,\"diaryOn\":false,\"ctx\":\"Lo que más escucha este mes: Artista 106, Artista 116 y Artista 121.\",\"open\":false}"
+ },
+ {
+  "name": "sin cierres por error en estas partes",
+  "ok": true,
+  "info": ""
+ }
+]

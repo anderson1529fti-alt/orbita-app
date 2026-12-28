@@ -1,0 +1,51 @@
+/tmp/android-runner:
+total 24
+drwxr--r--  4 runner runner  4096 Dec 28 16:40 .
+drwxrwxrwt 19 root   root   12288 Dec 28 16:43 ..
+drwx------  6 runner runner  4096 Dec 28 16:40 emu-crash-37.3.10.db
+drwxr-xr-x  2 runner runner  4096 Dec 28 16:50 netsimd
+
+/tmp/android-runner/emu-crash-37.3.10.db:
+total 28
+drwx------ 6 runner runner 4096 Dec 28 16:40 .
+drwxr--r-- 4 runner runner 4096 Dec 28 16:40 ..
+drwx------ 2 runner runner 4096 Dec 28 16:40 attachments
+drwx------ 2 runner runner 4096 Dec 28 16:40 completed
+drwx------ 2 runner runner 4096 Dec 28 16:40 new
+drwx------ 2 runner runner 4096 Dec 28 16:40 pending
+-rw------- 1 runner runner   40 Dec 28 16:40 settings.dat
+
+/tmp/android-runner/emu-crash-37.3.10.db/attachments:
+total 8
+drwx------ 2 runner runner 4096 Dec 28 16:40 .
+drwx------ 6 runner runner 4096 Dec 28 16:40 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/completed:
+total 8
+drwx------ 2 runner runner 4096 Dec 28 16:40 .
+drwx------ 6 runner runner 4096 Dec 28 16:40 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/new:
+total 8
+drwx------ 2 runner runner 4096 Dec 28 16:40 .
+drwx------ 6 runner runner 4096 Dec 28 16:40 ..
+
+/tmp/android-runner/emu-crash-37.3.10.db/pending:
+total 8
+drwx------ 2 runner runner 4096 Dec 28 16:40 .
+drwx------ 6 runner runner 4096 Dec 28 16:40 ..
+
+/tmp/android-runner/netsimd:
+total 28
+drwxr-xr-x 2 runner runner 4096 Dec 28 16:50 .
+drwxr--r-- 4 runner runner 4096 Dec 28 16:40 ..
+-rw-r--r-- 1 runner runner 3663 Dec 28 16:50 netsim_artifacts_2026-12-28-16-50-45.zip
+-rw-r--r-- 1 runner runner 3237 Dec 28 16:50 netsim_session_stats.json
+-rw-r--r-- 1 runner runner 9653 Dec 28 16:50 netsim_stderr.log
+-rw-r--r-- 1 runner runner    0 Dec 28 16:40 netsim_stdout.log
+== /tmp/android-runner/netsimd/netsim_stdout.log
+== /tmp/android-runner/netsimd/netsim_stderr.log
+      1 netsim W 12-28 16:50:45.307 libslirp.rs:804 - Failed to send slirp PollResult cmd error=sending on a closed channel
+      1 netsim W 12-28 16:50:45.306 netsimd.rs:1103 - ChipActor shutdown error error=Failed to send command: Actor dropped response channel
+      1 netsim E 12-28 16:50:45.304 actor.rs:242 - Monitored task failed error=task 29 was cancelled
+      1 netsim E 12-28 16:50:45.197 actor.rs:242 - Monitored task failed error=task 25 was cancelled
