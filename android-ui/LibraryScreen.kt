@@ -453,9 +453,10 @@ internal fun ToastHost(sk: Skin, modifier: Modifier, arriba: Boolean = false) {
         delay(left)
         sale.animateTo(0f, tween(Mov.ms(lv, 200), easing = CURVA)); dice = ""
     }
+    QueTalHueco(sk, modifier, arriba)   // (9.0 beta 6 · «¿Qué tal este cambio?» sale en el mismo sitio; si coinciden, el aviso va por encima, o por debajo)
     if (dice.isEmpty()) return
     val shape = sk.r(12f)
-    Box(modifier.graphicsLayer {
+    Box(modifier.offset { IntOffset(0, if (arriba) QueTal.alto else -QueTal.alto) }.graphicsLayer {
         val k = sale.value; if (k < 1f) { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = (k * 1.4f).coerceIn(0f, 1f) }
         translationY = (1f - k) * Mov.dist(Mov.nivel(), 26f).dp.toPx() * (if (arriba) -1f else 1f); scaleX = bote.value; scaleY = bote.value
     }.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).glow(sk.pal.glow, (12f * sk.round).dp, 40.dp, 14.dp, (-10).dp).clip(shape).background(sk.pal.grad).padding(horizontal = 18.dp, vertical = 11.dp)) {

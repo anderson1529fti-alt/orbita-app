@@ -250,7 +250,7 @@ object Saber {
         Prefs.set("artistGenres", null); Cerebro.genresChanged()
         for (id in Cerebro.ban.toList()) Cerebro.unban(id)
         Prefs.set("chat", null)
-        Memoria.forget(); Libreta.olvidaTodo(); Prefs.set("daily", null)
+        Memoria.forget(); Libreta.olvidaTodo(); QueTal.olvida(); Prefs.set("daily", null)
         try { Inicio.mark() } catch (ignored: Throwable) { }
         changed()
         Nativo.toast("He olvidado todo lo que sabía de ti. Tus canciones, favoritas y listas siguen igual.", 4200)

@@ -94,7 +94,7 @@ object Player {
                 val pl = p.optBoolean("playing")
                 if (pl != playing) { playing = pl; Bar.playing = pl }
                 if (Bar.dur > 0 && (t.duration == 0.0 || kotlin.math.abs(t.duration - Bar.dur) > 1)) { t.duration = Bar.dur; Lib.save(t) }
-                Velada.tic(Bar.pos, Bar.dur)
+                Velada.tic(Bar.pos, Bar.dur); QueTal.tic(t.id, Bar.pos)
             }
             sleepTick()
             if (lejos) Espectro.sync(false) else VizCtl.sync()
@@ -405,9 +405,14 @@ object Player {
         val cycle = if (wrap && L <= NA_MAX) L else 0
         val key = "$slot|$index|$repeat$cycle|${firma(items)}"
         if (key == plKey) return
-        plKey = key
+        plKey = key; mandados = items
         NovaCore.setPlaylist(items, index, slot, NovaQueue.repeatOf(repeat), cycle)
     }
+    // 9.0 beta 6 · lo último que se le ha mandado al motor: así se sabe cómo ha pasado de una canción a otra
+    private var mandados: List<PItem> = emptyList()
+    private fun mandado(a: String, b: String): PItem? { val l = mandados; for (i in 1 until l.size) if (l[i].id == b && l[i - 1].id == a) return l[i]; return null }
+    /** Lo que has dicho de un cambio cuenta ya para los que vienen: se piensan otra vez. */
+    fun repiensa() { if (mode == 0 && current() != null) { plKey = ""; syncPlaylist() } }
 
     // ---------------------------------------------------------------- los botones
     fun toggle() {
@@ -534,12 +539,13 @@ object Player {
                 val left = sleepLeft()
                 if (auto && left != null && left < 4000) { sleepFinish(); return }
                 if (idx < 0) return
-                if (!auto) { markManual(); Mascota.saltada() }
+                if (!auto) { markManual(); Mascota.saltada(); QueTal.deja() }
                 playing = true; Bar.playing = true
                 if (auto && idx == qi) { current()?.let { begin(it, again = true) }; return }
                 Bar.dir = if (idx >= qi || (idx == 0 && qi == queue.size - 1)) 1 else -1
+                val de = current(); val como = if (auto && de != null) mandado(de.id, queue[idx]) else null
                 qi = idx
-                current()?.let { begin(it) }
+                current()?.let { begin(it); if (auto && de != null) QueTal.pasa(de, it, como, o.optDouble("pos", 0.0)) }
                 plKey = ""; syncPlaylist()
             }
             "state" -> if (sl == slot) { playing = o.optBoolean("playing"); Bar.playing = playing; if (!playing) saveSession(true) }

@@ -81,6 +81,8 @@ object Ordenes {
         if (q.isEmpty()) { if (Regex("^[\\s¡!,.]*(hola|buenas|buenos)", RegexOption.IGNORE_CASE).containsMatchIn(raw)) Charla.chat("c_saludo") else say("Dime, te escucho."); return }
         fun iss(re: String) = Regex(re).containsMatchIn(q)
         if (Alarma.command(q)) { Libreta.cumplido(); return }
+        // 9.0 beta 6 · «ese cambio ha sonado fatal», «me ha gustado cómo las has juntado», «esas dos no pegan»
+        if (QueTal.oye(q)) return
         // 9.0 beta 3 · lo que recuerda: «¿qué escuchaba en verano?», «pon lo de ayer», «¿cuántas veces he puesto esta?», «esto es el coche»…
         if (Libreta.command(q)) return
         // 7.0 beta 4 · tu nombre y lo que le cuentas («me llamo…», «recuerda que…», «vivo en…»): «Lo que sé de ti»

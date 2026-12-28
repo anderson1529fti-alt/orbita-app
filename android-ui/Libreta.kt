@@ -51,6 +51,7 @@ object Libreta {
     @Synchronized fun load(tz: TimeZone) {
         escribe(); zona = tz; abierta = false
         aparatos.clear(); dichos.clear(); for ((k, v) in Store.recs("aparatos")) Aparato.lee(k, v)?.let { aparatos[k] = it; sabe(it) }
+        QueTal.load()   // (9.0 beta 6 · lo que has dicho de los cambios: hace falta desde la primera canción)
     }
     /** Lo demás, la primera vez que hace falta. Nunca en el hilo de la pantalla. */
     @Synchronized fun abre() {
@@ -69,7 +70,7 @@ object Libreta {
 
     // ---------------------------------------------------------------- la copia de seguridad
     /** Donde se guarda lo de la libreta y lo que le cuentas. */
-    private val ALMACENES = listOf("pide", "busca", "partes", "aparatos", "hecho", "saber", "diario")
+    private val ALMACENES = listOf("pide", "busca", "partes", "aparatos", "hecho", "saber", "diario", "cambios")
     /** Todo, para la copia: cada almacén, con sus claves. */
     fun copia(): Map<String, Any?> { Saber.prepara(); escribe(); return ALMACENES.associateWith { s -> Store.recs(s, null, Int.MAX_VALUE).associate { (k, v) -> k to Json.parseOr(v, null) } } }
     /** Lo de una copia, junto a lo que ya hay ([mapId]: la canción de este móvil). Devuelve cuántas cosas entran. */
@@ -83,12 +84,13 @@ object Libreta {
             val o = Obra.lee(k, Json.str(v))?.let { x -> Obra(x.ts, x.que, x.titulo, x.ids.map { mapId(it) ?: Reconoce.suelta(it) }, x.nota) }
             (o != null && hechas().none { it.clave == k }).also { if (it) { synchronized(obras) { obras.add(o!!); obras.sortBy { x -> x.ts } }; escribe("hecho", k, o!!.guarda()) } }
         }
+        cada("cambios") { k, v -> QueTal.junta(k, Json.str(v), mapId) }
         fun l(s: String) = (Json.obj(m[s]) ?: emptyMap()).values.mapNotNull { Json.obj(it) }
-        n += Saber.junta(l("saber"), l("diario")); escribe(); cambia(); return n
+        n += Saber.junta(l("saber"), l("diario")); escribe(); QueTal.load(); cambia(); return n
     }
     /** Canciones que han vuelto con otro número ([Memoria.reconoce]): sus partes y lo que has hecho con ellas, a la de ahora. */
     fun vuelven(n: Map<String, String>) {
-        abre()
+        abre(); QueTal.vuelven(n)
         for ((a, b) in n) { val p = partes.remove(a) ?: continue; escribe("partes", a, null); val y = partes[b]; if (y == null || y.menos(p)) { partes[b] = p; escribe("partes", b, Json.str(p.guarda())) } }
         synchronized(obras) { for (i in obras.indices) { val o = obras[i]; if (o.ids.any { it in n }) { val x = Obra(o.ts, o.que, o.titulo, o.ids.map { n[it] ?: it }, o.nota); obras[i] = x; escribe("hecho", x.clave, x.guarda()) } } }
         cambia()

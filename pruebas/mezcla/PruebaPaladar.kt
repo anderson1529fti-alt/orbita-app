@@ -103,5 +103,22 @@ fun main() {
     Mezcla.tuyo = sabe(voto(JUNTAS, true, a = "x", b = "z")); es("y las que te gustaron juntas, casan más", Mezcla.casan(x, z) > run { Mezcla.tuyo = null; Mezcla.casan(x, z) } + .05)
     Mezcla.tuyo = porRitmo; val conR = Mezcla.casan(x, z); val conG = Mezcla.casan(x, w); Mezcla.tuyo = null; es("si lo que te importa es el ritmo, la de otro ritmo baja y la de otro género sube", conR < Mezcla.casan(x, z) - .03 && conG > Mezcla.casan(x, w) + .02, "$conR ${Mezcla.casan(x, z)} · $conG ${Mezcla.casan(x, w)}")
 
+    // ================================================================ cuándo pregunta
+    fun oido(n: Int, clase: Int = ECO) = CambioOido("c$n", "c${n + 1}", clase, 8.0, POP, floatArrayOf(1f, 1f, .5f, 1f), 9.0)
+    es("un cambio acaba cuando se deja de oír la de antes, y un respiro", abs(CambioOido.acaba(4.0, 8.0, -1.0, 1.0) - (8.0 + CambioOido.RESPIRO)) < 1e-9 && abs(CambioOido.acaba(4.0, 8.0, 6.0, 1.05) - (6.1 + CambioOido.RESPIRO)) < 1e-9 && CambioOido.acaba(4.0, 2.0, 3.0, 1.0) == 4.0 + CambioOido.RESPIRO)
+    // (n cambios seguidos; en cada uno, la nueva suena de principio a fin y se puede preguntar)
+    fun pregunta(e: Encuesta, n: Int, votos: Int, nuevo: Boolean = false, luego: (Encuesta) -> Unit) = (1..n).filter { k -> e.pasa(oido(k), votos, nuevo); var si = false; var t = 0.0; while (t < 30) { if (e.toca("c${k + 1}", t, true) != null) { si = true; luego(e) }; t += .25 }; si }
+    es("al principio, cada dos cambios", pregunta(Encuesta(), 8, 0) { it.responde() } == listOf(2, 4, 6, 8)); es("con unos cuantos votos, cada cuatro; y con muchos, cada ocho", pregunta(Encuesta(), 9, 10) { it.responde() } == listOf(4, 8) && pregunta(Encuesta(), 17, 60) { it.responde() } == listOf(8, 16))
+    es("de una manera de cambiar de la que aún no has dicho nada, un poco antes", pregunta(Encuesta(), 7, 10, true) { it.responde() } == listOf(3, 6))
+    es("si no contestas, cada vez pregunta menos", pregunta(Encuesta(), 24, 0) { it.calla() } == listOf(2, 6, 12, 20)); es("y si vuelves a contestar, como antes", Encuesta(0, 5).let { it.responde(); it.calladas == 0 && it.desde == 0 })
+    val e1 = Encuesta(1, 0); e1.pasa(oido(1), 0, false); es("no pregunta hasta que el cambio se ha oído entero", e1.toca("c2", 5.0, true) == null && e1.toca("c2", 8.9, true) == null && e1.toca("c2", 9.1, true)?.a == "c1"); es("y solo una vez", e1.toca("c2", 9.4, true) == null)
+    val e2 = Encuesta(1, 0); e2.pasa(oido(1), 0, false); es("con algo encima, espera a que se vaya", e2.toca("c2", 9.5, false) == null && e2.toca("c2", 14.0, true) != null)
+    val e3 = Encuesta(1, 0); e3.pasa(oido(1), 0, false); es("pero no mucho: luego ya no se acuerda nadie", e3.toca("c2", 9.5, false) == null && e3.toca("c2", 9.0 + 21, true) == null && e3.toca("c2", 10.0, true) == null)
+    val e4 = Encuesta(1, 0); e4.pasa(oido(1), 0, false); es("si saltas a otra, no pregunta por esa", e4.toca("c7", 1.0, true) == null && e4.toca("c2", 12.0, true) == null); e4.pasa(oido(7), 0, false); es("pregunta por el siguiente", e4.toca("c8", 9.5, true)?.a == "c7")
+    val e5 = Encuesta(1, 0); e5.pasa(oido(1), 0, false); e5.deja(); es("si cambias tú de canción o se para, ese no cuenta", e5.toca("c2", 9.5, true) == null)
+    es("lo que se apunta es ese cambio", oido(3, FRENO).voto(YA, false, Voto.LARGO).let { it.a == "c3" && it.b == "c4" && it.clase == FRENO && it.dur == 8.0 && it.aire == POP && !it.gusta && it.porque == Voto.LARGO && it.ts == YA })
+    // lo que contesta
+    es("lo que puede fallar, cada cosa con su botón", Encuesta.PORQUE.size == 4 && Encuesta.PORQUE.all { it.length in 5..22 }); val dichos = (0..4).map { Encuesta.dice(false, it) } + Encuesta.dice(true, 0); es("y a cada cosa, lo suyo, en una línea o dos", dichos.toSet().size == 6 && dichos.all { it.length in 8..34 && !it.contains('—') }, dichos)
+
     println(if (mal == 0) "TODO BIEN: $bien de $bien" else "$mal mal de ${bien + mal}"); if (mal > 0) System.exit(1)
 }
